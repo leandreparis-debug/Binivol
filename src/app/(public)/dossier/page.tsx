@@ -9,7 +9,6 @@ import { dossierFormView } from "@/server/services/dossierForm";
 import {
   addDossierAttachmentAction,
   removeDossierAttachmentAction,
-  requestSignatureCodeAction,
   saveDossierAction,
   signDossierAction,
   submitDossierAction,
@@ -37,7 +36,7 @@ export default async function DossierPage() {
         <h1 className="text-title text-ink">Votre dossier de bénévole</h1>
         <SigningFlow
           initial={state}
-          actions={{ requestCode: requestSignatureCodeAction, sign: signDossierAction }}
+          actions={{ sign: signDossierAction }}
           previewBase="/dossier/apercu/"
         />
       </div>

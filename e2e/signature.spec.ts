@@ -11,28 +11,12 @@ import {
 import { isMobileProject, loginAs } from "./helpers";
 
 /*
- * Electronic signature (step 8): the candidate signs on a phone with a code
- * read in /admin/courriels (log driver), the guardian of a minor signs with
- * her own code, a responsible countersigns and downloads the charte.
+ * Electronic signature (step 8): the candidate signs on a phone from the
+ * dossier link, without a code (ADR-072), the guardian of a minor signs in
+ * turn, a responsible countersigns and downloads the charte.
  */
 
 const signingTitle = (page: Page) => page.getByTestId("signing-title");
-
-/** TOPAZE reads the latest signature code sent to `email`. */
-async function codeFromMailLog(browser: Browser, email: string): Promise<string> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await loginAs(page, "topaze");
-  await page.goto("/admin/courriels");
-  const mail = page
-    .getByRole("listitem")
-    .filter({ hasText: email })
-    .filter({ hasText: "Ton code de signature" })
-    .first();
-  const text = (await mail.textContent()) ?? "";
-  await context.close();
-  return /Ton code de signature : (\d{6})/.exec(text)?.[1] ?? "";
-}
 
 async function drawSignature(page: Page) {
   const canvas = page.getByTestId("signature-canvas");
@@ -95,13 +79,8 @@ async function sentDossier(
   return { ref, candidate };
 }
 
-/** One signer: trace (or typed name), code from the mail log, « Signer ». */
-async function sign(
-  browser: Browser,
-  page: Page,
-  email: string,
-  options: { typedName?: string } = {},
-) {
+/** One signer: trace (or typed name), confirmation, « Signer ». No code. */
+async function sign(page: Page, options: { typedName?: string } = {}) {
   await page
     .getByRole("button", {
       name: /^(Commencer la signature|Signer en tant que représentant légal)$/,
@@ -116,13 +95,9 @@ async function sign(
     await drawSignature(page);
   }
   await page.getByTestId("signature-validate").click();
-  await expect(signingTitle(page)).toHaveText("Ton code");
-  await page.getByRole("button", { name: "Recevoir mon code" }).click();
-  await expect(page.getByText(/Code envoyé à/)).toBeVisible();
+  await expect(signingTitle(page)).toHaveText("Confirmation");
+  await expect(page.locator("#signing-code")).toHaveCount(0);
   await expectNoSeriousViolation(page);
-  const code = await codeFromMailLog(browser, email);
-  expect(code).toMatch(/^\d{6}$/);
-  await page.locator("#signing-code").fill(code);
   await page.getByRole("button", { name: "Signer", exact: true }).click();
 }
 
@@ -132,7 +107,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     test.skip(!isMobileProject(testInfo), "Parcours candidat sur téléphone : projet mobile.");
   });
 
-  test("le candidat signe au doigt avec le code reçu, le responsable contresigne et télécharge la charte", async ({
+  test("le candidat signe au doigt sans code, le responsable contresigne et télécharge la charte", async ({
     page,
     browser,
   }) => {
@@ -146,7 +121,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     expect((await preview.body()).subarray(0, 5).toString()).toBe("%PDF-");
     await expectNoSeriousViolation(candidate.page);
 
-    await sign(browser, candidate.page, who.email);
+    await sign(candidate.page);
     // Signed: the link is used, the page says so.
     await expect(candidate.page.getByTestId("dossier-step-title")).toHaveText(
       "Votre dossier est signé",
@@ -194,24 +169,31 @@ test.describe("Signature électronique (mobile 390 px)", () => {
       .first();
     await expect(finalMail.getByTestId("mail-attachments")).toContainText("Pièces jointes (5)");
     await expect(finalMail).toContainText("Règlement du bénévolat.pdf");
+    // No signature code was ever sent.
+    await expect(
+      adminPage
+        .getByRole("listitem")
+        .filter({ hasText: who.email })
+        .filter({ hasText: "Ton code de signature" }),
+    ).toHaveCount(0);
     await admin.close();
     await desk.close();
   });
 
-  test("un mineur : le représentant légal signe avec son propre code, au clavier", async ({
+  test("un mineur : le représentant légal signe à son tour, au clavier", async ({
     page,
     browser,
   }) => {
     const who = fictitious("Mineur8");
     const { candidate } = await sentDossier(browser, page, who, true);
-    await sign(browser, candidate.page, who.email);
+    await sign(candidate.page);
     await expect(signingTitle(candidate.page)).toHaveText("Au tour de ton représentant légal");
     await expect(
       candidate.page.getByText("La signature du bénévole est enregistrée."),
     ).toBeVisible();
     await expectNoSeriousViolation(candidate.page);
     // Keyboard alternative: the name typed, shown in a handwriting font.
-    await sign(browser, candidate.page, `parent.${who.email}`, {
+    await sign(candidate.page, {
       typedName: `Dominique ${who.lastName}`,
     });
     await expect(candidate.page.getByTestId("dossier-step-title")).toHaveText(
@@ -229,14 +211,15 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     await candidate.page.getByRole("button", { name: "Commencer la signature" }).click();
     await candidate.page.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
     await expectNoSeriousViolation(candidate.page);
+    await candidate.page.locator("#signature-typed").fill(`Quelqu'un ${who.lastName}`);
+    await candidate.page.getByTestId("signature-validate").click();
+    await candidate.page.getByRole("button", { name: "Signer", exact: true }).click();
+    // Refused by the server: back to the signature, with the expected name.
+    await expect(candidate.page.getByText(/Saisis exactement ton nom complet/)).toBeVisible();
+    await expect(signingTitle(candidate.page)).toHaveText("Ta signature");
+    await candidate.page.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
     await candidate.page.locator("#signature-typed").fill(`${who.firstName} ${who.lastName}`);
     await candidate.page.getByTestId("signature-validate").click();
-    await candidate.page.getByRole("button", { name: "Recevoir mon code" }).click();
-    const code = await codeFromMailLog(browser, who.email);
-    await candidate.page.locator("#signing-code").fill(code === "000000" ? "111111" : "000000");
-    await candidate.page.getByRole("button", { name: "Signer", exact: true }).click();
-    await expect(candidate.page.getByText(/Code incorrect\. Il te reste 4 essais/)).toBeVisible();
-    await candidate.page.locator("#signing-code").fill(code);
     await candidate.page.getByRole("button", { name: "Signer", exact: true }).click();
     await expect(candidate.page.getByTestId("dossier-step-title")).toHaveText(
       "Votre dossier est signé",

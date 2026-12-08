@@ -15,10 +15,12 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
    2. le **tracé** (doigt, stylet ou souris ; « Effacer », « Valider »), ou, au clavier et pour
       les lecteurs d'écran, **le nom complet saisi**, affiché dans une police manuscrite
       (Caveat) ;
-   3. le **code** à 6 chiffres reçu par e-mail ;
-   4. la confirmation.
-3. **Mineur** : « Au tour de ton représentant légal ». Il signe à son tour, avec un code envoyé
-   sur **son propre e-mail** (`guardian.email`, différent de celui du candidat).
+   3. la **confirmation** (« En signant, tu confirmes être … »), puis « Signer » ;
+   4. la fin.
+
+   **Pas de code** (ADR-072) : la vérification est le lien personnel du dossier lui-même.
+
+3. **Mineur** : « Au tour de ton représentant légal ». Il signe à son tour, sur le même lien.
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans l'onglet Intégration, le bloc « Dossier » affiche « À contresigner ».
 5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de
@@ -39,29 +41,23 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
    et le bouton « Renvoyer l'e-mail », qui renvoie la copie UL stockée (jamais régénérée).
 
 Le **mode sur place** (`/benevoles/[ref]/dossier/sur-place`) propose le même parcours sur
-l'appareil du responsable, avec une alternative au code : « J'ai vérifié l'identité de la
-personne », au nom du responsable connecté.
+l'appareil du responsable ; à l'étape « Vérification », la case « J'ai vérifié l'identité de
+la personne », au nom du responsable connecté, est obligatoire.
 
 ## Méthodes de vérification
 
-| Méthode     | Qui                    | Comment                                                              |
-| ----------- | ---------------------- | -------------------------------------------------------------------- |
-| `OTP_EMAIL` | bénévole, représentant | code à 6 chiffres reçu sur son e-mail, saisi dans les 10 minutes     |
-| `IN_PERSON` | bénévole, représentant | sur place : le responsable connecté atteste avoir vérifié l'identité |
-| `SESSION`   | représentant de la CRF | sa session (compte invité par TOPAZE)                                |
+| Méthode        | Qui                    | Comment                                                               |
+| -------------- | ---------------------- | --------------------------------------------------------------------- |
+| `DOSSIER_LINK` | bénévole, représentant | signé depuis le lien personnel du dossier, sans code (ADR-072)        |
+| `IN_PERSON`    | bénévole, représentant | sur place : le responsable connecté atteste avoir vérifié l'identité  |
+| `SESSION`      | représentant de la CRF | sa session (compte Binivol créé par TOPAZE)                           |
+| `OTP_EMAIL`    | bénévole, représentant | **ancienne méthode** : code à 6 chiffres reçu par e-mail (historique) |
 
-**Le code** (`src/server/signature/code.ts`) :
-
-- tiré avec `crypto.randomInt`, 6 chiffres ;
-- seule son empreinte est stockée : HMAC-SHA256 avec un sel aléatoire, sous une clé serveur
-  (`OTP_SECRET`, ou dérivée d'`AUTH_SECRET`) ;
-- valable **10 minutes**, **5 essais** au plus (le défi est alors bloqué : il faut un nouveau
-  code) ;
-- un nouveau code après **60 secondes** pour le même signataire, et **5 codes par heure** au plus
-  par dossier ; le délai restant est affiché ;
-- comparaison en temps constant (`timingSafeEqual`) ;
-- l'e-mail du code ne contient **que** le prénom et le code (tutoiement, sans lien ni nom du
-  dossier).
+**Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat, échangé contre le cookie
+du dossier (`docs/dossier.md`) ; il ne rouvre plus que les écrans de signature après l'envoi,
+et il est marqué utilisé quand toutes les signatures sont réunies. Avant l'ADR-072, un code à
+6 chiffres envoyé par e-mail était demandé en plus ; les signatures faites ainsi gardent leur
+méthode `OTP_EMAIL` et leur ligne `otp_challenges` (empreinte du code seulement).
 
 **Le tracé** (`src/server/signature/png.ts`) : PNG RVBA 8 bits, fond transparent, 1600 × 800
 au plus, 500 Ko au plus ; un tracé vide, ou trop court (moins de 150 pixels encrés ou moins de
@@ -76,8 +72,9 @@ Chaque signature est une ligne `Signature` :
 
 - qui : nom, rôle (`VOLUNTEER`, `PARENT`, `CRF_REPRESENTATIVE`), qualité ;
 - quand : horodatage **du serveur** ;
-- comment : méthode, **e-mail vérifié** (celui qui a reçu le code), responsable ayant vérifié
-  l'identité (sur place) ou contresigné ;
+- comment : méthode, **e-mail vérifié** (avant l'ADR-072 : celui qui a reçu le code ; pour la
+  contresignature : celui du responsable), responsable ayant vérifié l'identité (sur place) ou
+  contresigné ;
 - le navigateur (`User-Agent`, tronqué) ;
 - l'**empreinte de l'adresse IP** (HMAC-SHA256, jamais l'adresse elle-même) ;
 - les **empreintes SHA-256 de chaque PDF final** (`documentHashes`, nom du fichier → empreinte).
@@ -121,15 +118,17 @@ article 25) :
   en cas de contestation, c'est à l'unité locale de démontrer, par un **faisceau d'éléments**,
   que la personne a bien signé et que le document n'a pas changé depuis.
 
-Ce faisceau : l'e-mail vérifié par un code personnel (ou la vérification en présence par un
-responsable identifié), l'horodatage du serveur, le navigateur, l'empreinte de l'IP, le tracé
+Ce faisceau : la détention du lien personnel du dossier, envoyé à l'adresse du candidat (ou la
+vérification en présence par un responsable identifié), l'horodatage du serveur, le navigateur, l'empreinte de l'IP, le tracé
 (ou le nom saisi), les empreintes SHA-256 des fichiers finaux, et le journal d'audit.
 
 **Ce que cela couvre** : l'engagement bénévole, la charte et l'attestation sur l'honneur, des
 documents internes à l'association, pour lesquels la loi n'impose pas de forme particulière.
 
 **Ce que cela ne couvre pas** : l'identité n'est pas vérifiée par une pièce d'identité à
-distance (seul l'accès à la boîte e-mail est prouvé) ; il n'y a ni certificat qualifié, ni
+distance, et, depuis l'ADR-072, l'accès à la boîte e-mail n'est plus prouvé au moment de
+signer (seule la détention du lien l'est) ; le représentant légal d'un mineur signe sur le
+lien du candidat, rien ne prouve qu'il a signé lui-même ; il n'y a ni certificat qualifié, ni
 horodatage par un tiers de confiance. Un acte qui exigerait une signature avancée ou qualifiée
 ne doit pas passer par ce circuit. L'avis du DPO et du service juridique de la Croix-Rouge est
 à recueillir avant l'usage réel.
@@ -138,8 +137,8 @@ ne doit pas passer par ce circuit. L'avis du DPO et du service juridique de la C
 
 Les documents signés, la preuve et les lignes `Signature` suivent la durée de conservation du
 dossier du bénévole (paramètre `RETENTION_YEARS_AFTER_LEAVE`, 5 ans après le départ par
-défaut) ; la purge relève de l'étape 14. Les codes (`otp_challenges`) ne gardent que leur
-empreinte. Les images de tracé restent dans le stockage tant que le dossier existe.
+défaut) ; la purge relève de l'étape 14. Les anciens codes (`otp_challenges`) ne gardent que
+leur empreinte. Les images de tracé restent dans le stockage tant que le dossier existe.
 
 ## Démo hébergée
 
@@ -154,11 +153,10 @@ signé côté unité locale ».
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Au tour du représentant légal (390)                                                 | `docs/captures/signature-parent-390.png`                                                                    |
 | Signature au clavier, nom en police manuscrite (390)                                | `docs/captures/signature-clavier-390.png`                                                                   |
-| Code reçu par e-mail (390)                                                          | `docs/captures/signature-code-390.png`                                                                      |
+| Confirmation avant « Signer » (390), à générer avec le script de captures           | `docs/captures/signature-confirmation-390.png`                                                              |
 | Dossier signé (390)                                                                 | `docs/captures/signature-signe-390.png`                                                                     |
 | Bloc « Dossier » : en attente du parent, à contresigner                             | `signature-bloc-parent-1440.png`, `signature-bloc-acontresigner-1440.png`                                   |
 | Contresignature, puis dossier complet                                               | `contresignature-1440.png`, `contresignature-faite-1440.png`                                                |
 | Onglet Documents (copie UL)                                                         | `signature-documents-1440.png`                                                                              |
-| Code dans `/admin/courriels` (pilote `log`)                                         | `courriels-code-1440.png`                                                                                   |
 | PDF finaux du seed : dossier (p. 2), charte d'un mineur (p. 3), attestation, preuve | `pdf-final-dossier.png`, `pdf-final-charte-mineur.png`, `pdf-final-attestation.png`, `pdf-final-preuve.png` |
 | Lecture des champs des modèles                                                      | `pdf-champs-dossier-1.png` à `-3.png`, `pdf-champs-charte.png`, `pdf-champs-attestation.png`                |

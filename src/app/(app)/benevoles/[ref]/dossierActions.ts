@@ -7,11 +7,11 @@ import { attachmentFormInput, removeAttachmentInput, saveDossierInput } from "@/
 import { defineAction } from "@/server/actions/defineAction";
 import { appBaseUrl } from "@/server/baseUrl";
 import { REPORT_KEYS, type ReportKey } from "@/server/dossier/compare";
-import { countersignInput, requestCodeInput, signFormInput } from "@/lib/signatureForms";
+import { countersignInput, signFormInput } from "@/lib/signatureForms";
 import { countersign, resendFinalMail, signatureStatus } from "@/server/dossier/signing";
 import { applyDossier, readDossierForReview, submissionToSign } from "@/server/dossier/store";
 import { getMail } from "@/server/mail";
-import { requestSignatureCode, submitSignature } from "@/server/services/signatureForm";
+import { submitSignature } from "@/server/services/signatureForm";
 import { dossierLinkUrl } from "@/server/dossier/token";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
@@ -213,16 +213,7 @@ async function toSign(personId: string | undefined): Promise<string> {
   return found.submissionId;
 }
 
-/** On site: the code of the next signer, sent to her own e-mail. */
-export const requestOnSiteCodeAction = defineAction({
-  action: "dossier.manage",
-  input: requestCodeInput,
-  resource: (input) => personResource(input.personId),
-  handler: async ({ input }) =>
-    requestSignatureCode(getDb(), await toSign(input.personId), input.role),
-});
-
-/** On site: signature, with the code or with the identity checked in person. */
+/** On site: signature, with the identity checked in person by the responsible. */
 export const signOnSiteAction = defineAction({
   action: "dossier.manage",
   input: signFormInput,

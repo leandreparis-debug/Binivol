@@ -15,7 +15,6 @@ import { dossierPerson } from "@/server/services/dossiers";
 import {
   addOnSiteAttachmentAction,
   removeOnSiteAttachmentAction,
-  requestOnSiteCodeAction,
   signOnSiteAction,
   saveOnSiteDossierAction,
   submitOnSiteDossierAction,
@@ -65,7 +64,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
         <h1 className="text-title text-ink">Signature du dossier</h1>
         <SigningFlow
           initial={state}
-          actions={{ requestCode: requestOnSiteCodeAction, sign: signOnSiteAction }}
+          actions={{ sign: signOnSiteAction }}
           previewBase={`/benevoles/${person.ref}/dossier/apercu/`}
           onSite={{ personId, responsibleName: actor.name, exitHref }}
         />

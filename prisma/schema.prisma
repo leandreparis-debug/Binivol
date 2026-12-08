@@ -164,8 +164,11 @@ enum SubmissionStatus {
 
 /// How the signer was verified (docs/signature.md).
 enum SignatureMethod {
-  /// 6-digit code received by e-mail.
+  /// 6-digit code received by e-mail. No longer offered (ADR-072): kept for
+  /// the signatures made before.
   OTP_EMAIL
+  /// Signed from the personal dossier link, without a code (ADR-072).
+  DOSSIER_LINK
   /// Identity checked in person by a signed-in responsible (on-site mode).
   IN_PERSON
   /// The Croix-Rouge representative's own session (Google sign-in).
@@ -974,6 +977,7 @@ model DossierAttachment {
 }
 
 /// One-time code sent by e-mail before signing. Only the hash of the code is stored.
+/// No longer created (ADR-072): kept as the proof of the signatures made with a code.
 model OtpChallenge {
   id           String     @id @default(cuid(2))
   submissionId String     @map("submission_id")
@@ -1005,8 +1009,8 @@ model Signature {
   imageKey       String?         @map("image_key")
   /// Name typed as the signature (keyboard alternative), drawn in a handwriting font.
   typedName      String?         @map("typed_name")
-  method         SignatureMethod @default(OTP_EMAIL)
-  /// The e-mail the code was sent to (OTP_EMAIL).
+  method         SignatureMethod
+  /// The e-mail the code was sent to (OTP_EMAIL), or the responsible's (SESSION).
   verifiedEmail  String?         @map("verified_email")
   /// The responsible who checked the identity in person (IN_PERSON) or countersigned.
   verifiedById   String?         @map("verified_by_id")

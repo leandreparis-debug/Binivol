@@ -194,24 +194,14 @@ test("captures", async ({ browser }) => {
   await visit(diamant, `/benevoles/${ref}/dossier`);
   await shoot(diamant, "dossier-revue");
 
-  // Signature with the typed name, then the code received by e-mail.
+  // Signature with the typed name, then the confirmation (no code: ADR-072).
   await candidate.getByRole("button", { name: "Commencer la signature" }).click();
   await candidate.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
   await candidate.locator("#signature-typed").fill(`${who.firstName} ${who.lastName}`);
   await shoot(candidate, "signature-clavier");
   await candidate.getByTestId("signature-validate").click();
-  await candidate.getByRole("button", { name: "Recevoir mon code" }).click();
-  await expect(candidate.getByText(/Code envoyé à/)).toBeVisible();
-  await shoot(candidate, "signature-code");
-  await visit(topaze, "/admin/courriels");
-  await shoot(topaze, "courriels-code");
-  const mail = topaze
-    .getByRole("listitem")
-    .filter({ hasText: who.email })
-    .filter({ hasText: "Ton code de signature" })
-    .first();
-  const code = /Ton code de signature : (\d{6})/.exec((await mail.textContent()) ?? "")?.[1] ?? "";
-  await candidate.locator("#signing-code").fill(code);
+  await expect(candidate.getByTestId("signing-title")).toHaveText("Confirmation");
+  await shoot(candidate, "signature-confirmation");
   await candidate.getByRole("button", { name: "Signer", exact: true }).click();
   await expect(candidate.getByTestId("dossier-step-title")).toHaveText("Votre dossier est signé");
   await shoot(candidate, "signature-signe");
