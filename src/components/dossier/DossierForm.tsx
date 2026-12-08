@@ -618,7 +618,7 @@ export function DossierSubmitted({
         <p className="text-body text-ink-2">
           {signed
             ? "Merci. L'unité locale contresigne la charte, puis vous recevrez vos documents par e-mail."
-            : "Merci. Il reste une étape : signer les documents, avec un code reçu par e-mail."}
+            : "Merci. Il reste une étape : signer les documents."}
         </p>
         {!signed && (
           <p className="text-small text-muted">

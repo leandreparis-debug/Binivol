@@ -14,7 +14,7 @@ Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation env
 2. **Faire avancer** : sur la carte du candidat, change d'étape (rencontre, engagement
    confirmé…). Une relance est proposée ; en retard, elle apparaît en rouge.
 3. **Envoyer le dossier** : fiche → Intégration → « Envoyer le lien du dossier ». Le candidat
-   le remplit sur son téléphone et signe avec un code reçu par e-mail.
+   le remplit sur son téléphone et le signe depuis le même lien (sans code).
 4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier.
 5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son
    point à 3 mois est planifié.

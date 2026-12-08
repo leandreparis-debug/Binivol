@@ -7,7 +7,7 @@ import { PROFILE_LABELS } from "@/lib/labels";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
-import { finalDocumentsMail, signatureCodeMail } from "../mail/templates";
+import { finalDocumentsMail } from "../mail/templates";
 import { MailUnavailableError, type MailService } from "../mail/types";
 import { renderTemplate, type SignatureImage } from "../pdf/fill";
 import { MAPPINGS } from "../pdf/mappings";
@@ -26,19 +26,13 @@ import type { Actor } from "../policy/types";
 import { derivedKey } from "../secrets";
 import { changeStage } from "../services/candidacies";
 import { dossierSettings } from "../settings";
-import {
-  canSendCode,
-  checkSignatureCode,
-  CODE_TTL_MS,
-  hashSignatureCode,
-  newSignatureCode,
-} from "../signature/code";
 import { checkSignaturePng, checkTypedSignature } from "../signature/png";
 import { newStorageKey, type StorageService } from "../storage";
 
 /**
  * Electronic signature of a submitted dossier (step 8, docs/signature.md):
- * codes, signatures of the volunteer and of the legal guardian, the
+ * signatures of the volunteer and of the legal guardian (from the dossier
+ * link, without a code: ADR-072, or on site), the
  * countersignature of the charte, the generation and storage of the final
  * PDFs, the proof, the e-mail of the documents and the move to GAIA.
  *
@@ -59,7 +53,6 @@ async function loadSubmission(db: DbOrTx, submissionId: string) {
     where: { id: submissionId },
     include: {
       signatures: { orderBy: { signedAt: "asc" } },
-      otpChallenges: { orderBy: { createdAt: "desc" } },
       person: { select: { id: true, ref: true, firstName: true, lastName: true } },
     },
   });
@@ -94,17 +87,6 @@ function party(data: DossierDraft, role: SignerParty) {
       };
 }
 
-/** « c*****e@exemple.test »: enough to recognise one's address, no more. */
-export function maskEmail(email: string): string {
-  const [user = "", domain = ""] = email.split("@");
-  if (!domain) return "";
-  const shown =
-    user.length <= 2
-      ? (user[0] ?? "")
-      : `${user[0] ?? ""}${"*".repeat(Math.min(5, user.length - 2))}${user.at(-1) ?? ""}`;
-  return `${shown}@${domain}`;
-}
-
 export interface SigningState {
   submissionId: string;
   status: Loaded["row"]["status"];
@@ -113,25 +95,16 @@ export interface SigningState {
   signed: { role: SignerRole; name: string; signedAt: Date; method: SignatureMethod }[];
   /** Who signs now (null once the volunteer and the guardian have signed). */
   next: SignerParty | null;
-  nextSigner: { firstName: string; fullName: string; maskedEmail: string } | null;
-  /** The pending code of the next signer, if one was sent. */
-  code: { expiresAt: Date; attemptsLeft: number; resendInSeconds: number; locked: boolean } | null;
+  nextSigner: { firstName: string; fullName: string } | null;
   documents: { key: TemplateKey; label: string; fileName: string }[];
 }
 
-function stateOf(loaded: Loaded, now: Date): SigningState {
+function stateOf(loaded: Loaded): SigningState {
   const { row, data, minor } = loaded;
   const required = requiredRoles(minor);
   const signedRoles = new Set(row.signatures.map((s) => s.signerRole));
   const next =
     row.status === "SUBMITTED" ? (required.find((r) => !signedRoles.has(r)) ?? null) : null;
-  const challenge = next ? row.otpChallenges.find((c) => c.signerRole === next) : undefined;
-  const sends = row.otpChallenges.map((c) => c.createdAt);
-  const send = canSendCode(
-    sends,
-    now,
-    row.otpChallenges.filter((c) => c.signerRole === next).map((c) => c.createdAt),
-  );
   const id = data.identity ?? {};
   return {
     submissionId: row.id,
@@ -149,18 +122,8 @@ function stateOf(loaded: Loaded, now: Date): SigningState {
       ? {
           firstName: party(data, next).firstName,
           fullName: party(data, next).fullName,
-          maskedEmail: maskEmail(party(data, next).email),
         }
       : null,
-    code:
-      challenge && !challenge.verifiedAt
-        ? {
-            expiresAt: challenge.expiresAt,
-            attemptsLeft: Math.max(0, 5 - challenge.attempts),
-            resendInSeconds: send.ok ? 0 : send.retryInSeconds,
-            locked: challenge.attempts >= 5,
-          }
-        : null,
     documents: TEMPLATE_KEYS.map((key) => ({
       key,
       label: TEMPLATES[key].label,
@@ -169,83 +132,11 @@ function stateOf(loaded: Loaded, now: Date): SigningState {
   };
 }
 
-export async function signingState(
-  db: DbOrTx,
-  submissionId: string,
-  now = new Date(),
-): Promise<SigningState> {
-  return stateOf(await loadSubmission(db, submissionId), now);
+export async function signingState(db: DbOrTx, submissionId: string): Promise<SigningState> {
+  return stateOf(await loadSubmission(db, submissionId));
 }
-
-// ---------------------------------------------------------------------------
-// Codes
-// ---------------------------------------------------------------------------
 
 const SIGNING_ACTOR: AuditActor = { userId: null, label: "Signataire (dossier en ligne)" };
-
-/**
- * Sends a 6-digit code to the next signer (her own e-mail). Refused when it
- * is not her turn, too soon after the last code (60 s) or after 5 codes in
- * the hour for this dossier.
- */
-export async function sendSignatureCode(
-  db: Db,
-  mail: MailService,
-  input: { submissionId: string; role: SignerParty },
-  now = new Date(),
-): Promise<SigningState> {
-  const loaded = await loadSubmission(db, input.submissionId);
-  const state = stateOf(loaded, now);
-  if (state.next !== input.role) {
-    throw new DomainError("SIGNATURE_STATE", "Ce n'est pas le moment de cette signature.");
-  }
-  const send = canSendCode(
-    loaded.row.otpChallenges.map((c) => c.createdAt),
-    now,
-    loaded.row.otpChallenges.filter((c) => c.signerRole === input.role).map((c) => c.createdAt),
-  );
-  if (!send.ok) {
-    throw new DomainError(
-      "OTP_RATE_LIMITED",
-      send.reason === "delay"
-        ? `Attends encore ${String(send.retryInSeconds)} s avant de demander un nouveau code.`
-        : `Trop de codes demandés : réessaie dans ${String(Math.ceil(send.retryInSeconds / 60))} min.`,
-    );
-  }
-  const who = party(loaded.data, input.role);
-  if (!who.email) throw new DomainError("INVALID_DATA", "Aucun e-mail pour envoyer le code.");
-  const code = newSignatureCode();
-  const { ulName } = await dossierSettings(db);
-  await withAudit(db, SIGNING_ACTOR, async (tx, audit) => {
-    const row = await tx.otpChallenge.create({
-      data: {
-        submissionId: input.submissionId,
-        signerRole: input.role,
-        codeHash: hashSignatureCode(code),
-        email: who.email,
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + CODE_TTL_MS),
-      },
-    });
-    audit.created("OtpChallenge", row.id, row);
-  });
-  try {
-    await mail.send({
-      to: who.email,
-      ...signatureCodeMail({ firstName: who.firstName, code, ulName }),
-    });
-  } catch (error) {
-    if (error instanceof MailUnavailableError) {
-      throw new DomainError(
-        "INVALID_DATA",
-        "Le code n'a pas pu être envoyé pour le moment. Réessaie dans une minute.",
-        { cause: error },
-      );
-    }
-    throw error;
-  }
-  return stateOf(await loadSubmission(db, input.submissionId), now);
-}
 
 // ---------------------------------------------------------------------------
 // Signatures of the volunteer and of the legal guardian
@@ -253,8 +144,13 @@ export async function sendSignatureCode(
 
 export type SignatureInput = { kind: "drawn"; png: Uint8Array } | { kind: "typed"; name: string };
 
+/**
+ * How the signer is recognised: the personal dossier link (the candidate's
+ * own link, without a code: ADR-072), or, on site, the identity checked in
+ * person by the signed-in responsible.
+ */
 export type Verification =
-  { kind: "code"; code: string } | { kind: "in-person"; actor: Actor; confirmed: boolean };
+  { kind: "link" } | { kind: "in-person"; actor: Actor; confirmed: boolean };
 
 export function ipHash(ip: string | null | undefined): string | null {
   if (!ip) return null;
@@ -262,8 +158,8 @@ export function ipHash(ip: string | null | undefined): string | null {
 }
 
 /**
- * Signature of the volunteer or of the legal guardian: code (or identity
- * checked in person by a signed-in responsible), drawn image (stored) or typed
+ * Signature of the volunteer or of the legal guardian: dossier link (or
+ * identity checked in person by a signed-in responsible), drawn image (stored) or typed
  * name. When every required signer has signed, the dossier is SIGNED (to
  * countersign) and the link is marked used (ADR-044).
  */
@@ -281,50 +177,20 @@ export async function signAsParty(
   now = new Date(),
 ): Promise<SigningState> {
   const loaded = await loadSubmission(db, input.submissionId);
-  const state = stateOf(loaded, now);
+  const state = stateOf(loaded);
   if (state.next !== input.role) {
     throw new DomainError("SIGNATURE_STATE", "Ce n'est pas le moment de cette signature.");
   }
   const who = party(loaded.data, input.role);
 
   // 1. Verification.
-  let method: SignatureMethod = "OTP_EMAIL";
-  let challengeId: string | null = null;
-  let verifiedEmail: string | null = null;
+  let method: SignatureMethod = "DOSSIER_LINK";
   let verifiedById: string | null = null;
-  if (input.verification.kind === "code") {
-    const challenge = loaded.row.otpChallenges.find(
-      (c) => c.signerRole === input.role && !c.verifiedAt,
-    );
-    if (!challenge) throw new DomainError("OTP_INVALID", "Demande d'abord un code.");
-    const check = checkSignatureCode(challenge, input.verification.code, now);
-    if (!check.ok) {
-      if (check.reason !== "expired") {
-        await db.otpChallenge.update({
-          where: { id: challenge.id },
-          data: { attempts: { increment: 1 } },
-        });
-      }
-      throw new DomainError(
-        check.reason === "locked"
-          ? "OTP_LOCKED"
-          : check.reason === "expired"
-            ? "OTP_EXPIRED"
-            : "OTP_INVALID",
-        check.reason === "locked"
-          ? "Trop d'essais : ce code est bloqué. Demande un nouveau code."
-          : check.reason === "expired"
-            ? "Ce code a expiré (10 minutes). Demande un nouveau code."
-            : `Code incorrect. Il te reste ${String(check.attemptsLeft)} essai${check.attemptsLeft > 1 ? "s" : ""}.`,
-      );
-    }
-    challengeId = challenge.id;
-    verifiedEmail = challenge.email;
-  } else {
+  if (input.verification.kind === "in-person") {
     if (!input.verification.confirmed) {
       throw new DomainError(
         "SIGNATURE_INVALID",
-        "Coche « J'ai vérifié l'identité de la personne » pour signer sans code.",
+        "Coche « J'ai vérifié l'identité de la personne » pour signer sur place.",
       );
     }
     method = "IN_PERSON";
@@ -369,18 +235,13 @@ export async function signAsParty(
           imageKey,
           typedName,
           method,
-          verifiedEmail,
           verifiedById,
           signedAt: now,
-          otpChallengeId: challengeId,
           userAgent: input.userAgent?.slice(0, 400) ?? null,
           ipHash: ipHash(input.ip),
         },
       });
       audit.created("Signature", signature.id, signature);
-      if (challengeId) {
-        await tx.otpChallenge.update({ where: { id: challengeId }, data: { verifiedAt: now } });
-      }
       const signedRoles = new Set([...loaded.row.signatures.map((s) => s.signerRole), input.role]);
       if (state.required.every((r) => signedRoles.has(r))) {
         const updated = await tx.dossierSubmission.updateMany({
@@ -422,7 +283,7 @@ export async function signAsParty(
     }
     throw error;
   }
-  return stateOf(await loadSubmission(db, input.submissionId), now);
+  return stateOf(await loadSubmission(db, input.submissionId));
 }
 
 // ---------------------------------------------------------------------------
@@ -949,7 +810,7 @@ export async function signatureStatus(
   const loaded = await loadSubmission(db, row.id);
   const at = (role: SignerRole) =>
     loaded.row.signatures.find((s) => s.signerRole === role)?.signedAt ?? null;
-  const state = stateOf(loaded, new Date());
+  const state = stateOf(loaded);
   return {
     submissionId: row.id,
     status: loaded.row.status,

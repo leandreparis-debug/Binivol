@@ -1113,3 +1113,34 @@ le bandeau « Données fictives » de l'accueil : le serveur de test n'a que le 
 **Conséquences.** Avec un filtre de qualification, ACTION, LASER, FORMAT GP et DIAMANT ne
 voient plus que les personnes de leur périmètre de formation (avant : toute leur visibilité
 d'annuaire). TOPAZE et FORMAT ne sont pas concernés.
+
+## ADR-072 — Signature sans code reçu par e-mail
+
+**Contexte.** Le responsable du projet demande (08/12/2026) de retirer le code à 6 chiffres
+demandé au bénévole et au représentant légal avant de signer (ADR-044, étape 8). La
+signature elle-même (tracé ou nom saisi, PDF aplatis, preuve, contresignature) reste.
+
+**Décision.**
+
+- En ligne, le signataire signe depuis le **lien personnel du dossier** (jeton haché, échangé
+  contre le cookie du dossier, `docs/dossier.md`) : tracé ou nom saisi, écran
+  « Confirmation », puis « Signer ». Aucun code n'est créé ni envoyé. Nouvelle méthode
+  `DOSSIER_LINK` ; `verified_email` reste vide (aucune adresse n'a été vérifiée).
+- **Sur place**, seule la vérification en présence reste (case « J'ai vérifié l'identité de la
+  personne », méthode `IN_PERSON`), désormais obligatoire.
+- **Conservés pour l'historique** : la valeur `OTP_EMAIL`, la table `otp_challenges` et la
+  colonne `signatures.otp_challenge_id`, preuve des signatures faites avec un code avant ce
+  changement. Plus rien ne les écrit. La valeur par défaut de `signatures.method` est retirée :
+  le code donne toujours la méthode.
+- Retirés : `src/server/signature/code.ts`, l'e-mail du code, les actions « Recevoir mon
+  code » (en ligne et sur place), les codes d'erreur `OTP_*`, la variable `OTP_SECRET`. La
+  signature en ligne passe par la limite `dossierWrite` comme les autres écritures du dossier.
+
+**Conséquences.** La preuve est plus faible : elle ne montre plus qu'une personne contrôlait
+la boîte e-mail du signataire au moment de signer, seulement qu'elle détenait le lien du
+dossier (envoyé à l'adresse du candidat, valable jusqu'à la signature). Le **représentant
+légal** d'un mineur signe sur le même lien que le candidat : rien ne prouve plus qu'il a
+signé lui-même ; la contresignature par un responsable reste le contrôle. Le faisceau
+d'éléments de `docs/signature.md` est mis à jour en conséquence ; l'avis du DPO et du service
+juridique reste à recueillir avant l'usage réel. Revenir au code demanderait de rétablir le
+module et l'écran, les tables sont toujours là.
