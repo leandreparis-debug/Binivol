@@ -437,7 +437,8 @@ async function loadTracks(
 /**
  * Who, among these people, cannot be registered for the PSE: a trainee whose
  * modules, gear and post are not all in order, a candidate, or somebody who
- * comes back and whose candidacy is still open (unless her PSE is valid). To call inside the transaction, after its locks; it takes none.
+ * comes back and whose candidacy is still open, unless she has her NIVOL and a
+ * valid PSE. To call inside the transaction, after its locks; it takes none.
  * The refusal is written with `pseRefusal` (`../trainees.ts`): it is not a
  * warning, and accepting the warnings does not lift it.
  */
@@ -454,7 +455,7 @@ export async function pseGate(
     SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.nivol IS NOT NULL AS "hasNivol",
       p.status = 'CANDIDATE'::"PersonStatus" AS candidate,
       EXISTS (SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL)
-        AND NOT ${heldSql("PSE", day)} AS "comesBack"
+        AND (p.nivol IS NULL OR NOT ${heldSql("PSE", day)}) AS "comesBack"
     FROM persons p WHERE p.id = ANY(${ids}::text[])`;
   const people = new Map(rows.map((p) => [p.id, p]));
   const tracks = await loadTracks(tx, [...(await openTraineeIds(tx, ids, day))], day);

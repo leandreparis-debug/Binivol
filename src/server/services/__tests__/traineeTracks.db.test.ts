@@ -577,12 +577,15 @@ describe("pseGate", () => {
     const unknown = await makePerson(db, { status: "LEFT", ...gone });
     const holder = await volunteer({ status: "LEFT", ...gone });
     await record(holder.id, "PSE");
+    const holderNoNivol = await makePerson(db, { status: "LEFT", ...gone });
+    await record(holderNoNivol.id, "PSE");
     const inTrack = await volunteer({ status: "INACTIVE" });
     await makeTrack(db, { personId: inTrack.id });
-    for (const p of [known, unknown, holder, inTrack]) await again(p.id);
+    for (const p of [known, unknown, holder, holderNoNivol, inTrack]) await again(p.id);
     expect(await kinds(known.id)).toEqual(["ARRIVAL"]);
     expect(await kinds(unknown.id)).toEqual(["NIVOL"]);
     expect(await kinds(holder.id)).toEqual([]);
+    expect(await kinds(holderNoNivol.id)).toEqual(["NIVOL"]);
     expect(await kinds(inTrack.id)).toEqual(["ARRIVAL"]);
     // A closed candidacy stops nobody.
     await db.candidacy.updateMany({
