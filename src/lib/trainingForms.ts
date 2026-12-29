@@ -144,7 +144,12 @@ export const scheduleSchema = z.object({ wishId: id, sessionId: id });
 export const referenceSchema = z.object({
   id,
   label: z.string().trim().min(2, "Le libellé est obligatoire.").max(120),
-  category: z.enum(Object.values(ReferenceCategory) as [ReferenceCategory, ...ReferenceCategory[]]),
+  category: z.enum(
+    Object.values(ReferenceCategory) as [ReferenceCategory, ...ReferenceCategory[]],
+    {
+      error: "Choisis une catégorie.",
+    },
+  ),
   validityMonths: optionalInt(1, 240, "Validité invalide (1 à 240 mois)."),
   expiresEndOfYear: z.boolean(),
   forbiddenForMinors: z.boolean(),
@@ -153,6 +158,17 @@ export const referenceSchema = z.object({
     .max(6),
   active: z.boolean(),
   prerequisiteIds: z.array(id).max(10),
+  /** What the dialog showed: required, so that no form forgets it. */
+  seen: z.object({
+    label: z.string(),
+    category: z.string(),
+    validityMonths: z.number().nullable(),
+    expiresEndOfYear: z.boolean(),
+    forbiddenForMinors: z.boolean(),
+    managedBy: z.array(z.string()),
+    active: z.boolean(),
+    prerequisiteIds: z.array(z.string()),
+  }),
 });
 
 /** « Ajouter une formation »: the code is typed in any case. */

@@ -77,8 +77,18 @@ function ReferenceFields({
       <Field label="Libellé" htmlFor={`${idPrefix}-label`} error={errorOf("label")} required>
         <Input id={`${idPrefix}-label`} name="label" defaultValue={item?.label} maxLength={120} />
       </Field>
-      <Field label="Catégorie" htmlFor={`${idPrefix}-cat`}>
-        <Select id={`${idPrefix}-cat`} name="category" defaultValue={item?.category}>
+      <Field
+        label="Catégorie"
+        htmlFor={`${idPrefix}-cat`}
+        error={errorOf("category")}
+        required={!item}
+      >
+        <Select id={`${idPrefix}-cat`} name="category" defaultValue={item?.category ?? ""}>
+          {!item && (
+            <option value="" disabled>
+              Choisis une catégorie
+            </option>
+          )}
           {Object.entries(REFERENCE_CATEGORY_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -106,6 +116,11 @@ function ReferenceFields({
             defaultChecked={item?.expiresEndOfYear}
             label="Expire au 31/12"
           />
+          {item && (
+            <p className="text-small text-ink-2">
+              Changer la validité recalcule les formations obtenues, et qui est dans À inscrire.
+            </p>
+          )}
         </>
       )}
       <Checkbox
@@ -204,16 +219,30 @@ export function AddTrainingDialog({ all }: { all: ReferenceOption[] }) {
   );
 }
 
+/** What the dialog showed: the save is refused when it is no longer true. */
+const seenOf = (item: ReferenceOption) => ({
+  label: item.label,
+  category: item.category,
+  validityMonths: item.validityMonths,
+  expiresEndOfYear: item.expiresEndOfYear,
+  forbiddenForMinors: item.forbiddenForMinors,
+  managedBy: item.managedBy,
+  active: item.active,
+  prerequisiteIds: item.prerequisites.map((p) => p.id),
+});
+
 /** Edits one item of the reference list (TOPAZE, FORMAT). Never deleted: « Active ». */
 export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: ReferenceOption[] }) {
-  const [open, setOpen] = useState(false);
+  // The item as it was when the dialog opened, whatever a refresh brings since.
+  const [opened, setOpened] = useState<ReferenceOption | null>(null);
+  const shown = opened ?? item;
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   const trainings = all.filter((r) => r.kind === "TRAINING" && r.id !== item.id);
   return (
     <Dialog
-      open={open}
+      open={opened !== null}
       onOpenChange={(next) => {
-        setOpen(next);
+        setOpened(next ? item : null);
         if (!next) reset();
       }}
     >
@@ -238,12 +267,13 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
                 updateReferenceAction({
                   id: item.id,
                   ...sharedInput(f),
+                  seen: seenOf(shown),
                   managedBy: item.kind === "FUNCTION" ? f.getAll("managedBy").map(String) : [],
                   active: f.get("active") === "on",
                 }),
               {
                 onSuccess: () => {
-                  setOpen(false);
+                  setOpened(null);
                 },
               },
             );
@@ -251,17 +281,17 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
         >
           <ReferenceFields
             idPrefix={`rf-${item.id}`}
-            item={item}
+            item={shown}
             training={item.kind === "TRAINING"}
             errorOf={errorOf}
           />
           <Checkbox
             name="active"
-            defaultChecked={item.active}
+            defaultChecked={shown.active}
             label="Active (proposée dans les listes)"
           />
           {item.kind === "TRAINING" && (
-            <Prerequisites trainings={trainings} chosen={item.prerequisites} />
+            <Prerequisites trainings={trainings} chosen={shown.prerequisites} />
           )}
           {item.kind === "FUNCTION" && (
             <fieldset className="flex flex-col gap-1">
@@ -274,7 +304,7 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
                   key={p}
                   name="managedBy"
                   value={p}
-                  defaultChecked={item.managedBy.includes(p)}
+                  defaultChecked={shown.managedBy.includes(p)}
                   label={p.replace("_", " ")}
                 />
               ))}

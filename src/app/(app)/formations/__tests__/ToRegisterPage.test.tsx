@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ToRegisterPage from "../(inscriptions)/a-inscrire/page";
 
 const data = vi.hoisted(() => ({ needs: vi.fn(), dates: vi.fn() }));
@@ -22,11 +22,21 @@ const date = (referenceId: string, day: string, place: string | null) => ({
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-01-20T12:00:00.000Z"));
   data.dates.mockResolvedValue({
     toEnter: [],
-    upcoming: [date("r1", "2027-01-12", "Local"), date("r2", "2027-02-01", null)],
+    upcoming: [
+      date("r1", "2027-01-12", "Local"),
+      date("r1", "2027-03-02", null),
+      date("r2", "2027-02-01", null),
+    ],
     past: [],
   });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("/formations/a-inscrire", () => {
@@ -61,7 +71,13 @@ describe("/formations/a-inscrire", () => {
     expect(screen.getByText("1 personne")).toBeInTheDocument();
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "12/01/2027, Local",
+      "02/03/2027",
       "Autre date",
     ]);
+    // The course of 12/01 has started: not the one proposed.
+    expect(screen.getByLabelText<HTMLSelectElement>("Date").selectedOptions[0]?.textContent).toBe(
+      "02/03/2027",
+    );
+    expect(screen.getByRole("status")).toBeInTheDocument();
   });
 });

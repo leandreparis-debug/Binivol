@@ -155,11 +155,8 @@ export async function createReferenceItem(
   }
   const { prerequisiteIds, ...data } = input;
   const wanted = [...new Set(prerequisiteIds)];
-  return withAudit(db, auditActor(actor), async (tx, audit) => {
+  const creation = withAudit(db, auditActor(actor), async (tx, audit) => {
     await lockReferenceList(tx);
-    if (await tx.referenceItem.findUnique({ where: { code: data.code } })) {
-      throw new DomainError("INVALID_DATA", "Ce code existe déjà.");
-    }
     const known = await tx.referenceItem.count({
       where: { id: { in: wanted }, kind: "TRAINING" },
     });
@@ -189,7 +186,39 @@ export async function createReferenceItem(
     }
     return row.id;
   });
+  return creation.catch((error: unknown) => {
+    // The only unique value typed by the user.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new DomainError("INVALID_DATA", "Ce code existe déjà.");
+    }
+    throw error;
+  });
 }
+
+/** What the edit dialog showed of an item. */
+export interface SeenReference {
+  label: string;
+  category: string;
+  validityMonths: number | null;
+  expiresEndOfYear: boolean;
+  forbiddenForMinors: boolean;
+  managedBy: string[];
+  active: boolean;
+  prerequisiteIds: string[];
+}
+
+/** Lists are compared whatever their order. */
+const fingerprint = (v: SeenReference) =>
+  JSON.stringify([
+    v.label,
+    v.category,
+    v.validityMonths,
+    v.expiresEndOfYear,
+    v.forbiddenForMinors,
+    [...v.managedBy].sort(),
+    v.active,
+    [...v.prerequisiteIds].sort(),
+  ]);
 
 /** Edits a reference item (`reference.manage`). Never deleted: `active` instead. */
 export async function updateReferenceItem(
@@ -205,6 +234,8 @@ export async function updateReferenceItem(
     managedBy: Profile[];
     active: boolean;
     prerequisiteIds: string[];
+    /** The page may be old: refused when the item is no longer as shown. */
+    seen?: SeenReference;
   },
 ): Promise<void> {
   authorize(actor, "reference.manage");
@@ -213,6 +244,16 @@ export async function updateReferenceItem(
   }
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     await lockReferenceList(tx);
+    if (input.seen) {
+      const now = await tx.referenceItem.findUniqueOrThrow({
+        where: { id: input.id },
+        include: { prerequisites: { select: { prerequisiteId: true } } },
+      });
+      const prerequisiteIds = now.prerequisites.map((p) => p.prerequisiteId);
+      if (fingerprint({ ...now, prerequisiteIds }) !== fingerprint(input.seen)) {
+        throw new DomainError("INVALID_DATA", "Cette formation a changé. Recharge la page.");
+      }
+    }
     await assertNoCycle(tx, input.id, input.prerequisiteIds);
     // No result is entered with the old validity while the lines are recomputed.
     await lockTrainings(tx, [input.id]);
@@ -1050,6 +1091,22 @@ export async function cancelTrainingWish(
     await lockPersons(tx, [seen.personId]);
     const before = await tx.trainingWish.findUnique({ where: { id: input.wishId } });
     if (!before || before.status === "CANCELLED" || before.status === "DONE") return;
+    // Registered since the page was shown: the request now follows that date.
+    const registered = await tx.trainingRecord.count({
+      where: {
+        personId: before.personId,
+        referenceId: before.referenceId,
+        result: "REGISTERED",
+        cancelledAt: null,
+        OR: [{ session: { cancelledAt: null } }, { sessionId: null, date: { not: null } }],
+      },
+    });
+    if (registered > 0) {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Cette personne vient d'être inscrite. Recharge la page.",
+      );
+    }
     const after = await tx.trainingWish.update({
       where: { id: before.id },
       data: { status: "CANCELLED", updatedById: actor.userId },

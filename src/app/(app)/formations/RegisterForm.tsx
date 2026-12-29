@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { UserMinus } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
@@ -31,6 +31,42 @@ export interface KnownDate {
   /** `AAAA-MM-JJ`. */
   day: string;
   label: string;
+  /** A course already started: never chosen unless picked. */
+  started: boolean;
+}
+
+interface Board {
+  /** Says what was done, at page level: the card used may be gone by then. */
+  announce: (text: string) => void;
+  /** Takes the focus back to that message. */
+  focus: () => void;
+}
+
+const BoardContext = createContext<Board>({ announce: () => undefined, focus: () => undefined });
+
+/** Around the cards of « À inscrire »: the confirmation stays when a card leaves. */
+export function RegisterBoard({ children }: { children: React.ReactNode }) {
+  const [message, setMessage] = useState("");
+  const status = useRef<HTMLParagraphElement>(null);
+  const [board] = useState<Board>(() => ({
+    announce: setMessage,
+    focus: () => status.current?.focus(),
+  }));
+  return (
+    <BoardContext value={board}>
+      <p
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        className={
+          message ? "rounded-inner bg-band px-4 py-3 text-body text-ink focus-ring" : "sr-only"
+        }
+      >
+        {message}
+      </p>
+      {children}
+    </BoardContext>
+  );
 }
 
 /** Why somebody is in « À inscrire », in plain words. */
@@ -52,7 +88,7 @@ export function needReasonText(reason: NeedReason): string {
     case "DATE_CANCELLED":
       return `Date du ${day} annulée`;
     case "EXPIRED":
-      return `Expirée depuis le ${day}`;
+      return `Expirée, valable jusqu'au ${day}`;
     case "EXPIRING":
       return `Expire le ${day}`;
   }
@@ -71,6 +107,8 @@ function RemoveWishDialog({
   others: NeedReason[];
 }) {
   const [open, setOpen] = useState(false);
+  const removed = useRef(false);
+  const board = useContext(BoardContext);
   const { pending, feedback, run, reset } = useFormAction<null>();
   return (
     <Dialog
@@ -91,6 +129,12 @@ function RemoveWishDialog({
         </Button>
       </DialogTrigger>
       <DialogContent
+        // The button that opened the dialog leaves with the request.
+        onCloseAutoFocus={(event) => {
+          if (!removed.current) return;
+          event.preventDefault();
+          board.focus();
+        }}
         title="Retirer la demande"
         description={`La demande de ${name} pour ${code} est retirée.`}
       >
@@ -112,6 +156,8 @@ function RemoveWishDialog({
               onClick={() => {
                 run(() => guarded(() => removeWishAction({ id: wishId })), {
                   onSuccess: () => {
+                    removed.current = true;
+                    board.announce(`La demande de ${name} pour ${code} est retirée.`);
                     setOpen(false);
                   },
                 });
@@ -127,24 +173,61 @@ function RemoveWishDialog({
 }
 
 const OTHER = "other";
-const keyOf = (date: KnownDate) => date.sessionId ?? date.day;
+
+/** The date picked. No session id when it had none yet. */
+type Choice = { day: string; sessionId: string | null } | typeof OTHER | null;
+
+const pick = (date: KnownDate): Choice => ({ day: date.day, sessionId: date.sessionId });
+const valueOf = (date: KnownDate) => `${date.day}|${date.sessionId ?? ""}`;
+
+/**
+ * The date picked among those offered now. It is found again once its session
+ * is created, and never replaced by another one.
+ */
+function resolve(dates: KnownDate[], choice: Choice): KnownDate | undefined {
+  if (choice === OTHER || choice === null) return undefined;
+  const sameDay = dates.filter((d) => d.day === choice.day);
+  return (
+    sameDay.find((d) => d.sessionId === choice.sessionId) ??
+    (choice.sessionId === null && sameDay.length === 1 ? sameDay[0] : undefined)
+  );
+}
+
+function firstChoice(dates: KnownDate[]): Choice {
+  if (dates.length === 0) return OTHER;
+  const next = dates.find((d) => !d.started);
+  return next ? pick(next) : null;
+}
 
 /** Who waits for one training: tick the people, pick a date, register them. */
 export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownDate[] }) {
-  const entry = useGroupEntry(undefined, (n) => `${peopleText(n)} inscrite${n > 1 ? "s" : ""}.`);
+  const board = useContext(BoardContext);
+  // Announced here, in the same pass as the save: the card may leave right after.
+  const entry = useGroupEntry(undefined, (n) => {
+    const text = `${peopleText(n)} inscrite${n > 1 ? "s" : ""}.`;
+    board.announce(text);
+    board.focus();
+    return text;
+  });
   const form = useMessageFocus(entry.message, !entry.pending);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [choice, setChoice] = useState<string | null>(null);
+  // Fixed once: a date added or started later does not move it.
+  const [choice, setChoice] = useState<Choice>(() => firstChoice(dates));
   const [day, setDay] = useState("");
   const [wrong, setWrong] = useState<Record<string, string[]>>({});
   const id = `reg-${group.referenceId}`;
-  // The first date to come unless another one is picked.
-  const known = choice === OTHER ? undefined : (dates.find((d) => keyOf(d) === choice) ?? dates[0]);
+  const known = resolve(dates, choice);
+  const gone =
+    choice !== OTHER && choice !== null && !known
+      ? `La date du ${formatDate(choice.day)} n'est plus proposée. Choisis une autre date.`
+      : undefined;
+  const chosenDay = choice === OTHER ? day : known?.day;
   // Somebody who left the list since is not sent.
   const personIds = group.people.map((p) => p.personId).filter((p) => ticked.has(p));
   const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
 
   const change = () => {
+    board.announce("");
     setWrong({});
     entry.reset();
   };
@@ -152,14 +235,15 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
     if (entry.pending) return;
     const refused = refusal({
       personIds: peopleError(personIds.length),
-      date: !known && !day ? "Choisis le jour." : null,
+      choice: choice !== OTHER && !known ? "Choisis une date." : null,
+      date: choice === OTHER && !day ? "Choisis le jour." : null,
     });
     if (refused && !refused.ok) {
       setWrong(refused.fieldErrors ?? {});
       entry.refuse(refused.error);
       return;
     }
-    setWrong({});
+    change();
     entry.submit(
       {
         referenceId: group.referenceId,
@@ -240,24 +324,30 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Date" htmlFor={`${id}-date`}>
+        <Field label="Date" htmlFor={`${id}-date`} error={errorOf("choice") ?? gone}>
           <Select
             id={`${id}-date`}
-            value={known ? keyOf(known) : OTHER}
+            value={choice === OTHER ? OTHER : known ? valueOf(known) : ""}
             onChange={(e) => {
-              setChoice(e.target.value);
+              const next = dates.find((d) => valueOf(d) === e.target.value);
+              setChoice(next ? pick(next) : OTHER);
               change();
             }}
           >
+            {choice !== OTHER && !known && (
+              <option value="" disabled>
+                Choisis une date
+              </option>
+            )}
             {dates.map((d) => (
-              <option key={keyOf(d)} value={keyOf(d)}>
+              <option key={valueOf(d)} value={valueOf(d)}>
                 {d.label}
               </option>
             ))}
             <option value={OTHER}>Autre date</option>
           </Select>
         </Field>
-        {!known && (
+        {choice === OTHER && (
           <Field label="Jour" htmlFor={`${id}-day`} error={errorOf("date")} required>
             <Input
               id={`${id}-day`}
@@ -276,12 +366,15 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
         {entry.warnings && (
           <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />
         )}
+        {/* A success is said at page level. */}
         <div data-message="">
-          <FormMessage feedback={entry.message} />
+          <FormMessage feedback={entry.message?.tone === "danger" ? entry.message : null} />
         </div>
         {!entry.warnings && (
           <Button className="w-full" loading={entry.pending} onClick={save}>
-            {personIds.length === 0 ? "Inscrire" : `Inscrire ${peopleText(personIds.length)}`}
+            {personIds.length === 0
+              ? "Inscrire"
+              : `Inscrire ${peopleText(personIds.length)}${chosenDay ? ` le ${formatDate(chosenDay)}` : ""}`}
           </Button>
         )}
       </StickyBar>

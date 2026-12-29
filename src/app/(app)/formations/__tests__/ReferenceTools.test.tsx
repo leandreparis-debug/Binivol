@@ -2,8 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { referenceFacts } from "@/lib/referenceFacts";
+import { newReferenceSchema, referenceSchema } from "@/lib/trainingForms";
 import type { ReferenceOption } from "@/server/services/trainings";
-import { AddTrainingDialog } from "../TeamTools";
+import { AddTrainingDialog, ReferenceEditor } from "../TeamTools";
 
 const actions = vi.hoisted(() => ({
   createReferenceAction: vi.fn(),
@@ -65,18 +66,24 @@ describe("« Ajouter une formation »", () => {
     return screen.getByRole("dialog");
   };
 
+  it("proposes no category", async () => {
+    const dialog = await open();
+    expect(within(dialog).getByLabelText(/^Catégorie/)).toHaveValue("");
+  });
+
   it("sends the new training", async () => {
     actions.createReferenceAction.mockResolvedValue({ ok: true, data: { id: "n" } });
     const dialog = await open();
     await userEvent.type(within(dialog).getByLabelText(/^Code/), "FICTIF");
     await userEvent.type(within(dialog).getByLabelText(/^Libellé/), "Formation fictive");
     await userEvent.type(within(dialog).getByLabelText(/Validité/), "24");
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Catégorie/), "Secours");
     await userEvent.click(within(dialog).getByRole("checkbox", { name: /PSC/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Ajouter" }));
     expect(actions.createReferenceAction).toHaveBeenCalledWith({
       code: "FICTIF",
       label: "Formation fictive",
-      category: "TRONC_COMMUN",
+      category: "SECOURS",
       validityMonths: "24",
       expiresEndOfYear: false,
       forbiddenForMinors: false,
@@ -89,5 +96,65 @@ describe("« Ajouter une formation »", () => {
     const dialog = await open();
     await userEvent.click(within(dialog).getByRole("button", { name: "Ajouter" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Ce code existe déjà.");
+  });
+});
+
+describe("what the actions ask", () => {
+  it("wants a category, in French", () => {
+    const parsed = newReferenceSchema.safeParse({
+      code: "FICTIF",
+      label: "Formation fictive",
+      category: "",
+      validityMonths: "",
+      expiresEndOfYear: false,
+      forbiddenForMinors: false,
+      prerequisiteIds: [],
+    });
+    expect(parsed.error?.issues.map((i) => i.message)).toEqual(["Choisis une catégorie."]);
+  });
+
+  it("wants the values the edit dialog showed", () => {
+    expect(Object.keys(referenceSchema.shape)).toContain("seen");
+  });
+});
+
+describe("« Modifier » a training", () => {
+  const item = { ...psc, validityMonths: 24 };
+
+  it("says what a change of validity does", async () => {
+    render(<ReferenceEditor item={item} all={[item]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifier PSC" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Changer la validité recalcule les formations obtenues, et qui est dans À inscrire.",
+    );
+  });
+
+  it("sends the values seen when it was opened", async () => {
+    actions.updateReferenceAction.mockResolvedValue({
+      ok: false,
+      error: "Cette formation a changé. Recharge la page.",
+    });
+    const view = render(<ReferenceEditor item={item} all={[item]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifier PSC" }));
+    const changed = { ...item, validityMonths: 36 };
+    view.rerender(<ReferenceEditor item={changed} all={[changed]} />);
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    expect(actions.updateReferenceAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        validityMonths: "24",
+        seen: {
+          label: "Premiers secours citoyen",
+          category: "SECOURS",
+          validityMonths: 24,
+          expiresEndOfYear: false,
+          forbiddenForMinors: false,
+          managedBy: [],
+          active: true,
+          prerequisiteIds: [],
+        },
+      }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Cette formation a changé.");
   });
 });

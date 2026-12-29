@@ -123,6 +123,30 @@ describe("add a training to the reference list", () => {
   });
 });
 
+describe("edit a training from a page out of date", () => {
+  it("is refused, and accepted from a fresh one", async () => {
+    const id = await createReferenceItem(db, actor, { ...item, code: "FICTIF_VU" });
+    const seen = {
+      label: item.label,
+      category: item.category,
+      validityMonths: 24,
+      expiresEndOfYear: false,
+      forbiddenForMinors: false,
+      managedBy: [],
+      active: true,
+      prerequisiteIds: [] as string[],
+    };
+    const edit = { id, ...seen, validityMonths: 36 };
+    await updateReferenceItem(db, actor, { ...edit, seen });
+
+    for (const stale of [seen, { ...seen, validityMonths: 36, prerequisiteIds: ["x"] }])
+      await expect(
+        updateReferenceItem(db, actor, { ...edit, validityMonths: 12, seen: stale }),
+      ).rejects.toThrow("Cette formation a changé. Recharge la page.");
+    expect(await ref("FICTIF_VU")).toMatchObject({ validityMonths: 36 });
+  });
+});
+
 describe("« À inscrire »", () => {
   it("registering two people on a free date takes both out of the list", async () => {
     const { referenceId, people } = await twoRequests("FICTIF_DATE");
@@ -167,6 +191,54 @@ describe("« À inscrire »", () => {
     expect(await db.trainingWish.findUniqueOrThrow({ where: { id: wishId } })).toMatchObject({
       status: "DONE",
     });
+  });
+
+  it("refuses to remove the request of somebody just registered", async () => {
+    const { referenceId, people, wishIds } = await twoRequests("FICTIF_VIENT");
+    const [wishId = ""] = wishIds;
+    const input = {
+      referenceId,
+      date: new Date("2027-01-12T00:00:00.000Z"),
+      result: "REGISTERED" as const,
+      personIds: [people[0]?.id ?? ""],
+    };
+    const first = await recordTrainingGroup(db, actor, input, day);
+    if (!first.saved)
+      await recordTrainingGroup(db, actor, { ...input, acceptedWarnings: first.warningsKey }, day);
+
+    await expect(cancelTrainingWish(db, actor, { wishId }, day)).rejects.toThrow(
+      "Cette personne vient d'être inscrite. Recharge la page.",
+    );
+    expect(await db.trainingWish.findUniqueOrThrow({ where: { id: wishId } })).toMatchObject({
+      status: "SCHEDULED",
+    });
+  });
+
+  it("removes a scheduled request that has no registration left", async () => {
+    const { wishIds } = await twoRequests("FICTIF_PLANIFIE");
+    const [wishId = ""] = wishIds;
+    await db.trainingWish.update({ where: { id: wishId }, data: { status: "SCHEDULED" } });
+    await cancelTrainingWish(db, actor, { wishId }, day);
+    expect(await db.trainingWish.findUniqueOrThrow({ where: { id: wishId } })).toMatchObject({
+      status: "CANCELLED",
+    });
+  });
+
+  it("keeps in the list somebody who has a second reason", async () => {
+    const { referenceId, people, wishIds } = await twoRequests("FICTIF_SECOND");
+    const [wishId = ""] = wishIds;
+    const personId = people[0]?.id ?? "";
+    await db.trainingRecord.create({
+      data: {
+        personId,
+        referenceId,
+        result: "ABSENT",
+        date: new Date("2026-10-01T00:00:00.000Z"),
+      },
+    });
+    await cancelTrainingWish(db, actor, { wishId }, day);
+    const left = (await waitingFor(referenceId)).find((p) => p.personId === personId);
+    expect(left?.reasons.map((r) => r.kind)).toEqual(["ABSENT"]);
   });
 
   it("refuses an unknown request", async () => {

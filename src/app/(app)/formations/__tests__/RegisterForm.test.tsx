@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
-import { needReasonText, RegisterForm } from "../RegisterForm";
+import { needReasonText, RegisterBoard, RegisterForm, type KnownDate } from "../RegisterForm";
 
 const actions = vi.hoisted(() => ({ recordGroupAction: vi.fn(), removeWishAction: vi.fn() }));
 vi.mock("../actions", () => actions);
@@ -46,7 +46,13 @@ const group: NeedGroup = {
     },
   ],
 };
-const dates = [{ sessionId: "s1", day: "2027-01-12", label: "12/01/2027, Local" }];
+const date = (sessionId: string | null, day: string, started = false): KnownDate => ({
+  sessionId,
+  day,
+  label: day,
+  started,
+});
+const dates = [date("s1", "2027-01-12")];
 const saved = { ok: true, data: { saved: true, recordIds: ["a", "b"], warnings: [] } };
 
 const box = (name: string) => screen.getByRole("checkbox", { name: new RegExp(name) });
@@ -54,6 +60,12 @@ const row = (name: string) => box(name).closest("li") as HTMLElement;
 const submit = () => userEvent.click(screen.getByRole("button", { name: /^Inscrire/ }));
 /** What is read out as wrong: the field, and that nothing was saved. */
 const alerts = () => screen.getAllByRole("alert").map((a) => a.textContent);
+
+const page = (known: KnownDate[], card = true) => (
+  <RegisterBoard>{card && <RegisterForm group={group} dates={known} />}</RegisterBoard>
+);
+const dateField = () => screen.getByLabelText<HTMLSelectElement>("Date");
+const chosenDay = () => dateField().selectedOptions[0]?.textContent;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -68,7 +80,7 @@ describe("why somebody is in « À inscrire »", () => {
       FAILED: [{ kind: "FAILED", at }, "Pas obtenue le 12/11/2026"],
       ABSENT: [{ kind: "ABSENT", at }, "Absence le 12/11/2026"],
       DATE_CANCELLED: [{ kind: "DATE_CANCELLED", at }, "Date du 12/11/2026 annulée"],
-      EXPIRED: [{ kind: "EXPIRED", at }, "Expirée depuis le 12/11/2026"],
+      EXPIRED: [{ kind: "EXPIRED", at }, "Expirée, valable jusqu'au 12/11/2026"],
       EXPIRING: [{ kind: "EXPIRING", at }, "Expire le 12/11/2026"],
       NO_DATE: [{ kind: "NO_DATE" }, "Inscription sans date"],
     };
@@ -89,14 +101,14 @@ describe("why somebody is in « À inscrire »", () => {
   it("shows every reason of each person", () => {
     render(<RegisterForm group={group} dates={dates} />);
     expect(row("Alice")).toHaveTextContent("Demande du 12/11/2026");
-    expect(row("Alice")).toHaveTextContent("Expirée depuis le 12/11/2026");
+    expect(row("Alice")).toHaveTextContent("Expirée, valable jusqu'au 12/11/2026");
     expect(document.body.textContent).not.toMatch(/\bplaces?\b|stagiaire|·|→/i);
   });
 });
 
 describe("register from « À inscrire »", () => {
   it("registers the ticked people on a known date", async () => {
-    render(<RegisterForm group={group} dates={dates} />);
+    render(page(dates));
     await userEvent.click(box("Alice"));
     await userEvent.click(box("Noa"));
     await submit();
@@ -172,6 +184,107 @@ describe("register from « À inscrire »", () => {
   });
 });
 
+describe("the chosen date never changes by itself", () => {
+  const later = date("s2", "2027-02-20");
+  const known = [date(null, "2027-01-12"), later];
+  const tick = () => userEvent.click(box("Alice"));
+
+  it("is named by the button", async () => {
+    render(page(known));
+    await tick();
+    expect(screen.getByRole("button", { name: "Inscrire 1 personne le 12/01/2027" })).toBeEnabled();
+  });
+
+  it("stays when its session is created meanwhile", async () => {
+    const view = render(page([date("s0", "2027-01-05"), ...known]));
+    await userEvent.selectOptions(dateField(), "2027-01-12");
+    await tick();
+    view.rerender(page([date("s0", "2027-01-05"), date("s9", "2027-01-12"), later]));
+    expect(chosenDay()).toBe("2027-01-12");
+    await submit();
+    expect(actions.recordGroupAction).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "s9", date: "" }),
+    );
+  });
+
+  it("is asked again when it is cancelled, ticks kept", async () => {
+    const view = render(page(known));
+    await tick();
+    view.rerender(page([later]));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La date du 12/01/2027 n'est plus proposée. Choisis une autre date.",
+    );
+    expect(box("Alice")).toBeChecked();
+    expect(screen.getByRole("button", { name: "Inscrire 1 personne" })).toBeEnabled();
+    await submit();
+    expect(actions.recordGroupAction).not.toHaveBeenCalled();
+    await userEvent.selectOptions(dateField(), "2027-02-20");
+    await submit();
+    expect(actions.recordGroupAction).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "s2" }),
+    );
+  });
+
+  it("stays when an earlier date is added", () => {
+    const view = render(page(known));
+    view.rerender(page([date("s0", "2027-01-02"), ...known]));
+    expect(chosenDay()).toBe("2027-01-12");
+  });
+
+  it("tells two dates of the same day apart", async () => {
+    render(page([date("s1", "2027-01-12"), date("s3", "2027-01-12")]));
+    await userEvent.selectOptions(dateField(), "2027-01-12|s3");
+    await tick();
+    await submit();
+    expect(actions.recordGroupAction).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "s3" }),
+    );
+  });
+
+  it("is not a course already started unless picked", () => {
+    render(page([date("s0", "2026-12-01", true), date("s2", "2027-02-20")]));
+    expect(chosenDay()).toBe("2027-02-20");
+  });
+
+  it("is asked when only started courses are known", async () => {
+    render(page([date("s0", "2026-12-01", true)]));
+    expect(chosenDay()).toBe("Choisis une date");
+    await tick();
+    await submit();
+    expect(actions.recordGroupAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("the confirmation outlives the card", () => {
+  it("is read at page level after the last people are registered", async () => {
+    const view = render(page(dates));
+    await userEvent.click(box("Alice"));
+    await submit();
+    await screen.findByText("2 personnes inscrites.");
+    view.rerender(page(dates, false));
+    expect(screen.getByRole("status")).toHaveTextContent("2 personnes inscrites.");
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
+
+  it("is read at page level after a request is removed", async () => {
+    const view = render(page(dates));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retirer la demande de Noa Fictive" }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retirer la demande" }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveFocus();
+    });
+    view.rerender(page(dates, false));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "La demande de Noa Fictive pour PSE1 est retirée.",
+    );
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
+});
+
 describe("« Retirer la demande »", () => {
   const removeName = (name: string) => ({ name: `Retirer la demande de ${name}` });
   const button = (name: string) => screen.queryByRole("button", removeName(name));
@@ -188,7 +301,7 @@ describe("« Retirer la demande »", () => {
     await open("Alice Fictive");
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent(
-      "Alice Fictive reste dans À inscrire : Expirée depuis le 12/11/2026.",
+      "Alice Fictive reste dans À inscrire : Expirée, valable jusqu'au 12/11/2026.",
     );
     expect(actions.removeWishAction).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Retirer la demande" }));
