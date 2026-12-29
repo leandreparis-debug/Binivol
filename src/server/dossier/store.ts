@@ -19,6 +19,7 @@ import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { newStorageKey, StorageUnavailableError, type StorageService } from "../storage";
 import {
+  activitiesToday,
   buildComparison,
   EMERGENCY_KEYS,
   LIST_KEYS,
@@ -495,17 +496,13 @@ function isoToDay(value: string | undefined): Date | null {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
-/** The label offered today for a wished activity, only to compare it: it is never stored. */
-function activityToday(label: string): string {
-  return modernizeDraft({ crf: { activities: [label.trim()] } }).crf?.activities?.[0] ?? label;
-}
-
 /**
  * Writes the chosen fields of the submitted dossier into the person's page,
  * in **one audited transaction**: identity and contact (`persons`), birth and
  * address (`person_sensitive`), the first person to notify, and the lists
- * (new items added, nothing removed). The declared NIVOL and CRF e-mail are
- * never written (step 9). The caller authorised `dossier.manage`.
+ * (new items added, a missing level completed, nothing removed). The declared
+ * NIVOL and CRF e-mail are never written (step 9). The caller authorised
+ * `dossier.manage`.
  */
 export async function applyDossier(
   db: DbOrTx,
@@ -654,7 +651,19 @@ export async function applyDossier(
         where: { personId: input.personId, archivedAt: null },
       });
       for (const s of p.skills ?? []) {
-        if (existing.some((x) => same(x.label, s.label))) continue;
+        const known = existing.filter((x) => same(x.label, s.label));
+        const [undeclared] = known;
+        // A level is completed, never replaced.
+        if (s.level && undeclared && known.every((x) => !x.levelDeclared)) {
+          const after = await tx.personSkill.update({
+            where: { id: undeclared.id },
+            data: { level: s.level, levelDeclared: true, updatedById: actor.userId },
+          });
+          audit.updated("PersonSkill", undeclared.id, undeclared, after);
+          existing.push(after);
+          written += 1;
+        }
+        if (known.length > 0) continue;
         const row = await tx.personSkill.create({
           data: {
             personId: input.personId,
@@ -665,6 +674,7 @@ export async function applyDossier(
             ...who,
           },
         });
+        existing.push(row);
         audit.created("PersonSkill", row.id, row);
         written += 1;
       }
@@ -674,7 +684,19 @@ export async function applyDossier(
         where: { personId: input.personId, archivedAt: null },
       });
       for (const l of p.languages ?? []) {
-        if (existing.some((x) => same(x.label, l.label))) continue;
+        const known = existing.filter((x) => same(x.label, l.label));
+        const [undeclared] = known;
+        // A level is completed, never replaced.
+        if (l.level && undeclared && known.every((x) => !x.levelDeclared)) {
+          const after = await tx.personLanguage.update({
+            where: { id: undeclared.id },
+            data: { level: l.level, levelDeclared: true, updatedById: actor.userId },
+          });
+          audit.updated("PersonLanguage", undeclared.id, undeclared, after);
+          existing.push(after);
+          written += 1;
+        }
+        if (known.length > 0) continue;
         const row = await tx.personLanguage.create({
           data: {
             personId: input.personId,
@@ -684,6 +706,7 @@ export async function applyDossier(
             ...who,
           },
         });
+        existing.push(row);
         audit.created("PersonLanguage", row.id, row);
         written += 1;
       }
@@ -738,7 +761,8 @@ export async function applyDossier(
         where: { personId: input.personId },
       });
       for (const label of data.crf?.activities ?? []) {
-        if (existing.some((x) => same(activityToday(x.label), activityToday(label)))) continue;
+        const [today = label] = activitiesToday([label]);
+        if (activitiesToday(existing.map((x) => x.label)).some((x) => same(x, today))) continue;
         const row = await tx.personWishedActivity.create({
           data: { personId: input.personId, label, ...who },
         });

@@ -1,5 +1,5 @@
 import { diplomaPdfText } from "@/lib/diplomas";
-import type { DossierDraft } from "@/lib/dossierSchema";
+import { modernizeDraft, type DossierDraft } from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
 
 /**
@@ -241,6 +241,12 @@ function groupOf(k: ReportKey | InfoKey): string {
   return "Pour information";
 }
 
+/** Wished activities under the labels offered today, only to compare them: never stored nor shown. */
+export function activitiesToday(labels: readonly string[]): string[] {
+  const activities = labels.map((label) => label.trim());
+  return modernizeDraft({ crf: { activities } }).crf?.activities ?? [];
+}
+
 /** Builds the review table. `nivolHolder` names the page already holding the declared NIVOL. */
 export function buildComparison(
   draft: DossierDraft,
@@ -258,6 +264,13 @@ export function buildComparison(
   const rows: ComparisonRow[] = REPORT_KEYS.map((k) => {
     const cur = currentOf(k);
     const prop = proposed[k];
+    const [was, now]: [string | null, string | null] =
+      k === "activities"
+        ? [
+            listText(activitiesToday(current.lists.activities)),
+            listText(activitiesToday(draft.crf?.activities ?? [])),
+          ]
+        : [cur, prop];
     const target: ReportTarget = (PERSON_KEYS as readonly string[]).includes(k)
       ? "person"
       : (SENSITIVE_KEYS as readonly string[]).includes(k)
@@ -271,7 +284,7 @@ export function buildComparison(
       label: LABELS[k],
       current: cur,
       proposed: prop,
-      differs: prop !== null && key(prop) !== key(cur),
+      differs: prop !== null && key(now) !== key(was),
       defaultChecked: prop !== null && cur === null,
       reportable: prop !== null,
       target,

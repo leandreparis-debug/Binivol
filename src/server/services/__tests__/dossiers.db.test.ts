@@ -560,6 +560,76 @@ describe("draft, submission and review", () => {
     expect(overview.languages).toMatchObject([{ label: "Anglais", level: "NOTIONS" }]);
   });
 
+  it("gives its level to an undeclared item, never over a declared one", async () => {
+    const { personId } = await confirmedCandidate();
+    const held = { personId, updatedById: null };
+    const skill = await db.personSkill.create({
+      data: { ...held, label: "Cuisine", level: "BEGINNER", levelDeclared: false },
+    });
+    await db.personSkill.create({ data: { ...held, label: "Dessin", level: "CONFIRMED" } });
+    const language = await db.personLanguage.create({
+      data: { ...held, label: "Anglais", level: "NOTIONS", levelDeclared: false },
+    });
+    await db.personLanguage.create({ data: { ...held, label: "Arabe", level: "BILINGUAL" } });
+    const profile: DossierDraft["profile"] = {
+      skills: [
+        { label: "cuisine", level: "EXPERT" },
+        { label: "Dessin", level: "BEGINNER" },
+      ],
+      languages: [
+        { label: "Anglais", level: "NOTIONS" },
+        { label: "Arabe", level: "FLUENT" },
+      ],
+    };
+    expect(await report(personId, 3, { profile }, ["skills", "languages"])).toBe(2);
+    const overview = await overviewOf(personId);
+    expect(overview.skills).toEqual([
+      { id: skill.id, label: "Cuisine", level: "EXPERT" },
+      expect.objectContaining({ label: "Dessin", level: "CONFIRMED" }),
+    ]);
+    expect(overview.languages).toEqual([
+      { id: language.id, label: "Anglais", level: "NOTIONS" },
+      expect.objectContaining({ label: "Arabe", level: "BILINGUAL" }),
+    ]);
+    const audit = await db.auditLog.findMany({
+      where: { entityId: { in: [skill.id, language.id] }, field: "levelDeclared" },
+    });
+    expect(audit.map((a) => [a.entity, a.oldValue, a.newValue]).sort()).toEqual([
+      ["PersonLanguage", false, true],
+      ["PersonSkill", false, true],
+    ]);
+  });
+
+  it("reported twice, an item without a level is written once and stays undeclared", async () => {
+    const { personId } = await confirmedCandidate();
+    const profile = { skills: [{ label: "Cuisine" }], languages: [{ label: "Anglais" }] };
+    expect(await report(personId, 4, { profile }, ["skills", "languages"])).toBe(2);
+    const { id: submissionId } = await db.dossierSubmission.findFirstOrThrow({
+      where: { personId },
+    });
+    expect(
+      await applyDossier(db, who("diamant"), {
+        personId,
+        submissionId,
+        keys: ["skills", "languages"],
+      }),
+    ).toBe(0);
+    const where = { personId };
+    expect(await db.personSkill.findMany({ where })).toMatchObject([{ levelDeclared: false }]);
+    expect(await db.personLanguage.findMany({ where })).toMatchObject([{ levelDeclared: false }]);
+  });
+
+  it("an item typed twice in the dossier is written once", async () => {
+    const { personId } = await confirmedCandidate();
+    const profile = {
+      skills: [{ label: "Cuisine" }, { label: " cuisine" }],
+      languages: [{ label: "Anglais" }, { label: "Anglais" }],
+    };
+    expect(await report(personId, 4, { profile }, ["skills", "languages"])).toBe(2);
+    expect(await db.personSkill.count({ where: { personId } })).toBe(1);
+    expect(await db.personLanguage.count({ where: { personId } })).toBe(1);
+  });
+
   it.each([
     ["Secourisme (postes de secours)", "Secourisme"],
     ["Urgence et réponse aux crises", "Urgence et crises"],
