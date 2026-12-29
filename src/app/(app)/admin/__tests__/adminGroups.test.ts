@@ -8,7 +8,7 @@ import { ADMIN_GROUPS, adminGroups } from "../adminGroups";
 const labels = (groups: ReturnType<typeof adminGroups>) =>
   groups.map((group) => [group.title, group.pages.map((page) => page.label)]);
 
-it("shows the three groups to TOPAZE, sent e-mails in log mode only", () => {
+it("shows the three groups, sent e-mails in log mode only", () => {
   const topaze = { profiles: new Set(["TOPAZE"] as const) };
   expect(labels(adminGroups(topaze, "log"))).toEqual([
     [
@@ -21,12 +21,12 @@ it("shows the three groups to TOPAZE, sent e-mails in log mode only", () => {
   expect(labels(adminGroups(topaze, "smtp")).at(-1)).toEqual(["Contrôle", ["Journaux"]]);
 });
 
-it.each(ALL_PROFILES.filter((profile) => profile !== "TOPAZE"))(
-  "gives %s no line, so neither link nor page",
-  (profile) => {
-    expect(adminGroups({ profiles: new Set([profile]) }, "log")).toEqual([]);
-  },
-);
+it("gives every account the same lines, even without a function", () => {
+  const all = adminGroups({ profiles: new Set(["TOPAZE"] as const) }, "log");
+  expect(adminGroups({ profiles: new Set() }, "log")).toEqual(all);
+  for (const profile of ALL_PROFILES)
+    expect(adminGroups({ profiles: new Set([profile]) }, "log"), profile).toEqual(all);
+});
 
 it("asks for each page the action that the page itself checks; each leads back to /admin", () => {
   for (const { href, access } of ADMIN_GROUPS.flatMap((group) => group.pages)) {

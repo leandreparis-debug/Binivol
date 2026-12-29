@@ -2,7 +2,8 @@ import { Prisma } from "@/generated/prisma/client";
 import type { Perimeter, Profile } from "@/generated/prisma/enums";
 import type { PolicyAction } from "@/lib/actions";
 import { addMonthsUtc } from "../reference";
-import { MATRIX, PROFILE_PERIMETER, type ActionRule, type Condition } from "./matrix";
+import { grantConcerns } from "./can";
+import { ALL_PROFILES, ANY, MATRIX, PROFILE_PERIMETER, type ActionRule } from "./matrix";
 import type { Actor } from "./types";
 
 /**
@@ -85,30 +86,38 @@ export function relevesOfSql(profile: Profile, ctx: VisibilityContext): Prisma.S
   return Prisma.sql`(${NOT_ARCHIVED} AND ${NOT_CANDIDATE} AND ${perimeterSql(perimeter, ctx.day)})`;
 }
 
-function conditionSql(condition: Condition, profile: Profile, ctx: VisibilityContext): Prisma.Sql {
-  switch (condition) {
-    case "always":
-      return TRUE;
-    case "notArchived":
-      return NOT_ARCHIVED;
-    case "notArchivedNotCandidate":
-      return Prisma.sql`(${NOT_ARCHIVED} AND ${NOT_CANDIDATE})`;
-    case "inScope":
-      return relevesOfSql(profile, ctx);
-    case "managedFunctionInScope":
-    // Needs a function: never true for a person alone. The « À faire » rules
-    // are not about persons (see `todoVisibleSql`).
-    case "todoParticipant":
-    case "todoManager":
-    case "projectOwner":
-      return FALSE;
+/**
+ * Mirror of `evaluate(rule, actor, { person })` for one rule. `visibleSql()`
+ * calls it with the rule of the matrix; exported so that a test proves that a
+ * restriction put back in the matrix also applies in SQL.
+ */
+export function ruleSql(
+  rule: ActionRule,
+  actor: Pick<Actor, "profiles">,
+  ctx: VisibilityContext,
+): Prisma.Sql {
+  const parts: Prisma.Sql[] = [];
+  for (const grant of rule.grants) {
+    if (!grantConcerns(grant, actor)) continue;
+    switch (grant.when) {
+      case "always":
+        return TRUE;
+      case "inScope": {
+        const profiles = grant.profiles === ANY ? ALL_PROFILES : grant.profiles;
+        for (const p of profiles) if (actor.profiles.has(p)) parts.push(relevesOfSql(p, ctx));
+        break;
+      }
+      case "todoShared":
+        // Not about a person (see `todoVisibleSql`): never true here.
+        break;
+    }
   }
+  return parts.length === 0 ? FALSE : Prisma.sql`(${Prisma.join(parts, " OR ")})`;
 }
 
 /**
  * SQL condition on `persons p` that is true exactly for the people on whom
- * `can(actor, action, { person })` is allowed. Profiles add up (OR); a grant
- * with condition `always` short-circuits to TRUE.
+ * `can(actor, action, { person })` is allowed.
  *
  * @throws {Error} for an action that does not target a person.
  * @example
@@ -122,15 +131,7 @@ export function visibleSql(
 ): Prisma.Sql {
   const rule: ActionRule = MATRIX[action];
   if (rule.target !== "person") throw new Error(`${action} ne porte pas sur une personne.`);
-  const parts: Prisma.Sql[] = [];
-  for (const grant of rule.grants) {
-    for (const profile of grant.profiles) {
-      if (!actor.profiles.has(profile)) continue;
-      if (grant.when === "always") return TRUE;
-      parts.push(conditionSql(grant.when, profile, ctx));
-    }
-  }
-  return parts.length === 0 ? FALSE : Prisma.sql`(${Prisma.join(parts, " OR ")})`;
+  return ruleSql(rule, actor, ctx);
 }
 
 /** Mirror of `personPageAccess() !== null`: the person page opens (full or reduced). */
@@ -148,21 +149,18 @@ export function directoryVisibilitySql(
 
 /**
  * « À faire » (step 16): SQL condition on `todos t` true exactly for the tasks
- * the user takes part in — mirror of `can(actor, "todo.read", { todo })`:
- * author, active assignee, or active member of the task's project. The same
- * for every profile (no TOPAZE override). Archived tasks are filtered by the
- * caller. Tested against `can()` on the seed (`todos.db.test.ts`).
+ * the user may see — mirror of `can(actor, "todo.read", { todo })`: hers, and
+ * every task that is not private (`isPrivateTodo`), that is in a project or
+ * with an active assignee other than its author. Archived tasks are filtered
+ * by the caller. Tested against `can()` on the seed (`todos.db.test.ts`).
  */
 export function todoVisibleSql(userId: string): Prisma.Sql {
   return Prisma.sql`(
     t.owner_id = ${userId}
+    OR t.project_id IS NOT NULL
     OR EXISTS (
       SELECT 1 FROM todo_assignees ta
-      WHERE ta.todo_id = t.id AND ta.user_id = ${userId} AND ta.removed_at IS NULL
+      WHERE ta.todo_id = t.id AND ta.user_id <> t.owner_id AND ta.removed_at IS NULL
     )
-    OR (t.project_id IS NOT NULL AND EXISTS (
-      SELECT 1 FROM todo_project_members pm
-      WHERE pm.project_id = t.project_id AND pm.user_id = ${userId} AND pm.removed_at IS NULL
-    ))
   )`;
 }

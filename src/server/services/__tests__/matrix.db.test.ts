@@ -1,8 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { can, ForbiddenError } from "@/server/policy/can";
-import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { matrixCellDetail, matrixView } from "@/server/services/matrix";
 import {
@@ -33,31 +31,16 @@ beforeAll(async () => {
 }, 180_000);
 
 describe("matrix: editable cells", () => {
-  it.each(["topaze", "action", "laser", "format", "format-gp", "diamant"])(
-    "%s: a row is editable exactly when can() allows training.write on the person",
-    async (key) => {
-      const actor = who(key);
+  it("every account, even without a function, sees the same rows and may edit them all", async () => {
+    const reference = await matrixView(db, who("topaze"), { category: null }, day);
+    expect(reference.rows.length).toBeGreaterThan(0);
+    expect(reference.rows.every((r) => r.canWrite)).toBe(true);
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    for (const actor of [...Object.values(actors), noFunction]) {
       const view = await matrixView(db, actor, { category: null }, day);
-      const facts = await loadPersonFactsMany(
-        db,
-        view.rows.map((r) => r.id),
-        day,
-      );
-      for (const row of view.rows) {
-        const person = facts.get(row.id);
-        if (!person) throw new Error(row.id);
-        expect(row.canWrite, `${key} ${row.ref}`).toBe(
-          can(actor, "training.write", { person }).allowed,
-        );
-      }
-      if (key === "topaze" || key === "format") {
-        expect(view.rows.length).toBeGreaterThan(0);
-        expect(view.rows.every((r) => r.canWrite)).toBe(true);
-      }
-      if (key === "action" || key === "laser")
-        expect(view.rows.some((r) => r.canWrite)).toBe(false);
-    },
-  );
+      expect(view.rows).toEqual(reference.rows);
+    }
+  });
 });
 
 describe("matrix: the lines of a cell", () => {
@@ -128,36 +111,43 @@ describe("matrix: the lines of a cell", () => {
     expect(new Set(audit.map((a) => a.action))).toEqual(new Set(["CREATE", "UPDATE", "CANCEL"]));
   });
 
-  it("reads a cell with training.read, writes only with training.write", async () => {
+  it("ACTION reads, adds and cancels a line like everybody", async () => {
     const view = await matrixView(db, who("action"), { category: null }, day);
     const row = view.rows[0];
-    if (!row) throw new Error("ACTION sees nobody");
+    if (!row) throw new Error("nobody");
     const pse = await db.referenceItem.findUniqueOrThrow({ where: { code: "PSE" } });
     const cell = { personId: row.id, referenceId: pse.id };
     const detail = await matrixCellDetail(db, who("action"), cell, day);
-    expect(detail.canWrite).toBe(false);
-    await expect(
-      recordTrainingGroup(
+    expect(detail).toEqual(await matrixCellDetail(db, who("format"), cell, day));
+    expect(detail.canWrite).toBe(true);
+    const input = {
+      referenceId: pse.id,
+      date: day,
+      result: "PASSED" as const,
+      personIds: [row.id],
+    };
+    let added = await recordTrainingGroup(db, who("action"), input, day);
+    if (!added.saved) {
+      added = await recordTrainingGroup(
         db,
         who("action"),
-        { referenceId: pse.id, date: day, result: "PASSED", personIds: [row.id] },
+        { ...input, acceptedWarnings: added.warningsKey },
         day,
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    const line = detail.records[0];
-    if (line) {
-      await expect(
-        cancelTrainingRecord(db, who("action"), { recordId: line.id, reason: "Essai" }, day),
-      ).rejects.toBeInstanceOf(ForbiddenError);
+      );
     }
+    if (!added.saved) throw new Error("not saved");
+    const [recordId] = added.recordIds;
+    if (!recordId) throw new Error("no id");
+    await cancelTrainingRecord(db, who("action"), { recordId, reason: "Essai" }, day);
+    const line = await db.trainingRecord.findUniqueOrThrow({ where: { id: recordId } });
+    expect(line.cancelReason).toBe("Essai");
   });
 
-  it("refuses a person outside training.read, and a function instead of a training", async () => {
+  it("opens the cell of a candidate, refuses a function instead of a training", async () => {
     const candidate = await db.person.findFirstOrThrow({ where: { status: "CANDIDATE" } });
     const pse = await db.referenceItem.findUniqueOrThrow({ where: { code: "PSE" } });
-    await expect(
-      matrixCellDetail(db, who("format"), { personId: candidate.id, referenceId: pse.id }, day),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    const cell = { personId: candidate.id, referenceId: pse.id };
+    expect((await matrixCellDetail(db, who("format"), cell, day)).canWrite).toBe(true);
     const someone = (await matrixView(db, who("topaze"), { category: null }, day)).rows[0];
     const fn = await db.referenceItem.findUniqueOrThrow({ where: { code: "CHEF_PAPS" } });
     await expect(

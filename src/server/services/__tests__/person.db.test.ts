@@ -63,39 +63,32 @@ describe("lookupPerson", () => {
     expect(await lookupPerson(db, who("topaze"), "../etc")).toEqual({ status: "notFound" });
   });
 
-  it("hides a candidate from ACTION (notFound), and shows her to DIAMANT", async () => {
-    const candidate = await db.person.findFirstOrThrow({ where: { status: "CANDIDATE" } });
-    expect(await lookupPerson(db, who("action"), candidate.ref)).toEqual({ status: "notFound" });
-    expect((await lookupPerson(db, who("diamant"), candidate.ref.toLowerCase())).status).toBe("ok");
-  });
-
-  it("is forbidden for a person visible in the directory but out of scope", async () => {
-    const people = await db.person.findMany({
-      where: { status: "ACTIVE" },
-      select: { id: true, ref: true },
-    });
-    let checked = 0;
-    for (const p of people) {
-      const f = await facts(p.id);
-      if (can(who("format-gp"), "person.full.read", { person: f }).allowed) continue;
-      const result = await lookupPerson(db, who("format-gp"), p.ref);
-      expect(result.status).toBe("forbidden");
-      checked += 1;
+  it("opens the full page of anybody, for every account even without a function", async () => {
+    const people = await db.person.findMany({ select: { id: true, ref: true } });
+    expect(people).toHaveLength(62);
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    for (const actor of [who("format"), who("format-gp"), noFunction]) {
+      for (const p of people) {
+        expect(await lookupPerson(db, actor, p.ref)).toMatchObject({
+          status: "ok",
+          personId: p.id,
+          access: "full",
+        });
+      }
     }
-    expect(checked).toBeGreaterThan(0);
+    const [first] = people;
+    if (!first) throw new Error("nobody");
+    expect((await lookupPerson(db, noFunction, first.ref.toLowerCase())).status).toBe("ok");
   });
 });
 
-describe("reduced person page (FORMAT)", () => {
-  it("opens with training.read only, header limited to the directory fields", async () => {
+describe("reduced header", () => {
+  it("is limited to the directory fields", async () => {
     const person = await db.person.findFirstOrThrow({
       where: { status: "ACTIVE" },
       orderBy: { ref: "asc" },
     });
-    const lookup = await lookupPerson(db, who("format"), person.ref);
-    expect(lookup).toMatchObject({ status: "ok", access: "trainings" });
-    if (lookup.status !== "ok") throw new Error("lookup");
-    const reduced = await personReducedHeader(db, who("format"), lookup.personId, lookup.facts);
+    const reduced = await personReducedHeader(db, who("format"), person.id, await facts(person.id));
     expect(Object.keys(reduced.person).sort()).toEqual(
       [
         "email",
@@ -111,34 +104,6 @@ describe("reduced person page (FORMAT)", () => {
         "view",
       ].sort(),
     );
-    // No full header, no other tab, no sensitive data for FORMAT.
-    await expect(
-      personHeader(db, who("format"), lookup.personId, lookup.facts, day),
-    ).rejects.toThrow();
-    await expect(
-      personOverview(db, who("format"), lookup.personId, lookup.facts, 60, day),
-    ).rejects.toThrow();
-    await expect(
-      personAppointments(db, who("format"), lookup.personId, lookup.facts, day),
-    ).rejects.toThrow();
-    await expect(timelineOf(db, who("format"), lookup.personId, lookup.facts)).rejects.toThrow();
-    await expect(
-      readPersonSensitive(db, who("format"), lookup.personId, "fiche"),
-    ).rejects.toThrow();
-    const trainings = await personTrainings(
-      db,
-      who("format"),
-      lookup.personId,
-      lookup.facts,
-      60,
-      day,
-    );
-    expect(trainings.groups.length).toBeGreaterThanOrEqual(0);
-  });
-
-  it("keeps candidates invisible to FORMAT (notFound)", async () => {
-    const candidate = await db.person.findFirstOrThrow({ where: { status: "CANDIDATE" } });
-    expect(await lookupPerson(db, who("format"), candidate.ref)).toEqual({ status: "notFound" });
   });
 });
 
@@ -161,19 +126,25 @@ describe("person page reads", () => {
     expect(header.permissions).toMatchObject({ changeStatus: true, correctNivol: true });
   });
 
-  it("refuses the trainings tab without training.read, and the header without full.read", async () => {
-    const people = await db.person.findMany({ where: { status: "ACTIVE" }, select: { id: true } });
-    for (const p of people) {
-      const f = await facts(p.id);
-      if (!can(who("format-gp"), "person.full.read", { person: f }).allowed) {
-        await expect(personHeader(db, who("format-gp"), p.id, f, day)).rejects.toThrow();
-        break;
-      }
+  it("gives every tab and every permission to every account, for a volunteer and a candidate", async () => {
+    const noFunction: Actor = { ...who("format"), profiles: new Set() };
+    for (const status of ["ACTIVE", "CANDIDATE"] as const) {
+      const { id } = await db.person.findFirstOrThrow({ where: { status } });
+      const f = await facts(id);
+      const reference = await personHeader(db, who("topaze"), id, f, day);
+      expect(Object.values(reference.permissions).every(Boolean)).toBe(true);
+      const tabs = (actor: Actor) =>
+        Promise.all([
+          personHeader(db, actor, id, f, day),
+          personOverview(db, actor, id, f, 60, day),
+          personAppointments(db, actor, id, f, day),
+          personTrainings(db, actor, id, f, 60, day),
+        ]);
+      const expected = await tabs(who("topaze"));
+      for (const key of ["action", "laser", "format", "format-gp", "diamant"])
+        expect(await tabs(who(key)), key).toEqual(expected);
+      expect(await tabs(noFunction)).toEqual(expected);
     }
-    const candidate = await db.person.findFirstOrThrow({ where: { status: "CANDIDATE" } });
-    await expect(
-      personTrainings(db, who("format"), candidate.id, await facts(candidate.id), 60, day),
-    ).rejects.toThrow();
   });
 
   it("groups trainings by category and splits appointments", async () => {

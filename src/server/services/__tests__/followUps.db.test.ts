@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { statusChangeSchema } from "@/lib/personForms";
 import { loadActor } from "@/server/auth/loadActor";
-import { ForbiddenError } from "@/server/policy/can";
 import type { Actor } from "@/server/policy/types";
 import { b3ToCheck, readPersonSensitive, recordB3Check } from "@/server/sensitive";
 import { completeFollowUp, followUpBoard, mentorshipBoard } from "@/server/services/followUps";
@@ -143,19 +142,13 @@ describe("departure, pause and return", () => {
 });
 
 describe("B3", () => {
-  it("one check per civil year; FLAGGED visible to TOPAZE only; reads journaled", async () => {
+  it("one check per civil year; recorded and read by every account; reads journaled", async () => {
     const list = await b3ToCheck(db, who("topaze"), day);
     expect(list.length).toBeGreaterThan(0);
     const target = list[0];
     if (!target) throw new Error("b3");
-    await expect(
-      recordB3Check(db, who("diamant"), {
-        personId: target.personId,
-        checkedAt: day,
-        status: "CLEAR",
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    await recordB3Check(db, who("topaze"), {
+    expect(await b3ToCheck(db, who("diamant"), day)).toEqual(list);
+    await recordB3Check(db, who("diamant"), {
       personId: target.personId,
       checkedAt: day,
       status: "FLAGGED",
@@ -170,14 +163,11 @@ describe("B3", () => {
     expect((await b3ToCheck(db, who("topaze"), day)).map((p) => p.personId)).not.toContain(
       target.personId,
     );
-    const forTopaze = await readPersonSensitive(db, who("topaze"), target.personId, "test");
-    expect(forTopaze).toMatchObject({ b3Status: "FLAGGED", b3Restricted: false });
-    const before = await db.accessLog.count({ where: { personId: target.personId } });
-    const forDiamant = await readPersonSensitive(db, who("diamant"), target.personId, "test").catch(
-      () => null,
-    );
-    if (forDiamant) {
-      expect(forDiamant).toMatchObject({ b3Status: null, b3Restricted: true });
+    const noFunction: Actor = { ...who("diamant"), profiles: new Set() };
+    for (const actor of [who("topaze"), who("diamant"), noFunction]) {
+      const before = await db.accessLog.count({ where: { personId: target.personId } });
+      const view = await readPersonSensitive(db, actor, target.personId, "test");
+      expect(view).toMatchObject({ b3Status: "FLAGGED", b3Restricted: false });
       expect(await db.accessLog.count({ where: { personId: target.personId } })).toBe(before + 1);
     }
     // The audit never holds the outcome.
@@ -234,13 +224,13 @@ describe("follow-ups and mentorships", () => {
     ).rejects.toThrow(/déjà complété/);
   });
 
-  it("board: overdue points; mentorship of 13 months suggested to end; visibility applies", async () => {
+  it("board: overdue points; mentorship of 13 months suggested to end; the same for every account", async () => {
     const board = await followUpBoard(db, who("diamant"), { owner: "all" }, day);
     expect(board.every((f) => ["overdue", "week", "month"].includes(f.bucket))).toBe(true);
     const mentorships = await mentorshipBoard(db, who("diamant"), day);
     expect(mentorships.some((m) => m.endSuggested)).toBe(true);
-    await expect(followUpBoard(db, who("action"), { owner: "all" }, day)).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
+    expect(board.length).toBeGreaterThan(0);
+    expect(await followUpBoard(db, who("action"), { owner: "all" }, day)).toEqual(board);
+    expect(await mentorshipBoard(db, who("action"), day)).toEqual(mentorships);
   });
 });

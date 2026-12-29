@@ -3,7 +3,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadAlertPeople, loadAlertReferences } from "@/server/alerts/load";
 import { statesOf } from "@/server/alerts/rules";
 import { loadActor } from "@/server/auth/loadActor";
-import { can, ForbiddenError } from "@/server/policy/can";
+import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { isValidState } from "@/server/qualification";
@@ -136,19 +136,22 @@ describe("exports", () => {
     expect(await db.accessLog.count({ where: { scope: "EXPORT" } })).toBe(before + 1);
   });
 
-  it("refused without the permission, and nothing journaled", async () => {
-    const before = await db.accessLog.count({ where: { scope: "EXPORT" } });
-    await expect(prefectureExport(db, who("diamant"), day)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(
-      directoryExport(db, who("action"), parseDirectoryQuery({}), day),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(matrixExport(db, who("diamant"), null, day)).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
-    expect(await db.accessLog.count({ where: { scope: "EXPORT" } })).toBe(before);
+  it("same exports for every account, each one journaled", async () => {
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    const exportsOf = async (actor: Actor) => [
+      (await prefectureExport(db, actor, day)).csv,
+      (await directoryExport(db, actor, parseDirectoryQuery({}), day)).csv,
+      (await matrixExport(db, actor, null, day)).csv,
+    ];
+    const reference = await exportsOf(who("topaze"));
+    for (const actor of [who("diamant"), who("action"), noFunction]) {
+      const before = await db.accessLog.count({ where: { scope: "EXPORT" } });
+      expect(await exportsOf(actor)).toEqual(reference);
+      expect(await db.accessLog.count({ where: { scope: "EXPORT" } })).toBe(before + 3);
+    }
   });
 
-  it("matrix: the people of the perimeter only; directory: non-sensitive columns", async () => {
+  it("matrix: everybody present; directory: non-sensitive columns", async () => {
     const matrix = await matrixExport(db, who("laser"), "TRONC_COMMUN", day);
     const ids = await seenByCan(who("laser"), "training.read", ["ACTIVE", "PAUSED", "SUSPENDED"]);
     expect(matrix.rows).toBe(ids.length);

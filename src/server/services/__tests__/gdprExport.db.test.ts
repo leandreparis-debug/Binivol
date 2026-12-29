@@ -2,7 +2,6 @@ import { inflateRawSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { ForbiddenError } from "@/server/policy/can";
 import type { Actor } from "@/server/policy/types";
 import { gdprExport } from "@/server/services/gdprExport";
 import { getTestDb } from "@/test/db/testDatabase";
@@ -68,10 +67,16 @@ describe("GDPR export of a person", () => {
     expect(logs).toContainEqual({ scope: "SENSITIVE_VIEW", context: "export RGPD" });
   });
 
-  it("refused to anyone but TOPAZE", async () => {
+  it("open to every account, and journaled with its author", async () => {
     const diamant = actors.diamant;
     if (!diamant) throw new Error("diamant");
     const person = await db.person.findFirstOrThrow({ where: { status: "CANDIDATE" } });
-    await expect(gdprExport(db, null, diamant, person.id)).rejects.toBeInstanceOf(ForbiddenError);
+    for (const actor of [diamant, { ...diamant, profiles: new Set<never>() }]) {
+      const where = { userId: diamant.userId, personId: person.id, scope: "EXPORT" as const };
+      const before = await db.accessLog.count({ where });
+      const result = await gdprExport(db, null, actor, person.id);
+      expect([...names(result.zip).keys()]).toContain("donnees.json");
+      expect(await db.accessLog.count({ where })).toBe(before + 1);
+    }
   });
 });

@@ -394,7 +394,11 @@ describe("draft, submission and review", () => {
     });
     expect(row("firstName")).toMatchObject({ defaultChecked: false, differs: true });
     expect(row("nivol")).toMatchObject({ reportable: false, proposed: "00099881111A" });
-    await expect(readDossierForReview(db, who("action"), c.personId, facts)).rejects.toThrow();
+    // The same review for another function, journaled as well.
+    expect(await readDossierForReview(db, who("action"), c.personId, facts)).toEqual(review);
+    expect(await db.accessLog.count({ where: { personId: c.personId, context: "dossier" } })).toBe(
+      logs + 2,
+    );
 
     await applyDossier(db, who("diamant"), {
       personId: c.personId,
@@ -471,10 +475,10 @@ describe("draft, submission and review", () => {
 });
 
 describe("mail log (/admin/courriels)", () => {
-  it("is TOPAZE only, and decrypts the kept e-mails", async () => {
+  it("decrypts the kept e-mails, for every account", async () => {
     await logMail(db, null).send({ to: "lu@exemple.test", subject: "Sujet", text: "Corps fictif" });
     const mails = await listOutboundMails(db, who("topaze"));
     expect(mails[0]).toMatchObject({ to: "lu@exemple.test", text: "Corps fictif" });
-    await expect(listOutboundMails(db, who("diamant"))).rejects.toThrow();
+    expect(await listOutboundMails(db, who("diamant"))).toEqual(mails);
   });
 });

@@ -28,13 +28,13 @@ beforeEach(() => {
 });
 
 describe("/chiffres", () => {
-  it("says that there is nothing to show to an account without any block", async () => {
+  it("shows the DLUS dashboard to an account without any function nor block", async () => {
     requireActor.mockResolvedValue(actor());
     await show();
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Chiffres");
-    expect(screen.getByText("Aucun chiffre à afficher")).toBeInTheDocument();
-    expect(dlusDashboard).not.toHaveBeenCalled();
+    expect(screen.getByText("Tableau DLUS")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun chiffre à afficher")).toBeNull();
   });
 
   it.each([

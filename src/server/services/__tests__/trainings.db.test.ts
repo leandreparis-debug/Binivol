@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { can, ForbiddenError } from "@/server/policy/can";
+import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { deadlineSql } from "@/server/services/directory";
@@ -67,14 +67,13 @@ describe("group entry", () => {
       result: "PASSED" as const,
       personIds: [...people.map((p) => p.id), candidate.id],
     };
-    // FORMAT cannot write for a candidate: a real error, blocking.
-    await expect(recordTrainingGroup(db, who("format"), input, day)).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
     const forTopaze = await recordTrainingGroup(db, who("topaze"), input, day);
     expect(forTopaze.saved).toBe(false);
     if (forTopaze.saved) return;
     expect(forTopaze.warnings.map((w) => w.code)).toEqual(["NOT_PRESENT"]);
+    // The same warning, not a refusal, for the other accounts.
+    for (const key of ["format", "action"])
+      expect(await recordTrainingGroup(db, who(key), input, day), key).toEqual(forTopaze);
     const before = await db.trainingRecord.count({ where: { referenceId: tcau.id } });
     expect(await db.trainingRecord.count({ where: { referenceId: tcau.id } })).toBe(before);
     const saved = await recordTrainingGroup(
@@ -187,16 +186,16 @@ describe("sessions and waiting lists", () => {
     expect(
       (await db.trainingSession.findUniqueOrThrow({ where: { id: sessionId } })).cancelReason,
     ).toBe("Formateur absent (fictif)");
-    await expect(
-      createSession(db, who("action"), {
-        referenceId: pse.id,
-        startDate: day,
-        endDate: null,
-        place: null,
-        pegassUrl: null,
-        capacity: null,
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    // ACTION creates a session like FORMAT.
+    const other = await createSession(db, who("action"), {
+      referenceId: pse.id,
+      startDate: day,
+      endDate: null,
+      place: null,
+      pegassUrl: null,
+      capacity: null,
+    });
+    await cancelSession(db, who("action"), { sessionId: other, reason: "Essai (fictif)" });
   });
 });
 
@@ -330,11 +329,10 @@ describe("Trouver: without a competence", () => {
 });
 
 describe("appointments", () => {
-  it("managedBy decides: LASER appoints a CI, ACTION cannot; end and cancel are traced", async () => {
+  it("every account appoints to any function, whatever managedBy; end and cancel are traced", async () => {
     const ci = await ref("CI");
     const [p] = await activePeople(1, 3);
     if (!p) throw new Error("person");
-    // A person in LASER's scope: give her a TCAU, valid.
     const tcau = await ref("TCAU");
     const r = await recordTrainingGroup(
       db,
@@ -362,30 +360,14 @@ describe("appointments", () => {
       );
     const facts = (await loadPersonFactsMany(db, [p.id], day)).get(p.id);
     if (!facts) throw new Error("facts");
-    expect((await appointableFunctions(db, who("laser"), facts)).map((f) => f.code)).toContain(
-      "CI",
-    );
-    expect((await appointableFunctions(db, who("action"), facts)).map((f) => f.code)).not.toContain(
-      "CI",
-    );
-    await expect(
-      createAppointment(
-        db,
-        who("action"),
-        {
-          personId: p.id,
-          referenceId: ci.id,
-          startDate: day,
-          authorizedBy: "DLUS (fictif)",
-          decisionRef: null,
-          comment: null,
-        },
-        day,
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    const functions = await appointableFunctions(db, who("laser"), facts);
+    expect(functions.map((f) => f.code)).toEqual(expect.arrayContaining(["CI", "CHEF_PAPS"]));
+    const noFunction: Actor = { ...who("format"), profiles: new Set() };
+    for (const actor of [who("action"), who("diamant"), noFunction])
+      expect(await appointableFunctions(db, actor, facts)).toEqual(functions);
     const first = await createAppointment(
       db,
-      who("laser"),
+      who("action"),
       {
         personId: p.id,
         referenceId: ci.id,
@@ -400,7 +382,7 @@ describe("appointments", () => {
     if (first.saved) return;
     const done = await createAppointment(
       db,
-      who("laser"),
+      who("action"),
       {
         personId: p.id,
         referenceId: ci.id,
@@ -416,20 +398,20 @@ describe("appointments", () => {
     await expect(
       endAppointment(
         db,
-        who("laser"),
+        who("action"),
         { appointmentId: done.id, endDate: new Date("2026-01-01T00:00:00Z") },
         day,
       ),
     ).rejects.toThrow(/avant la date de début/);
     await endAppointment(
       db,
-      who("laser"),
+      who("action"),
       { appointmentId: done.id, endDate: new Date("2027-01-01T00:00:00Z") },
       day,
     );
     await cancelAppointment(
       db,
-      who("laser"),
+      who("action"),
       { appointmentId: done.id, reason: "Erreur de saisie (fictif)" },
       day,
     );
@@ -465,7 +447,7 @@ describe("appointments", () => {
 });
 
 describe("reference list and consistency", () => {
-  it("TOPAZE edits an item (prerequisite, validity): live lines are recomputed", async () => {
+  it("every account edits an item (prerequisite, validity): live lines are recomputed", async () => {
     const pse = await ref("PSE");
     const tcau = await ref("TCAU");
     await updateReferenceItem(db, who("topaze"), {
@@ -484,15 +466,8 @@ describe("reference list and consistency", () => {
       where: { referenceId: tcau.id, result: "PASSED", cancelledAt: null, date: { not: null } },
     });
     expect(line.expiresAt).not.toBeNull();
-    await expect(
-      updateReferenceItem(db, who("action"), {
-        ...tcau,
-        validityMonths: null,
-        prerequisiteIds: [],
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    // Back to the seed values.
-    await updateReferenceItem(db, who("topaze"), {
+    // Back to the seed values, by an account of another function.
+    await updateReferenceItem(db, who("action"), {
       id: tcau.id,
       label: tcau.label,
       category: tcau.category,

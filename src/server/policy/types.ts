@@ -1,7 +1,10 @@
 import type { Perimeter, PersonStatus, Profile } from "@/generated/prisma/enums";
 import type { PolicyAction } from "@/lib/actions";
 
-/** The signed-in responsible, as seen by the policy. Profiles are re-read on every request. */
+/**
+ * The signed-in responsible, as seen by the policy. Profiles are re-read on
+ * every request; they are her functions and give no right (possibly none).
+ */
 export interface Actor {
   userId: string;
   name: string;
@@ -34,10 +37,8 @@ export interface TodoFacts {
   todoId: string;
   ownerId: string;
   assigneeIds: readonly string[];
-  /** Active members of the task's project (empty without project). */
-  projectMemberIds: readonly string[];
-  /** Active OWNERs of the task's project. */
-  projectOwnerIds: readonly string[];
+  /** The task is filed in a project, even one without members or archived. */
+  hasProject: boolean;
 }
 
 /** What the policy needs to know about a project. Computed by `loadProjectFacts`. */

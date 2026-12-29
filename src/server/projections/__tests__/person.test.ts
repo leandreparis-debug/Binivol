@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { Perimeter, Profile } from "@/generated/prisma/enums";
+import { ALL_PROFILES } from "@/server/policy/matrix";
 import type { PersonFacts } from "@/server/policy/types";
 import {
   DIRECTORY_FIELDS,
@@ -60,24 +61,20 @@ describe("person projections", () => {
     expect(Object.keys(toDirectoryView(leaky))).not.toContain("street");
   });
 
-  it("gives each actor the widest view allowed, and nothing more", () => {
-    expect(projectPerson(actor("TOPAZE"), facts(), row)?.view).toBe("full");
-    expect(projectPerson(actor("FORMAT"), facts(), row)?.view).toBe("directory");
-    expect(
-      projectPerson(actor("ACTION"), facts({ perimeters: new Set<Perimeter>(["ACTION"]) }), row)
-        ?.view,
-    ).toBe("full");
-    expect(projectPerson(actor("ACTION"), facts(), row)?.view).toBe("directory");
-    expect(
-      projectPerson(actor("ACTION"), facts({ status: "CANDIDATE", inDiamantScope: true }), row),
-    ).toBeNull();
-    expect(
-      projectPerson(actor("DIAMANT"), facts({ archived: true, inDiamantScope: true }), row),
-    ).toBeNull();
+  it("gives the full view to every account, candidate and archived person included", () => {
+    const people = [
+      facts(),
+      facts({ status: "CANDIDATE", inDiamantScope: true }),
+      facts({ archived: true }),
+    ];
+    for (const account of [actor(), ...ALL_PROFILES.map((p) => actor(p))])
+      for (const person of people)
+        expect(projectPerson(account, person, row)).toEqual(toFullView(row));
   });
 
   it("a directory view never carries notes or entry date", () => {
-    const view = projectPerson(actor("LASER"), facts(), row);
-    expect(view && "notes" in view).toBe(false);
+    const view = toDirectoryView(row);
+    expect("notes" in view).toBe(false);
+    expect("entryDate" in view).toBe(false);
   });
 });

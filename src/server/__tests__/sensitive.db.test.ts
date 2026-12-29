@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Profile } from "@/generated/prisma/enums";
-import { ForbiddenError } from "@/server/policy/can";
+import { ALL_PROFILES } from "@/server/policy/matrix";
 import { readDocument, readPersonSensitive } from "@/server/sensitive";
 import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
@@ -71,35 +71,36 @@ describe("readPersonSensitive", () => {
     expect(await db.accessLog.count()).toBe(0);
   });
 
-  it("refuses FORMAT alone, without writing any access log", async () => {
+  it("opens to every active account, even without a function, one access log per read", async () => {
     const { person } = await personWithSensitiveData();
-    await expect(
-      readPersonSensitive(db, actor("FORMAT"), person.id, "test"),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await db.accessLog.count()).toBe(0);
+    const accounts = [actor(), ...ALL_PROFILES.map((p) => actor(p))];
+    for (const [i, account] of accounts.entries()) {
+      const view = await readPersonSensitive(db, account, person.id, "test");
+      expect(view.city).toBe("Versailles");
+      expect(await db.accessLog.count({ where: { personId: person.id } })).toBe(i + 1);
+    }
   });
 
-  it("lets DIAMANT read a new volunteer, not ACTION without perimeter", async () => {
-    const { person } = await personWithSensitiveData();
-    await expect(
-      readPersonSensitive(db, actor("DIAMANT"), person.id, "test"),
-    ).resolves.toBeTruthy();
-    await expect(
-      readPersonSensitive(db, actor("ACTION"), person.id, "test"),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await db.accessLog.count()).toBe(1);
+  it("refuses an unknown person, without writing any access log", async () => {
+    await expect(readPersonSensitive(db, actor("TOPAZE"), "absent", "test")).rejects.toThrow(
+      "Personne introuvable.",
+    );
+    expect(await db.accessLog.count()).toBe(0);
   });
 });
 
 describe("readDocument", () => {
-  it("journals DOCUMENT_VIEW, and refuses without journaling", async () => {
+  it("journals DOCUMENT_VIEW for every account, archived document included", async () => {
     const { doc, person } = await personWithSensitiveData();
+    const view = { scope: "DOCUMENT_VIEW", personId: person.id };
     expect((await readDocument(db, actor("TOPAZE"), doc.id, "dossier")).fileName).toBe("f.pdf");
-    await expect(readDocument(db, actor("FORMAT"), doc.id, "dossier")).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
+    expect((await readDocument(db, actor(), doc.id, "dossier")).fileName).toBe("f.pdf");
+    await db.document.update({ where: { id: doc.id }, data: { archivedAt: new Date() } });
+    expect((await readDocument(db, actor("FORMAT"), doc.id, "dossier")).fileName).toBe("f.pdf");
     expect(await db.accessLog.findMany({ select: { scope: true, personId: true } })).toEqual([
-      { scope: "DOCUMENT_VIEW", personId: person.id },
+      view,
+      view,
+      view,
     ]);
   });
 });

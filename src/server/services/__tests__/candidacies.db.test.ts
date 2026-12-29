@@ -7,7 +7,6 @@ import {
   stageChangeSchema,
 } from "@/lib/candidacyForms";
 import { loadActor } from "@/server/auth/loadActor";
-import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import {
@@ -166,19 +165,20 @@ describe("creation and duplicates", () => {
     expect(entry.newValue).toEqual({ createdDespite: [first.personId] });
   });
 
-  it("reports a match the actor cannot see without any field", async () => {
-    const hidden = await created(candidate({ firstName: "Invisible", lastName: "Fictif" }));
-    const formatOnly: Actor = { ...who("format"), profiles: new Set(["FORMAT"]) };
-    const outcome = await createCandidate(
-      db,
-      formatOnly,
-      candidate({ firstName: "Invisible", lastName: "Fictif" }),
-      day,
-    );
-    expect(outcome).toEqual({
-      status: "duplicates",
-      matches: [{ visible: false, personId: hidden.personId }],
-    });
+  it("shows a match to every account, whatever its function", async () => {
+    const match = await created(candidate({ firstName: "Visible", lastName: "Fictif" }));
+    for (const actor of [who("format"), { ...who("format"), profiles: new Set<never>() }]) {
+      const outcome = await createCandidate(
+        db,
+        actor,
+        candidate({ firstName: "Visible", lastName: "Fictif" }),
+        day,
+      );
+      expect(outcome).toMatchObject({
+        status: "duplicates",
+        matches: [{ visible: true, personId: match.personId }],
+      });
+    }
   });
 
   it("says an active volunteer is already one, and offers re-engagement for a person who left", async () => {
@@ -490,46 +490,32 @@ describe("mentorship", () => {
 });
 
 describe("visibility of /candidats", () => {
-  it.each(USERS.map((u) => [u.key]))("%s only gets candidacies it may manage", async (key) => {
-    const actor = who(key);
-    const board = await candidacyBoard(
-      db,
-      actor,
-      { owner: "all", overdueOnly: false, source: null, showAbandoned: true },
-      day,
-    );
-    const facts = await loadPersonFactsMany(
-      db,
-      board.cards.map((c) => c.personId),
-      day,
-    );
-    for (const card of board.cards) {
-      const person = facts.get(card.personId);
-      expect(person && can(actor, "candidacy.manage", { person }).allowed).toBe(true);
-    }
-    if (!["topaze", "diamant", "format-diamant"].includes(key)) {
-      expect(board.cards).toEqual([]);
-      expect(board.stats.overdue).toBe(0);
-      expect(await overdueCandidacies(db, actor, day)).toBe(0);
-    } else {
-      expect(board.cards.length).toBeGreaterThan(0);
+  const all = { owner: "all", overdueOnly: false, source: null, showAbandoned: true } as const;
+
+  it("every account, even without a function, gets the same candidacies", async () => {
+    const reference = await candidacyBoard(db, who("topaze"), all, day);
+    const overdue = await overdueCandidacies(db, who("topaze"), day);
+    expect(reference.cards.length).toBeGreaterThan(0);
+    expect(overdue).toBeGreaterThan(0);
+    const ids = reference.cards.map((c) => c.personId);
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    for (const actor of [...USERS.map((u) => who(u.key)), noFunction]) {
+      const board = await candidacyBoard(db, actor, all, day);
+      expect(board.cards.map((c) => c.personId)).toEqual(ids);
+      expect(board.stats).toEqual(reference.stats);
+      expect(await overdueCandidacies(db, actor, day)).toBe(overdue);
     }
   });
 
-  it("the integration tab is refused without candidacy.manage", async () => {
-    const card = (
-      await candidacyBoard(
-        db,
-        who("topaze"),
-        { owner: "all", overdueOnly: false, source: null, showAbandoned: false },
-        day,
-      )
-    ).cards[0];
+  it("the integration tab opens for every account, with the same transitions", async () => {
+    const card = (await candidacyBoard(db, who("topaze"), { ...all, showAbandoned: false }, day))
+      .cards[0];
     if (!card) throw new Error("no card");
     const [facts] = [...(await loadPersonFactsMany(db, [card.personId], day)).values()];
     if (!facts) throw new Error("facts");
-    await expect(integrationTab(db, who("action"), card.personId, facts, day)).rejects.toThrow();
-    const tab = await integrationTab(db, who("diamant"), card.personId, facts, day);
-    expect(tab.current?.transitions.length).toBeGreaterThan(0);
+    const reference = await integrationTab(db, who("diamant"), card.personId, facts, day);
+    expect(reference.current?.transitions.length).toBeGreaterThan(0);
+    const tab = await integrationTab(db, who("action"), card.personId, facts, day);
+    expect(tab.current?.transitions).toEqual(reference.current?.transitions);
   });
 });

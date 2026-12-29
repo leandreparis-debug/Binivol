@@ -13,7 +13,6 @@ import {
 import { loadDraft, saveDraft, submitDraft } from "@/server/dossier/store";
 import type { MailMessage, MailService } from "@/server/mail/types";
 import { sha256 } from "@/server/pdf/templates";
-import { ForbiddenError } from "@/server/policy/can";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor, PersonFacts } from "@/server/policy/types";
 import { changeStage, createCandidate, finalizeCandidacy } from "@/server/services/candidacies";
@@ -251,8 +250,9 @@ describe("Gaia block and sheet", () => {
     expect(await db.accessLog.count({ where: { personId: g.personId, context: "gaia" } })).toBe(
       before + 1,
     );
-    await expect(readGaiaSheet(db, who("action"), g.personId, g.facts)).rejects.toBeInstanceOf(
-      ForbiddenError,
+    expect(await readGaiaSheet(db, who("action"), g.personId, g.facts)).toEqual(rows);
+    expect(await db.accessLog.count({ where: { personId: g.personId, context: "gaia" } })).toBe(
+      before + 2,
     );
   });
 });
@@ -302,20 +302,18 @@ describe("closure", () => {
 });
 
 describe("undo of a closure", () => {
-  it("TOPAZE undoes within 7 days with a reason; everything is traced", async () => {
+  it("every account undoes within 7 days with a reason; everything is traced", async () => {
     const g = await atGaia();
     await finalize(g, nivol(), `annule${String(n)}@croix-rouge.fr`);
     const facts = await loadPersonFacts(db, g.personId, day);
     if (!facts) throw new Error("facts");
     await expect(
-      undoFinalize(db, who("diamant"), facts, { candidacyId: g.candidacyId, reason: "Erreur" }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(
       undoFinalize(db, who("topaze"), facts, { candidacyId: g.candidacyId, reason: " " }),
     ).rejects.toThrow("Le motif est obligatoire.");
-    const block = await gaiaBlock(db, who("topaze"), g.personId, facts);
-    expect(block?.canUndo).toBe(true);
-    await undoFinalize(db, who("topaze"), facts, {
+    for (const key of ["topaze", "diamant", "action"]) {
+      expect((await gaiaBlock(db, who(key), g.personId, facts))?.canUndo, key).toBe(true);
+    }
+    await undoFinalize(db, who("action"), facts, {
       candidacyId: g.candidacyId,
       reason: "Mauvaise fiche (fictif)",
     });

@@ -34,21 +34,15 @@ export async function loadTodoFacts(db: DbOrTx, todoId: string): Promise<TodoFac
     select: {
       id: true,
       ownerId: true,
+      projectId: true,
       assignees: { where: { removedAt: null }, select: { userId: true } },
-      project: {
-        select: {
-          members: { where: { removedAt: null }, select: { userId: true, role: true } },
-        },
-      },
     },
   });
   if (!todo) return null;
-  const members = todo.project?.members ?? [];
   return {
     todoId: todo.id,
     ownerId: todo.ownerId,
     assigneeIds: todo.assignees.map((a) => a.userId),
-    projectMemberIds: members.map((m) => m.userId),
-    projectOwnerIds: members.filter((m) => m.role === "OWNER").map((m) => m.userId),
+    hasProject: todo.projectId !== null,
   };
 }

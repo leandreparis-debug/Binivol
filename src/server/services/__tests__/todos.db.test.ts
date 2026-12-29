@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import { DomainError } from "@/server/errors";
-import { can } from "@/server/policy/can";
+import { can, isPrivateTodo } from "@/server/policy/can";
 import { loadTodoFacts } from "@/server/policy/todoFacts";
 import type { Actor } from "@/server/policy/types";
 import { setActive } from "@/server/services/accounts";
@@ -48,25 +48,73 @@ beforeAll(async () => {
 }, 180_000);
 
 describe("todoVisibleSql mirrors can() on the seed", () => {
-  it("returns exactly the tasks can(todo.read) allows, for every demo account", async () => {
+  const NO_FUNCTION = "sans-fonction";
+
+  beforeAll(async () => {
+    const bare = await db.user.create({
+      data: { name: "Charlie Démo", email: "demo.sans-fonction@binivol.test", active: true },
+    });
+    actors[NO_FUNCTION] = {
+      userId: bare.id,
+      name: bare.name,
+      email: bare.email,
+      profiles: new Set(),
+    };
+  });
+
+  it("returns exactly the tasks can(todo.read) allows, for every account", async () => {
     const all = await db.todo.findMany({ where: { archivedAt: null }, select: { id: true } });
     expect(all.length).toBeGreaterThan(50);
     const facts = await Promise.all(all.map((t) => loadTodoFacts(db, t.id)));
-    for (const user of USERS) {
-      const actor = who(user.key);
+    for (const key of [...USERS.map((u) => u.key), NO_FUNCTION]) {
+      const actor = who(key);
       const expected = facts
         .filter((f) => f !== null && can(actor, "todo.read", { todo: f }).allowed)
         .map((f) => f?.todoId)
         .sort();
       const sql = (await visibleTodoIds(db, actor.userId)).sort();
-      expect(sql, user.key).toEqual(expected);
-      expect(sql.length, user.key).toBeGreaterThan(0);
+      expect(sql, key).toEqual(expected);
+      expect(sql.length, key).toBeGreaterThan(0);
     }
   });
 
-  it("TOPAZE has no override: she does not see LASER's personal tasks", async () => {
-    const ids = await visibleTodoIds(db, who("topaze").userId);
-    expect(ids).not.toContain("seed_todo_laser_late");
+  it("the private task of somebody else is never returned, whatever the function", async () => {
+    const facts = await loadTodoFacts(db, "seed_todo_laser_late");
+    expect(facts && isPrivateTodo(facts)).toBe(true);
+    for (const key of [...USERS.map((u) => u.key), NO_FUNCTION]) {
+      const ids = await visibleTodoIds(db, who(key).userId);
+      expect(ids.includes("seed_todo_laser_late"), key).toBe(key === "laser");
+    }
+  });
+
+  it("confided, taken back, filed in a project: the SQL follows can() at each step", async () => {
+    const topaze = who("topaze").userId;
+    const laser = who("laser").userId;
+    const outsider = who(NO_FUNCTION);
+    const seen = async (id: string) => {
+      const facts = await loadTodoFacts(db, id);
+      if (!facts) throw new Error(id);
+      const allowed = can(outsider, "todo.read", { todo: facts }).allowed;
+      expect((await visibleTodoIds(db, outsider.userId)).includes(id)).toBe(allowed);
+      return allowed;
+    };
+    // Assigned to somebody else only: the author is not an assignee.
+    const { id } = await db.todo.create({
+      data: { ownerId: topaze, title: "Tâche fictive", assignees: { create: { userId: laser } } },
+      select: { id: true },
+    });
+    expect(await seen(id)).toBe(true);
+    // A removed assignment does not count any more.
+    await db.todoAssignee.updateMany({ where: { todoId: id }, data: { removedAt: new Date() } });
+    expect(await seen(id)).toBe(false);
+    // A project without any member, even archived, is still a project.
+    const project = await db.todoProject.create({
+      data: { name: "Projet fictif", ownerId: topaze, archivedAt: new Date() },
+      select: { id: true },
+    });
+    await db.todo.update({ where: { id }, data: { projectId: project.id } });
+    expect(await seen(id)).toBe(true);
+    await db.todo.update({ where: { id }, data: { archivedAt: new Date() } });
   });
 });
 
@@ -83,11 +131,11 @@ describe("lists", () => {
     expect(confided.map((t) => t.id)).toContain("seed_todo_topaze_confided");
   });
 
-  it("a person ACTION cannot see is shown as « non accessible »", async () => {
+  it("the person linked to a task is shown to every reader", async () => {
     const todo = await getTodo(db, who("action"), "seed_todo_hidden_person");
-    expect(todo.person).toEqual({ state: "hidden" });
+    expect(todo.person?.state).toBe("visible");
     const own = await getTodo(db, who("diamant"), "seed_todo_hidden_person");
-    expect(own.person?.state).toBe("visible");
+    expect(own.person).toEqual(todo.person);
   });
 
   it("an outsider gets « not found », not the task", async () => {
@@ -134,10 +182,17 @@ describe("writes", () => {
     await expect(restoreTodo(db, who("format"), { todoId: id }, later)).rejects.toThrow("30 jours");
   });
 
-  it("only the author (or a project OWNER) may archive", async () => {
-    await expect(
-      archiveTodo(db, who("action"), { todoId: "seed_todo_topaze_confided" }),
-    ).rejects.toThrow();
+  it("anybody may archive a confided task, only its author a private one", async () => {
+    const { id } = await createTodo(db, who("topaze"), {
+      title: "Confiée puis archivée",
+      assigneeIds: [who("laser").userId],
+    });
+    await archiveTodo(db, who("action"), { todoId: id });
+    expect((await db.todo.findUniqueOrThrow({ where: { id } })).archivedAt).not.toBeNull();
+    const mine = await createTodo(db, who("topaze"), { title: "Pour moi seul" });
+    await expect(archiveTodo(db, who("action"), { todoId: mine.id })).rejects.toThrow(
+      "Tâche introuvable.",
+    );
   });
 
   it("« Ce n'est pas pour moi » removes me and gives the task back to its author", async () => {
@@ -163,7 +218,7 @@ describe("writes", () => {
 });
 
 describe("projects", () => {
-  it("created with two members, commented; a removed member no longer sees it", async () => {
+  it("created with two members, commented; a removed member still sees it, like everybody", async () => {
     const { id } = await createProject(db, who("laser"), {
       name: "Projet de test",
       memberIds: [who("format-gp").userId],
@@ -179,8 +234,11 @@ describe("projects", () => {
       }),
     ).toBeGreaterThan(0);
     await removeProjectMember(db, who("laser"), { projectId: id, userId: who("format-gp").userId });
-    await expect(getProject(db, who("format-gp"), id)).rejects.toThrow("introuvable");
-    // Her assignment on the open task went with the membership; she was its author, though.
+    for (const key of ["format-gp", "action"]) {
+      const { todos } = await getProject(db, who(key), id);
+      expect(todos.map((t) => t.id)).toEqual([todoId]);
+    }
+    // Her assignment on the open task went with the membership.
     expect((await loadTodoFacts(db, todoId))?.assigneeIds).toEqual([]);
   });
 
@@ -197,10 +255,11 @@ describe("projects", () => {
     await expect(
       removeProjectMember(db, who("laser"), { projectId: id, userId: who("laser").userId }),
     ).rejects.toThrow("au moins un OWNER");
-    // A MEMBER may not manage the project.
-    await expect(
-      addProjectMember(db, who("action"), { projectId: id, userId: who("format").userId }),
-    ).rejects.toThrow();
+    // Anybody manages the project, a MEMBER as well as an account outside it.
+    await addProjectMember(db, who("action"), { projectId: id, userId: who("format").userId });
+    await addProjectMember(db, who("diamant"), { projectId: id, userId: who("topaze").userId });
+    const { project } = await getProject(db, who("laser"), id);
+    expect(project.members).toHaveLength(4);
   });
 });
 

@@ -3,7 +3,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { isMinorOn } from "@/lib/age";
 import { loadActor } from "@/server/auth/loadActor";
 import { createDb } from "@/server/db";
-import { can, personPageAccess } from "@/server/policy/can";
+import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import {
@@ -109,36 +109,25 @@ describe("directory: visibility, count and pagination", () => {
     );
   });
 
-  it("never shows a candidate to ACTION, even with the CANDIDATE status filter", async () => {
-    const page = await listDirectory(db, who("action"), query({ statut: "CANDIDATE" }), {
-      day,
-    });
-    expect(page.rows).toEqual([]);
-    expect(page.total).toBe(0);
-    const diamant = await listDirectory(db, who("diamant"), query({ statut: "CANDIDATE" }), {
-      day,
-    });
-    expect(diamant.total).toBe(8);
+  it("shows the same people to every account, candidates included", async () => {
+    const statuses = query({ statut: "CANDIDATE,ACTIVE,PAUSED,SUSPENDED,INACTIVE,LEFT" });
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    for (const actor of [...Object.values(actors), noFunction]) {
+      const page = await listDirectory(db, actor, statuses, { day });
+      expect(page.total).toBe(62);
+      const candidates = await listDirectory(db, actor, query({ statut: "CANDIDATE" }), { day });
+      expect(candidates.total).toBe(8);
+    }
   });
 
-  it("links a line to the person page only with person.full.read or training.read, and hides trainings without training.read", async () => {
-    const flags: { open: boolean; training: boolean }[] = [];
-    for (const key of ["action", "laser", "format", "format-gp", "diamant"]) {
-      const actor = who(key);
-      const rows = await allRows(actor, query({ statut: "ACTIVE,PAUSED,SUSPENDED,INACTIVE,LEFT" }));
-      const facts = await loadPersonFactsMany(db, ids(rows), day);
-      for (const row of rows) {
-        const person = facts.get(row.id);
-        if (!person) throw new Error(row.id);
-        expect(row.canOpen).toBe(personPageAccess(actor, person) !== null);
-        expect(row.training !== null).toBe(can(actor, "training.read", { person }).allowed);
-        flags.push({ open: row.canOpen, training: row.training !== null });
-      }
+  it("links every line to the person page and shows the trainings, for every account", async () => {
+    const statuses = query({ statut: "CANDIDATE,ACTIVE,PAUSED,SUSPENDED,INACTIVE,LEFT" });
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    for (const actor of [...Object.values(actors), noFunction]) {
+      const rows = await allRows(actor, statuses, 30);
+      expect(rows).toHaveLength(62);
+      expect(rows.every((r) => r.canOpen && r.training !== null)).toBe(true);
     }
-    // Not vacuous: every combination the policy allows shows up.
-    expect(flags.some((f) => !f.open)).toBe(true);
-    expect(flags.some((f) => f.open)).toBe(true);
-    expect(flags.some((f) => !f.training)).toBe(true);
   });
 });
 

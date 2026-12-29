@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import { DEFAULT_INDICATORS } from "@/lib/indicators";
 import { loadActor } from "@/server/auth/loadActor";
-import { can, ForbiddenError } from "@/server/policy/can";
+import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { candidacyBoard } from "@/server/services/candidacies";
@@ -111,8 +111,11 @@ describe("DLUS dashboard: operational strength", () => {
     });
   });
 
-  it("is reserved to TOPAZE", async () => {
-    await expect(dlusDashboard(db, who("diamant"), { day })).rejects.toBeInstanceOf(ForbiddenError);
+  it("gives the same figures to every account", async () => {
+    const reference = await dlusDashboard(db, who("topaze"), { day });
+    expect(await dlusDashboard(db, who("diamant"), { day })).toEqual(reference);
+    const noFunction: Actor = { ...who("diamant"), profiles: new Set() };
+    expect(await dlusDashboard(db, noFunction, { day })).toEqual(reference);
   });
 });
 

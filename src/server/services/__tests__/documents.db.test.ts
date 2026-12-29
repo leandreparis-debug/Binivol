@@ -4,8 +4,6 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { can } from "@/server/policy/can";
-import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { listPersonDocuments } from "@/server/sensitive";
 import { archiveDocument, openDocument, uploadDocument } from "@/server/services/documents";
@@ -129,15 +127,11 @@ describe("documents with the local driver", () => {
     expect(await db.document.count()).toBe(rowsBefore);
   });
 
-  it("archives (never deletes): hidden from DIAMANT, still listed and readable by TOPAZE", async () => {
+  it("archives (never deletes): still listed and readable by every account", async () => {
     const storage = localStorage(root);
-    // A newcomer is in the DIAMANT scope.
     const newcomer = await db.person.findFirstOrThrow({
       where: { status: "ACTIVE", entryDate: { gt: new Date("2026-01-01T00:00:00.000Z") } },
     });
-    const facts = await loadPersonFacts(db, newcomer.id, day);
-    if (!facts) throw new Error("facts");
-    expect(can(who("diamant"), "document.upload", { person: facts }).allowed).toBe(true);
     const id = await uploadDocument(db, storage, who("diamant"), {
       personId: newcomer.id,
       kind: "CHARTE",
@@ -149,12 +143,12 @@ describe("documents with the local driver", () => {
     await expect(archiveDocument(db, who("diamant"), id)).rejects.toThrow(/déjà archivé/);
     expect(await db.document.findUnique({ where: { id } })).not.toBeNull();
 
-    const forDiamant = await listPersonDocuments(db, who("diamant"), newcomer.id);
-    expect(forDiamant.map((d) => d.id)).not.toContain(id);
-    await expect(openDocument(db, storage, who("diamant"), id, "fiche")).rejects.toThrow();
-    const forTopaze = await listPersonDocuments(db, who("topaze"), newcomer.id);
-    expect(forTopaze.find((d) => d.id === id)?.archivedAt).not.toBeNull();
-    await expect(openDocument(db, storage, who("topaze"), id, "fiche")).resolves.toBeTruthy();
+    const noFunction: Actor = { ...who("diamant"), profiles: new Set() };
+    for (const actor of [who("diamant"), who("topaze"), noFunction]) {
+      const list = await listPersonDocuments(db, actor, newcomer.id);
+      expect(list.find((d) => d.id === id)?.archivedAt).toBeInstanceOf(Date);
+      await expect(openDocument(db, storage, actor, id, "fiche")).resolves.toBeTruthy();
+    }
   });
 
   it("says « Fichier absent » for a seed document without file", async () => {
