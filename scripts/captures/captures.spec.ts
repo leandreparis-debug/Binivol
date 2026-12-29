@@ -23,14 +23,30 @@ const WIDTHS = [
 
 async function shoot(page: Page, name: string, prepare?: () => Promise<void>) {
   const original = page.viewportSize() ?? { width: 1440, height: 900 };
+  // A touch pointer on the phone: « Appeler » and « Écrire » (`pointer-coarse:`).
+  const emulation = await page.context().newCDPSession(page);
   for (const size of WIDTHS) {
     await page.setViewportSize(size);
+    await emulation.send(
+      "Emulation.setTouchEmulationEnabled",
+      size.width === 390 ? { enabled: true, maxTouchPoints: 5 } : { enabled: false },
+    );
     if (prepare) await prepare();
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${DIR}/${name}-${String(size.width)}.png` });
   }
+  await emulation.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await emulation.detach();
   await page.setViewportSize(original);
 }
+
+/** The same, each time with the block `id` of a person page at the top. */
+const shootAt = (page: Page, name: string, id: string) =>
+  shoot(page, name, async () => {
+    await page.locator(`#${id}`).evaluate((block) => {
+      block.scrollIntoView();
+    });
+  });
 
 async function as(browser: Browser, key: string): Promise<Page> {
   const context = await browser.newContext({
@@ -105,11 +121,14 @@ test("captures", async ({ browser }) => {
   for (const [tab, name] of [
     ["", "fiche"],
     ["?onglet=formations", "fiche-formations"],
-    ["?onglet=suivi", "fiche-suivi"],
-    ["?onglet=historique", "fiche-historique"],
+    ["?onglet=activite", "fiche-activite"],
+    ["?onglet=activite#suivi", "fiche-suivi"],
+    ["?onglet=dossier", "fiche-dossier"],
+    ["?onglet=dossier&voir=historique#historique", "fiche-historique"],
   ] as const) {
     await visit(topaze, `${person}${tab}`);
-    await shoot(topaze, name);
+    const block = tab.split("#")[1];
+    await (block ? shootAt(topaze, name, block) : shoot(topaze, name));
   }
   await visit(topaze, person);
   await shoot(topaze, "depart", async () => {
@@ -160,8 +179,8 @@ test("captures", async ({ browser }) => {
         .locator('a[href^="/benevoles/P-"]')
         .first()
         .getAttribute("href");
-      await visit(page, `${(gaiaHref ?? "").split("?")[0] ?? ""}?onglet=integration`);
-      await shoot(page, "gaia-fiche");
+      await visit(page, `${(gaiaHref ?? "").split("?")[0] ?? ""}?onglet=dossier&voir=arrivee`);
+      await shootAt(page, "gaia-fiche", "arrivee");
     }
   }
 
@@ -169,7 +188,7 @@ test("captures", async ({ browser }) => {
   const diamant = await as(browser, "diamant");
   const who = fictitious("Capture");
   const ref = await createCandidate(diamant, who);
-  await shoot(diamant, "fiche-integration");
+  await shootAt(diamant, "fiche-integration", "arrivee");
   await diamant.getByRole("button", { name: /Créer un (nouveau )?lien/ }).click();
   const dialog = diamant.getByRole("dialog");
   await dialog.getByRole("button", { name: "Créer le lien" }).click();
@@ -203,8 +222,8 @@ test("captures", async ({ browser }) => {
   await sendDossier(candidate);
   await shoot(candidate, "signature-documents");
 
-  await visit(diamant, `/benevoles/${ref}?onglet=integration`);
-  await shoot(diamant, "dossier-bloc");
+  await visit(diamant, `/benevoles/${ref}?onglet=dossier&voir=arrivee`);
+  await shootAt(diamant, "dossier-bloc", "arrivee");
   await visit(diamant, `/benevoles/${ref}/dossier`);
   await shoot(diamant, "dossier-revue");
 
@@ -221,8 +240,8 @@ test("captures", async ({ browser }) => {
   await shoot(candidate, "signature-signe");
 
   // The responsible countersigns (typed name).
-  await visit(diamant, `/benevoles/${ref}?onglet=integration`);
-  await shoot(diamant, "signature-bloc-acontresigner");
+  await visit(diamant, `/benevoles/${ref}?onglet=dossier&voir=arrivee`);
+  await shootAt(diamant, "signature-bloc-acontresigner", "arrivee");
   await diamant.getByRole("link", { name: "Contresigner" }).click();
   await expect(diamant.getByRole("heading", { level: 1 })).toContainText("Contresigner");
   await shoot(diamant, "contresignature");
@@ -235,8 +254,8 @@ test("captures", async ({ browser }) => {
   // On site: the mode not opened yet, then the parent's turn of the seed (P-00062).
   await visit(diamant, "/benevoles/P-00058/dossier/sur-place");
   await shoot(diamant, "dossier-sur-place");
-  await visit(diamant, "/benevoles/P-00062?onglet=integration");
-  await shoot(diamant, "signature-bloc-parent");
+  await visit(diamant, "/benevoles/P-00062?onglet=dossier&voir=arrivee");
+  await shootAt(diamant, "signature-bloc-parent", "arrivee");
   await visit(diamant, "/benevoles/P-00062/dossier/sur-place");
   await shoot(diamant, "signature-parent");
 });
