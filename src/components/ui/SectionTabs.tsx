@@ -34,7 +34,7 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
     <nav
       aria-label={label}
       className={cn(
-        "max-w-full [scrollbar-width:none] overflow-x-auto overscroll-x-contain",
+        "relative max-w-full [scrollbar-width:none] overflow-x-auto overscroll-x-contain rounded-[26px]",
         className,
       )}
       {...rest}

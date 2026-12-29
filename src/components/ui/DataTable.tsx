@@ -110,7 +110,7 @@ export function DataTable<Row extends Record<string, unknown>>({
   return (
     <div className={cn("w-full", className)} {...rest}>
       {/* Table, from 640 px */}
-      <div className="hidden overflow-x-auto rounded-inner border border-line sm:block">
+      <div className="relative hidden overflow-x-auto rounded-inner border border-line sm:block">
         <table className="w-full border-collapse text-body" aria-labelledby={captionId}>
           <caption id={captionId} className="sr-only">
             {caption}
@@ -221,13 +221,15 @@ export function DataTable<Row extends Record<string, unknown>>({
                   />
                 )}
               </div>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small">
                 {columns
                   .filter((col) => col !== primary && !col.hideOnMobile)
                   .map((col) => (
                     <div key={col.key} className="contents">
                       <dt className="text-muted">{col.header}</dt>
-                      <dd className={cn("text-ink", col.mono && "font-mono text-mono")}>
+                      <dd
+                        className={cn("wrap-anywhere text-ink", col.mono && "font-mono text-mono")}
+                      >
                         {render(row, col)}
                       </dd>
                     </div>

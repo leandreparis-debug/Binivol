@@ -46,7 +46,7 @@ export function MatrixTable({ view, today }: { view: MatrixView; today: string }
     <Card className="hidden md:block">
       <CardContent className="p-0">
         <div
-          className="max-h-[70vh] overflow-auto rounded-card focus-ring"
+          className="relative max-h-[70vh] overflow-auto rounded-card focus-ring"
           tabIndex={0}
           role="region"
           aria-label="Matrice des compétences (défilement au clavier)"

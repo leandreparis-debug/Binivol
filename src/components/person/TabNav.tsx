@@ -21,7 +21,10 @@ export function TabNav({
   label: string;
 }) {
   return (
-    <nav aria-label={label} className="max-w-full [scrollbar-width:none] overflow-x-auto">
+    <nav
+      aria-label={label}
+      className="relative max-w-full [scrollbar-width:none] overflow-x-auto rounded-[26px]"
+    >
       <ul className="flex w-max items-center gap-1 rounded-[26px] bg-band p-1 max-sm:min-w-full">
         {tabs.map((tab) => {
           const current = tab.key === active;

@@ -13,7 +13,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   return (
     <div
       ref={ref}
-      className={cn("rounded-card bg-surface p-5 text-ink card-edge sm:p-6", className)}
+      className={cn("relative rounded-card bg-surface p-5 text-ink card-edge sm:p-6", className)}
       {...rest}
     />
   );

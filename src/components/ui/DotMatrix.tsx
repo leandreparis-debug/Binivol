@@ -43,7 +43,7 @@ export function DotMatrix({
 }: DotMatrixProps) {
   return (
     <figure className={cn("flex flex-col gap-3", className)} {...rest}>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="border-separate border-spacing-x-2 border-spacing-y-1.5">
           <caption className="sr-only">{title}</caption>
           <thead>
