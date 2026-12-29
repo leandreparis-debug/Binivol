@@ -1,8 +1,7 @@
-import { readdirSync } from "node:fs";
-import path from "node:path";
 import { canSome } from "@/server/policy/can";
 import { ALL_PROFILES } from "@/server/policy/matrix";
 import { allowedSections, badgeLabel, SECTIONS, sectionOf, type SectionAccess } from "../sections";
+import { appRoutes } from "./appRoutes";
 
 /** Grants exactly the listed accesses. */
 const only =
@@ -10,22 +9,12 @@ const only =
   (access: Exclude<SectionAccess, null>) =>
     granted.includes(access);
 
-/** URLs served by the signed-in app: route groups, in parentheses, are not part of them. */
-function appRoutes(): string[] {
-  const root = path.resolve(process.cwd(), "src/app/(app)");
-  return readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((file) => path.basename(file) === "page.tsx")
-    .map((file) => {
-      const segments = path.dirname(file).split(path.sep);
-      return `/${segments.filter((s) => s !== "." && !/^\(.*\)$/.test(s)).join("/")}`;
-    });
-}
-
 it.each([
   ["/", "aujourdhui"],
   ["/a-faire/projets/42", "aujourdhui"],
   ["/alertes", "aujourdhui"],
   ["/benevoles/AB12", "benevoles"],
+  ["/benevoles/missions/AB12", "benevoles"],
   ["/candidats/suivi", "benevoles"],
   ["/formations/matrice", "benevoles"],
   ["/candidats", "parcours"],
@@ -74,6 +63,12 @@ it("shows five sections to TOPAZE, in order", () => {
   ]);
 });
 
+it("puts Missions last among the pages of Bénévoles", () => {
+  const benevoles = allowedSections(() => true).find((s) => s.key === "benevoles");
+
+  expect(benevoles?.pages.at(-1)).toEqual({ href: "/benevoles/missions", label: "Missions" });
+});
+
 it("every page exists", () => {
   const routes = appRoutes();
   const hrefs = SECTIONS.flatMap((s) => s.pages.map((p) => p.href));
@@ -97,6 +92,7 @@ it("asks for each page the access that the page itself checks", () => {
     "/candidats/suivi": "followUp.manage",
     "/formations/matrice": "training.read",
     "/formations/trouver": "training.read",
+    "/benevoles/missions": "mission.manage",
     "/candidats": "candidacy.manage",
     "/formations/sessions": "trainingSession.manage",
     "/formations/saisie": "trainingSession.manage",

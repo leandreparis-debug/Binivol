@@ -27,6 +27,10 @@ export interface SectionTabsProps extends React.HTMLAttributes<HTMLElement> {
  */
 export function SectionTabs({ items, label, className, ...rest }: SectionTabsProps) {
   const pathname = usePathname();
+  // One tab only: of those matching the path, the longest href (/benevoles/missions over /benevoles).
+  const [current] = items
+    .filter((i) => (i.exact ? pathname === i.href : isActivePath(pathname, i.href)))
+    .sort((a, b) => b.href.length - a.href.length);
   return (
     <nav
       aria-label={label}
@@ -38,7 +42,7 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
     >
       <ul className="flex w-max items-center gap-1 rounded-[26px] bg-band p-1 max-sm:min-w-full">
         {items.map((item) => {
-          const active = item.exact ? pathname === item.href : isActivePath(pathname, item.href);
+          const active = item === current;
           return (
             <li key={item.href} className="max-sm:grow">
               <Link
