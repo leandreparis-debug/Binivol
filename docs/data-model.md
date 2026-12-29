@@ -249,9 +249,9 @@ jamais supprimé, seulement désactivé.
 | ------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `reference_items`              | Formations et fonctions (21 codes du classeur + 3 ajouts) | `code` unique, `category`, `kind`, `validity_months`, `expires_end_of_year`, `forbidden_for_minors`, **`perimeters`**, **`managed_by`** | N     |
 | `reference_item_prerequisites` | Prérequis (n–n réflexive)                                 | `(item_id, prerequisite_id)`                                                                                                            | N     |
-| `training_sessions`            | Session organisée                                         | dates, lieu, `pegass_url`, capacité, annulation                                                                                         | N     |
+| `training_sessions`            | Date de formation (« session » dans le code)              | dates, lieu, `pegass_url`, annulation ; `capacity` ne sert plus (ADR-075)                                                               | N     |
 | `training_records`             | Formation suivie (feuille « Sessions »)                   | `ref` S-, `result`, `date` (souvent inconnue), `expires_at` calculé, annulation                                                         | N     |
-| `training_wishes`              | Souhait de formation                                      | `status`, `priority`, session prévue                                                                                                    | N     |
+| `training_wishes`              | Demande de formation (« souhait » dans le code)           | `status`, `priority`, date prévue                                                                                                       | N     |
 | `appointments`                 | Nomination à une fonction (feuille « Fonctions »)         | `ref` F-, dates, `authorized_by`, `decision_ref`, annulation                                                                            | N     |
 
 `expires_at` est calculé par `computeExpiresAt()` (`src/server/reference.ts`) et représente le

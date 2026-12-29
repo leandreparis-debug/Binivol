@@ -25,8 +25,8 @@ du référentiel, un état repris de l'ancien outil (ADR-052). Pastille et libel
 
 - Les lignes **annulées** sont ignorées ; la **réussite la plus récente** compte (une
   réussite datée passe avant une non datée).
-- Une inscription à une session **passée**, toujours « Inscrit », est un **résultat à
-  reporter** (`pendingResult`).
+- Une inscription à une date **passée**, toujours « Inscrit », est un **résultat à saisir**
+  (`pendingResult`).
 - Échéance : `computeExpiresAt` (`src/server/reference.ts`) : validité en mois et/ou 31/12. Dans le
   référentiel réel, seules FCPSE et FCCI expirent au 31/12 de l'année d'obtention ; le moteur
   gère les deux règles. Modifier la validité d'une entrée recalcule les lignes en cours.
@@ -46,7 +46,12 @@ par l'identifiant de la ligne :
 - doublon (même personne, même formation, même date) ;
 - nomination sans « autorisé par » ;
 - personne non présente (candidat, parti, inactif, suspendu) ;
-- session complète (capacité dépassée).
+- personne déjà inscrite à une autre date de la même formation.
+
+Une date n'a **pas de nombre de places** : elle n'est jamais complète (ADR-075).
+
+`pnpm audit:clean-warnings` remplace d'anciens textes par des codes (`docs/mise-en-service.md`,
+« Passage au lot 3 »).
 
 Pour une saisie de groupe, les avertissements sont calculés **pour tout le groupe en une fois**.
 Le client renvoie la clé des avertissements acceptés : si la situation a changé entre-temps, de
@@ -57,20 +62,57 @@ nouveaux avertissements s'affichent au lieu d'enregistrer.
 Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la matrice (onglet
 « Compétences ») sont dans la rubrique **Bénévoles**. Chaque page vérifie son action :
 
-| Page             | Qui                      | Contenu                                                                                        |
-| ---------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| Inscriptions     | `trainingSession.manage` | à venir et passées, création (formation, dates, lieu, lien Pegass, places), annulation motivée |
-| Session          | idem                     | inscrits, résultats un par un ou en lot, inscription de personnes, attente de la formation     |
-| Saisie de groupe | idem                     | une formation, une date, un résultat, puis des cases sur les personnes (recherche)             |
-| À inscrire       | idem                     | souhaits par formation, priorité puis ancienneté ; « Inscrire » sur une session à venir        |
-| Trouver          | `training.read`          | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom                |
-| Compétences      | `training.read`          | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)             |
-| Référentiel      | `reference.manage`       | libellé, catégorie, validité, 31/12, interdit aux mineurs, prérequis, `managedBy`, actif       |
+| Page         | Adresse                     | Qui                      | Contenu                                                                                    |
+| ------------ | --------------------------- | ------------------------ | ------------------------------------------------------------------------------------------ |
+| Inscriptions | `/formations`               | `trainingSession.manage` | résultats à saisir, dates à venir, dates passées ou annulées ; « Ajouter une date »        |
+| Une date     | `/formations/sessions/<id>` | idem                     | inscrits, « Valider », résultats en lot, inscription, « Modifier », « Annuler cette date » |
+| À inscrire   | `/formations/a-inscrire`    | idem                     | par formation, qui attend et pourquoi ; cocher, choisir une date, « Inscrire »             |
+| Trouver      | `/formations/trouver`       | `training.read`          | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom            |
+| Compétences  | `/formations/matrice`       | `training.read`          | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)         |
+| Référentiel  | `/formations/referentiel`   | `reference.manage`       | ajout, libellé, catégorie, validité, 31/12, mineurs, prérequis, `managedBy`, actif         |
 
-- **Résultats** : `REGISTERED` → `PASSED`, `FAILED`, `ABSENT`, `TO_CONFIRM` ; `expiresAt`
-  recalculé à chaque changement ; une réussite clôt le souhait ouvert (`DONE`).
-- **Listes d'attente** : « Inscrire à une session » passe le souhait à `SCHEDULED` et crée
-  l'inscription ; la réussite le passe à `DONE`.
+`/formations/sessions` et `/formations/saisie` mènent à `/formations`, `/formations/attente` à
+`/formations/a-inscrire`. L'accès est vérifié avant de rediriger.
+
+### Dates
+
+- **Une date** (`training_sessions`) : une formation, un jour, au besoin une fin, un lieu et un lien
+  Pegass. Une seule date en cours par formation et par jour : en ajouter une deuxième ouvre la première.
+- Une ligne importée peut avoir un jour sans date commune. Elle est affichée avec les autres ;
+  « Ouvrir cette date » crée la page.
+- **Résultat** : « Obtenue » (`PASSED`, avec le jour d'obtention, l'échéance est recalculée), « Pas
+  obtenue » (`FAILED`), « Absence » (`ABSENT`). Pas d'échec ni d'absence avant le premier jour. Un
+  jour inconnu est demandé, **jamais inventé**.
+- **Changer le jour** : les inscrits suivent. Impossible dès qu'un résultat est saisi. Déplacer une
+  inscription n'envoie pas de nouvel e-mail au pôle Urgence.
+- **Annuler** : motif obligatoire. Les inscriptions sont annulées au même instant que la date
+  (`cancelled_at` identique), c'est ce qui les distingue d'une ligne annulée à part. Impossible avec un
+  résultat saisi ou à confirmer.
+- **Page plus à jour** : chaque écriture envoie ce que l'écran montrait (jour, résultat). Si
+  quelqu'un l'a changé, rien n'est enregistré et « Recharger » garde la saisie.
+
+### À inscrire
+
+La liste est **calculée à l'affichage** (`src/server/trainingNeeds.ts`), rien n'est écrit. Une ligne
+par personne (candidate, active ou en pause) et par formation, avec toutes ses raisons :
+
+| Raison                  | Règle                                                                   |
+| ----------------------- | ----------------------------------------------------------------------- |
+| Demande                 | demande ouverte (`training_wishes`), par priorité puis ancienneté       |
+| Pas obtenue, absence    | dernier résultat, de moins de 12 mois, ou sans date connue              |
+| Date annulée            | la personne y était inscrite, jour de moins de 12 mois (`RETRY_MONTHS`) |
+| Expirée, expire bientôt | échéance passée, ou dans `ALERT_DAYS_BEFORE_EXPIRY` jours               |
+| Inscription sans date   | inscrite, sans aucun jour connu                                         |
+
+Une inscription à une date en cours, ou un résultat plus récent, retire la personne de la liste.
+Un résultat « À confirmer » la retire seulement tant qu'il est dans « Résultats à saisir »
+(`awaitsConfirmation`). Le tableau de cas de `trainingNeeds.test.ts` fait foi.
+
+- **Demandes** : s'inscrire passe la demande à `SCHEDULED`, réussir à `DONE`. Une date annulée ou un
+  échec la rouvre.
+- **Verrous** : la formation (verrou consultatif), les dates, les personnes, les lignes, puis les
+  demandes, toujours dans cet ordre. La purge verrouille d'abord la personne : une écriture en même
+  temps attend, puis la trouve effacée.
 - **Référentiel** : jamais de suppression, une entrée se désactive. `seed:base` ne réécrit
   plus le référentiel ni ses prérequis à chaque déploiement.
 
@@ -104,7 +146,7 @@ Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la ma
 ## Fiche
 
 - **Formations** : lignes par catégorie avec l'état, l'échéance ; « Ajouter une formation »
-  (avertissements), « Annuler » une ligne (motif), « Ajouter un souhait ».
+  (avertissements), « Valider » et « Annuler » une ligne (motif), « Ajouter une demande ».
 - **Fonctions** : « Nommer » (fonction, début, autorisé par, référence de décision,
   commentaire), « Terminer » (date de fin), « Annuler » (motif). Toutes les fonctions
   actives sont proposées à tous. « Nommée par » (`managedBy`, dans le référentiel) est un repère, plus
@@ -114,5 +156,5 @@ Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la ma
 
 ## Captures
 
-`docs/captures/formations-sessions-1440.png`, `formations-saisie-1440.png` (avertissements),
-`formations-trouver-1440.png`, `fiche-formations-1440.png`.
+`docs/captures/formations-1440.png`, `formations-a-inscrire-1440.png`, `formations-date-1440.png`,
+`formations-trouver-1440.png`, `fiche-formations-1440.png`, et les mêmes en 834 et 390.

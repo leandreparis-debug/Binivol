@@ -1235,6 +1235,39 @@ liée), jamais son texte. L'export d'une personne laisse de côté les tâches p
 dit. `binivol_share` ne change pas : Binitenue garde ses propres règles et lit encore la fonction
 TOPAZE.
 
+## ADR-075 — Dates de formation sans places, « À inscrire » calculé
+
+Remplace en partie l'ADR-053 (avertissement « session complète ») et la règle des listes d'attente.
+
+**Contexte.** L'unité ne gère pas un nombre de places. Elle connaît des jours, inscrit des personnes,
+puis note le résultat. Les listes d'attente étaient saisies à la main : après un échec, une absence ou
+une date annulée, la personne était oubliée (spec, § 7).
+
+**Décision.**
+
+- **Une date n'a pas de places.** `capacity` reste dans la base, vide et plus lue. Une date existe
+  dès que quelqu'un y est inscrit. À l'écran, on dit « date », jamais « session ».
+- **« À inscrire » est calculé à l'affichage**, jamais stocké, avec ses raisons : demande, échec,
+  absence, date annulée, formation expirée ou bientôt, inscription sans date (`NO_DATE`).
+- **Douze mois** (`RETRY_MONTHS`) : un échec, une absence ou une date annulée plus anciens ne ramènent
+  plus la personne. Sinon l'historique importé remplirait la liste.
+- **Un jour n'est jamais inventé.** « Valider », la saisie en lot et la matrice demandent le jour d'un
+  échec ou d'une absence. Les anciens, importés sans date, restent dans la liste avec « date
+  inconnue » jusqu'à une réussite ou une inscription.
+- **Pas d'échec ni d'absence avant le premier jour**, par aucun chemin : placé dans le futur, il
+  l'emporterait sur une réussite.
+- **« À confirmer »** : les lignes datées de moins de 12 mois sont dans « Résultats à saisir ». Les
+  autres ne cachent aucun besoin : personne n'est absent des deux listes.
+- **Déplacer une inscription n'écrit pas au pôle Urgence.** L'inscription et la réussite, si.
+- **Page plus à jour** : chaque écriture porte ce que l'écran montrait, le jour compris. Une
+  différence refuse tout l'enregistrement.
+- **Avertissements acceptés** : l'audit garde des codes, une entrée par ligne. Une commande remplace
+  d'anciens textes par des codes.
+
+**Conséquences.** Aucune migration. Les anciennes adresses redirigent. Le calcul lit les formations
+de toutes les personnes présentes à chaque affichage, ce qui suffit pour une unité. Le lot 6 lira
+« qui est stagiaire » dans le même calcul (`openTraineeIds`).
+
 ## ADR-076 — Missions et présences
 
 **Contexte.** L'unité veut noter ses missions (poste, réseau, urgence, autre), qui y est inscrit et

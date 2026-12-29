@@ -152,7 +152,7 @@ export function AddTrainingDialog({
   );
 }
 
-/** « Ajouter un souhait » (waiting list of a training). */
+/** « Ajouter une demande »: the person then waits in « À inscrire ». */
 export function AddWishDialog({
   personId,
   trainings,
@@ -172,10 +172,10 @@ export function AddWishDialog({
     >
       <DialogTrigger asChild>
         <Button variant="outline" className="self-start" leftIcon={<Heart aria-hidden="true" />}>
-          Ajouter un souhait
+          Ajouter une demande
         </Button>
       </DialogTrigger>
-      <DialogContent title="Ajouter un souhait de formation">
+      <DialogContent title="Ajouter une demande de formation">
         <form
           noValidate
           className="flex flex-col gap-4"

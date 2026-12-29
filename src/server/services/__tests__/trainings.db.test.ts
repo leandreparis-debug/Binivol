@@ -161,7 +161,7 @@ describe("dates and requests", () => {
     });
     const wish = { personId: person.id, referenceId: pse.id, priority: 5, comment: "Fictif" };
     const wishId = await addTrainingWish(db, who("format"), wish, day);
-    await expect(addTrainingWish(db, who("format"), wish, day)).rejects.toThrow(/déjà ouvert/);
+    await expect(addTrainingWish(db, who("format"), wish, day)).rejects.toThrow(/déjà ouverte/);
 
     const entry = {
       referenceId: pse.id,

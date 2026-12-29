@@ -502,10 +502,10 @@ async function TrainingsTab({
                     </span>
                     <span className="text-small text-ink-2">
                       {TRAINING_RESULT_LABELS[line.result]}
-                      {line.cancelled && " · annulée"}
-                      {" · "}
+                      {line.cancelled && ", annulée"}
+                      {", "}
                       {line.date ? <Mono>{formatDate(line.date)}</Mono> : "date inconnue"}
-                      {line.place && ` · ${line.place}`}
+                      {line.place && `, ${line.place}`}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
@@ -541,11 +541,11 @@ async function TrainingsTab({
       ))}
       <Card>
         <CardHeader>
-          <CardTitle as="h2">Souhaits de formation ouverts</CardTitle>
+          <CardTitle as="h2">Demandes de formation</CardTitle>
         </CardHeader>
         <CardContent>
           {data.wishes.length === 0 ? (
-            <p className="text-body text-muted">Aucun souhait ouvert.</p>
+            <p className="text-body text-muted">Aucune demande.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
               {data.wishes.map((w) => (

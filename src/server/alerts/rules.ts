@@ -121,7 +121,7 @@ export const ALERT_RULES = {
   RESULT_PENDING: {
     priority: "LOW",
     topic: "training",
-    label: "Résultat de session à reporter",
+    label: "Résultat de formation à saisir",
     tab: "formations",
   },
   PROFILE_INCOMPLETE: {
@@ -436,7 +436,7 @@ export function personAlerts(
   // -- Low ---------------------------------------------------------------
   for (const [referenceId, state] of states) {
     if (state.pendingResult)
-      push("RESULT_PENDING", `${label(referenceId)} : session passée, résultat à saisir.`);
+      push("RESULT_PENDING", `${label(referenceId)} : date passée, résultat à saisir.`);
   }
   const lacking: string[] = [];
   if (!person.email) lacking.push("e-mail");

@@ -917,7 +917,7 @@ export async function addTrainingWish(
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       throw new DomainError(
         "TRAINING_WISH_ALREADY_OPEN",
-        "Un souhait est déjà ouvert pour cette formation.",
+        "Une demande est déjà ouverte pour cette formation.",
       );
     }
     throw error;

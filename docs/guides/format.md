@@ -1,6 +1,6 @@
 # Guide FORMAT (formation interne)
 
-Tu organises les sessions et saisis les résultats pour tous les bénévoles. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
+Tu organises les dates de formation et saisis les résultats pour tous les bénévoles. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
 
 ![Aujourd'hui, fonction FORMAT](../captures/accueil-format-1440.png)
 
@@ -11,14 +11,19 @@ demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
-1. **Créer une session** : **Formations**, onglet **Inscriptions**, « Nouvelle session ».
-2. **Saisie de groupe** : **Formations**, onglet **Saisie de groupe** : formation, date, coche les
-   personnes, « Vérifier et enregistrer ». Les avertissements (prérequis, date future…) ne bloquent
-   pas : « Enregistrer quand même » les garde dans l'historique.
-3. **Résultats à reporter** : **Chiffres**, partie FORMAT, les compte. La session est dans **Formations**, onglet
-   **Inscriptions**, « Sessions passées » : ouvre-la pour saisir le résultat.
-4. **Listes d'attente** : **Formations**, onglet **À inscrire**, par ordre de priorité.
-5. **Référentiel** : **Formations**, onglet **Référentiel** (codes, validité, prérequis).
+1. **Ajouter une date** : **Formations**, onglet **Inscriptions**, « Ajouter une date ». Choisis la
+   formation et le jour, coche les personnes. Il n'y a pas de nombre de places. Un avertissement ne
+   bloque pas : « Enregistrer quand même » le garde dans l'historique.
+2. **Saisir un résultat** : même page, partie « Résultats à saisir », bouton « Valider » : obtenue, pas
+   obtenue, absent, ou changer la date. Pour plusieurs personnes, ouvre la date, puis « Saisir
+   plusieurs résultats ».
+3. **Voir qui attend** : onglet **À inscrire**. La liste se fait seule : demande, échec, absence, date
+   annulée, formation expirée ou bientôt. Coche les personnes, choisis une date, « Inscrire ».
+4. **Changer ou annuler une date** : ouvre-la. Les inscrits suivent le nouveau jour. Si tu l'annules, une
+   personne active qui en a encore besoin revient dans « À inscrire ». Avec un résultat déjà saisi,
+   le jour ne change plus et la date ne s'annule plus.
+5. **Référentiel** : **Formations**, onglet **Référentiel** (codes, validité, prérequis). « Ajouter une
+   formation » en crée une nouvelle.
 6. **Matrice** : **Bénévoles**, onglet **Compétences**. Clique une case pour corriger une formation,
    ou « Exporter la vue (CSV) ».
 7. **Récapitulatif TCAU** : bouton en haut de **Formations**, envoyé au pôle Urgence.

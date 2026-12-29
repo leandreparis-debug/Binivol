@@ -10,14 +10,14 @@ FORMAT, FORMAT GP, DIAMANT), sans doublon. Un compte sans fonction n'a que le ta
 voir tout le monde (ADR-074). Un compte FORMAT +
 DIAMANT voit donc deux blocs, chacun avec ses propres chiffres.
 
-| Fonction  | Chiffres clés                                                                                | Liste « à faire »   | Graphiques                                                             |
-| --------- | -------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------- |
-| TOPAZE    | remplacé par le **tableau de bord DLUS** (étape 16, plus bas)                                |                     |                                                                        |
-| DIAMANT   | relances échues, dossiers à contresigner, points de suivi à venir, nouveaux (< 12 mois)      | points de suivi     | entonnoir (candidats par étape, durée moyenne par étape), fidélisation |
-| ACTION    | PSE valides, PSE qui expirent (60 j), tronc commun incomplet, équipiers disponibles (actifs) | échéances PSE       |                                                                        |
-| LASER     | TCAU valides, CI et CI SDIS nommés, expirations à venir (formations LASER)                   | expirations         |                                                                        |
-| FORMAT    | sessions à venir, résultats à reporter, personnes en liste d'attente                         | prochaines sessions | listes d'attente par formation                                         |
-| FORMAT GP | formateurs et assistants actifs, recyclages FCPSE / FCCI à faire                             | recyclages          |                                                                        |
+| Fonction  | Chiffres clés                                                                                | Liste « à faire » | Graphiques                                                             |
+| --------- | -------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
+| TOPAZE    | remplacé par le **tableau de bord DLUS** (étape 16, plus bas)                                |                   |                                                                        |
+| DIAMANT   | relances échues, dossiers à contresigner, points de suivi à venir, nouveaux (< 12 mois)      | points de suivi   | entonnoir (candidats par étape, durée moyenne par étape), fidélisation |
+| ACTION    | PSE valides, PSE qui expirent (60 j), tronc commun incomplet, équipiers disponibles (actifs) | échéances PSE     |                                                                        |
+| LASER     | TCAU valides, CI et CI SDIS nommés, expirations à venir (formations LASER)                   | expirations       |                                                                        |
+| FORMAT    | dates à venir, résultats à reporter, demandes enregistrées                                   | prochaines dates  | demandes par formation                                                 |
+| FORMAT GP | formateurs et assistants actifs, recyclages FCPSE / FCCI à faire                             | recyclages        |                                                                        |
 
 Les derniers rappels et le nombre d'alertes « pour moi » par priorité sont sur **Aujourd'hui** (`/`).
 
@@ -53,15 +53,15 @@ sensible.
 (`/benevoles?indicateur=CLÉ`) : le chiffre est compté avec **les conditions mêmes de
 l'annuaire** (`directoryConditions`, visibilité comprise), donc même filtre, même total (testé).
 
-| Indicateur             | Définition retenue (paramètre `DASHBOARD_INDICATORS`)                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| Secouristes (en avant) | actif avec PSE valide (`PSE`, ou `PSE1` / `PSE2` s'ils sont un jour ajoutés au référentiel)       |
-| Bénurs                 | actif avec TCAU valide **et** sans PSE valide                                                     |
-| Formateurs PSC         | actif avec FPSC valide                                                                            |
-| Initiateurs GQS + IPS  | actif initiateur GQS (`I_GQS`) **ou** IPS (`I_IPS`) valide, compté une fois                       |
-| Initiateurs IPSEN      | actif initiateur IPSEN (`I_IPSEN`) valide                                                         |
-| Stagiaires formation   | actif inscrit à une session FPSC, FPSE, `I_GQS`, `I_IPS` ou `I_IPSEN` non terminée                |
-| Stagiaires secours     | actif inscrit à une session PSE non terminée (un PSE valide qui prépare le niveau suivant compte) |
+| Indicateur             | Définition retenue (paramètre `DASHBOARD_INDICATORS`)                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| Secouristes (en avant) | actif avec PSE valide (`PSE`, ou `PSE1` / `PSE2` s'ils sont un jour ajoutés au référentiel)    |
+| Bénurs                 | actif avec TCAU valide **et** sans PSE valide                                                  |
+| Formateurs PSC         | actif avec FPSC valide                                                                         |
+| Initiateurs GQS + IPS  | actif initiateur GQS (`I_GQS`) **ou** IPS (`I_IPS`) valide, compté une fois                    |
+| Initiateurs IPSEN      | actif initiateur IPSEN (`I_IPSEN`) valide                                                      |
+| Stagiaires formation   | actif inscrit à une date FPSC, FPSE, `I_GQS`, `I_IPS` ou `I_IPSEN` non terminée                |
+| Stagiaires secours     | actif inscrit à une date PSE non terminée (un PSE valide qui prépare le niveau suivant compte) |
 
 - **Actif** = statut ACTIVE (pause et suspension exclues). **Valide** = PASSED, non annulée,
   non expirée (la règle des périmètres). **Inscription en cours** = REGISTERED, non annulée,
@@ -77,11 +77,11 @@ l'annuaire** (`directoryConditions`, visibilité comprise), donc même filtre, m
 
 ### 2. Dernières inscriptions en formation
 
-Les 10 dernières : inscriptions (`training_records` REGISTERED, date = création) et listes
-d'attente (souhaits WAITLISTED). Statut : **Inscrit**, **Liste d'attente**, **Confirmé**
-(hypothèse : une inscription issue d'une liste d'attente, souhait planifié). Personne en
+Les 10 dernières : inscriptions (`training_records` REGISTERED, date = création) et demandes
+en attente (`WAITLISTED`). Statut : **Inscrit**, **En attente**, **Confirmé**
+(hypothèse : une inscription issue d'une demande). Personne en
 « Prénom NOM », lien vers la fiche si l'acteur peut l'ouvrir. « Tout voir » :
-`/formations/sessions?inscriptions=recentes` (50 dernières).
+`/formations?inscriptions=recentes` (50 dernières).
 
 ### 3. Arrivées
 

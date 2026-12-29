@@ -3,8 +3,8 @@
 L'application tourne sur le **serveur de l'UL** (Docker). Le script de déploiement prend la branche
 `main`, applique les migrations pendant que l'ancienne version sert encore, puis démarre la nouvelle.
 Avant la moindre donnée réelle, chaque point ci-dessous doit être fait et coché. **Qui** le fait et
-**où** sont indiqués. Une installation déjà en service passe aussi par les parties « Passage au lot 1 »
-et « Passage au lot 2 ».
+**où** sont indiqués. Une installation déjà en service passe aussi par les parties « Passage au lot 1 »,
+« Passage au lot 2 », « Passage au lot 4 », puis « Passage au lot 3 ».
 
 | #   | Point                                                                                                                                                                                                                                                                                                                        | Qui           | Où                                                                                    |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------- |
@@ -306,3 +306,73 @@ pour le lot 2.
 - **Redéployer ensuite** : la migration ne repasse pas, les missions saisies réapparaissent.
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes et ne montrent aucune
   mission.
+
+## Passage au lot 3
+
+Pour une base déjà passée au lot 4, qui reçoit les dates sans places et « À inscrire » (ADR-075). Le
+lot 3 vient après le lot 4, malgré son numéro.
+
+Le lot 3 ne contient **aucune migration** et ne modifie aucune donnée au démarrage. « À inscrire » est
+calculé à l'affichage. Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres.
+Ouvre `psql` comme pour le lot 2.
+
+### Avant
+
+1. **Sauvegarde** (Léandre). La base et le volume des documents, comme pour le lot 2.
+2. **Inscriptions annulées à part** (Léandre). Une personne revient dans « À inscrire » si son inscription a
+   été annulée **au même instant** que la date. Cette requête compte celles annulées à un autre moment. Elles
+   ne reviendront pas d'elles-mêmes. **0** : rien à faire. Sinon, note le nombre pour le point 6.
+
+   ```sql
+   SELECT count(*) AS annulees_a_part
+   FROM training_records t JOIN training_sessions s ON s.id = t.session_id
+   WHERE t.result = 'REGISTERED' AND s.cancelled_at IS NOT NULL
+     AND t.cancelled_at IS NOT NULL AND t.cancelled_at <> s.cancelled_at;
+   ```
+
+3. **Lignes sans jour** (Léandre). Des lignes sont rattachées à une date mais n'ont pas de jour à elles.
+   L'application prend alors le jour de la date. Rien à corriger : garde le nombre, pour comprendre une
+   fiche qui affiche « date inconnue ».
+
+   ```sql
+   SELECT count(*) AS lignes_sans_jour FROM training_records
+   WHERE session_id IS NOT NULL AND date IS NULL AND cancelled_at IS NULL;
+   ```
+
+4. **Anciens textes du journal** (Léandre). Les avertissements acceptés y sont maintenant des codes. Cette
+   requête compte les entrées écrites avant. Note le nombre.
+
+   ```sql
+   SELECT count(*) AS avertissements_en_texte FROM audit_logs
+   WHERE entity = 'TrainingRecord' AND field = 'acceptedWarnings' AND entity_id IS NULL
+     AND new_value IS NOT NULL
+     AND NOT (jsonb_typeof(new_value) = 'object' AND new_value ? 'codes');
+   ```
+
+### Juste après le démarrage
+
+5. **Remplacer ces textes par des codes** (Léandre), **seulement avec l'accord du responsable du projet**. La commande
+   garde la date, l'auteur et l'action, et laisse une trace avec
+   le nombre d'entrées. Sans `--write`, elle compte et n'écrit rien : le nombre doit être celui du point 4.
+
+   ```bash
+   cd /opt/apps/binivol
+   docker compose run --rm migrate pnpm audit:clean-warnings
+   docker compose run --rm migrate pnpm audit:clean-warnings --write
+   ```
+
+   Relance ensuite la requête du point 4. Le résultat attendu est **0**. Les sauvegardes d'avant gardent
+   les anciens textes jusqu'à leur suppression.
+
+6. **Un tour dans l'application** (DLUS). **Formations**, onglet **Inscriptions** : saisis les résultats en
+   attente. Onglet **À inscrire** : la liste se remplit seule, retire les demandes qui ne valent plus. Si le
+   point 2 a trouvé des lignes, ouvre les dates annulées et vérifie que chaque personne est dans la liste ;
+   sinon, « Ajouter une demande » sur sa fiche.
+7. **Prévenir les responsables** (DLUS). « Saisie de groupe » n'existe plus : on inscrit depuis une date ou
+   depuis « À inscrire ». Les anciennes adresses mènent aux nouvelles pages.
+
+À savoir :
+
+- **Retour en arrière** : remettre la version précédente de l'application suffit, les données restent
+  lisibles. Elle écrit de nouveau des textes dans le journal : au retour du lot 3, refais les points 4 et 5.
+- **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes.

@@ -175,22 +175,23 @@ moins 44 × 44 px.
 Cinq rubriques, décrites dans un seul fichier, `src/components/layout/sections.ts`. Il range
 les pages existantes sous chaque rubrique.
 
-| Rubrique    | Onglets                                                 |
-| ----------- | ------------------------------------------------------- |
-| Aujourd'hui | En bref, Ma liste, Confiées, Projets, Rappels, Alertes  |
-| Bénévoles   | Annuaire, Suivi, Compétences, Trouver, Missions         |
-| Parcours    | Candidats                                               |
-| Formations  | Inscriptions, Saisie de groupe, À inscrire, Référentiel |
-| Chiffres    | Effectifs (`/chiffres`)                                 |
+| Rubrique    | Onglets                                                |
+| ----------- | ------------------------------------------------------ |
+| Aujourd'hui | En bref, Ma liste, Confiées, Projets, Rappels, Alertes |
+| Bénévoles   | Annuaire, Suivi, Compétences, Trouver, Missions        |
+| Parcours    | Candidats                                              |
+| Formations  | Inscriptions, À inscrire, Référentiel                  |
+| Chiffres    | Effectifs (`/chiffres`)                                |
 
 - Les onglets que la spec prévoit sans page existante arrivent avec leur lot.
 - Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une
   rubrique ouvre sa première page permise.
 - Une rubrique avec une seule page n'affiche pas d'onglets.
 - Un seul onglet est ouvert : celui dont l'adresse correspond le plus longuement à la page
-  (`/benevoles/missions` l'emporte sur `/benevoles`).
+  (`/benevoles/missions` l'emporte sur `/benevoles`). `also` rattache une autre adresse à un onglet :
+  la page d'une date (`/formations/sessions/…`) est sous **Inscriptions**.
 - Le titre d'une page de rubrique est le nom de la rubrique ; l'onglet dit le reste. Le titre
-  de l'onglet du navigateur garde le nom de la page. Fiches, sessions et projets gardent leur
+  de l'onglet du navigateur garde le nom de la page. Fiches, dates de formation et projets gardent leur
   propre titre.
 - `/` garde les tâches, les rappels et les alertes. Les tableaux de bord sont sur `/chiffres`.
 

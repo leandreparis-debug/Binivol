@@ -29,9 +29,12 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Moyenne  | `CANDIDACY_FOLLOW_UP_LATE` | Relance de candidat échue                                                  | intégration |
 | Moyenne  | `FOLLOW_UP_OVERDUE`        | Point de suivi en retard                                                   | intégration |
 | Moyenne  | `PAUSE_RETURN_PASSED`      | Reprise de pause dépassée                                                  | intégration |
-| Basse    | `RESULT_PENDING`           | Session passée encore « Inscrit(e) »                                       | formations  |
+| Basse    | `RESULT_PENDING`           | Date passée, encore « Inscrit(e) »                                         | formations  |
 | Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance, dates d'obtention)            | intégration |
 | Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                         | référentiel |
+
+**Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Le GQS n'est demandé qu'aux
+stagiaires ; personne ne l'est avant le lot qui ouvre les stages (`openTraineeIds`). « À inscrire » n'ajoute personne pour un tronc commun incomplet : l'alerte suffit.
 
 Un NIVOL **en double** est impossible : l'index unique de `persons.nivol` le refuse à
 l'écriture (étape 2), il n'y a donc pas de règle pour lui. « Code inconnu » du référentiel est
@@ -100,8 +103,8 @@ désactivé, il ne reçoit rien et les trois règles ci-dessus suffisent.
 | `PAUSE_RETURN`      | Reprise de pause arrivée                                               | DIAMANT               |
 | `GREETINGS_REVIEW`  | Le 31/12, relire les textes d'anniversaire                             | TOPAZE                |
 
-**Activité** (règle « sans activité ») : une session de formation (date de la ligne ou de la
-session), une nomination (début) ou un point de suivi fait. Une personne entrée depuis moins
+**Activité** (règle « sans activité ») : une formation (date de la ligne ou de sa
+date commune), une nomination (début) ou un point de suivi fait. Une personne entrée depuis moins
 de 6 mois n'est pas concernée.
 
 **Dédoublonnage** : `dedupeKey` = règle + objet + échéance (ex.

@@ -18,4 +18,4 @@ demande un nouveau lien à un autre responsable.
 
 ## Qui contacter
 
-FORMAT pour une session ; TOPAZE pour une décision.
+FORMAT pour une date de formation ; TOPAZE pour une décision.

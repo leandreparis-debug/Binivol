@@ -93,7 +93,7 @@ export const CONSTRAINT_RULES: Record<string, Rule> = {
   },
   training_wishes_one_open: {
     code: "TRAINING_WISH_ALREADY_OPEN",
-    message: "Un souhait est déjà ouvert pour cette formation.",
+    message: "Une demande est déjà ouverte pour cette formation.",
   },
   mentorships_not_self: {
     code: "SELF_MENTORSHIP",

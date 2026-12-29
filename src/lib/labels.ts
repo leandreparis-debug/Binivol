@@ -134,11 +134,11 @@ export const TRAINING_RESULT_LABELS: Record<TrainingResult, string> = {
 };
 
 export const TRAINING_WISH_STATUS_LABELS: Record<TrainingWishStatus, string> = {
-  OPEN: "Ouvert",
+  OPEN: "Ouverte",
   WAITLISTED: "En attente",
-  SCHEDULED: "Planifié",
-  DONE: "Réalisé",
-  CANCELLED: "Annulé",
+  SCHEDULED: "Planifiée",
+  DONE: "Réalisée",
+  CANCELLED: "Annulée",
 };
 
 export const CANDIDACY_STAGE_LABELS: Record<CandidacyStage, string> = {

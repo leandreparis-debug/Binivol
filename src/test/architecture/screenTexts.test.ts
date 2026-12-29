@@ -61,6 +61,8 @@ const DATE_FILES = [
   "src/server/warnings.ts",
   "src/lib/labels.ts",
   "src/lib/status.ts",
+  "src/server/alerts/rules.ts",
+  "src/server/parameters.ts",
   "src/server/services/dashboard.ts",
 ];
 const SIGNED_IN = { file: "src/lib/labels.ts", text: "Session du responsable" };

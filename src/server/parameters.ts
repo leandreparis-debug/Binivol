@@ -179,7 +179,7 @@ export const PARAMETERS: readonly ParameterDef[] = [
     key: "DASHBOARD_INDICATORS",
     theme: "tableau",
     label: "Indicateurs des effectifs opérationnels",
-    help: "Une ligne par indicateur : « CLÉ | libellé | valide ou inscription | codes requis (un suffit) | codes exclus | dont X=CODES ». « valide » : bénévole actif avec une formation valide ; « inscription » : inscrit à une session non terminée. Le premier est le chiffre mis en avant.",
+    help: "Une ligne par indicateur : « CLÉ | libellé | valide ou inscription | codes requis (un suffit) | codes exclus | dont X=CODES ». « valide » : bénévole actif avec une formation valide ; « inscription » : inscrit à une date non terminée. Le premier est le chiffre mis en avant.",
     kind: "indicators",
     defaultLabel: DEFAULT_INDICATORS.map((i) => i.label).join(", "),
   },
