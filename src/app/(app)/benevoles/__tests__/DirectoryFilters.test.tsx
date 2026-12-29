@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,7 @@ function ui(params: Record<string, string> = {}, props: Partial<DirectoryFilters
       canExport
       {...props}
     >
-      <p>La liste</p>
+      {props.children ?? <p>La liste</p>}
     </DirectoryFilters>
   );
 }
@@ -134,6 +135,50 @@ describe("DirectoryFilters", () => {
     ).toBeGreaterThan(0);
     rerender(ui({}, { total: 520, emails: { emails, without: 20 } }));
     expect(screen.queryByText(/Seuls les/)).toBeNull();
+  });
+
+  it("says how many people have no e-mail, with the limit too", () => {
+    const { rerender } = render(ui({}, { emails: { emails: ["a@exemple.test"], without: 11 } }));
+    // Once per size of screen.
+    expect(screen.getAllByText("11 personnes sans e-mail")).toHaveLength(2);
+    rerender(ui({}, { total: 2, emails: { emails: ["a@exemple.test"], without: 1 } }));
+    expect(screen.getAllByText("1 personne sans e-mail")).toHaveLength(2);
+    rerender(ui({}, { total: 1, emails: { emails: ["a@exemple.test"], without: 0 } }));
+    expect(screen.queryByText(/sans e-mail/)).toBeNull();
+    const emails = Array.from({ length: 500 }, (_, i) => `p${String(i)}@exemple.test`);
+    rerender(ui({}, { total: 620, emails: { emails, without: 20 } }));
+    expect(screen.getAllByText("20 personnes sans e-mail")).toHaveLength(2);
+    expect(screen.getAllByText("Seuls les 500 premiers e-mails sont copiés.")).toHaveLength(2);
+  });
+
+  it("a click on a link drops the search that waits; a call or a download does not", () => {
+    vi.useFakeTimers();
+    // jsdom does not navigate.
+    const stop = (e: Event) => {
+      e.preventDefault();
+    };
+    document.addEventListener("click", stop, true);
+    render(
+      <>
+        {ui({}, { children: <Link href="/benevoles/P-00001">Anne</Link> })}
+        <Link href="/benevoles/suivi">Suivi</Link>
+        <a href="tel:+33639980011">Appeler</a>
+      </>,
+    );
+    const field = screen.getByRole("searchbox");
+    const typeThenClick = (name: string) => {
+      fireEvent.change(field, { target: { value: "anne" } });
+      fireEvent.click(screen.getByRole("link", { name }));
+      advance(1000);
+    };
+    typeThenClick("Anne");
+    typeThenClick("Suivi");
+    expect(replace).not.toHaveBeenCalled();
+    // The field says what the list shows.
+    expect(field).toHaveValue("");
+    typeThenClick("Appeler");
+    expect(address()).toBe("/benevoles?q=anne");
+    document.removeEventListener("click", stop, true);
   });
 
   it("nobody: no sort, no copy, no export", () => {

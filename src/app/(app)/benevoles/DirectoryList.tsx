@@ -192,8 +192,12 @@ export function DirectoryList({
   const tickAll = useRef<HTMLInputElement>(null);
   const chosen = items.filter((i) => selected.includes(i.ref));
   const allChosen = chosen.length === items.length;
+  // The people of an old « apres= » address may be gone.
+  if (items.length === 0) {
+    return <p className="text-body text-ink">Cette page est vide. Reviens à la première page.</p>;
+  }
   return (
-    <div className={cn(chosen.length > 0 && "lg:pb-20")}>
+    <div>
       <div className="hidden rounded-card px-2 py-1 card-edge lg:block">
         <table className="w-full border-collapse text-left text-small text-ink">
           <caption className="sr-only">{CAPTION}</caption>
