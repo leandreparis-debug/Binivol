@@ -6,12 +6,12 @@ export const COLOR_TOKENS = [
   { name: "veil", value: "#D6F2E5", usage: "Sous-blocs, survols, rails" },
   { name: "line", value: "#D6F2E5", usage: "Filets" },
   { name: "ink", value: "#000000", usage: "Texte" },
-  { name: "ink-2", value: "#000000", usage: "Texte, survol de ink" },
+  { name: "ink-2", value: "#000000", usage: "Texte" },
   { name: "muted", value: "#000000", usage: "Texte secondaire" },
   { name: "action", value: "#78D2AA", usage: "Action et élément choisi" },
   { name: "action-hover", value: "#66C79B", usage: "Survol d'une action" },
   { name: "accent", value: "#78D2AA", usage: "Données : progression, repères" },
-  { name: "accent-2", value: "#D6F2E5", usage: "Fond des hachures" },
+  { name: "accent-2", value: "#D6F2E5", usage: "Haut du dégradé" },
   { name: "accent-soft", value: "#D6F2E5", usage: "Fond doux" },
   { name: "accent-ink", value: "#000000", usage: "Texte sur fond doux" },
   { name: "lilac", value: "#E9E5FF", usage: "Repère d'icône" },
@@ -29,7 +29,7 @@ export const COLOR_TOKENS = [
 
 export const TYPE_SCALE = [
   { name: "display", className: "text-display", spec: "34 / 43 · 700 · −0,025em" },
-  { name: "figure", className: "text-figure tabular-nums", spec: "34 / 40 · 700 · tabular-nums" },
+  { name: "figure", className: "text-figure", spec: "34 / 40 · 700" },
   { name: "title", className: "text-title", spec: "26 / 33 · 700" },
   { name: "section", className: "text-section", spec: "18 / 26 · 700" },
   { name: "body", className: "text-body", spec: "15 / 22 · 400" },

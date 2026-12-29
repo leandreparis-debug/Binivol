@@ -549,12 +549,7 @@ export function AttachmentsStep({
           >
             <h3 id={`${inputId}-title`} className="text-body font-semibold text-ink">
               {DOCUMENT_KIND_LABELS[kind]}
-              {requiredKinds.includes(kind) && (
-                <span className="text-danger" aria-hidden="true">
-                  {" "}
-                  *
-                </span>
-              )}
+              {requiredKinds.includes(kind) && <span aria-hidden="true"> *</span>}
             </h3>
             <p className="text-small text-muted">{hints[kind]}</p>
             {files.length > 0 && (

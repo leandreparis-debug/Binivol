@@ -145,7 +145,7 @@ export function SignaturePad({
             aria-label="Zone de signature"
             aria-describedby={hintId}
             data-testid="signature-canvas"
-            className="aspect-[32/11] w-full touch-none rounded-inner border border-line bg-surface"
+            className="aspect-[32/11] w-full touch-none rounded-inner border border-ink bg-surface"
             onPointerDown={(e) => {
               if (disabled) return;
               e.currentTarget.setPointerCapture(e.pointerId);

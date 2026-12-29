@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ListTodo } from "lucide-react";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { cn } from "@/lib/cn";
 import { toParisDay } from "@/lib/dates";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
@@ -44,12 +44,9 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
                 key={p.id ?? "all"}
                 href={p.id ? `/a-faire?projet=${p.id}` : "/a-faire"}
                 aria-current={active ? "true" : undefined}
-                className={cn(
-                  "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
-                  active ? "bg-ink text-white" : "bg-surface text-ink hover:bg-veil",
-                )}
+                className={filterClasses(active)}
               >
-                {p.name}
+                <SteadyLabel>{p.name}</SteadyLabel>
               </Link>
             );
           })}
@@ -62,7 +59,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           description="Tape une tâche dans le champ ci-dessus, puis Entrée. « demain », « lundi » ou « 12/11 » posent une échéance, « @Prénom » la confie, « #projet » la range."
         />
       ) : (
-        <div className="rounded-card bg-surface p-4 sm:p-6">
+        <div className="rounded-card bg-surface p-4 card-edge sm:p-6">
           <TodoList open={list.open} done={list.done} today={today} actorId={actor.userId} />
         </div>
       )}

@@ -15,6 +15,21 @@ describe("Button", () => {
     },
   );
 
+  it.each(["primary", "accent"] as const)(
+    "%s: black on the action green, 46 px pill",
+    (variant) => {
+      render(<Button variant={variant}>Valider</Button>);
+      const button = screen.getByRole("button", { name: "Valider" });
+      expect(button).toHaveClass("bg-action", "text-ink", "h-[46px]", "font-semibold", "press");
+      expect(button).toHaveClass("hover:bg-action-hover");
+    },
+  );
+
+  it("small buttons keep a 44 px target", () => {
+    render(<Button size="sm">Rouvrir</Button>);
+    expect(screen.getByRole("button")).toHaveClass("h-11");
+  });
+
   it("defaults to type=button", () => {
     render(<Button>Action</Button>);
     expect(screen.getByRole("button")).toHaveAttribute("type", "button");

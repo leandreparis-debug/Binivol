@@ -27,7 +27,7 @@ export default async function Page() {
     );
   }
   return (
-    <div className="rounded-card bg-surface p-4 sm:p-6">
+    <div className="rounded-card bg-surface p-4 card-edge sm:p-6">
       <TodoList
         open={open}
         done={done}

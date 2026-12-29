@@ -73,17 +73,7 @@ const offenders = (rule: (classes: string) => boolean) =>
   literals.filter((l) => rule(l.text)).map((l) => `${l.file}: ${l.text}`);
 
 /** White text whose dark background is on a parent element, checked one by one. */
-const ON_DARK_PARENT: [file: string, classes: string][] = [
-  // `dark` variant: the card root is bg-ink (label and footer, icon disc, delta pill).
-  ["components/ui/StatCard.tsx", "text-white/80"],
-  ["components/ui/StatCard.tsx", "bg-white/10 text-white"],
-  ["components/ui/StatCard.tsx", "bg-white/15 text-white"],
-  // « Annuler » button inside the bg-ink toast.
-  [
-    "components/ui/Toast.tsx",
-    "inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-control px-4 font-semibold text-white underline underline-offset-4 focus-ring hover:bg-white/10",
-  ],
-];
+const ON_DARK_PARENT: [file: string, classes: string][] = [];
 
 describe("colour usage rules", () => {
   it("detects the forbidden pairs, variants and opacities included, comments excluded", () => {

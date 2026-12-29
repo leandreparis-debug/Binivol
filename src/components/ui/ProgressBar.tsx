@@ -19,7 +19,8 @@ export function clampProgress(value: number, max: number): number {
 }
 
 /**
- * Hatched track with an accent fill. Exposes `role="progressbar"` with the
+ * Green fill on a pale track, both ends drawn in ink (the greens alone are too
+ * close to tell apart). Exposes `role="progressbar"` with the
  * clamped value.
  */
 export function ProgressBar({
@@ -44,12 +45,17 @@ export function ProgressBar({
         aria-valuemax={safeMax}
         aria-valuenow={clamped}
         aria-valuetext={text}
-        className="h-2.5 flex-1 overflow-hidden rounded-bar bg-hatch-track"
+        className="h-3.5 flex-1 overflow-hidden rounded-pill border border-ink bg-band"
       >
-        <div
-          className="h-full rounded-bar bg-accent transition-[width] duration-300 motion-reduce:transition-none"
-          style={{ width: `${percent}%` }}
-        />
+        {percent > 0 && (
+          <div
+            className={cn(
+              "h-full bg-action transition-[width] duration-300 motion-reduce:transition-none",
+              percent < 100 && "border-r border-ink",
+            )}
+            style={{ width: `${percent}%` }}
+          />
+        )}
       </div>
       {showValue && <span className="text-small text-muted tabular-nums">{text}</span>}
     </div>

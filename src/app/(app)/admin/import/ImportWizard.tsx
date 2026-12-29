@@ -100,12 +100,7 @@ function Report({ report, title }: { report: ImportReport; title: string }) {
         <StatCard label="Mises à jour" value={t.updated} />
         <StatCard label="Inchangées" value={t.unchanged} />
         <StatCard label="Ignorées pour conflit" value={t.conflicts} />
-        <StatCard
-          variant="dark"
-          label="Rejetées"
-          value={t.rejected}
-          footer={`${t.warnings} avertissement(s)`}
-        />
+        <StatCard label="Rejetées" value={t.rejected} footer={`${t.warnings} avertissement(s)`} />
       </div>
       <DataTable
         caption="Compteurs par onglet"
@@ -285,7 +280,7 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
                 id={inputId}
                 type="file"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="min-h-11 w-full rounded-field border border-line bg-surface px-3 py-2 text-[16px] focus-ring sm:text-body"
+                className="min-h-12 w-full rounded-field border border-ink bg-surface px-3 py-2 text-[16px] focus-ring"
                 onChange={(e) => {
                   setFile(e.target.files?.[0] ?? null);
                   setSimulation(null);

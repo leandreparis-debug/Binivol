@@ -30,6 +30,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Android: the page shrinks above the on-screen keyboard, so the buttons at
+  // the bottom of a sheet stay in reach. Zoom is not restricted.
+  interactiveWidget: "resizes-content",
   themeColor: "#d6f2e5",
 };
 

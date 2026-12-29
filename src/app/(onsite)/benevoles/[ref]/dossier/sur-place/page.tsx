@@ -40,7 +40,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
   const context = await onSiteContext(db, personId);
   const banner = (
     <div
-      className="flex flex-col gap-3 rounded-card bg-surface p-4"
+      className="flex flex-col gap-3 rounded-card bg-surface p-4 card-edge"
       role="region"
       aria-label="Mode sur place"
     >

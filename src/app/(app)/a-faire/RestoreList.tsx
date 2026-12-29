@@ -14,7 +14,7 @@ export function RestoreList({ todos }: { todos: TodoView[] }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <details className="rounded-card bg-surface p-4 sm:p-6">
+    <details className="rounded-card bg-surface p-4 card-edge sm:p-6">
       <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control text-section text-ink focus-ring">
         Supprimées récemment
         <span className="text-body font-normal text-muted tabular-nums">{todos.length}</span>

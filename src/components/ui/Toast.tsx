@@ -19,7 +19,7 @@ export interface ToastProps {
 /**
  * A short confirmation at the bottom of the screen, above the phone's bottom
  * navigation, with an optional action (« Annuler », 5 s). Ink pill, white
- * text; `role="status"` so it is announced without moving the focus.
+ * text, white button; `role="status"` so it is announced without moving the focus.
  */
 export function Toast({
   message,
@@ -52,7 +52,7 @@ export function Toast({
             onAction();
             onClose();
           }}
-          className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-control px-4 font-semibold text-white underline underline-offset-4 focus-ring hover:bg-white/10"
+          className="inline-flex min-h-11 shrink-0 press cursor-pointer items-center rounded-control bg-surface px-4 text-small font-semibold text-ink outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
         >
           {actionLabel}
         </button>

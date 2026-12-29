@@ -17,7 +17,7 @@ const sizeClasses: Record<AvatarSize, string> = {
 };
 
 /**
- * Initials in a round veil disc with a hairline border.
+ * Initials in black on a round action green disc.
  * The full name is exposed as the accessible label.
  */
 export function Avatar({ firstName, lastName, size = "md", className, ...rest }: AvatarProps) {
@@ -27,7 +27,7 @@ export function Avatar({ firstName, lastName, size = "md", className, ...rest }:
       role="img"
       aria-label={fullName || "Avatar"}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-pill border border-line bg-veil font-semibold text-ink-2 select-none",
+        "inline-flex shrink-0 items-center justify-center rounded-pill bg-action font-bold text-ink select-none",
         sizeClasses[size],
         className,
       )}

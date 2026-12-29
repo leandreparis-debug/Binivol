@@ -17,7 +17,6 @@ import {
   endAppointmentAction,
 } from "./appointmentActions";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
 const get = (form: FormData, key: string) => {
   const v = form.get(key);
   return typeof v === "string" ? v : "";
@@ -64,7 +63,7 @@ export function AddTrainingDialog({
           Ajouter une formation
         </Button>
       </DialogTrigger>
-      <DialogContent title="Ajouter une formation" className={DIALOG}>
+      <DialogContent title="Ajouter une formation">
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -176,7 +175,7 @@ export function AddWishDialog({
           Ajouter un souhait
         </Button>
       </DialogTrigger>
-      <DialogContent title="Ajouter un souhait de formation" className={DIALOG}>
+      <DialogContent title="Ajouter un souhait de formation">
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -279,7 +278,7 @@ export function AppointDialog({
           Nommer
         </Button>
       </DialogTrigger>
-      <DialogContent title="Nommer à une fonction" className={DIALOG}>
+      <DialogContent title="Nommer à une fonction">
         <form
           noValidate
           className="flex flex-col gap-4"

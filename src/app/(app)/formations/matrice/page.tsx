@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/Card";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
 import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import { toParisDay } from "@/lib/dates";
@@ -52,12 +53,9 @@ export default async function MatrixPage({ searchParams }: { searchParams: Searc
                   <Link
                     href={f.href}
                     aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "inline-flex min-h-11 items-center rounded-control px-4 text-small focus-ring",
-                      active ? "bg-ink text-white" : "bg-surface text-ink hover:bg-veil",
-                    )}
+                    className={filterClasses(active)}
                   >
-                    {f.label}
+                    <SteadyLabel>{f.label}</SteadyLabel>
                   </Link>
                 </li>
               );
@@ -68,7 +66,7 @@ export default async function MatrixPage({ searchParams }: { searchParams: Searc
           <a
             href={exportHref}
             download
-            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-ink bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
           >
             <Download aria-hidden="true" className="size-4" /> Exporter la vue (CSV)
           </a>

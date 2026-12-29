@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
@@ -86,16 +87,16 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
           <Link
             href="/candidats/suivi"
             aria-current={owner !== "moi" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-control px-4 text-body focus-ring aria-[current=page]:bg-ink aria-[current=page]:text-white"
+            className={filterClasses(owner !== "moi")}
           >
-            Tous les responsables
+            <SteadyLabel>Tous les responsables</SteadyLabel>
           </Link>
           <Link
             href="/candidats/suivi?responsable=moi"
             aria-current={owner === "moi" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-control px-4 text-body focus-ring aria-[current=page]:bg-ink aria-[current=page]:text-white"
+            className={filterClasses(owner === "moi")}
           >
-            Mes candidats
+            <SteadyLabel>Mes candidats</SteadyLabel>
           </Link>
         </nav>
       </div>

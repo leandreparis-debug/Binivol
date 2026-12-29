@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { ScrollRegion } from "./ScrollRegion";
 
 export type DotState = "empty" | "hatched" | "filled";
 
@@ -24,8 +25,8 @@ const DEFAULT_LEGEND: Record<DotState, string> = {
 };
 
 const dotClasses: Record<DotState, string> = {
-  empty: "border border-line bg-surface",
-  hatched: "bg-hatch-accent",
+  empty: "border border-ink bg-surface",
+  hatched: "border border-ink bg-hatch-accent",
   filled: "bg-ink",
 };
 
@@ -43,7 +44,7 @@ export function DotMatrix({
 }: DotMatrixProps) {
   return (
     <figure className={cn("flex flex-col gap-3", className)} {...rest}>
-      <div className="overflow-x-auto">
+      <ScrollRegion label={title}>
         <table className="border-separate border-spacing-x-2 border-spacing-y-1.5">
           <caption className="sr-only">{title}</caption>
           <thead>
@@ -87,7 +88,7 @@ export function DotMatrix({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <figcaption className="flex flex-wrap items-center gap-4 text-small text-muted">
         {(Object.keys(legend) as DotState[]).map((state) => (
           <span key={state} className="inline-flex items-center gap-2">

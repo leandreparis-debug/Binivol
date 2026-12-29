@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
 import { toParisDay } from "@/lib/dates";
 import { isoDay, PROJECT_COLOR_DOT } from "@/lib/todos";
@@ -85,12 +86,9 @@ export default async function Page({
                   : `/a-faire/projets/${project.id}`
               }
               aria-current={active ? "true" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
-                active ? "bg-ink text-white" : "bg-surface text-ink hover:bg-veil",
-              )}
+              className={filterClasses(active)}
             >
-              {m.userId === actor.userId ? "Moi" : m.name}
+              <SteadyLabel>{m.userId === actor.userId ? "Moi" : m.name}</SteadyLabel>
             </Link>
           );
         })}
@@ -98,7 +96,10 @@ export default async function Page({
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
-          <section aria-labelledby="project-todo" className="rounded-card bg-surface p-4 sm:p-6">
+          <section
+            aria-labelledby="project-todo"
+            className="rounded-card bg-surface p-4 card-edge sm:p-6"
+          >
             <h3 id="project-todo" className="mb-3 text-section text-ink">
               À faire
             </h3>
@@ -111,7 +112,10 @@ export default async function Page({
               emptyLabel="Rien à faire pour l'instant."
             />
           </section>
-          <section aria-labelledby="project-done" className="rounded-card bg-surface p-4 sm:p-6">
+          <section
+            aria-labelledby="project-done"
+            className="rounded-card bg-surface p-4 card-edge sm:p-6"
+          >
             <h3 id="project-done" className="mb-3 text-section text-ink">
               Fait
             </h3>

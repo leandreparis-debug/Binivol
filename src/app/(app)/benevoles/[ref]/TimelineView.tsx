@@ -12,6 +12,7 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { formatDate } from "@/lib/dates";
 import {
   groupTimeline,
@@ -19,7 +20,6 @@ import {
   type TimelineEvent,
   type TimelineType,
 } from "@/lib/timeline";
-import { cn } from "@/lib/cn";
 
 const ICONS: Record<TimelineType, typeof History> = {
   entry: DoorOpen,
@@ -61,13 +61,10 @@ export function TimelineView({ events }: { events: TimelineEvent[] }) {
                     return next;
                   });
                 }}
-                className={cn(
-                  "inline-flex h-11 items-center gap-2 rounded-control border px-4 text-small font-medium focus-ring",
-                  shown ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink-2",
-                )}
+                className={filterClasses(shown)}
               >
                 <Icon aria-hidden="true" className="size-4" />
-                {TIMELINE_TYPE_LABELS[type]}
+                <SteadyLabel>{TIMELINE_TYPE_LABELS[type]}</SteadyLabel>
               </button>
             );
           })}

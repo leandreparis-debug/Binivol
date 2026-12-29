@@ -97,6 +97,12 @@ describe("light green charter", () => {
     expect(read("src/app/layout.tsx")).toContain('themeColor: "#d6f2e5"');
   });
 
+  it("lets the page shrink above the keyboard, without restricting zoom", () => {
+    const layout = read("src/app/layout.tsx");
+    expect(layout).toContain('interactiveWidget: "resizes-content"');
+    expect(layout).not.toMatch(/maximumScale|userScalable/);
+  });
+
   it("is what the design page lists", () => {
     for (const token of COLOR_TOKENS) {
       expect([token.name, token.value.toLowerCase()]).toEqual([token.name, raw[token.name]]);

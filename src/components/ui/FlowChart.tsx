@@ -5,7 +5,7 @@ export interface FlowDatum {
   label: string;
   arrivals: number;
   departures: number;
-  /** The current month: its arrivals bar is in accent. */
+  /** The current month: its arrivals bar is green, outlined in ink. */
   current?: boolean;
 }
 
@@ -20,7 +20,7 @@ export interface FlowChartProps extends Omit<React.HTMLAttributes<HTMLElement>, 
 
 /**
  * Arrivals and departures per month, side by side, drawn by hand (no chart
- * library): arrivals in ink (the current month in accent), departures hatched
+ * library): arrivals in ink (the current month green, outlined), departures hatched
  * ink (pattern reserved to data), never told by colour alone — the legend
  * names both, a sentence sums them up for screen readers and the figures,
  * with the balance, sit in a table that unfolds.
@@ -56,7 +56,7 @@ export function FlowChart({
             <span
               className={cn(
                 "w-1/2 max-w-4 origin-bottom animate-grow rounded-t-bar",
-                d.current ? "bg-accent" : "bg-ink",
+                d.current ? "border border-ink bg-action" : "bg-ink",
               )}
               style={{ height: `${String((d.arrivals / max) * 100)}%` }}
             />
@@ -84,7 +84,7 @@ export function FlowChart({
           Arrivées
         </span>
         <span className="inline-flex items-center gap-2">
-          <span className="size-3 rounded-bar bg-accent" />
+          <span className="size-3 rounded-[4px] border border-ink bg-action" />
           Mois en cours
         </span>
         <span className="inline-flex items-center gap-2">
