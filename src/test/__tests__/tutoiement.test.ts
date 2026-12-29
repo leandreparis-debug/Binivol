@@ -24,12 +24,6 @@ const REMOVED_ACTIVITY = /action sociale|solidarit|maraude/i;
  */
 const OFFICIAL_TEXTS: readonly { text: string; reason: string }[] = [];
 
-/**
- * TEMPORARY, to remove once the branches of the redesign are merged: these two
- * folders are being rewritten elsewhere, their texts are fixed there.
- */
-const FOLDERS_REWRITTEN_ELSEWHERE = ["src/components/ui/", "src/components/layout/"];
-
 /** Writes a fictitious copy of the legacy workbook, with its old labels on purpose. */
 const FIXTURE_GENERATOR = "scripts/make-fixture-classeur.ts";
 
@@ -37,7 +31,7 @@ const texts = collectUiTexts(
   ["src", "prisma/seed", "scripts", "docs/guides"]
     .flatMap(uiSourceFiles)
     .filter((file) => file !== FIXTURE_GENERATOR),
-).filter((t) => !FOLDERS_REWRITTEN_ELSEWHERE.some((folder) => t.file.startsWith(folder)));
+);
 
 /** The words left once those that only look like a « vous » form are taken out. */
 const withoutLookalikes = (text: string) =>

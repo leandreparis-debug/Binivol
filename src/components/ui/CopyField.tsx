@@ -95,7 +95,7 @@ export function CopyAllButton({
         {state === "done"
           ? doneMessage
           : state === "failed"
-            ? "Copie impossible : sélectionnez le texte."
+            ? "Copie impossible : sélectionne le texte."
             : ""}
       </span>
     </span>
