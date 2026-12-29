@@ -1,15 +1,17 @@
 import type { ReferenceCategory, TrainingResult } from "@/generated/prisma/enums";
 import { classifyDeadline, type DeadlineClass } from "@/lib/deadlines";
+import { trainingState } from "./qualification";
 
 /**
  * Current state of a person's qualifications, from her training records.
  * Pure: shared by the directory (pills, next deadline) and the person page.
  *
- * Per reference, only PASSED and not cancelled records count. Its expiry is
- * the **latest known** `expiresAt` among them (a renewal replaces an older
- * one). A dated qualification without expiry (no validity rule) is « à jour »;
- * without any known date, the deadline is unknown (« sans date »). The deadline filters of the
- * directory apply the same rule in SQL (`deadlineSql`).
+ * Per reference, **the pass that counts** decides: the one of `trainingState`
+ * (`qualification.ts`), the most recent, dated before undated. Its expiry is
+ * the deadline, never the one of an older pass. A dated pass without expiry (no
+ * validity rule) is « à jour »; an undated one without a known expiry is
+ * « sans date ». The deadline filters of the directory apply the same rule in
+ * SQL (`deadlineSql`, `services/directory.ts`).
  */
 
 export interface SummaryRecord {
@@ -30,9 +32,9 @@ export interface QualificationState {
   label: string;
   category: ReferenceCategory;
   sortOrder: number;
-  /** Latest obtention date known, or null. */
+  /** Obtention date of the pass that counts, or null. */
   obtainedAt: Date | null;
-  /** Latest known expiry, or null (no expiry, or unknown). */
+  /** Its expiry, or null (no expiry, or unknown). */
   expiresAt: Date | null;
   deadline: DeadlineClass;
 }
@@ -43,32 +45,30 @@ export function qualificationsOf(
   day: Date,
   alertDays: number,
 ): QualificationState[] {
-  const byReference = new Map<string, QualificationState>();
-  for (const record of records) {
-    if (record.result !== "PASSED" || record.cancelledAt !== null) continue;
-    const current = byReference.get(record.referenceId);
-    const latest = (a: Date | null, b: Date | null) =>
-      a === null ? b : b === null ? a : a.getTime() >= b.getTime() ? a : b;
-    const expiresAt = latest(current?.expiresAt ?? null, record.expiresAt);
-    const obtainedAt = latest(current?.obtainedAt ?? null, record.date);
-    byReference.set(record.referenceId, {
-      referenceId: record.referenceId,
-      code: record.code,
-      label: record.label,
-      category: record.category,
-      sortOrder: record.sortOrder,
-      obtainedAt,
-      expiresAt,
-      // Known date and no expiry: a permanent qualification, up to date.
-      deadline:
-        expiresAt === null && obtainedAt !== null
-          ? "ok"
-          : classifyDeadline(expiresAt, day, alertDays),
-    });
-  }
-  return [...byReference.values()].sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code),
-  );
+  const passes = records.filter((r) => r.result === "PASSED" && r.cancelledAt === null);
+  const byReference = Map.groupBy(passes, (r) => r.referenceId);
+  const states = [...byReference].flatMap(([referenceId, own]): QualificationState[] => {
+    const [first] = own;
+    if (!first) return [];
+    const { obtainedAt, expiresAt } = trainingState(own, day, alertDays);
+    return [
+      {
+        referenceId,
+        code: first.code,
+        label: first.label,
+        category: first.category,
+        sortOrder: first.sortOrder,
+        obtainedAt,
+        expiresAt,
+        // Known date and no expiry: a permanent qualification, up to date.
+        deadline:
+          expiresAt === null && obtainedAt !== null
+            ? "ok"
+            : classifyDeadline(expiresAt, day, alertDays),
+      },
+    ];
+  });
+  return states.sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code));
 }
 
 export interface DirectoryTrainingSummary {

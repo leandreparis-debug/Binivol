@@ -1,14 +1,12 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { Perimeter, PersonStatus, ReferenceCategory } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import { classifyDeadline } from "@/lib/deadlines";
 import { SHORTCUTS, type DirectoryQuery, type Shortcut } from "@/lib/directoryFilters";
 import { DEFAULT_INDICATORS, type DashboardIndicator } from "@/lib/indicators";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import {
   recordProblems,
   registrationDate,
-  statesOf,
   type AlertRecord,
   type RecordProblem,
 } from "../alerts/rules";
@@ -23,7 +21,6 @@ import {
   visibleSql,
   type VisibilityContext,
 } from "../policy/visibility";
-import { isValidState } from "../qualification";
 import { escapeLike, searchTerms } from "../repositories/personRepository";
 import { alertSensitiveFacts, minorSql, sensitiveProblemSql } from "../sensitive";
 import { numericSettings } from "../settings";
@@ -405,21 +402,8 @@ export async function listDirectory(
     if (!can(actor, "person.directory.read", resource).allowed) return [];
     const trainings = can(actor, "training.read", resource).allowed;
     const own = trainings ? (recordsBy.get(person.id) ?? []) : [];
-    const states = statesOf({ records: own }, day, alertDays);
-    // The expiry of the pass that counts, so that a skill is never both held and expired.
-    const qualifications = qualificationsOf(own, day, alertDays).map((q): QualificationState => {
-      const expiresAt = states.get(q.referenceId)?.expiresAt ?? null;
-      const none = q.obtainedAt ? "ok" : "none";
-      return {
-        ...q,
-        expiresAt,
-        deadline: expiresAt ? classifyDeadline(expiresAt, day, alertDays) : none,
-      };
-    });
-    const valid = qualifications.filter((q) => {
-      const state = states.get(q.referenceId);
-      return state !== undefined && isValidState(state.status);
-    });
+    const qualifications = qualificationsOf(own, day, alertDays);
+    const valid = qualifications.filter((q) => q.deadline !== "expired");
     const problems = can(actor, "person.full.read", resource).allowed
       ? recordProblems({
           ...person,
