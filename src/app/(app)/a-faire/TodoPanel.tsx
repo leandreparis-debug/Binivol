@@ -336,7 +336,8 @@ function PanelBody({
             {choices.length === 0 && (
               <p className="text-small text-muted">Aucun responsable actif dans ce projet.</p>
             )}
-            <div className="flex max-h-56 flex-col overflow-y-auto">
+            {/* Five rows and a half: the cut row shows that the list goes on. */}
+            <div className="flex max-h-62 flex-col overflow-y-auto">
               {choices.map((r) => (
                 <Checkbox
                   key={r.id}
