@@ -112,7 +112,9 @@ export default async function SettingsPage() {
           <CardContent>
             {runs.length === 0 ? (
               <p className="text-body text-muted">
-                Pas encore exécutée. Elle tourne chaque jour à 5 h (UTC) si CRON_SECRET est réglé.
+                Pas encore exécutée : aucun rappel n&apos;est envoyé. Pour tourner, elle a besoin de
+                deux réglages sur le serveur : un code secret et un appel automatique chaque jour.
+                Demande-les à la personne qui gère le serveur.
               </p>
             ) : (
               <ul className="flex flex-col divide-y divide-line" data-testid="job-runs">
