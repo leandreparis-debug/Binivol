@@ -1,10 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs, sectionNav } from "./helpers";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { formatDate, toParisDay } from "../src/lib/dates";
+import { isoDay } from "../src/lib/todos";
+import { expectNoHorizontalScroll, isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
 
 /*
- * Step 10: group entry with a warning accepted (FORMAT), Trouver (ACTION),
- * an appointment (LASER). Runs late: entries change perimeters.
+ * Lot 3: a date from its creation to « À inscrire », on desktop and at
+ * 390 px; Trouver (ACTION), an appointment (LASER). Runs late: entries change
+ * perimeters.
  */
 
 async function expectNoSeriousViolation(page: Page) {
@@ -20,54 +23,148 @@ async function expectNoSeriousViolation(page: Page) {
   ).toEqual([]);
 }
 
+/** Paris day, `offset` days from today. */
+const day = (offset: number) => new Date(toParisDay().getTime() + offset * 86_400_000);
+
+/** « Enregistrer quand même », when the seed gives a reason to warn. */
+async function acceptWarnings(page: Page, done: () => Promise<void>) {
+  const accept = page.getByRole("button", { name: "Enregistrer quand même" });
+  await expect(async () => {
+    if (await accept.isVisible()) await accept.click();
+    await done();
+  }).toPass();
+}
+
+test("une date, de sa création à « À inscrire »", async ({ page }, info: TestInfo) => {
+  // One training and two people per screen size: both run at the same time.
+  const code = isMobileProject(info) ? "FPSC" : "CRB";
+  const first = isMobileProject(info) ? 2 : 0;
+  const past = formatDate(day(-3));
+  const next = formatDate(day(9));
+  await loginAs(page, "format");
+  await mainNav(page, info).getByRole("link", { name: "Formations" }).click();
+  await expect(page).toHaveURL(/\/formations$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Formations");
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousViolation(page);
+
+  // A date with two people.
+  await page.getByRole("button", { name: "Ajouter une date" }).click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("option", { name: new RegExp(`^${code} — `) });
+  await dialog.getByLabel("Formation").selectOption(await option.getAttribute("value"));
+  await dialog
+    .getByLabel("Date", { exact: false })
+    .first()
+    .fill(isoDay(day(-3)));
+  await dialog.getByLabel("Lieu (facultatif)").fill("Gymnase (fictif)");
+  const names: string[] = [];
+  const people = dialog.getByTestId("group-people").locator("label");
+  for (let i = first; i < first + 2; i += 1) {
+    names.push(
+      ((await people.nth(i).locator("span.flex-col > span").first().textContent()) ?? "").trim(),
+    );
+    await people.nth(i).click();
+  }
+  const [passed = "", absent = ""] = names;
+  await expectNoSeriousViolation(page);
+  await dialog.getByRole("button", { name: "Ajouter la date et inscrire 2 personnes" }).click();
+  await acceptWarnings(page, () => expect(dialog).toBeHidden({ timeout: 1000 }));
+
+  // One has it, the other was absent.
+  const toEnter = page.getByRole("region", { name: "Résultats à saisir" });
+  const validate = async (name: string, choose: () => Promise<void>) => {
+    await toEnter.getByRole("button", { name: `Valider ${code}, ${name}` }).click();
+    await choose();
+    await dialog.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(toEnter.getByRole("button", { name: `Valider ${code}, ${name}` })).toHaveCount(0);
+  };
+  await validate(passed, async () => {
+    await dialog.getByText("Obtenue", { exact: true }).click();
+    await expect(dialog.getByLabel(/^Date d'obtention/)).toHaveValue(isoDay(day(-3)));
+    await expectNoSeriousViolation(page);
+  });
+  await validate(absent, async () => {
+    await dialog.getByText("Absence", { exact: true }).click();
+    await expect(dialog.getByText("La personne revient dans À inscrire.")).toBeVisible();
+  });
+
+  // She waits again: another day.
+  await sectionNav(page).getByRole("link", { name: "À inscrire" }).click();
+  await expect(page).toHaveURL(/\/formations\/a-inscrire$/);
+  const card = page
+    .locator("main form")
+    .filter({ has: page.getByRole("link", { name: `Voir la fiche de ${absent}` }) })
+    .filter({ hasText: `Absence le ${past}` });
+  await expect(card).toHaveCount(1);
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousViolation(page);
+  const row = card.getByRole("listitem").filter({ hasText: `Absence le ${past}` });
+  await row.locator("label").first().click();
+  await card.getByRole("combobox").selectOption({ label: "Autre date" });
+  await card.locator('input[type="date"]').fill(isoDay(day(9)));
+  await card.getByRole("button", { name: `Inscrire 1 personne le ${next}` }).click();
+  const announced = page
+    .getByRole("status")
+    .filter({ hasText: `1 personne inscrite le ${next}.` })
+    .first();
+  await acceptWarnings(page, () => expect(announced).toBeVisible({ timeout: 1000 }));
+  await expect(card).toHaveCount(0);
+
+  // That date is cancelled: she waits once more.
+  await sectionNav(page).getByRole("link", { name: "Inscriptions" }).click();
+  await page
+    .getByRole("region", { name: "Dates à venir" })
+    .getByRole("listitem")
+    .filter({ hasText: absent })
+    .filter({ hasText: next })
+    .getByRole("link", { name: new RegExp(`^${code} — `) })
+    .click();
+  // The page of a date keeps its own title.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^${code} — `));
+  await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
+  await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousViolation(page);
+  await page.getByRole("button", { name: "Cette date est annulée" }).click();
+  await dialog.getByLabel(/^Motif/).fill("Salle prise (fictif)");
+  await dialog.getByRole("button", { name: "Annuler cette date" }).click();
+  await expect(page.getByText("Date annulée : Salle prise (fictif)")).toBeVisible();
+  await sectionNav(page).getByRole("link", { name: "À inscrire" }).click();
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: `Voir la fiche de ${absent}` }) })
+      .filter({ hasText: `Date du ${next} annulée` })
+      .first(),
+  ).toBeVisible();
+});
+
+test("les anciennes adresses mènent aux nouvelles pages", async ({ page }) => {
+  await loginAs(page, "format");
+  for (const [old, url, tab] of [
+    ["/formations/sessions", /\/formations$/, "Inscriptions"],
+    [
+      "/formations/sessions?inscriptions=recentes",
+      /\/formations\?inscriptions=recentes$/,
+      "Inscriptions",
+    ],
+    ["/formations/saisie", /\/formations$/, "Inscriptions"],
+    ["/formations/attente", /\/formations\/a-inscrire$/, "À inscrire"],
+    ["/formations/referentiel", /\/formations\/referentiel$/, "Référentiel"],
+  ] as const) {
+    await page.goto(old);
+    await expect(page, old).toHaveURL(url);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(tab);
+    await expectNoHorizontalScroll(page);
+    await expectNoSeriousViolation(page);
+  }
+});
+
 test.describe("Formations (bureau)", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(isMobileProject(testInfo), "Écrans de bureau.");
-  });
-
-  test("FORMAT : saisie de groupe de 5 personnes, un avertissement accepté", async ({ page }) => {
-    await loginAs(page, "format");
-    await page.goto("/formations");
-    await expect(page).toHaveURL(/\/formations\/sessions$/);
-    await expectNoSeriousViolation(page);
-    await sectionNav(page).getByRole("link", { name: "Saisie de groupe" }).click();
-    await page.locator("#ge-ref").selectOption({ label: "GQS — Gestes qui sauvent" });
-    // A date in the future: a warning, never a block.
-    const future = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
-    await page.locator("#ge-date").fill(future);
-    const boxes = page.getByTestId("group-people").getByRole("checkbox");
-    for (let i = 0; i < 5; i += 1) await boxes.nth(i).check({ force: true });
-    await expectNoSeriousViolation(page);
-    await page.getByRole("button", { name: "Vérifier et enregistrer" }).click();
-    const warnings = page.getByTestId("warnings");
-    await expect(warnings).toContainText("dans le futur");
-    await expectNoSeriousViolation(page);
-    await warnings.getByRole("button", { name: "Enregistrer quand même" }).click();
-    await expect(
-      page.getByRole("status").filter({ hasText: "5 lignes enregistrées." }),
-    ).toBeVisible();
-
-    for (const [tab, url] of [
-      ["À inscrire", /\/formations\/attente$/],
-      ["Référentiel", /\/formations\/referentiel$/],
-      ["Inscriptions", /\/formations\/sessions$/],
-    ] as const) {
-      await sectionNav(page).getByRole("link", { name: tab, exact: true }).click();
-      await expect(page).toHaveURL(url);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Formations");
-      await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(tab);
-      await expectNoSeriousViolation(page);
-    }
-    await page
-      .getByRole("link")
-      .filter({ hasText: /^PSE — / })
-      .first()
-      .click();
-    // A session keeps its own title: the only h1 of the page.
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^PSE — /);
-    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
-    await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
-    await expectNoSeriousViolation(page);
   });
 
   test("ACTION trouve une équipe PSE + PSC et copie les e-mails", async ({ page, context }) => {
@@ -139,7 +236,7 @@ test.describe("Formations (bureau)", () => {
       await warnings.getByRole("button", { name: "Enregistrer quand même" }).click();
     }
     await expect(line).toHaveCount(1);
-    await expect(line).toContainText("Validé");
+    await expect(line).toContainText("Obtenue");
     await expect(line).toContainText("Versailles");
     await expect(cellLabel).toHaveText(/: valide/);
 
@@ -147,7 +244,7 @@ test.describe("Formations (bureau)", () => {
     await line.getByRole("button", { name: /^Modifier la ligne/ }).click();
     await line.getByLabel("Résultat").selectOption("FAILED");
     await line.getByRole("button", { name: "Enregistrer la modification" }).click();
-    await expect(line).toContainText("Non validé");
+    await expect(line).toContainText("Pas obtenue");
     await expect(cellLabel).toHaveText(/: aucune/);
 
     // Remove: cancelled with a reason (kept in the history).

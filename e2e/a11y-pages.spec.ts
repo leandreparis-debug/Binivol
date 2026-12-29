@@ -60,7 +60,7 @@ test("axe : toutes les pages de l'application", async ({ page, browser, baseURL 
   await page.goto("/benevoles?statut=ACTIVE");
   const personHref =
     (await page.locator('a[href^="/benevoles/P-"]').first().getAttribute("href")) ?? "";
-  await page.goto("/formations/sessions");
+  await page.goto("/formations");
   const sessionHref =
     (await page.locator('a[href^="/formations/sessions/"]').first().getAttribute("href")) ?? "";
   for (const route of routes) {

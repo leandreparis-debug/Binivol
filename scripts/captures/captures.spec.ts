@@ -128,8 +128,9 @@ test("captures", async ({ browser }) => {
     await shoot(page, `chiffres-${key}`);
     if (key === "format") {
       for (const [url, name] of [
-        ["/formations/sessions", "formations-sessions"],
-        ["/formations/saisie", "formations-saisie"],
+        ["/formations", "formations"],
+        ["/formations/a-inscrire", "formations-a-inscrire"],
+        ["/formations/sessions/seed_session_pse", "formations-date"],
         ["/formations/matrice?categorie=TRONC_COMMUN", "matrice"],
       ] as const) {
         await visit(page, url);

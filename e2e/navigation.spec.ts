@@ -5,7 +5,7 @@ import { isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
 const SECTIONS = [
   { url: /\/benevoles$/, label: "Bénévoles" },
   { url: /\/candidats$/, label: "Parcours" },
-  { url: /\/formations\/sessions$/, label: "Formations" },
+  { url: /\/formations$/, label: "Formations" },
   { url: /\/chiffres$/, label: "Chiffres" },
   { url: /:\d+\/$/, label: "Aujourd'hui" },
 ];

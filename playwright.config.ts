@@ -47,7 +47,7 @@ export default defineConfig({
     },
     {
       name: "chromium-mobile-late",
-      testMatch: /(candidates|dossier|signature|missions)\.spec\.ts/,
+      testMatch: /(candidates|dossier|signature|missions|formations)\.spec\.ts/,
       dependencies: ["chromium-desktop", "chromium-mobile"],
       use: {
         ...devices["Desktop Chrome"],
