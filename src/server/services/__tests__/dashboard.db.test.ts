@@ -79,7 +79,7 @@ describe("figures by function", () => {
       [
         {
           stats: {
-            "PSE valides": 45,
+            "PSE valides": 44,
             "PSE qui expirent": 1,
             "Tronc commun incomplet": 46,
             "Équipiers disponibles": 42,

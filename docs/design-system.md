@@ -194,7 +194,7 @@ les pages existantes sous chaque rubrique.
 | Rubrique    | Onglets                                                |
 | ----------- | ------------------------------------------------------ |
 | Aujourd'hui | En bref, Ma liste, Confiées, Projets, Rappels, Alertes |
-| Bénévoles   | Annuaire, Suivi, Compétences, Trouver, Missions        |
+| Bénévoles   | Annuaire, Suivi, Compétences, Missions                 |
 | Parcours    | Candidats                                              |
 | Formations  | Inscriptions, À inscrire, Référentiel                  |
 | Chiffres    | Effectifs (`/chiffres`)                                |

@@ -371,6 +371,24 @@ export function minorSql(day: Date): Prisma.Sql {
   )`;
 }
 
+/**
+ * SQL condition on `persons p`, for « Fiche à corriger » (mirror of
+ * `recordProblems`): a minor without parental authorisation, or no birth date
+ * for somebody without a valid NIVOL (`noNivol`, a condition on `p`). It says
+ * who, never the values.
+ */
+export function sensitiveProblemSql(day: Date, noNivol: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(
+    EXISTS (
+      SELECT 1 FROM person_sensitive s
+      WHERE s.person_id = p.id AND s.birth_date > ${adultBornOnOrBefore(day)}::date
+        AND s.parental_authorization IS NOT TRUE
+    )
+    OR (${noNivol} AND NOT EXISTS (
+      SELECT 1 FROM person_sensitive s WHERE s.person_id = p.id AND s.birth_date IS NOT NULL
+    )))`;
+}
+
 // ---------------------------------------------------------------------------
 // Import of the legacy workbook (step 4). The import is authorised by
 // `import.run` before it starts; it compares and writes sensitive

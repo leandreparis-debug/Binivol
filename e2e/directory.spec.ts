@@ -25,6 +25,10 @@ async function expectNoSeriousViolation(page: Page) {
   ).toEqual([]);
 }
 
+/** « 62 bénévoles », above the list. */
+const total = (page: Page) => page.getByRole("status").filter({ hasText: /^\d+ bénévoles?$/ });
+const count = async (page: Page) => Number.parseInt(await total(page).innerText(), 10);
+
 /** Every person-page link of the directory, all pages followed. */
 async function directoryLinks(page: Page, query: string): Promise<string[]> {
   await page.goto(`/benevoles?${query}`);
@@ -52,9 +56,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
     test(`${key} : ${String(PEOPLE)} personnes, autant de fiches ouvrables`, async ({ page }) => {
       await loginAs(page, key);
       await page.goto(`/benevoles?${ALL_STATUSES}`);
-      await expect(page.getByRole("status").filter({ hasText: "personne" })).toHaveText(
-        `${String(PEOPLE)} personnes`,
-      );
+      await expect(total(page)).toHaveText(`${String(PEOPLE)} bénévoles`);
       const links = await directoryLinks(page, ALL_STATUSES);
       expect(new Set(links).size).toBe(PEOPLE);
       if (links[0]) {
@@ -65,34 +67,120 @@ test.describe("Annuaire et fiche (bureau)", () => {
     });
   }
 
-  test("TOPAZE cherche les personnes avec, puis sans une qualification", async ({ page }) => {
+  test("TOPAZE cherche PSE sans ECG dans le panneau, puis retrouve ses filtres au retour", async ({
+    page,
+  }) => {
     await loginAs(page, "topaze");
-    const count = async () => {
-      const text = await page
-        .getByRole("status")
-        .filter({ hasText: /personnes?$/ })
-        .innerText();
-      return Number(/^(\d+)/.exec(text)?.[1] ?? "NaN");
-    };
     await page.goto("/benevoles");
-    const all = await count();
-    await page.getByLabel("Avec la qualification").selectOption("PSE");
-    await expect(page).toHaveURL(/qualification=PSE/);
-    await expect.poll(count).toBeLessThan(all);
-    const withPse = await count();
-    await page.getByLabel("Avec la qualification").selectOption("");
-    await expect(page).not.toHaveURL(/qualification=/);
-    await page.getByLabel("Sans la qualification").selectOption("PSE");
-    await expect(page).toHaveURL(/sans=PSE/);
-    await expect.poll(count).toBe(all - withPse);
-    expect(withPse).toBeGreaterThan(0);
-    expect(all - withPse).toBeGreaterThan(0);
-    // Combined: PSC holders who do not hold PSE (people to train).
-    await page.getByLabel("Avec la qualification").selectOption("PSC");
-    await expect(page).toHaveURL(/qualification=PSC&sans=PSE|sans=PSE&qualification=PSC/);
-    await expect.poll(count).toBeLessThanOrEqual(all - withPse);
+    const all = await count(page);
+    await page.getByRole("button", { name: "Filtres", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Filtres" });
+    const skill = (side: string, code: string) =>
+      panel.getByRole("group", { name: side }).getByRole("button", { name: code, exact: true });
+    await skill("Avec", "PSE").click();
+    await expect(page).toHaveURL(/avec=PSE$/);
+    await expect(panel.getByRole("button", { name: /^Voir/ })).not.toHaveText(
+      `Voir ${String(all)} bénévoles`,
+    );
+    await expect(skill("Avec", "PSE")).toBeFocused();
+    const withPse = Number.parseInt(
+      (await panel.getByRole("button", { name: /^Voir/ }).innerText()).replace("Voir ", ""),
+      10,
+    );
+    // The other side: exactly the others.
+    await skill("Sans", "PSE").click();
+    await expect(page).toHaveURL(/\?sans=PSE$/);
+    await expect(
+      panel.getByRole("button", { name: `Voir ${String(all - withPse)} bénévoles` }),
+    ).toBeVisible();
+    await skill("Avec", "PSE").click();
+    await skill("Sans", "Toutes les compétences").click();
+    await skill("Sans", "ECG").click();
+    await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
     await expectNoSeriousViolation(page);
+    await panel.getByRole("button", { name: /^Voir/ }).click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole("button", { name: "Retirer : Sans ECG" })).toBeVisible();
+    expect(await count(page)).toBeLessThanOrEqual(withPse);
+    await expectNoSeriousViolation(page);
+
+    const table = page.getByRole("table", { name: "Annuaire des bénévoles" });
+    await table.locator("a[href^='/benevoles/P-']").first().click();
+    await page.waitForURL(/\/benevoles\/P-\d+/);
+    await page.goBack();
+    await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
+    await expect(page.getByRole("button", { name: "Filtres 2" })).toBeVisible();
   });
+
+  test("deux choix très rapprochés sont gardés tous les deux", async ({ page }) => {
+    await loginAs(page, "topaze");
+    await page.goto("/benevoles");
+    await page.getByRole("searchbox", { name: "Chercher un nom ou un NIVOL" }).fill("a");
+    await page.getByRole("button", { name: /^À recycler/ }).click();
+    await page.getByRole("button", { name: "Dernière mission" }).click();
+    await expect(page).toHaveURL(/\?q=a&raccourci=recycler&tri=mission$/);
+    await expect(page.getByRole("button", { name: /^À recycler/ })).toHaveText(
+      `À recycler ${String(await count(page))}`,
+    );
+  });
+
+  test("choisir des personnes, copier leurs e-mails et les exporter", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await loginAs(page, "topaze");
+    await page.goto("/benevoles?avec=PSE");
+    const table = page.getByRole("table", { name: "Annuaire des bénévoles" });
+    const boxes = table.getByRole("checkbox", { name: /^Choisir (?!toute)/ });
+    for (const i of [0, 1, 2]) await boxes.nth(i).check({ force: true });
+    const bar = page.getByRole("region", { name: "Personnes choisies" });
+    await expect(bar.getByText(/^3 personnes choisies/)).toBeVisible();
+    await expectNoSeriousViolation(page);
+    await bar.getByRole("button", { name: "Copier les e-mails" }).click();
+    await expect(bar.getByText(/e-mails? copiés?\./)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/@/);
+    const download = page.waitForEvent("download");
+    await bar.getByRole("link", { name: "Exporter" }).click();
+    const stream = await (await download).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    const lines = Buffer.concat(chunks).toString("utf8").trim().split(/\r?\n/);
+    expect(lines).toHaveLength(4);
+    // The selection empties when the filters change.
+    await page.getByRole("button", { name: /^Secouristes/ }).click();
+    await expect(bar).toBeHidden();
+  });
+
+  test("personne ne correspond : effacer, ou chercher plus large", async ({ page }) => {
+    await loginAs(page, "topaze");
+    await page.goto("/benevoles?q=zzzz&avec=PSE");
+    await expect(page.getByText("Personne ne correspond.")).toBeVisible();
+    await expectNoSeriousViolation(page);
+    await page.getByRole("link", { name: /^Chercher aussi parmi/ }).click();
+    await expect(page).toHaveURL(/statut=ACTIVE,PAUSED,SUSPENDED,INACTIVE,LEFT.*archives=1/);
+    await page.getByRole("link", { name: "Effacer la recherche et les filtres" }).click();
+    await expect(page).toHaveURL(/\/benevoles$/);
+    await expect(page.getByRole("searchbox", { name: "Chercher un nom ou un NIVOL" })).toHaveValue(
+      "",
+    );
+  });
+
+  for (const width of [768, 900, 1023, 1024, 1100, 1280]) {
+    test(`à ${String(width)} px, rien ne dépasse`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await loginAs(page, "topaze");
+      await page.goto("/benevoles?raccourci=recycler&tri=mission");
+      await expect(total(page)).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      const table = page.getByRole("table", { name: "Annuaire des bénévoles" });
+      await expect(table).toBeVisible({ visible: width >= 1024 });
+      if (width >= 1024) {
+        const over = await table.evaluate(
+          (t) =>
+            t.getBoundingClientRect().right - (t.parentElement?.getBoundingClientRect().right ?? 0),
+        );
+        expect(over).toBeLessThanOrEqual(0);
+      }
+    });
+  }
 
   test("FORMAT ouvre la fiche complète, sans réduction aux formations", async ({ page }) => {
     await loginAs(page, "format");
@@ -271,6 +359,27 @@ test.describe("Annuaire et fiche (mobile 390 px)", () => {
     await page.getByRole("link", { name: "Voir l'historique" }).click();
     await page.waitForURL(/voir=historique/);
     await expect(page.getByRole("heading", { name: "Historique" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoSeriousViolation(page);
+  });
+
+  test("le panneau des filtres monte du bas ; la liste reste sans défilement horizontal", async ({
+    page,
+  }) => {
+    await loginAs(page, "topaze");
+    await page.goto("/benevoles");
+    await page.getByRole("button", { name: "Filtres", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Filtres" });
+    const side = panel.getByRole("group", { name: "Sans" });
+    await side.getByRole("button", { name: "PSE", exact: true }).click();
+    await side.getByRole("button", { name: "PSC", exact: true }).click();
+    await side.getByRole("button", { name: "Sans aucune" }).click();
+    await expect(page).toHaveURL(/sans=PSE,PSC&sansMode=aucune$/);
+    await expectNoSeriousViolation(page);
+    await expectNoHorizontalScroll(page);
+    await panel.getByRole("button", { name: /^(Voir|Personne)/ }).click();
+    await expect(page.getByRole("button", { name: "Retirer : Sans PSE ni PSC" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Personnes choisies" })).toBeHidden();
     await expectNoHorizontalScroll(page);
     await expectNoSeriousViolation(page);
   });

@@ -109,7 +109,8 @@ export function useFocusAfter() {
       saved.current = false;
       if (!block) return;
       event.preventDefault();
-      block.focus();
+      // The block may be taller than the screen: the page stays where it is.
+      block.focus({ preventScroll: true });
     },
   };
 }

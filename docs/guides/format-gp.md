@@ -14,7 +14,7 @@ demande un nouveau lien à un autre responsable.
 - **Recyclages** : **Chiffres**, partie FORMAT GP, montre les 5 premiers FCPSE et FCCI à refaire : ceux qui sont échus
   et ceux qui expirent bientôt (60 jours par défaut, réglable).
 - **Nommer un assistant** : ouvre la fiche, onglet Formations, partie « Fonctions », « Nommer ».
-- **Trouver des formateurs** : **Bénévoles**, onglet **Trouver** (FPSE, FPSC).
+- **Trouver des formateurs** : **Bénévoles**, onglet **Compétences**, puis FPSE ou FPSC.
 
 ## Qui contacter
 

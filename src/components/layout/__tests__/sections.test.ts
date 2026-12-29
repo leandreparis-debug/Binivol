@@ -15,8 +15,8 @@ it.each([
   ["/alertes", "aujourdhui"],
   ["/benevoles/AB12", "benevoles"],
   ["/benevoles/missions/AB12", "benevoles"],
-  ["/candidats/suivi", "benevoles"],
-  ["/formations/matrice", "benevoles"],
+  ["/benevoles/suivi", "benevoles"],
+  ["/benevoles/competences", "benevoles"],
   ["/candidats", "parcours"],
   ["/candidats/AB12", "parcours"],
   ["/formations", "formations"],
@@ -74,10 +74,15 @@ it("files three pages under Formations", () => {
   expect(formations?.href).toBe("/formations");
 });
 
-it("puts Missions last among the pages of Bénévoles", () => {
+it("files four pages under Bénévoles", () => {
   const benevoles = allowedSections(() => true).find((s) => s.key === "benevoles");
 
-  expect(benevoles?.pages.at(-1)).toEqual({ href: "/benevoles/missions", label: "Missions" });
+  expect(benevoles?.pages).toEqual([
+    { href: "/benevoles", label: "Annuaire" },
+    { href: "/benevoles/suivi", label: "Suivi" },
+    { href: "/benevoles/competences", label: "Compétences" },
+    { href: "/benevoles/missions", label: "Missions" },
+  ]);
 });
 
 it("every page exists", () => {
@@ -100,9 +105,8 @@ it("asks for each page the access that the page itself checks", () => {
     "/rappels": "notification.readOwn",
     "/alertes": "alerts",
     "/benevoles": "person.directory.read",
-    "/candidats/suivi": "followUp.manage",
-    "/formations/matrice": "training.read",
-    "/formations/trouver": "training.read",
+    "/benevoles/suivi": "followUp.manage",
+    "/benevoles/competences": "training.read",
     "/benevoles/missions": "mission.manage",
     "/candidats": "candidacy.manage",
     "/formations": "trainingSession.manage",

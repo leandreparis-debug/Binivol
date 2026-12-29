@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ClipboardCopy, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
@@ -14,37 +14,6 @@ import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import type { ReferenceOption } from "@/server/services/trainings";
 import { createReferenceAction, updateReferenceAction } from "./actions";
 import { Message, useReload } from "./formTools";
-
-/** « Copier les e-mails » of a Trouver result, separated by `;`. */
-export function CopyEmails({ emails }: { emails: string[] }) {
-  const [done, setDone] = useState<string | null>(null);
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button
-        variant="outline"
-        leftIcon={<ClipboardCopy aria-hidden="true" />}
-        disabled={emails.length === 0}
-        onClick={() => {
-          void navigator.clipboard
-            .writeText(emails.join(";"))
-            .then(() => {
-              setDone(
-                `${String(emails.length)} e-mail${emails.length > 1 ? "s" : ""} copié${emails.length > 1 ? "s" : ""}.`,
-              );
-            })
-            .catch(() => {
-              setDone("Copie impossible : sélectionne les adresses.");
-            });
-        }}
-      >
-        Copier les e-mails
-      </Button>
-      <p role="status" className="text-small text-ink-2">
-        {done}
-      </p>
-    </div>
-  );
-}
 
 const PROFILES = ["ACTION", "LASER", "FORMAT", "FORMAT_GP", "DIAMANT"] as const;
 

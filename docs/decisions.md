@@ -1365,6 +1365,39 @@ et signée.
 - **Les anciennes adresses redirigent**, après la vérification des droits. Toutes les adresses de la
   fiche sont construites par `src/lib/personTabs.ts`.
 
-**Conséquences.** Une migration, qui ajoute une table seulement. Attribuer un parrain n'a plus d'écran ;
-terminer un parrainage reste possible sur `/candidats/suivi`. Le retour en arrière est décrit dans
-`docs/deploy.md`.
+**Conséquences.** Une migration, qui ajoute une table seulement. Attribuer ou terminer un parrainage n'a
+plus d'écran. Le retour en arrière est décrit dans `docs/deploy.md`.
+
+## ADR-080 — Annuaire, Suivi, Compétences : une seule règle pour détenir une compétence
+
+Remplace la recherche « sans » de l'ADR-071 et la page « Trouver » de l'étape 10.
+
+**Contexte.** « Trouver » et l'annuaire filtraient les compétences avec deux règles différentes. Une
+personne pouvait être listée d'un côté et pas de l'autre. Rien ne montrait qui n'avait pas été vu
+depuis longtemps (spec, § 3).
+
+**Décision.**
+
+- **Une règle, `heldSql`** (`src/server/skillSql.ts`), pour « Avec », « Sans » et les totaux de
+  « Compétences ». C'est le miroir de `trainingState` et de `functionState`, testé contre eux. « Sans »
+  est sa négation exacte.
+- **La réussite la plus récente décide.** Une réussite datée passe avant une réussite sans date, donc
+  une formation expirée le reste même si une ancienne ligne sans date existe. Une réussite sans date
+  dont l'échéance connue est passée est expirée.
+- **Équivalences** : PSE1 et PSE2 valent PSE, PSE2 vaut PSE1. Rien d'autre. PSC ne se déduit pas de
+  PSE, ni PSE de FCPSE.
+- **Les personnes suspendues quittent la liste par défaut.** Elles se retrouvent dans « Autres
+  filtres », avec les inactifs, les partis et les archivés. Le tableau des compétences les garde, avec
+  leur statut.
+- **« À relancer »** : personne active ou en pause dont la dernière mission, le dernier point et
+  l'arrivée datent de plus de `CALL_BACK_MONTHS` mois (3 par défaut). Un point en retard ou prévu dans
+  les 31 jours suffit à la retirer, comme une pause qui dure encore plus de 31 jours.
+- **La liste commence 3 mois après la première mission notée.** Aucune mission passée n'est dans
+  Binivole : sans cela, presque tout le monde y serait le premier jour. L'écran donne la date.
+- **Trois anciennes adresses redirigent**, filtres compris, après la vérification de l'accès :
+  `/formations/trouver`, `/formations/matrice` et `/candidats/suivi`.
+
+**Conséquences.** Aucune migration : le paramètre a une valeur par défaut. Les totaux par défaut de
+l'annuaire baissent du nombre de personnes suspendues. En cas de retour à l'image précédente, les
+nouvelles adresses n'existent plus et `avec=` est ignoré : la liste montre alors plus de monde, jamais
+quelqu'un de caché. Les stagiaires arrivent avec le lot 6.

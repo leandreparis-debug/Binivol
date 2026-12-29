@@ -1,11 +1,20 @@
-import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import type { Perimeter, PersonStatus } from "@/generated/prisma/enums";
+import type { Perimeter, PersonStatus, ReferenceCategory } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import type { DashboardIndicator } from "@/lib/indicators";
+import { classifyDeadline } from "@/lib/deadlines";
+import { SHORTCUTS, type DirectoryQuery, type Shortcut } from "@/lib/directoryFilters";
+import { DEFAULT_INDICATORS, type DashboardIndicator } from "@/lib/indicators";
+import { NIVOL_PATTERN } from "@/lib/nivol";
+import {
+  recordProblems,
+  registrationDate,
+  statesOf,
+  type AlertRecord,
+  type RecordProblem,
+} from "../alerts/rules";
 import { indicatorSql, loadIndicators } from "../dashboard/indicators";
 import type { DbOrTx } from "../db";
-import { can, personPageAccess } from "../policy/can";
+import { authorize, can, canSome, personPageAccess } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import {
@@ -14,14 +23,25 @@ import {
   visibleSql,
   type VisibilityContext,
 } from "../policy/visibility";
+import { isValidState } from "../qualification";
 import { escapeLike, searchTerms } from "../repositories/personRepository";
-import { minorSql } from "../sensitive";
+import { alertSensitiveFacts, minorSql, sensitiveProblemSql } from "../sensitive";
 import { numericSettings } from "../settings";
+import { skillsSql } from "../skillSql";
 import {
   directorySummary,
   qualificationsOf,
   type DirectoryTrainingSummary,
+  type QualificationState,
 } from "../trainingSummary";
+import { lastMissionSql, missionSummaries } from "./missionActivity";
+
+export {
+  directoryQuerySchema,
+  hasFilters,
+  parseDirectoryQuery,
+  type DirectoryQuery,
+} from "@/lib/directoryFilters";
 
 /**
  * The directory (`/benevoles`). Visibility is applied **in SQL, before
@@ -31,100 +51,8 @@ import {
  */
 
 export const DIRECTORY_PAGE_SIZE = 50;
-export const DEFAULT_DIRECTORY_STATUSES: readonly PersonStatus[] = [
-  "ACTIVE",
-  "PAUSED",
-  "SUSPENDED",
-];
-const STATUSES = ["CANDIDATE", "ACTIVE", "PAUSED", "SUSPENDED", "INACTIVE", "LEFT"] as const;
-const PERIMETERS = ["ACTION", "LASER", "FORMAT_GP"] as const;
-
-const csv = <T extends string>(values: readonly [T, ...T[]]) =>
-  z
-    .string()
-    .optional()
-    .transform((raw) => {
-      const allowed = new Set<string>(values);
-      return (raw ?? "")
-        .split(",")
-        .map((v) => v.trim().toUpperCase())
-        .filter((v): v is T => allowed.has(v));
-    });
-
-const flag = z
-  .string()
-  .optional()
-  .transform((v) => v === "1" || v === "oui");
-
-const trainingCode = z
-  .string()
-  .optional()
-  .transform((v) => {
-    const code = (v ?? "").trim().toUpperCase();
-    return /^[A-Z0-9_]{1,40}$/.test(code) ? code : null;
-  });
-
-/** URL parameters of `/benevoles` (French names), validated. Invalid values are ignored. */
-export const directoryQuerySchema = z.object({
-  q: z
-    .string()
-    .optional()
-    .transform((v) => (v ?? "").slice(0, 100).trim()),
-  statut: csv(STATUSES),
-  perimetre: csv(PERIMETERS),
-  /** Holds a valid pass of this training. */
-  qualification: trainingCode,
-  /** Holds **no** valid pass of this training (combinable with `qualification`). */
-  sans: trainingCode,
-  echeance: z
-    .enum(["proche", "expiree"])
-    .optional()
-    .catch(undefined)
-    .transform((v) => v ?? null),
-  /** An indicator of the DLUS dashboard (`DASHBOARD_INDICATORS` key, step 16). */
-  indicateur: z
-    .string()
-    .optional()
-    .transform((v) => {
-      const key = (v ?? "").trim().toUpperCase();
-      return /^[A-Z0-9_]{2,30}$/.test(key) ? key : null;
-    }),
-  mineur: flag,
-  formateur: flag,
-  archives: flag,
-  apres: z
-    .string()
-    .optional()
-    .transform((v) => (v && /^[a-z0-9_]{10,40}$/i.test(v) ? v : null)),
-});
-
-export type DirectoryQuery = z.infer<typeof directoryQuerySchema>;
-
-/** Parses `searchParams` (first value of each key). */
-export function parseDirectoryQuery(
-  searchParams: Record<string, string | string[] | undefined>,
-): DirectoryQuery {
-  const first = Object.fromEntries(
-    Object.entries(searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]),
-  );
-  return directoryQuerySchema.parse(first);
-}
-
-/** True when the query has a filter other than the default statuses. */
-export function hasFilters(query: DirectoryQuery): boolean {
-  return (
-    query.q !== "" ||
-    query.statut.length > 0 ||
-    query.perimetre.length > 0 ||
-    query.qualification !== null ||
-    query.sans !== null ||
-    query.echeance !== null ||
-    query.indicateur !== null ||
-    query.mineur ||
-    query.formateur ||
-    query.archives
-  );
-}
+/** Suspended, inactive and left people have their own filter. */
+export const DEFAULT_DIRECTORY_STATUSES: readonly PersonStatus[] = ["ACTIVE", "PAUSED"];
 
 /** One line of the directory. Only what the actor may see. */
 export interface DirectoryRow {
@@ -142,6 +70,24 @@ export interface DirectoryRow {
   canOpen: boolean;
   /** Present only with `training.read` on this person. */
   training: DirectoryTrainingSummary | null;
+  /** Every skill held on the day: valid trainings, then functions in progress. */
+  skills: string[];
+  /** Day of the last confirmed presence; null = no mission. */
+  lastMission: Date | null;
+  /** Missions done over the last 12 months. */
+  missions12: number;
+  /** What to settle for this person, the most urgent first. */
+  toSettle: SettleItem[];
+}
+
+/** A training to renew, or a problem of the record (`recordProblems`). */
+export interface SettleItem {
+  kind: "EXPIRED" | "EXPIRING" | RecordProblem;
+  /** The training; null for a problem of the record. */
+  code: string | null;
+  expiresAt: Date | null;
+  /** Next date she is registered to for this training. */
+  plannedOn: Date | null;
 }
 
 export interface DirectoryPage {
@@ -151,12 +97,14 @@ export interface DirectoryPage {
   nextCursor: string | null;
   alertDays: number;
   statuses: readonly PersonStatus[];
+  /** Totals with the same search and filters, without a shortcut (`tous`) and with each. */
+  shortcuts: Record<"tous" | Shortcut, number>;
 }
 
 /**
- * The latest known expiry per held reference, in SQL (mirror of
- * `qualificationsOf`): « expired » = before `day`, « soon » = within
- * `alertDays` days.
+ * For each training passed, the expiry of **the pass that counts** (mirror of
+ * `trainingState`: the most recent, dated before undated, then the one valid
+ * the longest): « expired » = before `day`, « soon » = within `alertDays` days.
  */
 export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: number): Prisma.Sql {
   const limit = new Date(day.getTime() + alertDays * 86_400_000);
@@ -166,23 +114,25 @@ export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: nu
       : Prisma.sql`d.expiry >= ${day}::date AND d.expiry <= ${limit}::date`;
   return Prisma.sql`EXISTS (
     SELECT 1 FROM (
-      SELECT MAX(tr.expires_at) AS expiry FROM training_records tr
+      SELECT DISTINCT ON (tr.reference_id) tr.expires_at AS expiry FROM training_records tr
       WHERE tr.person_id = p.id AND tr.result = 'PASSED'::"TrainingResult"
-        AND tr.cancelled_at IS NULL AND tr.expires_at IS NOT NULL
-      GROUP BY tr.reference_id
+        AND tr.cancelled_at IS NULL
+      ORDER BY tr.reference_id, tr.date DESC NULLS LAST, tr.expires_at DESC NULLS FIRST
     ) d WHERE ${range}
   )`;
 }
 
-/** The person holds a valid pass of `code` on `day` (mirror of the « valid » states). */
-export function qualificationSql(code: string, day: Date): Prisma.Sql {
-  return Prisma.sql`EXISTS (
-    SELECT 1 FROM training_records tr
-    JOIN reference_items ri ON ri.id = tr.reference_id
-    WHERE tr.person_id = p.id AND ri.code = ${code}
-      AND tr.result = 'PASSED'::"TrainingResult" AND tr.cancelled_at IS NULL
-      AND (tr.expires_at IS NULL OR tr.expires_at >= ${day}::date)
-  )`;
+/** « Fiche à corriger » (mirror of `recordProblems`, `alerts/rules.ts`). */
+function recordProblemSql(day: Date): Prisma.Sql {
+  const noNivol = Prisma.sql`(p.nivol IS NULL OR p.nivol !~ ${NIVOL_PATTERN.source})`;
+  return Prisma.sql`(
+    (${noNivol} AND p.status <> 'CANDIDATE'::"PersonStatus")
+    OR p.email IS NULL OR p.email = ''
+    OR EXISTS (
+      SELECT 1 FROM training_records tr
+      WHERE tr.person_id = p.id AND tr.result = 'PASSED'::"TrainingResult"
+        AND tr.cancelled_at IS NULL AND tr.date IS NULL)
+    OR ${sensitiveProblemSql(day, noNivol)})`;
 }
 
 /** A name, usage name, birth name or NIVOL containing `term` (accents and case ignored). */
@@ -205,15 +155,42 @@ export function directoryTerms(q: string): string[] {
   return searchTerms(q);
 }
 
+export interface DirectoryContext extends VisibilityContext {
+  alertDays: number;
+  /** The definitions of `DASHBOARD_INDICATORS` (needed with `indicateur` and « Secouristes »). */
+  indicators?: readonly DashboardIndicator[];
+}
+
+/** The people of a shortcut, among those whose trainings or record the actor may read. */
+function shortcutSql(
+  actor: Pick<Actor, "profiles">,
+  shortcut: Shortcut,
+  ctx: DirectoryContext,
+): Prisma.Sql {
+  const trainings = visibleSql(actor, "training.read", ctx);
+  switch (shortcut) {
+    case "recycler":
+      return Prisma.sql`(${trainings} AND (
+        ${deadlineSql("proche", ctx.day, ctx.alertDays)}
+        OR ${deadlineSql("expiree", ctx.day, ctx.alertDays)}))`;
+    case "secouristes": {
+      // The definition of Chiffres: the same total.
+      const def = [...(ctx.indicators ?? []), ...DEFAULT_INDICATORS].find(
+        (i) => i.key === "SECOURISTES",
+      );
+      return def ? Prisma.sql`(${trainings} AND ${indicatorSql(def, ctx.day)})` : Prisma.sql`FALSE`;
+    }
+    case "corriger":
+      return Prisma.sql`(${visibleSql(actor, "person.full.read", ctx)}
+        AND ${recordProblemSql(ctx.day)})`;
+  }
+}
+
 /** WHERE conditions of the directory, visibility first. */
 export function directoryConditions(
   actor: Pick<Actor, "profiles">,
   query: DirectoryQuery,
-  ctx: VisibilityContext & {
-    alertDays: number;
-    /** The definitions of `DASHBOARD_INDICATORS` (needed with `indicateur`). */
-    indicators?: readonly DashboardIndicator[];
-  },
+  ctx: DirectoryContext,
 ): Prisma.Sql[] {
   const statuses = query.statut.length > 0 ? query.statut : DEFAULT_DIRECTORY_STATUSES;
   const conditions: Prisma.Sql[] = [
@@ -230,13 +207,12 @@ export function directoryConditions(
       )})`,
     );
   }
-  if (query.qualification || query.sans) {
+  const skills = skillsSql(query, ctx.day);
+  if (skills.length > 0) {
     // A filter on trainings only applies to people whose trainings the actor
     // may read: « has » or « has not » must reveal nothing about the others.
-    conditions.push(visibleSql(actor, "training.read", ctx));
+    conditions.push(visibleSql(actor, "training.read", ctx), ...skills);
   }
-  if (query.qualification) conditions.push(qualificationSql(query.qualification, ctx.day));
-  if (query.sans) conditions.push(Prisma.sql`NOT ${qualificationSql(query.sans, ctx.day)}`);
   if (query.echeance) conditions.push(deadlineSql(query.echeance, ctx.day, ctx.alertDays));
   if (query.indicateur) {
     const def = ctx.indicators?.find((i) => i.key === query.indicateur);
@@ -245,132 +221,250 @@ export function directoryConditions(
   }
   if (query.mineur) conditions.push(minorSql(ctx.day));
   if (query.formateur) conditions.push(Prisma.sql`p.is_trainer IS TRUE`);
+  if (query.raccourci) conditions.push(shortcutSql(actor, query.raccourci, ctx));
   return conditions;
 }
 
-const ORDER_KEY = Prisma.sql`(binivol_normalize(p.last_name), binivol_normalize(p.first_name), p.id)`;
+/**
+ * The sort, as columns that never tie: by name, or by last mission (nobody
+ * seen first, then the oldest). The cursor compares the same columns.
+ */
+function orderColumns(query: DirectoryQuery, day: Date): Prisma.Sql {
+  const name = Prisma.sql`binivol_normalize(p.last_name), binivol_normalize(p.first_name), p.id`;
+  return query.tri === "mission"
+    ? Prisma.sql`COALESCE(${lastMissionSql(day)}, '-infinity'::date), ${name}`
+    : name;
+}
+
+/** The settings a query needs, for its conditions. */
+async function directoryContext(db: DbOrTx, day: Date) {
+  const [settings, indicators] = await Promise.all([numericSettings(db), loadIndicators(db)]);
+  return {
+    day,
+    newVolunteerMonths: settings.newVolunteerMonths,
+    alertDays: settings.alertDays,
+    indicators,
+  };
+}
+
+/** One training line of a person of the page. */
+interface PageRecord extends AlertRecord {
+  personId: string;
+  code: string;
+  label: string;
+  category: ReferenceCategory;
+  sortOrder: number;
+}
+
+/** The live lines of the page; the date of a session called off is not a date. */
+function pageRecords(db: DbOrTx, ids: string[]): Promise<PageRecord[]> {
+  return db.$queryRaw<PageRecord[]>`
+    SELECT tr.person_id AS "personId", tr.reference_id AS "referenceId",
+      ri.code, ri.label, ri.category::text AS category, ri.sort_order AS "sortOrder",
+      tr.result::text AS result, tr.date, tr.expires_at AS "expiresAt",
+      tr.cancelled_at AS "cancelledAt", ts.start_date AS "sessionStart"
+    FROM training_records tr
+    JOIN reference_items ri ON ri.id = tr.reference_id
+    LEFT JOIN training_sessions ts ON ts.id = tr.session_id
+    WHERE tr.person_id = ANY(${ids}::text[]) AND tr.cancelled_at IS NULL
+      AND (tr.result = 'PASSED'::"TrainingResult"
+        OR (tr.result = 'REGISTERED'::"TrainingResult" AND ts.cancelled_at IS NULL))
+    ORDER BY ri.sort_order, ri.code`;
+}
+
+/** Scalar on `persons p`: codes of the functions in progress (mirror of `functionState`). */
+const functionsSql = (day: Date) => Prisma.sql`ARRAY(
+  SELECT ri.code FROM reference_items ri
+  WHERE EXISTS (
+    SELECT 1 FROM appointments a
+    WHERE a.person_id = p.id AND a.reference_id = ri.id AND a.cancelled_at IS NULL
+      AND (a.start_date IS NULL OR a.start_date <= ${day}::date)
+      AND (a.end_date IS NULL OR a.end_date >= ${day}::date))
+  ORDER BY ri.sort_order, ri.code)`;
+
+/** Same order as the priorities of the alerts. */
+const URGENCY: readonly SettleItem["kind"][] = [
+  "EXPIRED",
+  "NIVOL_MISSING",
+  "NIVOL_INVALID",
+  "EXPIRING",
+  "NO_PARENTAL_AUTH",
+  "NO_EMAIL",
+  "UNDATED_PASS",
+  "NO_BIRTH_DATE",
+];
+
+function settleItems(
+  qualifications: readonly QualificationState[],
+  records: readonly PageRecord[],
+  problems: readonly RecordProblem[],
+  day: Date,
+): SettleItem[] {
+  const trainings = qualifications.flatMap((q): SettleItem[] =>
+    q.deadline === "expired" || q.deadline === "soon"
+      ? [
+          {
+            kind: q.deadline === "expired" ? "EXPIRED" : "EXPIRING",
+            code: q.code,
+            expiresAt: q.expiresAt,
+            plannedOn: registrationDate({ records }, q.referenceId, day),
+          },
+        ]
+      : [],
+  );
+  return [
+    ...trainings,
+    ...problems.map((kind): SettleItem => ({ kind, code: null, expiresAt: null, plannedOn: null })),
+  ].sort(
+    (a, b) =>
+      URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) ||
+      (a.expiresAt?.getTime() ?? 0) - (b.expiresAt?.getTime() ?? 0),
+  );
+}
+
+type PagePerson = Pick<
+  DirectoryRow,
+  | "id"
+  | "ref"
+  | "nivol"
+  | "firstName"
+  | "lastName"
+  | "usageName"
+  | "status"
+  | "email"
+  | "phone"
+  | "archived"
+> & { functions: string[] };
 
 /**
- * One page of the directory for `actor`.
+ * One page of the directory for `actor`. `refs` narrows it to a selection,
+ * on top of the visibility and the filters.
  *
- * Queries: settings, count, page ids, people, facts (4), trainings — fixed,
- * whatever the page size.
+ * A fixed number of queries, whatever the page size and the filters.
  */
 export async function listDirectory(
   db: DbOrTx,
   actor: Actor,
   query: DirectoryQuery,
-  options: { day?: Date; pageSize?: number } = {},
+  options: { day?: Date; pageSize?: number; refs?: readonly string[] | null } = {},
 ): Promise<DirectoryPage> {
+  if (!canSome(actor, "person.directory.read")) authorize(actor, "person.directory.read");
   const day = options.day ?? toParisDay();
   const pageSize = options.pageSize ?? DIRECTORY_PAGE_SIZE;
-  const settings = await numericSettings(db);
-  const ctx = {
-    day,
-    newVolunteerMonths: settings.newVolunteerMonths,
-    alertDays: settings.alertDays,
-    indicators: query.indicateur ? await loadIndicators(db) : [],
-  };
-  const conditions = directoryConditions(actor, query, ctx);
-  const where = Prisma.join(conditions, " AND ");
-  const cursor = query.apres
-    ? Prisma.sql`AND ${ORDER_KEY} > (
-        SELECT binivol_normalize(c.last_name), binivol_normalize(c.first_name), c.id
-        FROM persons c WHERE c.id = ${query.apres})`
+  const ctx = await directoryContext(db, day);
+  const { alertDays } = ctx;
+  const conditions = directoryConditions(actor, { ...query, raccourci: null }, ctx);
+  if (options.refs) conditions.push(Prisma.sql`p.ref = ANY(${[...options.refs]}::text[])`);
+  const base = Prisma.join(conditions, " AND ");
+  const chosen = query.raccourci
+    ? Prisma.sql`AND ${shortcutSql(actor, query.raccourci, ctx)}`
     : Prisma.empty;
+  const order = orderColumns(query, day);
+  const cursor = query.apres
+    ? Prisma.sql`AND (${order}) > (SELECT ${order} FROM persons p WHERE p.id = ${query.apres})`
+    : Prisma.empty;
+  const counted = SHORTCUTS.map(
+    (s) =>
+      Prisma.sql`count(*) FILTER (WHERE ${shortcutSql(actor, s, ctx)})::int AS ${Prisma.raw(s)}`,
+  );
 
-  const [countRows, idRows] = await Promise.all([
-    db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM persons p WHERE ${where}`,
-    db.$queryRaw<{ id: string }[]>`
-      SELECT p.id FROM persons p WHERE ${where} ${cursor}
-      ORDER BY binivol_normalize(p.last_name), binivol_normalize(p.first_name), p.id
+  const [[shortcuts], found] = await Promise.all([
+    db.$queryRaw<[DirectoryPage["shortcuts"]]>`
+      SELECT count(*)::int AS tous, ${Prisma.join(counted)} FROM persons p WHERE ${base}`,
+    db.$queryRaw<PagePerson[]>`
+      SELECT p.id, p.ref, p.nivol, p.first_name AS "firstName", p.last_name AS "lastName",
+        p.usage_name AS "usageName", p.status::text AS status, p.email, p.phone,
+        p.archived_at IS NOT NULL AS archived, ${functionsSql(day)} AS functions
+      FROM persons p WHERE ${base} ${chosen} ${cursor}
+      ORDER BY ${order}
       LIMIT ${pageSize + 1}`,
   ]);
-  const ids = idRows.slice(0, pageSize).map((r) => r.id);
-  const statuses = query.statut.length > 0 ? query.statut : DEFAULT_DIRECTORY_STATUSES;
-  const total = Number(countRows[0]?.n ?? 0);
-  if (ids.length === 0) {
-    return { rows: [], total, nextCursor: null, alertDays: settings.alertDays, statuses };
-  }
+  const people = found.slice(0, pageSize);
+  const ids = people.map((p) => p.id);
+  const page = {
+    total: shortcuts[query.raccourci ?? "tous"],
+    alertDays,
+    statuses: query.statut.length > 0 ? query.statut : DEFAULT_DIRECTORY_STATUSES,
+    shortcuts,
+  };
+  if (ids.length === 0) return { ...page, rows: [], nextCursor: null };
 
-  const [people, facts, records] = await Promise.all([
-    db.person.findMany({
-      where: { id: { in: ids } },
-      select: {
-        id: true,
-        ref: true,
-        nivol: true,
-        firstName: true,
-        lastName: true,
-        usageName: true,
-        status: true,
-        email: true,
-        phone: true,
-        archivedAt: true,
-      },
-    }),
-    loadPersonFactsMany(db, ids, day, settings.newVolunteerMonths),
-    db.trainingRecord.findMany({
-      where: { personId: { in: ids }, result: "PASSED", cancelledAt: null },
-      select: {
-        personId: true,
-        referenceId: true,
-        result: true,
-        date: true,
-        expiresAt: true,
-        cancelledAt: true,
-        reference: { select: { code: true, label: true, category: true, sortOrder: true } },
-      },
-    }),
+  const [facts, records, missions, sensitive] = await Promise.all([
+    loadPersonFactsMany(db, ids, day, ctx.newVolunteerMonths),
+    pageRecords(db, ids),
+    missionSummaries(db, actor, ids, day),
+    alertSensitiveFacts(db, ids, day),
   ]);
+  const recordsBy = Map.groupBy(records, (r) => r.personId);
 
-  const recordsByPerson = new Map<string, typeof records>();
-  for (const record of records) {
-    const list = recordsByPerson.get(record.personId) ?? [];
-    list.push(record);
-    recordsByPerson.set(record.personId, list);
-  }
-  const byId = new Map(people.map((p) => [p.id, p]));
-  const rows = ids.flatMap((id): DirectoryRow[] => {
-    const person = byId.get(id);
-    const personFacts = facts.get(id);
-    if (!person || !personFacts) return [];
+  const rows = people.flatMap(({ functions, ...person }): DirectoryRow[] => {
+    const personFacts = facts.get(person.id);
+    if (!personFacts) return [];
     const resource = { person: personFacts };
     // Defence in depth: the SQL already filtered, `can()` has the last word.
     if (!can(actor, "person.directory.read", resource).allowed) return [];
-    const training = can(actor, "training.read", resource).allowed
-      ? directorySummary(
-          qualificationsOf(
-            (recordsByPerson.get(id) ?? []).map((r) => ({ ...r, ...r.reference })),
-            day,
-            settings.alertDays,
-          ),
-        )
-      : null;
+    const trainings = can(actor, "training.read", resource).allowed;
+    const own = trainings ? (recordsBy.get(person.id) ?? []) : [];
+    const states = statesOf({ records: own }, day, alertDays);
+    // The expiry of the pass that counts, so that a skill is never both held and expired.
+    const qualifications = qualificationsOf(own, day, alertDays).map((q): QualificationState => {
+      const expiresAt = states.get(q.referenceId)?.expiresAt ?? null;
+      const none = q.obtainedAt ? "ok" : "none";
+      return {
+        ...q,
+        expiresAt,
+        deadline: expiresAt ? classifyDeadline(expiresAt, day, alertDays) : none,
+      };
+    });
+    const valid = qualifications.filter((q) => {
+      const state = states.get(q.referenceId);
+      return state !== undefined && isValidState(state.status);
+    });
+    const problems = can(actor, "person.full.read", resource).allowed
+      ? recordProblems({
+          ...person,
+          age: sensitive.get(person.id)?.age ?? null,
+          parentalAuthorization: sensitive.get(person.id)?.parentalAuthorization ?? false,
+          records: recordsBy.get(person.id) ?? [],
+        })
+      : [];
+    const mission = missions.get(person.id);
     return [
       {
-        id: person.id,
-        ref: person.ref,
-        nivol: person.nivol,
-        firstName: person.firstName,
-        lastName: person.lastName,
-        usageName: person.usageName,
-        status: person.status,
-        email: person.email,
-        phone: person.phone,
-        archived: person.archivedAt !== null,
+        ...person,
         canOpen: personPageAccess(actor, personFacts) !== null,
-        training,
+        training: trainings ? directorySummary(qualifications) : null,
+        skills: [...valid.map((q) => q.code), ...(trainings ? functions : [])],
+        lastMission: mission?.last ?? null,
+        missions12: mission?.year.missions ?? 0,
+        toSettle: settleItems(qualifications, own, problems, day),
       },
     ];
   });
-  return {
-    rows,
-    total,
-    nextCursor: idRows.length > pageSize ? (ids.at(-1) ?? null) : null,
-    alertDays: settings.alertDays,
-    statuses,
-  };
+  return { ...page, rows, nextCursor: found.length > pageSize ? (ids.at(-1) ?? null) : null };
+}
+
+/** Addresses copied at once, at most. */
+const MAX_EMAILS = 500;
+
+/**
+ * The e-mails of everybody a query finds, all pages, in the order of the
+ * screen; `without` = people without an address.
+ */
+export async function directoryEmails(
+  db: DbOrTx,
+  actor: Actor,
+  query: DirectoryQuery,
+  day: Date = toParisDay(),
+): Promise<{ emails: string[]; without: number }> {
+  if (!canSome(actor, "person.directory.read")) authorize(actor, "person.directory.read");
+  const ctx = await directoryContext(db, day);
+  const people = await db.$queryRaw<{ email: string | null }[]>`
+    SELECT p.email FROM persons p
+    WHERE ${Prisma.join(directoryConditions(actor, query, ctx), " AND ")}
+    ORDER BY ${orderColumns(query, day)}`;
+  const emails = people.flatMap((p) => (p.email ? [p.email] : []));
+  return { emails: emails.slice(0, MAX_EMAILS), without: people.length - emails.length };
 }
 
 /** Training codes offered by the « Qualification » filter (active trainings). */

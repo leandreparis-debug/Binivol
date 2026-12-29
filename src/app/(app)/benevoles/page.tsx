@@ -1,22 +1,23 @@
-import { loadIndicators } from "@/server/dashboard/indicators";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SearchX, Users, Download } from "lucide-react";
+import { SearchX } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { personDisplayName } from "@/components/person/PersonName";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { alertCountsFor } from "@/server/services/alerts";
+import { toParisDay } from "@/lib/dates";
+import { directoryHref, type DirectoryQuery } from "@/lib/directoryFilters";
 import { requirePageAccess } from "@/server/auth/page";
+import { loadIndicators } from "@/server/dashboard/indicators";
 import { getDb } from "@/server/db";
 import { canSome } from "@/server/policy/can";
 import {
+  directoryEmails,
   directoryShowsArchived,
-  hasFilters,
   listDirectory,
   parseDirectoryQuery,
-  qualificationOptions,
 } from "@/server/services/directory";
+import { skillNames, skillOptions } from "@/server/services/directorySkills";
 import { DirectoryFilters } from "./DirectoryFilters";
 import { DirectoryList, type DirectoryItem } from "./DirectoryList";
 
@@ -24,138 +25,112 @@ export const metadata: Metadata = { title: "Bénévoles" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-function pageHref(params: Record<string, string | string[] | undefined>, cursor: string | null) {
-  const next = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    const v = Array.isArray(value) ? value[0] : value;
-    if (v && key !== "apres") next.set(key, v);
-  }
-  if (cursor) next.set("apres", cursor);
-  const query = next.toString();
-  return query ? `/benevoles?${query}` : "/benevoles";
+function pageHref(query: DirectoryQuery, cursor: string): string {
+  const href = directoryHref(query);
+  return `${href}${href.includes("?") ? "&" : "?"}apres=${cursor}`;
 }
 
-/** The directory filters of the current URL, for the export link. */
-function exportQuery(raw: Record<string, string | string[] | undefined>): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(raw)) {
-    if (key === "apres" || value === undefined) continue;
-    for (const v of Array.isArray(value) ? value : [value]) params.append(key, v);
-  }
-  return params.toString();
+/** Everybody but the candidates, who are in Parcours. */
+const everybody = (query: DirectoryQuery): DirectoryQuery => ({
+  ...query,
+  statut: ["ACTIVE", "PAUSED", "SUSPENDED", "INACTIVE", "LEFT"],
+  archives: true,
+});
+
+function Nobody({ query }: { query: DirectoryQuery }) {
+  const wider = directoryHref(everybody(query));
+  return (
+    <EmptyState
+      icon={<SearchX />}
+      title="Personne ne correspond."
+      description="Les candidats se trouvent dans Parcours."
+      action={
+        <div className="flex flex-col items-center gap-2">
+          <Button asChild>
+            <Link href="/benevoles">Effacer la recherche et les filtres</Link>
+          </Button>
+          {query.q !== "" && wider !== directoryHref(query) && (
+            <Button asChild variant="outline" className="h-auto min-h-[46px] whitespace-normal">
+              <Link href={wider}>
+                Chercher aussi parmi les personnes suspendues, parties ou archivées
+              </Link>
+            </Button>
+          )}
+        </div>
+      }
+    />
+  );
 }
 
+/** « Annuaire », the first tab of « Bénévoles »: find anybody, with or without a skill. */
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("person.directory.read");
-  const raw = await searchParams;
-  const query = parseDirectoryQuery(raw);
+  const query = parseDirectoryQuery(await searchParams);
   const db = getDb();
-  const [page, qualifications] = await Promise.all([
-    listDirectory(db, actor, query),
-    qualificationOptions(db),
+  const today = toParisDay();
+  const [page, emails, skills, names, indicators] = await Promise.all([
+    listDirectory(db, actor, query, { day: today }),
+    directoryEmails(db, actor, query, today),
+    skillOptions(db, actor, today),
+    skillNames(db),
+    loadIndicators(db),
   ]);
-  const alerts = await alertCountsFor(
-    db,
-    actor,
-    page.rows.map((r) => r.id),
-  );
-  const items: DirectoryItem[] = page.rows.map((row) => ({
+  const items = page.rows.map((row): DirectoryItem => ({
     id: row.id,
     ref: row.ref,
-    nivol: row.nivol,
+    firstName: row.firstName,
+    lastName: row.usageName ?? row.lastName,
     name: personDisplayName(row),
     status: row.status,
     email: row.email,
     phone: row.phone,
     archived: row.archived,
     canOpen: row.canOpen,
-    alerts: alerts.get(row.id) ?? 0,
-    training: row.training,
+    skills: row.skills,
+    lastMission: row.lastMission,
+    missions12: row.missions12,
+    toSettle: row.toSettle,
   }));
-  const filtered = hasFilters(query);
-  const indicator = query.indicateur
-    ? ((await loadIndicators(db)).find((i) => i.key === query.indicateur) ?? {
-        label: "inconnu (aucune personne)",
-      })
-    : null;
-  const count = `${String(page.total)} ${page.total > 1 ? "personnes" : "personne"}`;
-
   return (
     <>
-      <PageHeader
-        title="Bénévoles"
-        subtitle="Retrouver une personne et ouvrir sa fiche."
-        actions={
-          canSome(actor, "person.export") ? (
-            <a
-              href={`/api/exports/annuaire?${exportQuery(raw)}`}
-              download
-              className="inline-flex min-h-11 items-center gap-2 rounded-control border border-ink bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
-            >
-              <Download aria-hidden="true" className="size-4" /> Exporter la liste (CSV)
-            </a>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Bénévoles" className="mb-4" />
       <DirectoryFilters
-        statuses={page.statuses}
-        qualifications={qualifications}
-        alertDays={page.alertDays}
+        query={query}
+        total={page.total}
+        shortcuts={page.shortcuts}
+        skills={skills}
+        names={names}
+        indicators={indicators}
         canSeeArchived={directoryShowsArchived(actor)}
-      />
-      {indicator && (
-        <p className="mb-3 flex flex-wrap items-center gap-3 rounded-inner bg-accent-soft px-4 py-2 text-small text-accent-ink">
-          <span>
-            Indicateur du tableau de bord :{" "}
-            <strong className="font-semibold">{indicator.label}</strong>
-          </span>
-          <Link
-            href="/benevoles"
-            className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 focus-ring"
-          >
-            Retirer ce filtre
-          </Link>
-        </p>
-      )}
-      <p className="mb-3 text-body font-medium text-ink" role="status" aria-live="polite">
-        {count}
-      </p>
-      {page.total === 0 ? (
-        filtered ? (
-          <EmptyState
-            icon={<SearchX />}
-            title="Aucun résultat"
-            description="Aucune personne visible ne correspond à cette recherche."
-            action={
-              <Button asChild variant="primary">
-                <Link href="/benevoles">Retirer les filtres</Link>
-              </Button>
-            }
-          />
+        emails={emails}
+        canExport={canSome(actor, "person.export")}
+      >
+        {page.total === 0 ? (
+          <Nobody query={query} />
         ) : (
-          <EmptyState
-            icon={<Users />}
-            title="Aucune personne visible"
-            description="L'annuaire est vide pour le moment."
+          <DirectoryList
+            key={`${directoryHref(query)} ${query.apres ?? ""}`}
+            items={items}
+            query={query}
+            today={today}
+            names={names}
           />
-        )
-      ) : (
-        <>
-          <DirectoryList items={items} showTraining={canSome(actor, "training.read")} />
+        )}
+        {(query.apres ?? page.nextCursor) && (
           <nav aria-label="Pages de l'annuaire" className="mt-4 flex flex-wrap justify-end gap-2">
             {query.apres && (
               <Button asChild variant="outline">
-                <Link href={pageHref(raw, null)}>Première page</Link>
+                <Link href={directoryHref(query)}>Première page</Link>
               </Button>
             )}
             {page.nextCursor && (
-              <Button asChild variant="primary">
-                <Link href={pageHref(raw, page.nextCursor)}>Page suivante</Link>
+              <Button asChild>
+                <Link href={pageHref(query, page.nextCursor)}>Page suivante</Link>
               </Button>
             )}
           </nav>
-        </>
-      )}
+        )}
+      </DirectoryFilters>
     </>
   );
 }

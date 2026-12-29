@@ -1,4 +1,5 @@
 import type { PersonStatus, TrainingResult } from "@/generated/prisma/enums";
+import { MAJORITY_AGE } from "@/lib/age";
 import { formatDate } from "@/lib/dates";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import { personHref, type PersonPlace } from "@/lib/personTabs";
@@ -261,13 +262,53 @@ export function statesOf(
 }
 
 /** Earliest date of a registration (session start or record date) to `referenceId`. */
-function registrationDate(person: AlertPerson, referenceId: string, day: Date): Date | null {
+export function registrationDate(
+  person: Pick<AlertPerson, "records">,
+  referenceId: string,
+  day: Date,
+): Date | null {
   const dates = person.records
     .filter((r) => r.referenceId === referenceId && r.result === "REGISTERED")
     .map((r) => r.sessionStart ?? r.date)
     .filter((d): d is Date => d !== null && at(d) >= at(day))
     .sort((a, b) => at(a) - at(b));
   return dates[0] ?? null;
+}
+
+/** What is wrong or missing on a record (« Fiche à corriger »), the most urgent first. */
+export type RecordProblem =
+  | "NIVOL_MISSING"
+  | "NIVOL_INVALID"
+  | "NO_PARENTAL_AUTH"
+  | "NO_EMAIL"
+  | "UNDATED_PASS"
+  | "NO_BIRTH_DATE";
+
+/**
+ * The problems of one record, whatever the status: a candidate has no NIVOL
+ * yet, and the birth date is only asked without a valid NIVOL. Mirrored in SQL
+ * by `recordProblemSql` (`services/directory.ts`): change both together.
+ */
+export function recordProblems(
+  person: Pick<
+    AlertPerson,
+    "status" | "nivol" | "email" | "age" | "parentalAuthorization" | "records"
+  >,
+): RecordProblem[] {
+  const problems: RecordProblem[] = [];
+  const validNivol = person.nivol !== null && NIVOL_PATTERN.test(person.nivol);
+  if (!validNivol && person.status !== "CANDIDATE") {
+    problems.push(person.nivol === null ? "NIVOL_MISSING" : "NIVOL_INVALID");
+  }
+  if (person.age !== null && person.age < MAJORITY_AGE && !person.parentalAuthorization) {
+    problems.push("NO_PARENTAL_AUTH");
+  }
+  if (!person.email) problems.push("NO_EMAIL");
+  if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
+    problems.push("UNDATED_PASS");
+  }
+  if (person.age === null && !validNivol) problems.push("NO_BIRTH_DATE");
+  return problems;
 }
 
 /**
@@ -314,7 +355,8 @@ export function personAlerts(
   if (!PRESENT_STATUSES.includes(person.status)) return out;
 
   const candidate = person.status === "CANDIDATE";
-  const minor = person.age !== null && person.age < 18;
+  const minor = person.age !== null && person.age < MAJORITY_AGE;
+  const problems = new Set(recordProblems(person));
   const states = statesOf(person, day, config.alertDays);
   const byCode = new Map([...references.values()].map((r) => [r.code, r]));
   const valid = (referenceId: string | undefined) => {
@@ -347,7 +389,7 @@ export function personAlerts(
       }
     }
   }
-  if (!candidate && (person.nivol === null || !NIVOL_PATTERN.test(person.nivol))) {
+  if (problems.has("NIVOL_MISSING") || problems.has("NIVOL_INVALID")) {
     push(
       "NIVOL_INVALID",
       person.nivol === null ? "Pas de NIVOL." : `NIVOL invalide : ${person.nivol}.`,
@@ -399,7 +441,7 @@ export function personAlerts(
       }
     }
   }
-  if (minor && !person.parentalAuthorization) {
+  if (problems.has("NO_PARENTAL_AUTH")) {
     push("MINOR_NO_PARENTAL_AUTH", "Mineur sans autorisation parentale enregistrée.");
   }
   if (
@@ -459,11 +501,10 @@ export function personAlerts(
       );
   }
   const lacking: string[] = [];
-  if (!person.email) lacking.push("e-mail");
+  if (problems.has("NO_EMAIL")) lacking.push("e-mail");
+  // Always asked here, even with a NIVOL.
   if (person.age === null) lacking.push("date de naissance");
-  if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
-    lacking.push("dates d'obtention");
-  }
+  if (problems.has("UNDATED_PASS")) lacking.push("dates d'obtention");
   if (lacking.length > 0) {
     // The dates of the trainings are corrected with them, the rest in « Dossier ».
     const place = person.email && person.age !== null ? "formations" : "dossier";

@@ -11,8 +11,8 @@ demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
-- **Qui est TCAU** : **Bénévoles**, onglet **Trouver**, compétence TCAU. Ou l'onglet
-  **Compétences**, catégorie « Tronc commun ».
+- **Qui est TCAU** : **Bénévoles**, onglet **Compétences**, puis TCAU. « Voir dans
+  l'annuaire » ouvre la même liste, à filtrer encore si besoin.
 - **Nominations** (CI, CI SDIS) : ouvre la fiche, onglet Formations, partie « Fonctions », « Nommer ».
 - **Prévenance** : quand l'envoi d'e-mails est activé, chaque TCAU obtenu, et chaque inscription, envoie
   un e-mail aux destinataires du pôle Urgence. Ils se règlent dans **Administration**, « Alertes,

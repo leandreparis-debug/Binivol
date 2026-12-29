@@ -67,6 +67,9 @@ export function purgeEligibleAt(leftAt: Date, retentionYears: number): Date {
   return addYears(leftAt, retentionYears);
 }
 
+/** A point within this many days is « Ce mois », on the board and for « À relancer ». */
+export const MONTH_DAYS = 31;
+
 export type FollowUpBucket = "overdue" | "week" | "month" | "later";
 
 /** Where a planned follow-up sits on the board (Paris calendar days). */
@@ -74,7 +77,7 @@ export function followUpBucket(scheduledAt: Date, day: Date): FollowUpBucket {
   const diff = Math.round((scheduledAt.getTime() - day.getTime()) / 86_400_000);
   if (diff < 0) return "overdue";
   if (diff <= 7) return "week";
-  if (diff <= 31) return "month";
+  if (diff <= MONTH_DAYS) return "month";
   return "later";
 }
 

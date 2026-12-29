@@ -30,6 +30,27 @@ describe("training state (one per person and reference)", () => {
     expect(trainingState(records, day, 60).status).toBe(expected);
   });
 
+  it("an undated pass with a known past expiry is expired", () => {
+    const undated = (expiresAt: Date | null) => rec({ date: null, expiresAt });
+    const status = (...records: RecordFact[]) => trainingState(records, day, 60).status;
+    expect(trainingState([undated(d("2026-11-05"))], day, 60)).toMatchObject({
+      status: "EXPIRED",
+      obtainedAt: null,
+      expiresAt: d("2026-11-05"),
+    });
+    // The last valid day and a near expiry: still valid, date unknown.
+    expect(status(undated(d("2026-11-06")))).toBe("VALID_UNDATED");
+    expect(status(undated(d("2026-12-06")))).toBe("VALID_UNDATED");
+    // Another undated pass still valid counts, whatever the order.
+    expect(status(undated(d("2026-11-05")), undated(null))).toBe("VALID_UNDATED");
+    expect(status(undated(null), undated(d("2026-11-05")))).toBe("VALID_UNDATED");
+    // The same checks as for a dated one come first.
+    const next = rec({ result: "REGISTERED", date: d("2026-12-01") });
+    expect(status(undated(d("2026-11-05")), next)).toBe("REGISTERED");
+    const pending = rec({ result: "TO_CONFIRM", date: null });
+    expect(status(undated(d("2026-11-05")), pending)).toBe("TO_CONFIRM");
+  });
+
   it("ignores cancelled lines", () => {
     const cancelled = rec({ cancelledAt: new Date() });
     expect(trainingState([cancelled], day, 60).status).toBe("NONE");

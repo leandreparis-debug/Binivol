@@ -53,9 +53,8 @@ export const SECTIONS: readonly Section[] = [
     label: "Bénévoles",
     pages: [
       { href: "/benevoles", label: "Annuaire", access: "person.directory.read" },
-      { href: "/candidats/suivi", label: "Suivi", access: "followUp.manage" },
-      { href: "/formations/matrice", label: "Compétences", access: "training.read" },
-      { href: "/formations/trouver", label: "Trouver", access: "training.read" },
+      { href: "/benevoles/suivi", label: "Suivi", access: "followUp.manage" },
+      { href: "/benevoles/competences", label: "Compétences", access: "training.read" },
       { href: "/benevoles/missions", label: "Missions", access: "mission.manage" },
     ],
   },

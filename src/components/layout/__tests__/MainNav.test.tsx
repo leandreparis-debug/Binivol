@@ -13,9 +13,9 @@ beforeEach(() => {
 });
 
 it.each([
-  ["/candidats/suivi", "Bénévoles"],
+  ["/benevoles/suivi", "Bénévoles"],
   ["/candidats", "Parcours"],
-  ["/formations/matrice", "Bénévoles"],
+  ["/benevoles/competences", "Bénévoles"],
   ["/alertes", "Aujourd'hui"],
 ])("on %s, only « %s » is current", (path, label) => {
   pathname.current = path;

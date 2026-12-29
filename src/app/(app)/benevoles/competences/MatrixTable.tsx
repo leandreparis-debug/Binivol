@@ -7,6 +7,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
+import { Chip } from "@/components/ui/Chip";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import { MATRIX_TONE } from "@/lib/matrix";
+import { personHref } from "@/lib/personTabs";
 import { ENTRY_RESULTS } from "@/lib/trainingForms";
 import type { MatrixCellDetail, MatrixCellRecord, MatrixView } from "@/server/services/matrix";
 import {
@@ -21,8 +23,8 @@ import {
   matrixCellAction,
   recordForPersonAction,
   updateRecordForPersonAction,
-} from "../../actions";
-import { useGroupEntry, WarningsBox } from "../../TrainingForms";
+} from "@/app/(app)/formations/actions";
+import { useGroupEntry, WarningsBox } from "@/app/(app)/formations/TrainingForms";
 
 const DIALOG = "max-w-xl";
 
@@ -85,12 +87,15 @@ export function MatrixTable({ view, today }: { view: MatrixView; today: string }
                     scope="row"
                     className="sticky left-0 z-10 border-b border-line bg-surface px-3 py-1 text-left font-normal"
                   >
-                    <Link
-                      href={`/benevoles/${r.ref}?onglet=formations`}
-                      className="inline-flex min-h-11 items-center text-ink underline-offset-4 focus-ring hover:underline"
-                    >
-                      {r.name}
-                    </Link>
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      <Link
+                        href={personHref(r.ref, "formations")}
+                        className="inline-flex min-h-11 items-center text-ink underline-offset-4 focus-ring hover:underline"
+                      >
+                        {r.name}
+                      </Link>
+                      {r.status === "SUSPENDED" && <Chip>Suspendu</Chip>}
+                    </div>
                   </th>
                   {r.cells.map((cell, i) => {
                     const column = view.columns[i];

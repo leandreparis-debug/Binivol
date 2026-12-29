@@ -168,7 +168,7 @@ export const ABANDON_REASON_LABELS: Record<AbandonReason, string> = {
 export const FOLLOW_UP_KIND_LABELS: Record<FollowUpKind, string> = {
   THREE_MONTHS: "Point à 3 mois",
   ANNUAL: "Point annuel",
-  OTHER: "Autre point",
+  OTHER: "Point de suivi",
 };
 
 export const MISSION_TYPE_LABELS: Record<MissionType, string> = {

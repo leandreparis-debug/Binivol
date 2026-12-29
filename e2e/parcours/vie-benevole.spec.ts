@@ -3,7 +3,7 @@ import { isMobileProject, loginAs, openAction } from "../helpers";
 
 /*
  * Step 15, the life of a volunteer on one person: pause with a planned
- * return, resume, departure. (Group entry, Trouver and appointments:
+ * return, resume, departure. (Group entry, teams and appointments:
  * formations.spec.ts; follow-up point: suivi.spec.ts.) Runs late.
  */
 

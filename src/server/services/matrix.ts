@@ -1,4 +1,4 @@
-import type { ReferenceCategory, TrainingResult } from "@/generated/prisma/enums";
+import type { PersonStatus, ReferenceCategory, TrainingResult } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { matrixCell, type MatrixCell } from "@/lib/matrix";
 import { loadAlertPeople } from "../alerts/load";
@@ -32,6 +32,8 @@ export interface MatrixView {
     id: string;
     ref: string;
     name: string;
+    /** Suspended people stay in the table and in its export. */
+    status: PersonStatus;
     /** `training.write` on this person: her cells open the editing dialog. */
     canWrite: boolean;
     cells: MatrixCell[];
@@ -81,6 +83,7 @@ export async function matrixView(
         id: p.id,
         ref: p.ref,
         name: `${p.lastName} ${p.firstName}`,
+        status: p.status,
         canWrite: writable.has(p.id),
         cells: items.map((item) => {
           const state = states.get(item.id);

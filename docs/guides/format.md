@@ -24,7 +24,7 @@ demande un nouveau lien à un autre responsable.
    le jour ne change plus et la date ne s'annule plus.
 5. **Référentiel** : **Formations**, onglet **Référentiel** (codes, validité, prérequis). « Ajouter une
    formation » en crée une nouvelle.
-6. **Matrice** : **Bénévoles**, onglet **Compétences**. Clique une case pour corriger une formation,
+6. **Qui sait faire quoi** : **Bénévoles**, onglet **Compétences**. Sous « En tableau », clique une case pour corriger une formation,
    ou « Exporter la vue (CSV) ».
 7. **Récapitulatif TCAU** : bouton en haut de **Formations**. Il part par e-mail au pôle Urgence quand
    l'envoi est activé. Si la page dit qu'aucun e-mail n'est parti, copie-le depuis **Administration**,

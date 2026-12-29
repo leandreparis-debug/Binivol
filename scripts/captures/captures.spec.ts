@@ -88,7 +88,10 @@ test("captures", async ({ browser }) => {
   for (const [url, name] of [
     ["/chiffres", "chiffres"],
     ["/benevoles", "annuaire"],
-    ["/candidats/suivi", "suivi-liste"],
+    ["/benevoles?avec=PSE&sans=ECG", "annuaire-filtres"],
+    ["/benevoles/suivi", "suivi-liste"],
+    ["/benevoles/suivi?voir=relancer", "suivi-relancer"],
+    ["/benevoles/competences", "competences"],
     ["/alertes", "alertes"],
     ["/rappels", "rappels"],
     ["/admin", "admin"],
@@ -157,15 +160,11 @@ test("captures", async ({ browser }) => {
         ["/formations", "formations"],
         ["/formations/a-inscrire", "formations-a-inscrire"],
         ["/formations/sessions/seed_session_pse", "formations-date"],
-        ["/formations/matrice?categorie=TRONC_COMMUN", "matrice"],
+        ["/benevoles/competences?vue=tableau&categorie=TRONC_COMMUN", "matrice"],
       ] as const) {
         await visit(page, url);
         await shoot(page, name);
       }
-    }
-    if (key === "action") {
-      await visit(page, "/formations/trouver?c1=PSE&c2=PSC");
-      await shoot(page, "formations-trouver");
     }
     if (key === "diamant") {
       await visit(page, "/candidats");

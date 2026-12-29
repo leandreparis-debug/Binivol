@@ -15,13 +15,31 @@ services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePers
   Un point déjà complété ne peut pas l'être deux fois (écriture conditionnelle).
 - Le compte rendu n'est **pas sensible** mais n'apparaît **dans aucune liste** (ADR-055). Il reste avec
   son point. Le journal de la fiche est un autre texte (ci-dessous).
-- **Un seul point ouvert par personne.** « Planifier un suivi » déplace le point ouvert s'il existe, sinon
-  en crée un. Un point déplacé donne un nouveau rappel, à sa nouvelle date.
-- **Liste** : `/candidats/suivi` (rubrique « Bénévoles », onglet « Suivi » ; aussi le bouton « Suivi
-  des bénévoles » de `/candidats`). Trois colonnes :
-  en retard (pastille rouge + « En retard »), cette semaine, ce mois-ci ; filtre « Mes
-  candidats » (responsable de la dernière candidature). Filtrée en SQL par `visibleSql()`.
-  Seules les personnes actives ou en pause y figurent.
+- **Page « Suivi »** : `/benevoles/suivi`, onglet de la rubrique « Bénévoles » (aussi le bouton « Suivi
+  des bénévoles » de `/candidats`). `/candidats/suivi` y mène, avec `?responsable=moi`.
+- **Trois cartes** filtrent la page (`?voir=retard`, `mois`, `relancer`) : « En retard », « Ce mois »
+  (dans les 31 jours, `MONTH_DAYS`) et « À relancer ». Un second clic montre à nouveau tout.
+  « Seulement avec moi » (`?responsable=moi`) garde les points dont la personne connectée est
+  responsable (dernière candidature). Il n'existe pas sur « À relancer », où personne n'est désigné.
+- **« Faire »** : appeler ou écrire, noter ce qui s'est dit, choisir le prochain point (3 mois,
+  6 mois ou un an), ou « Reporter d'une semaine ».
+- **Un seul point ouvert par personne** (`planFollowUp`) : planifier déplace le point ouvert, ou en
+  crée un. Un point déplacé donne un nouveau rappel, à sa nouvelle date.
+- La liste est filtrée en SQL par `visibleSql()`. Seules les personnes actives ou en pause y figurent.
+
+## À relancer
+
+Les personnes que personne n'a vues depuis longtemps (`peopleToCallBack`, ADR-080). Le délai est le
+paramètre `CALL_BACK_MONTHS` : 3 mois par défaut, de 1 à 24.
+
+- Y figure une personne active ou en pause, non archivée, dont la dernière mission, le dernier point
+  fait et l'arrivée datent **tous** de plus de 3 mois. Une date inconnue ne la protège pas.
+- N'y figure pas une personne qui a un point en retard ou prévu dans les 31 jours, ni une pause dont le
+  retour est prévu dans plus de 31 jours.
+- **Départ du calcul** : personne n'apparaît avant 3 mois de missions notées dans Binivole
+  (`countingSince`). Avant, l'absence de mission ne veut rien dire. L'écran donne la date.
+- « Planifier » demande la date, puis la personne quitte la liste. Les 20 premières s'affichent,
+  « Voir tout » montre les autres.
 
 ## Journal
 
@@ -36,10 +54,8 @@ Onglet Dossier de la fiche (`journal.write`, ADR-079, `src/server/services/journ
 
 ## Parrainages
 
-La fiche ne les montre plus (ADR-079). Les données restent.
+Ni la fiche (ADR-079) ni la page « Suivi » ne les montrent plus. Les données restent.
 
-- Tableau des parrainages en cours sur `/candidats/suivi` : filleul, parrain, depuis, dernier
-  point fait ; bouton « Terminer » (date de fin, note).
 - Un parrain ne peut pas être son propre filleul et doit être actif et majeur (`assignMentor`,
   `src/server/services/candidacies.ts`).
 - Après `NEW_VOLUNTEER_MONTHS` mois (12 par défaut), « Fin proposée » s'affiche : la fin n'est
@@ -55,7 +71,7 @@ La fiche ne les montre plus (ADR-079). Les données restent.
   lecture passe par `readPersonSensitive` (journalisée dans `access_logs`).
 - L'audit (`field = "b3Check"`) ne retient que la date ; la frise affiche « B3 vérifié » sans
   l'issue.
-- Liste « B3 à vérifier cette année » sur `/candidats/suivi`.
+- Liste « B3 à vérifier cette année », repliée en bas de `/benevoles/suivi` : des dates, jamais l'issue.
 
 ## Pauses, départs et retours
 
