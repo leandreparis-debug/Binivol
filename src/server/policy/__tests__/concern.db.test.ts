@@ -35,9 +35,9 @@ const db = getTestDb();
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const day = d("2026-11-06");
 const KEYS = USERS.map((u) => u.key);
+const NO_FUNCTION = "sans-fonction";
 const actors = new Map<string, Actor>();
 const keyOf = new Map<string, string>();
-let bare: Actor;
 
 const storage: StorageService = {
   driver: "local",
@@ -80,8 +80,6 @@ beforeAll(async () => {
     actors.set(key, actor);
     keyOf.set(row.id, key);
   }
-  // An active account without any function, built here (it holds no profile row).
-  bare = { userId: "sans-fonction", name: "Charlie", email: "c@exemple.test", profiles: new Set() };
 }, 180_000);
 
 afterEach(async () => {
@@ -129,6 +127,8 @@ const MINE: Record<string, Record<string, number>> = {
   },
   diamant: DIAMANT_ALERTS,
   "format-diamant": { ...FORMAT_ALERTS, ...REFERENCE_ALERTS, ...DIAMANT_ALERTS },
+  // Added with the equal rights: no function, nothing « Pour moi ».
+  [NO_FUNCTION]: {},
 };
 
 describe("concern in SQL mirrors concernedBy()", () => {
@@ -177,7 +177,7 @@ describe("concern in SQL mirrors concernedBy()", () => {
       new Set<Profile>(),
     ];
     for (const staffed of staffings) {
-      for (const actor of [...actors.values(), bare]) {
+      for (const actor of actors.values()) {
         for (const topic of TOPICS) {
           const rows = await db.$queryRaw<{ id: string }[]>`
             SELECT p.id FROM persons p WHERE ${concernsSql(actor, topic, staffed, ctx)}`;
@@ -213,22 +213,22 @@ describe("alerts", () => {
 
   it("« Toutes » gives the whole set to everybody, function or not", async () => {
     const reference = await alertsFor(db, who("topaze"), { day, scope: "mine" });
-    for (const actor of [...actors.values(), bare]) {
+    for (const actor of actors.values()) {
       expect(await alertsFor(db, actor, { day, scope: "all" })).toEqual(reference);
     }
   });
 
   it("an account without function has an empty « Pour moi »", async () => {
-    expect(await alertsFor(db, bare, { day, scope: "mine" })).toEqual([]);
-    const page = await alertsPage(db, bare, parseAlertFilters({}), day);
+    expect(await alertsFor(db, who(NO_FUNCTION), { day, scope: "mine" })).toEqual([]);
+    const page = await alertsPage(db, who(NO_FUNCTION), parseAlertFilters({}), day);
     expect(page).toMatchObject({ alerts: [], total: 0 });
-    expect(await dashboardFor(db, bare, day)).toEqual([]);
+    expect(await dashboardFor(db, who(NO_FUNCTION), day)).toEqual([]);
   });
 
   it("an alert that no active account follows reaches everybody", async () => {
     await deactivate("DIAMANT", "TOPAZE");
     const own = { ...FORMAT_ALERTS, ...DIAMANT_ALERTS };
-    for (const actor of [who("laser"), bare]) {
+    for (const actor of [who("laser"), who(NO_FUNCTION)]) {
       const codes = tally((await alertsFor(db, actor, { day, scope: "mine" })).map((a) => a.code));
       expect(codes).toMatchObject({
         CANDIDACY_FOLLOW_UP_LATE: 1,
@@ -238,13 +238,15 @@ describe("alerts", () => {
         PROFILE_INCOMPLETE: 7,
       });
       // Trainings are still followed by FORMAT: they do not spill over.
-      expect(codes.TRAINING_EXPIRED).toBe(actor === bare ? undefined : own.TRAINING_EXPIRED);
+      expect(codes.TRAINING_EXPIRED).toBe(
+        actor === who(NO_FUNCTION) ? undefined : own.TRAINING_EXPIRED,
+      );
       expect(codes.REFERENCE_NO_VALIDITY).toBeUndefined();
     }
   });
 
   it("the page opens on the number of the home page; old links open « Toutes »", async () => {
-    for (const actor of [who("laser"), who("diamant"), bare]) {
+    for (const actor of [who("laser"), who("diamant"), who(NO_FUNCTION)]) {
       const home = await alertsFor(db, actor, { day, scope: "mine" });
       const opened = await alertsPage(db, actor, parseAlertFilters({}), day);
       expect(opened?.total).toBe(home.length);
@@ -258,7 +260,7 @@ describe("alerts", () => {
     const ids = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
     const reference = await alertCounts(db, who("topaze"), ids, day);
     expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(159 - 16);
-    for (const actor of [who("diamant"), bare]) {
+    for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
       expect(await alertCounts(db, actor, ids, day)).toEqual(reference);
     }
   });
@@ -364,7 +366,9 @@ describe("reminders", () => {
     await deactivate("DIAMANT");
     const result = await received("2026-11-06");
     const everybody = (n: number) =>
-      Object.fromEntries(["topaze", "action", "laser", "format", "format-gp"].map((k) => [k, n]));
+      Object.fromEntries(
+        ["topaze", "action", "laser", "format", "format-gp", NO_FUNCTION].map((k) => [k, n]),
+      );
     expect(result.CANDIDACY_IDLE).toEqual(everybody(7));
     expect(result.PAUSE_RETURN).toEqual(everybody(1));
     expect(result.PERSON_INACTIVE).toEqual({ topaze: 20 });
@@ -485,6 +489,7 @@ describe("digest", () => {
       "format-gp": 43,
       diamant: 9,
       "format-diamant": 159,
+      [NO_FUNCTION]: 0,
     });
     await db.outboundMail.deleteMany();
     expect(await runDigest(db, day)).toBe(0);
@@ -493,7 +498,9 @@ describe("digest", () => {
     const mails = await db.outboundMail.findMany();
     expect(mails).toHaveLength(7);
     const mailOf = (key: string) => mails.find((m) => m.to === who(key).email);
-    for (const key of KEYS) {
+    // No alert, no mail: the account without function receives none.
+    expect(mailOf(NO_FUNCTION)).toBeUndefined();
+    for (const key of KEYS.filter((k) => k !== NO_FUNCTION)) {
       expect(mailOf(key)?.subject, key).toBe(
         `Binivole : ${String(totals[key])} alertes à regarder`,
       );

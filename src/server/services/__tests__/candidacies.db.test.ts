@@ -503,8 +503,8 @@ describe("visibility of /candidats", () => {
     expect(reference.cards.length).toBeGreaterThan(0);
     expect(overdue).toBeGreaterThan(0);
     const ids = reference.cards.map((c) => c.personId);
-    const noFunction: Actor = { ...who("action"), profiles: new Set() };
-    for (const actor of [...USERS.map((u) => who(u.key)), noFunction]) {
+    expect(who("sans-fonction").profiles.size).toBe(0);
+    for (const actor of USERS.map((u) => who(u.key))) {
       const board = await candidacyBoard(db, actor, all, day);
       expect(board.cards.map((c) => c.personId)).toEqual(ids);
       expect(board.stats).toEqual(reference.stats);

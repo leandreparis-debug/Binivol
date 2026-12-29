@@ -56,23 +56,11 @@ beforeAll(async () => {
 describe("todoVisibleSql mirrors can() on the seed", () => {
   const NO_FUNCTION = "sans-fonction";
 
-  beforeAll(async () => {
-    const bare = await db.user.create({
-      data: { name: "Charlie Démo", email: "demo.sans-fonction@binivol.test", active: true },
-    });
-    actors[NO_FUNCTION] = {
-      userId: bare.id,
-      name: bare.name,
-      email: bare.email,
-      profiles: new Set(),
-    };
-  });
-
   it("returns exactly the tasks can(todo.read) allows, for every account", async () => {
     const all = await db.todo.findMany({ where: { archivedAt: null }, select: { id: true } });
     expect(all.length).toBeGreaterThan(50);
     const facts = await Promise.all(all.map((t) => loadTodoFacts(db, t.id)));
-    for (const key of [...USERS.map((u) => u.key), NO_FUNCTION]) {
+    for (const key of USERS.map((u) => u.key)) {
       const actor = who(key);
       const expected = facts
         .filter((f) => f !== null && can(actor, "todo.read", { todo: f }).allowed)
@@ -87,7 +75,7 @@ describe("todoVisibleSql mirrors can() on the seed", () => {
   it("the private task of somebody else is never returned, whatever the function", async () => {
     const facts = await loadTodoFacts(db, "seed_todo_laser_late");
     expect(facts && isPrivateTodo(facts)).toBe(true);
-    for (const key of [...USERS.map((u) => u.key), NO_FUNCTION]) {
+    for (const key of USERS.map((u) => u.key)) {
       const ids = await visibleTodoIds(db, who(key).userId);
       expect(ids.includes("seed_todo_laser_late"), key).toBe(key === "laser");
     }
@@ -139,7 +127,7 @@ describe("todoVisibleSql mirrors can() on the seed", () => {
     const facts = await loadTodoFacts(db, id);
     if (!facts) throw new Error(id);
     expect(isPrivateTodo(facts)).toBe(false);
-    for (const key of [...USERS.map((u) => u.key), NO_FUNCTION]) {
+    for (const key of USERS.map((u) => u.key)) {
       expect(can(who(key), "todo.read", { todo: facts }).allowed).toBe(true);
       expect(await visibleTodoIds(db, who(key).userId)).toContain(id);
     }
