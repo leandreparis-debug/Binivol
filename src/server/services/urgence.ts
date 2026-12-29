@@ -103,6 +103,8 @@ export async function sendUrgenceSummary(
       where: {
         personId: { in: ids },
         cancelledAt: null,
+        // Nobody is expected on a cancelled date.
+        NOT: { result: "REGISTERED", session: { cancelledAt: { not: null } } },
         reference: { code: { in: settings.urgenceNotifyCodes } },
       },
       select: {
