@@ -134,6 +134,27 @@ export const referenceSchema = z.object({
   prerequisiteIds: z.array(id).max(10),
 });
 
+/** « Ajouter une formation »: the code is typed in any case. */
+export const newReferenceSchema = referenceSchema
+  .pick({
+    label: true,
+    category: true,
+    validityMonths: true,
+    expiresEndOfYear: true,
+    forbiddenForMinors: true,
+    prerequisiteIds: true,
+  })
+  .extend({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9_]{2,20}$/, "Code invalide : 2 à 20 majuscules, chiffres ou « _ »."),
+  });
+
+/** « Retirer la demande »: `id` is the request. */
+export const removeWishSchema = z.object({ id });
+
 export const appointmentSchema = z.object({
   personId: id,
   referenceId: id,

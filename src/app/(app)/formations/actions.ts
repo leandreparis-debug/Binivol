@@ -8,8 +8,10 @@ import {
   groupEntrySchema,
   matrixCellSchema,
   moveRegistrationSchema,
+  newReferenceSchema,
   recordUpdateSchema,
   referenceSchema,
+  removeWishSchema,
   resultsSchema,
   scheduleSchema,
   sessionSchema,
@@ -34,11 +36,14 @@ import {
   addTrainingWish,
   cancelSession,
   cancelTrainingRecord,
+  cancelTrainingWish,
+  createReferenceItem,
   createSession,
   recordTrainingGroup,
   scheduleWish,
   setTrainingResults,
   trainingRecordPersonFacts,
+  trainingWishPersonFacts,
   updateReferenceItem,
 } from "@/server/services/trainings";
 
@@ -248,6 +253,32 @@ export const scheduleWishAction = defineAction({
   input: scheduleSchema,
   handler: async ({ input, actor }) => {
     const id = await scheduleWish(getDb(), actor, input);
+    refresh();
+    return { id };
+  },
+});
+
+/** « Retirer la demande » of « À inscrire ». */
+export const removeWishAction = defineAction({
+  action: "trainingWish.manage",
+  input: removeWishSchema,
+  resource: async (input) => {
+    const facts = await trainingWishPersonFacts(getDb(), input.id);
+    if (!facts) throw new DomainError("INVALID_DATA", "Demande introuvable.");
+    return { person: facts };
+  },
+  handler: async ({ input, actor }) => {
+    await cancelTrainingWish(getDb(), actor, { wishId: input.id });
+    refresh();
+    return null;
+  },
+});
+
+export const createReferenceAction = defineAction({
+  action: "reference.manage",
+  input: newReferenceSchema,
+  handler: async ({ input, actor }) => {
+    const id = await createReferenceItem(getDb(), actor, input);
     refresh();
     return { id };
   },

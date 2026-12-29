@@ -112,6 +112,81 @@ export async function referenceOptions(
   }));
 }
 
+/** One writer of the reference list at a time: order of the items, prerequisites. */
+const lockReferenceList = (tx: DbOrTx) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('reference-list'))`;
+
+/** Refused when a prerequisite asks, directly or not, for the item itself. */
+async function assertNoCycle(tx: DbOrTx, itemId: string, prerequisiteIds: readonly string[]) {
+  const links = await tx.referenceItemPrerequisite.findMany();
+  const seen = new Set<string>();
+  const next = [...prerequisiteIds];
+  for (let id = next.pop(); id !== undefined; id = next.pop()) {
+    if (id === itemId) {
+      throw new DomainError("INVALID_DATA", "Ces prérequis tournent en boucle.");
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    next.push(...links.filter((l) => l.itemId === id).map((l) => l.prerequisiteId));
+  }
+}
+
+/** « Ajouter une formation » (`reference.manage`): a training, last of the list. */
+export async function createReferenceItem(
+  db: Db,
+  actor: Actor,
+  input: {
+    code: string;
+    label: string;
+    category: ReferenceCategory;
+    validityMonths: number | null;
+    expiresEndOfYear: boolean;
+    forbiddenForMinors: boolean;
+    prerequisiteIds: string[];
+  },
+): Promise<string> {
+  authorize(actor, "reference.manage");
+  if (!/^[A-Z0-9_]{2,20}$/.test(input.code)) {
+    throw new DomainError("INVALID_DATA", "Code invalide : 2 à 20 majuscules, chiffres ou « _ ».");
+  }
+  const { prerequisiteIds, ...data } = input;
+  const wanted = [...new Set(prerequisiteIds)];
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockReferenceList(tx);
+    if (await tx.referenceItem.findUnique({ where: { code: data.code } })) {
+      throw new DomainError("INVALID_DATA", "Ce code existe déjà.");
+    }
+    const known = await tx.referenceItem.count({
+      where: { id: { in: wanted }, kind: "TRAINING" },
+    });
+    if (known < wanted.length) throw new DomainError("INVALID_DATA", "Prérequis introuvable.");
+    const last = await tx.referenceItem.aggregate({ _max: { sortOrder: true } });
+    const row = await tx.referenceItem.create({
+      data: {
+        ...data,
+        kind: "TRAINING",
+        sortOrder: (last._max.sortOrder ?? 0) + 1,
+        createdById: actor.userId,
+        updatedById: actor.userId,
+      },
+    });
+    audit.created("ReferenceItem", row.id, row);
+    for (const id of wanted) {
+      await tx.referenceItemPrerequisite.create({
+        data: { itemId: row.id, prerequisiteId: id },
+      });
+      audit.log({
+        action: "UPDATE",
+        entity: "ReferenceItem",
+        entityId: row.id,
+        field: "prerequisites",
+        newValue: id,
+      });
+    }
+    return row.id;
+  });
+}
+
 /** Edits a reference item (`reference.manage`). Never deleted: `active` instead. */
 export async function updateReferenceItem(
   db: Db,
@@ -133,6 +208,8 @@ export async function updateReferenceItem(
     throw new DomainError("INVALID_DATA", "Une formation ne peut pas être son propre prérequis.");
   }
   await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockReferenceList(tx);
+    await assertNoCycle(tx, input.id, input.prerequisiteIds);
     // No result is entered with the old validity while the lines are recomputed.
     await lockTrainings(tx, [input.id]);
     const before = await tx.referenceItem.findUniqueOrThrow({ where: { id: input.id } });
@@ -861,6 +938,50 @@ export async function addTrainingWish(
     }
     throw error;
   }
+}
+
+/** The person of a request, as the resource of its removal. */
+export async function trainingWishPersonFacts(
+  db: DbOrTx,
+  wishId: string,
+  today: Date = toParisDay(),
+): Promise<PersonFacts | null> {
+  const wish = await db.trainingWish.findUnique({
+    where: { id: wishId },
+    select: { personId: true },
+  });
+  return wish ? loadPersonFacts(db, wish.personId, today) : null;
+}
+
+/**
+ * « Retirer la demande » (entered by mistake): cancelled, never deleted. A
+ * request already cancelled or done is left as it is. Under the lock of the
+ * training, so a registration made at the same moment cannot reopen it.
+ */
+export async function cancelTrainingWish(
+  db: Db,
+  actor: Actor,
+  input: { wishId: string },
+  today: Date = toParisDay(),
+): Promise<void> {
+  const seen = await db.trainingWish.findUnique({
+    where: { id: input.wishId },
+    select: { personId: true, referenceId: true },
+  });
+  const facts = seen ? await loadPersonFacts(db, seen.personId, today) : null;
+  if (!seen || !facts) throw new DomainError("INVALID_DATA", "Demande introuvable.");
+  authorize(actor, "trainingWish.manage", { person: facts });
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockTrainings(tx, [seen.referenceId]);
+    await lockPersons(tx, [seen.personId]);
+    const before = await tx.trainingWish.findUnique({ where: { id: input.wishId } });
+    if (!before || before.status === "CANCELLED" || before.status === "DONE") return;
+    const after = await tx.trainingWish.update({
+      where: { id: before.id },
+      data: { status: "CANCELLED", updatedById: actor.userId },
+    });
+    audit.updated("TrainingWish", before.id, before, after);
+  });
 }
 
 /**
