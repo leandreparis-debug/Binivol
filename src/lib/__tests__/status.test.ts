@@ -42,7 +42,6 @@ describe("status registry", () => {
       "todo-late",
       "todo-today",
       "enrol-registered",
-      "enrol-waitlisted",
       "enrol-confirmed",
     ]);
   });

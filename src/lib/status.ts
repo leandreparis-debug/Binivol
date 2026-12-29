@@ -46,7 +46,7 @@ export type AlertStatusKey =
 export type TodoStatusKey = "todo-late" | "todo-today";
 
 /** DLUS dashboard (step 16): an enrolment in a training. */
-export type EnrolmentStatusKey = "enrol-registered" | "enrol-waitlisted" | "enrol-confirmed";
+export type EnrolmentStatusKey = "enrol-registered" | "enrol-confirmed";
 
 export type Status =
   | VolunteerStatus
@@ -137,7 +137,6 @@ export const TODO_STATUSES: Record<TodoStatusKey, StatusMeta> = {
 
 export const ENROLMENT_STATUSES: Record<EnrolmentStatusKey, StatusMeta> = {
   "enrol-registered": { label: "Inscrit", tone: "accent" },
-  "enrol-waitlisted": { label: "En attente", tone: "warn" },
   "enrol-confirmed": { label: "Confirmé", tone: "ok" },
 };
 

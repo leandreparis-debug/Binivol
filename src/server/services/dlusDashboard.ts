@@ -47,11 +47,10 @@ export interface IndicatorFigure {
   detail: { label: string; value: number } | null;
 }
 
-export type EnrolmentStatus = "REGISTERED" | "WAITLISTED" | "CONFIRMED";
+export type EnrolmentStatus = "REGISTERED" | "CONFIRMED";
 
 export const ENROLMENT_STATUS_LABELS: Record<EnrolmentStatus, string> = {
   REGISTERED: "Inscrit",
-  WAITLISTED: "En attente",
   CONFIRMED: "Confirmé",
 };
 
@@ -124,7 +123,7 @@ async function indicatorFigure(
   };
 }
 
-/** The 10 latest enrolments (registrations, waiting lists) of people the actor sees. */
+/** The latest registrations of people the actor sees; not the requests, nor a cancelled date. */
 async function recentEnrolments(
   db: DbOrTx,
   actor: Actor,
@@ -132,18 +131,17 @@ async function recentEnrolments(
   limit = 10,
 ): Promise<RecentEnrolment[]> {
   const visible = visibleSql(actor, "training.read", ctx);
-  const [records, wishes] = await Promise.all([
-    db.$queryRaw<
-      {
-        id: string;
-        at: Date;
-        person_id: string;
-        session_id: string | null;
-        label: string;
-        session_date: Date | null;
-        confirmed: boolean;
-      }[]
-    >`
+  const records = await db.$queryRaw<
+    {
+      id: string;
+      at: Date;
+      person_id: string;
+      session_id: string | null;
+      label: string;
+      session_date: Date | null;
+      confirmed: boolean;
+    }[]
+  >`
       SELECT tr.id, tr.created_at AS at, tr.person_id, tr.session_id, ri.label,
         ts.start_date AS session_date,
         EXISTS (
@@ -157,49 +155,17 @@ async function recentEnrolments(
       LEFT JOIN training_sessions ts ON ts.id = tr.session_id
       WHERE tr.result = 'REGISTERED'::"TrainingResult" AND tr.cancelled_at IS NULL
         AND p.archived_at IS NULL AND ${visible}
+        AND ts.cancelled_at IS NULL
       ORDER BY tr.created_at DESC, tr.id
-      LIMIT ${limit}`,
-    db.$queryRaw<
-      { id: string; at: Date; person_id: string; label: string; session_date: Date | null }[]
-    >`
-      SELECT w.id, w.updated_at AS at, w.person_id, ri.label, ts.start_date AS session_date
-      FROM training_wishes w
-      JOIN reference_items ri ON ri.id = w.reference_id
-      JOIN persons p ON p.id = w.person_id
-      LEFT JOIN training_sessions ts ON ts.id = w.session_id
-      WHERE w.status = 'WAITLISTED'::"TrainingWishStatus"
-        AND p.archived_at IS NULL AND ${visible}
-      ORDER BY w.updated_at DESC, w.id
-      LIMIT ${limit}`,
-  ]);
-  interface Row {
-    id: string;
-    at: Date;
-    personId: string;
-    training: string;
-    sessionDate: Date | null;
-    status: EnrolmentStatus;
-  }
-  const rows: Row[] = [
-    ...records.map((r): Row => ({
-      id: r.id,
-      at: r.at,
-      personId: r.person_id,
-      training: r.label,
-      sessionDate: r.session_date,
-      status: r.confirmed ? "CONFIRMED" : "REGISTERED",
-    })),
-    ...wishes.map((w): Row => ({
-      id: w.id,
-      at: w.at,
-      personId: w.person_id,
-      training: w.label,
-      sessionDate: w.session_date,
-      status: "WAITLISTED",
-    })),
-  ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, limit);
+      LIMIT ${limit}`;
+  const rows = records.map((r) => ({
+    id: r.id,
+    at: r.at,
+    personId: r.person_id,
+    training: r.label,
+    sessionDate: r.session_date,
+    status: r.confirmed ? ("CONFIRMED" as const) : ("REGISTERED" as const),
+  }));
   const ids = [...new Set(rows.map((r) => r.personId))];
   const [people, facts] = await Promise.all([
     db.person.findMany({
@@ -378,7 +344,8 @@ export async function previewIndicators(
 
 /**
  * « Tout voir » of the latest enrolments (`/formations?inscriptions=recentes`):
- * the same list, longer. People the actor sees only (`training.read`).
+ * the same list, longer.
+ * People the actor sees only (`training.read`).
  */
 export async function listRecentEnrolments(
   db: DbOrTx,

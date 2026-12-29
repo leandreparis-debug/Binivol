@@ -7,7 +7,11 @@ import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { candidacyBoard } from "@/server/services/candidacies";
 import { directoryQuerySchema, listDirectory } from "@/server/services/directory";
-import { dlusDashboard, previewIndicators } from "@/server/services/dlusDashboard";
+import {
+  dlusDashboard,
+  listRecentEnrolments,
+  previewIndicators,
+} from "@/server/services/dlusDashboard";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -125,10 +129,30 @@ describe("DLUS dashboard: enrolments and arrivals", () => {
     expect(dash.enrolments.length).toBe(10);
     const times = dash.enrolments.map((e) => e.at.getTime());
     expect([...times].sort((a, b) => b - a)).toEqual(times);
-    expect(dash.enrolments.some((e) => e.status === "WAITLISTED")).toBe(true);
     expect(Object.keys(dash.enrolments[0] ?? {}).sort()).toEqual(
       ["at", "id", "person", "sessionDate", "status", "training"].sort(),
     );
+  });
+
+  it("leaves out the requests and the lines of a cancelled date", async () => {
+    const list = async () => (await listRecentEnrolments(db, who("topaze"), 1000)).map((e) => e.id);
+    const lines = await db.trainingRecord.findMany({
+      where: { result: "REGISTERED", cancelledAt: null, person: { archivedAt: null } },
+      select: { id: true, sessionId: true },
+    });
+    expect(await db.trainingWish.count({ where: { status: "WAITLISTED" } })).toBeGreaterThan(0);
+    expect((await list()).sort()).toEqual(lines.map((l) => l.id).sort());
+
+    // As the old version left it: the date is cancelled, its lines are not.
+    const id = lines.find((l) => l.sessionId)?.sessionId ?? "";
+    await db.trainingSession.update({ where: { id }, data: { cancelledAt: day } });
+    try {
+      const kept = lines.filter((l) => l.sessionId !== id).map((l) => l.id);
+      expect(kept.length).toBeLessThan(lines.length);
+      expect((await list()).sort()).toEqual(kept.sort());
+    } finally {
+      await db.trainingSession.update({ where: { id }, data: { cancelledAt: null } });
+    }
   });
 
   it("arrivals: 12 months, the current one marked, funnel of every open stage, cohorts", async () => {

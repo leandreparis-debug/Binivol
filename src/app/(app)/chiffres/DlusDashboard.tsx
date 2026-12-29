@@ -16,12 +16,8 @@ import {
 } from "@/server/dashboard/aggregates";
 import type { DlusDashboard as Dashboard, EnrolmentStatus } from "@/server/services/dlusDashboard";
 
-const ENROLMENT_KEY: Record<
-  EnrolmentStatus,
-  "enrol-registered" | "enrol-waitlisted" | "enrol-confirmed"
-> = {
+const ENROLMENT_KEY: Record<EnrolmentStatus, "enrol-registered" | "enrol-confirmed"> = {
   REGISTERED: "enrol-registered",
-  WAITLISTED: "enrol-waitlisted",
   CONFIRMED: "enrol-confirmed",
 };
 

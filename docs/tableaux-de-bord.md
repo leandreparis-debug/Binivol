@@ -77,9 +77,8 @@ l'annuaire** (`directoryConditions`, visibilité comprise), donc même filtre, m
 
 ### 2. Dernières inscriptions en formation
 
-Les 10 dernières : inscriptions (`training_records` REGISTERED, date = création) et demandes
-en attente (`WAITLISTED`). Statut : **Inscrit**, **En attente**, **Confirmé**
-(hypothèse : une inscription issue d'une demande). Personne en
+Les 10 dernières inscriptions (`training_records` REGISTERED, date = création). Ni les demandes, ni les
+inscriptions à une date annulée. Statut : **Inscrit**, **Confirmé** (hypothèse : une inscription issue d'une demande). Personne en
 « Prénom NOM », lien vers la fiche si l'acteur peut l'ouvrir. « Tout voir » :
 `/formations?inscriptions=recentes` (50 dernières).
 

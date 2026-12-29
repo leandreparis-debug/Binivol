@@ -17,7 +17,6 @@ export const dynamic = "force-dynamic";
 
 const ENROLMENT_KEY = {
   REGISTERED: "enrol-registered",
-  WAITLISTED: "enrol-waitlisted",
   CONFIRMED: "enrol-confirmed",
 } as const;
 
