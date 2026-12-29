@@ -228,19 +228,20 @@ it("« Annuler la ligne » keeps the reason when the connection is lost", async 
 });
 
 describe("« Inscrire des personnes » on a date", () => {
+  const form = (date: React.ComponentProps<typeof GroupEntryForm>["date"]) => (
+    <GroupEntryForm
+      trainings={[]}
+      fixedTraining={{ id: "t2", code: "PSE", label: "Premiers secours en équipe" }}
+      sessionId="s1"
+      date={date}
+      people={[
+        { id: "p1", ref: "P-00001", firstName: "Anne", lastName: "Exemple", status: "ACTIVE" },
+        { id: "p2", ref: "P-00002", firstName: "Benoît", lastName: "Test", status: "PAUSED" },
+      ]}
+    />
+  );
   const show = (dayCame: boolean) =>
-    render(
-      <GroupEntryForm
-        trainings={[]}
-        fixedTraining={{ id: "t2", code: "PSE", label: "Premiers secours en équipe" }}
-        sessionId="s1"
-        date={{ last: "2026-12-12", today: "2026-12-29", dayCame }}
-        people={[
-          { id: "p1", ref: "P-00001", firstName: "Anne", lastName: "Exemple", status: "ACTIVE" },
-          { id: "p2", ref: "P-00002", firstName: "Benoît", lastName: "Test", status: "PAUSED" },
-        ]}
-      />,
-    );
+    render(form({ start: "2026-12-12", last: "2026-12-12", today: "2026-12-29", dayCame }));
 
   it("registers, without another result before the day", async () => {
     actions.recordGroupAction.mockResolvedValue({
@@ -255,17 +256,20 @@ describe("« Inscrire des personnes » on a date", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Anne/ }));
     await userEvent.type(screen.getByRole("searchbox"), "{Enter}");
     expect(actions.recordGroupAction).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Inscrire 1 personne" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Inscrire 1 personne le 12/12/2026" }),
+    );
     expect(actions.recordGroupAction).toHaveBeenCalledWith(
       expect.objectContaining({
         referenceId: "t2",
         sessionId: "s1",
+        seenDate: "2026-12-12",
         date: "",
         result: "REGISTERED",
         personIds: ["p1"],
       }),
     );
-    expect(screen.getByRole("status")).toHaveTextContent("1 personne inscrite.");
+    expect(screen.getByRole("status")).toHaveTextContent("1 personne inscrite le 12/12/2026.");
   });
 
   it("offers the other results once the day has come, « Inscrit » first", async () => {
@@ -273,5 +277,34 @@ describe("« Inscrire des personnes » on a date", () => {
     expect(screen.getByLabelText(/^Résultat/)).toHaveValue("REGISTERED");
     await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "PASSED");
     expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-12");
+  });
+
+  it("a date moved by somebody else: « Recharger », the choices stay, the new day is named", async () => {
+    actions.recordGroupAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Cette date a changé. Recharge la page.",
+    });
+    function View() {
+      const [day, setDay] = useState("2026-12-12");
+      refresh.mockImplementation(() => {
+        setDay("2026-12-19");
+      });
+      return form({ start: day, last: day, today: "2026-12-29", dayCame: true });
+    }
+    render(<View />);
+    await userEvent.click(screen.getByRole("checkbox", { name: /Anne/ }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "PASSED");
+    await userEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "La date est maintenant le 19/12/2026. Vérifie avant d'enregistrer.",
+    );
+    expect(screen.getByRole("checkbox", { name: /Anne/ })).toBeChecked();
+    expect(screen.getByLabelText(/^Résultat/)).toHaveValue("PASSED");
+    expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-19");
+    await userEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+    expect(actions.recordGroupAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ seenDate: "2026-12-19", date: "2026-12-19", result: "PASSED" }),
+    );
   });
 });

@@ -81,6 +81,7 @@ describe("« Ajouter une date »", () => {
       expect.objectContaining({
         referenceId: "t2",
         sessionId: "s1",
+        seenDate: "2027-01-12",
         date: "",
         result: "REGISTERED",
         personIds: ["p1"],
@@ -150,6 +151,21 @@ describe("« Ajouter une date »", () => {
       expect(screen.getByRole("alert")).toHaveFocus();
     });
     expect(screen.getByRole("checkbox", { name: /Anne Exemple/ })).toBeChecked();
+  });
+
+  it("a date moved right after: « Recharger » opens its fields again, the people stay", async () => {
+    actions.recordGroupAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Cette date a changé. Recharge la page.",
+    });
+    await open();
+    await fill();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Anne Exemple/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Ajouter la date/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+    expect(await screen.findByLabelText(/^Date/)).toHaveValue("2027-01-12");
+    expect(screen.getByRole("checkbox", { name: /Anne Exemple/ })).toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("a wrong field is right again as soon as it is corrected", async () => {
@@ -277,6 +293,42 @@ it("a date changed by somebody else: keeps what is typed, takes the rest, says w
     endDate: "2027-01-13",
     seen: { startDate: "2027-01-12", endDate: "2027-01-13", place: "Viroflay", pegassUrl: null },
   });
+});
+
+it("a typed day that can no longer be saved is dropped on « Recharger », and said", async () => {
+  const old = {
+    id: "s1",
+    startDate: "2027-01-12",
+    endDate: "",
+    place: "Versailles",
+    pegassUrl: "",
+  };
+  actions.editTrainingDateAction.mockResolvedValueOnce({
+    ok: false,
+    error: "Cette date a changé. Recharge la page.",
+  });
+  actions.editTrainingDateAction.mockResolvedValueOnce({ ok: true, data: null });
+  function View() {
+    const [now, setNow] = useState({ date: old, locked: false });
+    refresh.mockImplementation(() => {
+      setNow({ date: { ...old, place: "Viroflay" }, locked: true });
+    });
+    return <EditDateDialog date={now.date} dayLocked={now.locked} />;
+  }
+  render(<View />);
+  await userEvent.click(screen.getByRole("button", { name: "Modifier la date" }));
+  await userEvent.clear(screen.getByLabelText(/^Date/));
+  await userEvent.type(screen.getByLabelText(/^Date/), "2027-01-19");
+  await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Le jour ne peut plus changer : le 19/01/2027 n'est pas gardé.",
+  );
+  expect(screen.getByLabelText(/^Date/)).toHaveValue("2027-01-12");
+  await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  expect(actions.editTrainingDateAction).toHaveBeenLastCalledWith(
+    expect.objectContaining({ startDate: "2027-01-12", place: "Viroflay" }),
+  );
 });
 
 describe("« Cette date est annulée »", () => {

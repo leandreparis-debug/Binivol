@@ -42,6 +42,7 @@ import {
   closeWish,
   covers,
   DATE_CANCELLED,
+  DATE_CHANGED,
   ensureTrainingDate,
   hasMoved,
   liveSessionId,
@@ -502,6 +503,8 @@ export interface GroupEntryInput {
   result: "REGISTERED" | "PASSED" | "FAILED" | "ABSENT" | "TO_CONFIRM";
   personIds: string[];
   sessionId?: string | null;
+  /** First day of that date as the page displayed it: refused when it moved since. */
+  seenDate?: Date | null;
   place?: string | null;
   comment?: string | null;
   /** Key of the warnings the user accepted (« Enregistrer quand même »). */
@@ -613,6 +616,8 @@ export async function recordTrainingGroup(
       throw new DomainError("INVALID_DATA", "Date introuvable pour cette formation.");
     }
     if (chosen?.cancelledAt) throw new DomainError("INVALID_DATA", DATE_CANCELLED);
+    if (chosen && input.seenDate && input.seenDate.getTime() !== chosen.startDate.getTime())
+      throw new DomainError("INVALID_DATA", DATE_CHANGED);
     // A registration on another day than the date opened belongs to that other day.
     const elsewhere =
       chosen !== null &&

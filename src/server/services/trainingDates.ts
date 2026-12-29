@@ -42,6 +42,7 @@ const invalid = (message: string) => new DomainError("INVALID_DATA", message);
 export const LINE_NOT_FOUND = "Ligne introuvable. Recharge la page.";
 const ALREADY_ENTERED = "Ce résultat est déjà saisi. Recharge la page.";
 export const DATE_CANCELLED = "Cette date est annulée.";
+export const DATE_CHANGED = "Cette date a changé. Recharge la page.";
 const ALREADY_HERE = "Cette personne est déjà inscrite à cette date. Choisis un autre jour.";
 export const DATE_REQUIRED = "Indique la date de la formation.";
 
@@ -302,7 +303,7 @@ export async function editTrainingDate(
       sameDay(before.endDate, seen.endDate) &&
       before.place === seen.place &&
       before.pegassUrl === seen.pegassUrl;
-    if (!unchanged) throw invalid("Cette date a changé. Recharge la page.");
+    if (!unchanged) throw invalid(DATE_CHANGED);
     await attachOrphans(tx, audit, actor, before);
     await lockPersons(
       tx,
@@ -510,10 +511,11 @@ export async function attachLines(
 /**
  * The line is no longer on the day the page displayed. Two days are true: the
  * first one of its date, and its own (imported lines may have the second day).
+ * Shown without a day (null): the line has none of its own, whatever its date.
  */
 export function hasMoved(row: TrainingLineRow, seenDate: Date | null): boolean {
-  const days = [row.session?.startDate, row.date].filter((day) => day != null);
-  return seenDate ? !days.some((day) => sameDay(day, seenDate)) : days.length > 0;
+  if (!seenDate) return row.date !== null;
+  return ![row.session?.startDate, row.date].some((day) => sameDay(day, seenDate));
 }
 
 /**

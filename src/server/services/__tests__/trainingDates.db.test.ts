@@ -626,6 +626,65 @@ describe("a stale page", () => {
     ]);
   });
 
+  it("a line attached to a date without a day of its own is not a moved line", async () => {
+    const undated = async () => {
+      const made = await registered("2026-11-02");
+      await db.trainingRecord.update({ where: { id: made.recordId }, data: { date: null } });
+      return made;
+    };
+    // The fiche and the matrix show no day for these lines, the page of the date shows its own.
+    const { recordId } = await undated();
+    await validateSeen(
+      db,
+      actor,
+      { recordId, outcome: "PASSED", date: d("2026-11-02"), seenDate: null },
+      today,
+    );
+    expect(await line(recordId)).toMatchObject({ result: "PASSED" });
+    const matrix = await undated();
+    const absent = (id: string, seenDate: Date | null) =>
+      setSeen(
+        db,
+        actor,
+        { lines: [{ id, seenResult: "REGISTERED", seenDate }], result: "ABSENT", date: null },
+        today,
+      );
+    await absent(matrix.recordId, null);
+    expect(iso((await line(matrix.recordId)).date)).toBe("2026-11-02");
+    // Shown without a day, dated since: moved.
+    const moved = await registered("2026-11-02");
+    await expect(absent(moved.recordId, null)).rejects.toThrow(/a changé. Recharge la page/);
+  });
+
+  it("registering on a date refuses a day that is no longer the one shown", async () => {
+    const { reference, recordId } = await registered("2026-12-12");
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    await editTrainingDate(db, actor, { ...details, sessionId, startDate: d("2026-12-19") });
+    const [a, b] = [await person(), await person()];
+    // « À inscrire » and the page of a date send the same input.
+    const enter = (personId: string, seen: string, result: "REGISTERED" | "PASSED") =>
+      recordTrainingGroup(
+        db,
+        actor,
+        {
+          referenceId: reference.id,
+          sessionId,
+          seenDate: d(seen),
+          date: null,
+          result,
+          personIds: [personId],
+        },
+        d("2026-12-20"),
+      );
+    for (const result of ["REGISTERED", "PASSED"] as const)
+      await expect(enter(a.id, "2026-12-12", result)).rejects.toThrow(
+        "Cette date a changé. Recharge la page.",
+      );
+    expect(await db.trainingRecord.count({ where: { personId: a.id } })).toBe(0);
+    expect(await sessionsOf(reference.id)).toHaveLength(1);
+    expect(await enter(b.id, "2026-12-19", "PASSED")).toMatchObject({ saved: true });
+  });
+
   it("the page may show the day of the date or that of the line", async () => {
     // Imported on the second day of a date.
     for (const seen of ["2026-10-10", "2026-10-11"]) {

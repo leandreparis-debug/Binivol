@@ -44,16 +44,23 @@ const optionalInt = (min: number, max: number, message: string) =>
 
 export const ENTRY_RESULTS = ["REGISTERED", "PASSED", "FAILED", "ABSENT", "TO_CONFIRM"] as const;
 
-export const groupEntrySchema = z.object({
-  referenceId: id,
-  date: optionalDay,
-  result: z.enum(ENTRY_RESULTS, { error: "Choisis un résultat." }),
-  personIds: z.array(id).min(1, "Choisis au moins une personne.").max(60),
-  sessionId: id.nullable().optional(),
-  place: text(120),
-  comment: text(500),
-  acceptedWarnings: z.string().max(4000).nullable().optional(),
-});
+export const groupEntrySchema = z
+  .object({
+    referenceId: id,
+    date: optionalDay,
+    result: z.enum(ENTRY_RESULTS, { error: "Choisis un résultat." }),
+    personIds: z.array(id).min(1, "Choisis au moins une personne.").max(60),
+    sessionId: id.nullable().optional(),
+    seenDate: isoDay.nullable().optional(),
+    place: text(120),
+    comment: text(500),
+    acceptedWarnings: z.string().max(4000).nullable().optional(),
+  })
+  // On a known date, the day displayed is required: no form can forget it.
+  .refine((v) => !v.sessionId || v.seenDate, {
+    message: "Recharge la page.",
+    path: ["seenDate"],
+  });
 
 const dateFields = {
   startDate: isoDay,

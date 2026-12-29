@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ClipboardCopy, Pencil, Plus } from "lucide-react";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -10,7 +10,7 @@ import { Field, Input, Select } from "@/components/ui/Field";
 import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import type { ReferenceOption } from "@/server/services/trainings";
 import { createReferenceAction, updateReferenceAction } from "./actions";
-import { guarded } from "./formTools";
+import { guarded, Message, useMessageFocus, useReload } from "./formTools";
 
 /** « Copier les e-mails » of a Trouver result, separated by `;`. */
 export function CopyEmails({ emails }: { emails: string[] }) {
@@ -60,6 +60,18 @@ const sharedInput = (f: FormData) => ({
   prerequisiteIds: f.getAll("prerequisites").map(String),
 });
 
+/** What the edit dialog holds; the validity as it is typed. */
+type ReferenceValues = Omit<
+  ReturnType<typeof seenOf>,
+  "category" | "validityMonths" | "managedBy"
+> & {
+  category: string;
+  managedBy: string[];
+  validityMonths: string | number | null;
+};
+type SharedKey =
+  "label" | "category" | "validityMonths" | "expiresEndOfYear" | "forbiddenForMinors";
+
 /** Name, category, validity and minors. `idPrefix` keeps the ids apart. */
 function ReferenceFields({
   idPrefix,
@@ -68,7 +80,7 @@ function ReferenceFields({
   errorOf,
 }: {
   idPrefix: string;
-  item?: ReferenceOption;
+  item?: Pick<ReferenceValues, SharedKey>;
   training: boolean;
   errorOf: (field: string) => string | undefined;
 }) {
@@ -137,7 +149,7 @@ function Prerequisites({
   chosen = [],
 }: {
   trainings: ReferenceOption[];
-  chosen?: ReferenceOption["prerequisites"];
+  chosen?: readonly string[];
 }) {
   if (trainings.length === 0) return null;
   return (
@@ -148,7 +160,7 @@ function Prerequisites({
           key={t.id}
           name="prerequisites"
           value={t.id}
-          defaultChecked={chosen.some((p) => p.id === t.id)}
+          defaultChecked={chosen.includes(t.id)}
           label={`${t.code} — ${t.label}`}
         />
       ))}
@@ -231,21 +243,28 @@ const seenOf = (item: ReferenceOption) => ({
   prerequisiteIds: item.prerequisites.map((p) => p.id),
 });
 
+const FIELD_NAMES: readonly [keyof ReferenceValues, string][] = [
+  ["label", "libellé"],
+  ["category", "catégorie"],
+  ["validityMonths", "validité"],
+  ["expiresEndOfYear", "expire au 31/12"],
+  ["forbiddenForMinors", "interdit aux mineurs"],
+  ["active", "active"],
+  ["prerequisiteIds", "prérequis"],
+  ["managedBy", "nommée par"],
+];
+
+/** Lists are compared whatever their order, a number like its text. */
+const same = (a: ReferenceValues[keyof ReferenceValues], b: typeof a) =>
+  Array.isArray(a) && Array.isArray(b)
+    ? [...a].sort().join() === [...b].sort().join()
+    : String(a ?? "") === String(b ?? "");
+
 /** Edits one item of the reference list. Never deleted: « Active ». */
 export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: ReferenceOption[] }) {
-  // The item as it was when the dialog opened, whatever a refresh brings since.
-  const [opened, setOpened] = useState<ReferenceOption | null>(null);
-  const shown = opened ?? item;
-  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
-  const trainings = all.filter((r) => r.kind === "TRAINING" && r.id !== item.id);
+  const [open, setOpen] = useState(false);
   return (
-    <Dialog
-      open={opened !== null}
-      onOpenChange={(next) => {
-        setOpened(next ? item : null);
-        if (!next) reset();
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
           variant="ghost"
@@ -256,73 +275,145 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
         </Button>
       </DialogTrigger>
       <DialogContent title={`Modifier ${item.code}`}>
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const f = new FormData(event.currentTarget);
-            run(
-              () =>
-                updateReferenceAction({
-                  id: item.id,
-                  ...sharedInput(f),
-                  seen: seenOf(shown),
-                  managedBy: item.kind === "FUNCTION" ? f.getAll("managedBy").map(String) : [],
-                  active: f.get("active") === "on",
-                }),
-              {
-                onSuccess: () => {
-                  setOpened(null);
-                },
-              },
-            );
+        <ReferenceForm
+          item={item}
+          all={all}
+          onDone={() => {
+            setOpen(false);
           }}
-        >
-          <ReferenceFields
-            idPrefix={`rf-${item.id}`}
-            item={shown}
-            training={item.kind === "TRAINING"}
-            errorOf={errorOf}
-          />
-          <Checkbox
-            name="active"
-            defaultChecked={shown.active}
-            label="Active (proposée dans les listes)"
-          />
-          {item.kind === "TRAINING" && (
-            <Prerequisites trainings={trainings} chosen={shown.prerequisites} />
-          )}
-          {item.kind === "FUNCTION" && (
-            <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1 text-small font-medium text-ink">Nommée par</legend>
-              <p className="text-small text-muted">
-                C&apos;est un repère. Chaque responsable peut nommer.
-              </p>
-              {PROFILES.map((p) => (
-                <Checkbox
-                  key={p}
-                  name="managedBy"
-                  value={p}
-                  defaultChecked={shown.managedBy.includes(p)}
-                  label={p.replace("_", " ")}
-                />
-              ))}
-            </fieldset>
-          )}
-          <FormMessage feedback={feedback} />
-          <div className="flex flex-wrap justify-end gap-2">
-            <DialogClose asChild>
-              <Button type="button" variant="ghost">
-                Fermer
-              </Button>
-            </DialogClose>
-            <Button type="submit" loading={pending}>
-              Enregistrer
-            </Button>
-          </div>
-        </form>
+        />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ReferenceForm({
+  item,
+  all,
+  onDone,
+}: {
+  item: ReferenceOption;
+  all: ReferenceOption[];
+  onDone: () => void;
+}) {
+  // The item as it was when the dialog opened, whatever a refresh brings since.
+  const [seen, setSeen] = useState<ReturnType<typeof seenOf>>(() => seenOf(item));
+  const [shown, setShown] = useState<{ round: number; values: ReferenceValues }>({
+    round: 0,
+    values: seen,
+  });
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const typed = useRef<ReferenceValues>(seen);
+  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
+  const message = feedback ?? note;
+  const form = useMessageFocus(message, !pending);
+  const { id, kind } = item;
+  const { values } = shown;
+  const trainings = all.filter((r) => r.kind === "TRAINING" && r.id !== id);
+  const read = (element: HTMLFormElement): ReferenceValues => {
+    const f = new FormData(element);
+    return {
+      ...sharedInput(f),
+      // The dialog of a function shows neither validity nor prerequisites.
+      ...(kind === "FUNCTION" && { validityMonths: seen.validityMonths }),
+      managedBy: kind === "FUNCTION" ? f.getAll("managedBy").map(String) : [],
+      active: f.get("active") === "on",
+    };
+  };
+  // What is typed is kept, the rest takes the values now recorded.
+  const { reload, reloading } = useReload(() => {
+    const now = seenOf(item);
+    const changed = FIELD_NAMES.filter(([key]) => !same(seen[key], now[key]));
+    const kept = FIELD_NAMES.filter(([key]) => !same(typed.current[key], seen[key]));
+    const mine = Object.fromEntries(kept.map(([key]) => [key, typed.current[key]]));
+    setShown((s) => ({ round: s.round + 1, values: { ...now, ...mine } }));
+    setSeen(now);
+    reset();
+    setNote({
+      tone: "ok",
+      text: `${
+        changed.length === 0
+          ? "La page est à jour."
+          : `Changé entre-temps : ${changed.map(([, name]) => name).join(", ")}.`
+      } Vérifie avant d'enregistrer.`,
+    });
+  });
+  return (
+    <form
+      ref={form}
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const f = new FormData(event.currentTarget);
+        setNote(null);
+        run(
+          () =>
+            guarded(() =>
+              updateReferenceAction({
+                id,
+                ...sharedInput(f),
+                seen,
+                managedBy: kind === "FUNCTION" ? f.getAll("managedBy").map(String) : [],
+                active: f.get("active") === "on",
+              }),
+            ),
+          { onSuccess: onDone },
+        );
+      }}
+    >
+      {/* The fields keep their own text: shown again with other values after « Recharger ». */}
+      <div key={shown.round} className="flex flex-col gap-4">
+        <ReferenceFields
+          idPrefix={`rf-${id}`}
+          item={values}
+          training={kind === "TRAINING"}
+          errorOf={errorOf}
+        />
+        <Checkbox
+          name="active"
+          defaultChecked={values.active}
+          label="Active (proposée dans les listes)"
+        />
+        {kind === "TRAINING" && (
+          <Prerequisites trainings={trainings} chosen={values.prerequisiteIds} />
+        )}
+        {kind === "FUNCTION" && (
+          <fieldset className="flex flex-col gap-1">
+            <legend className="mb-1 text-small font-medium text-ink">Nommée par</legend>
+            <p className="text-small text-muted">
+              C&apos;est un repère. Chaque responsable peut nommer.
+            </p>
+            {PROFILES.map((p) => (
+              <Checkbox
+                key={p}
+                name="managedBy"
+                value={p}
+                defaultChecked={values.managedBy.includes(p)}
+                label={p.replace("_", " ")}
+              />
+            ))}
+          </fieldset>
+        )}
+      </div>
+      <Message
+        feedback={message}
+        reload={() => {
+          if (form.current) typed.current = read(form.current);
+          reload();
+        }}
+        reloading={reloading}
+      />
+      <div className="flex flex-wrap justify-end gap-2">
+        <DialogClose asChild>
+          <Button type="button" variant="ghost">
+            Fermer
+          </Button>
+        </DialogClose>
+        <Button type="submit" loading={pending}>
+          Enregistrer
+        </Button>
+      </div>
+    </form>
   );
 }

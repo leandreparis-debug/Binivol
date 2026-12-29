@@ -157,14 +157,30 @@ function AddDateForm({
 
   const register = (sessionId: string) => {
     entry.submit(
-      { referenceId, sessionId, date: "", result: "REGISTERED", personIds: [...selected] },
+      {
+        referenceId,
+        sessionId,
+        seenDate: values.startDate,
+        date: "",
+        result: "REGISTERED",
+        personIds: chosen,
+      },
       onDone,
     );
   };
+  // The date found or added is no longer the one shown: its fields open again.
+  const { reload, reloading } = useReload(() => {
+    setAdded(null);
+    entry.reset();
+    adding.reset();
+  });
+  // Somebody who left the list since is not sent.
+  const chosen = people.filter((p) => selected.has(p.id)).map((p) => p.id);
+  const count = chosen.length;
   const save = () => {
     if (busy) return;
     if (added) {
-      const wrong = peopleError(selected.size);
+      const wrong = peopleError(count);
       setWrongPeople(wrong);
       if (wrong) entry.refuse("Personne n'est inscrit.");
       else register(added.id);
@@ -175,13 +191,13 @@ function AddDateForm({
         const refused = refusal({
           referenceId: referenceId ? null : "Choisis une formation.",
           startDate: values.startDate ? null : "Indique la date.",
-          personIds: selected.size > 0 ? peopleError(selected.size) : null,
+          personIds: count > 0 ? peopleError(count) : null,
         });
         return refused ?? (await addTrainingDateAction({ referenceId, ...values }));
       },
       {
         onSuccess: (date) => {
-          if (!date.existed && selected.size === 0) {
+          if (!date.existed && count === 0) {
             onDone();
             return;
           }
@@ -192,7 +208,6 @@ function AddDateForm({
       },
     );
   };
-  const count = selected.size;
   return (
     <form
       ref={form}
@@ -246,7 +261,7 @@ function AddDateForm({
         legend={added ? "Personnes à inscrire" : "Personnes à inscrire, facultatif"}
         people={people}
         limitReached={limitReached}
-        selected={selected}
+        selected={new Set(chosen)}
         onChange={(next) => {
           setSelected(next);
           adding.corrected("personIds");
@@ -258,9 +273,7 @@ function AddDateForm({
       {entry.warnings && (
         <WarningsBox warnings={entry.warnings.list} pending={busy} onAccept={save} />
       )}
-      <div data-message="">
-        <FormMessage feedback={feedback} />
-      </div>
+      <Message feedback={feedback} reload={reload} reloading={reloading} />
       <DialogBar>
         <CloseButton />
         {!entry.warnings && (
@@ -346,11 +359,16 @@ function EditDateForm({
   // What is typed is kept, the rest takes the values now recorded.
   const { reload, reloading } = useReload(() => {
     reset();
-    setNote({ tone: "ok", text: changesText(seen, date) });
+    const lost = dayLocked && typed.startDate !== undefined && typed.startDate !== date.startDate;
+    const dropped = lost
+      ? `Le jour ne peut plus changer : le ${formatDate(typed.startDate)} n'est pas gardé. `
+      : "";
+    setNote({ tone: "ok", text: dropped + changesText(seen, date) });
     setSeen(date);
   });
   const { id, ...known } = seen;
-  const values = { ...known, ...typed };
+  // Once a result is entered, a day typed before can never be saved.
+  const values = { ...known, ...typed, ...(dayLocked && { startDate: known.startDate }) };
   const save = () => {
     setNote(null);
     run(

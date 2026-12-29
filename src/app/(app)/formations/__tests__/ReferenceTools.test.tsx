@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { referenceFacts } from "@/lib/referenceFacts";
 import { newReferenceSchema, referenceSchema } from "@/lib/trainingForms";
@@ -10,10 +11,11 @@ const actions = vi.hoisted(() => ({
   createReferenceAction: vi.fn(),
   updateReferenceAction: vi.fn(),
 }));
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
   unstable_rethrow: vi.fn(),
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }));
 
 const psc: ReferenceOption = {
@@ -156,5 +158,42 @@ describe("« Modifier » a training", () => {
       }),
     );
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Cette formation a changé.");
+  });
+
+  it("« Recharger » keeps what is typed, takes the rest and says what changed", async () => {
+    actions.updateReferenceAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Cette formation a changé. Recharge la page.",
+    });
+    actions.updateReferenceAction.mockResolvedValueOnce({ ok: true, data: null });
+    function View() {
+      const [now, setNow] = useState<ReferenceOption>(item);
+      refresh.mockImplementation(() => {
+        setNow({ ...item, validityMonths: 36, forbiddenForMinors: true });
+      });
+      return <ReferenceEditor item={now} all={[now]} />;
+    }
+    render(<View />);
+    await userEvent.click(screen.getByRole("button", { name: "Modifier PSC" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/^Libellé/), " (fictif)");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Recharger" }));
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      "Changé entre-temps : validité, interdit aux mineurs. Vérifie avant d'enregistrer.",
+    );
+    expect(within(dialog).getByLabelText(/^Libellé/)).toHaveValue(
+      "Premiers secours citoyen (fictif)",
+    );
+    expect(within(dialog).getByLabelText(/Validité/)).toHaveValue("36");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    expect(actions.updateReferenceAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        label: "Premiers secours citoyen (fictif)",
+        validityMonths: "36",
+        forbiddenForMinors: true,
+        seen: expect.objectContaining({ validityMonths: 36, forbiddenForMinors: true }) as unknown,
+      }),
+    );
   });
 });

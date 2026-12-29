@@ -1,15 +1,17 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
 import { needReasonText, RegisterBoard, RegisterForm, type KnownDate } from "../RegisterForm";
 
 const actions = vi.hoisted(() => ({ recordGroupAction: vi.fn(), removeWishAction: vi.fn() }));
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
   unstable_rethrow: vi.fn(),
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }));
 
 const at = new Date("2026-11-12T00:00:00.000Z");
@@ -117,10 +119,13 @@ describe("register from « À inscrire »", () => {
       result: "REGISTERED",
       personIds: ["p1", "p2"],
       sessionId: "s1",
+      seenDate: "2027-01-12",
       date: "",
       acceptedWarnings: null,
     });
-    expect(await screen.findByRole("status")).toHaveTextContent("2 personnes inscrites.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "2 personnes inscrites le 12/01/2027.",
+    );
   });
 
   it("asks the day of « Autre date » before anything is sent", async () => {
@@ -255,14 +260,44 @@ describe("the chosen date never changes by itself", () => {
   });
 });
 
+describe("a date moved by somebody else", () => {
+  it("is refused, then asked again after « Recharger », ticks kept", async () => {
+    actions.recordGroupAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Cette date a changé. Recharge la page.",
+    });
+    function View() {
+      const [known, setKnown] = useState(dates);
+      refresh.mockImplementation(() => {
+        setKnown([date("s1", "2027-01-19")]);
+      });
+      return page(known);
+    }
+    render(<View />);
+    await userEvent.click(box("Alice"));
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cette date a changé.");
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    expect(await screen.findByText(/n'est plus proposée/)).toHaveTextContent(
+      "La date du 12/01/2027 n'est plus proposée. Choisis une autre date.",
+    );
+    expect(box("Alice")).toBeChecked();
+    await userEvent.selectOptions(dateField(), "2027-01-19");
+    await submit();
+    expect(actions.recordGroupAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sessionId: "s1", seenDate: "2027-01-19", personIds: ["p1"] }),
+    );
+  });
+});
+
 describe("the confirmation outlives the card", () => {
   it("is read at page level after the last people are registered", async () => {
     const view = render(page(dates));
     await userEvent.click(box("Alice"));
     await submit();
-    await screen.findByText("2 personnes inscrites.");
+    await screen.findByText("2 personnes inscrites le 12/01/2027.");
     view.rerender(page(dates, false));
-    expect(screen.getByRole("status")).toHaveTextContent("2 personnes inscrites.");
+    expect(screen.getByRole("status")).toHaveTextContent("2 personnes inscrites le 12/01/2027.");
     expect(screen.getByRole("status")).toHaveFocus();
   });
 
@@ -314,6 +349,30 @@ describe("« Retirer la demande »", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "Noa Fictive ne sera plus dans À inscrire pour cette formation.",
     );
+  });
+
+  it("offers « Recharger » when the page is out of date", async () => {
+    actions.removeWishAction.mockResolvedValue({
+      ok: false,
+      error: "Cette personne vient d'être inscrite. Recharge la page.",
+    });
+    function View() {
+      const [there, setThere] = useState(true);
+      refresh.mockImplementation(() => {
+        setThere(false);
+      });
+      return page(dates, there);
+    }
+    render(<View />);
+    await open("Noa Fictive");
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Retirer la demande" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Recharger" }));
+    // Her card left with the reload: said at page level, where the focus goes.
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveFocus();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("La liste est à jour.");
   });
 
   it("reads the error of a refused removal", async () => {

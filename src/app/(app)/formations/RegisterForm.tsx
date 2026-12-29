@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useRef, useState } from "react";
 import { UserMinus } from "lucide-react";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -17,11 +17,13 @@ import {
   aboveBar,
   guarded,
   ignoreEnter,
+  Message,
   peopleError,
   peopleText,
   refusal,
   StickyBar,
   useMessageFocus,
+  useReload,
 } from "./formTools";
 import { useGroupEntry, WarningsBox } from "./TrainingForms";
 
@@ -110,6 +112,10 @@ function RemoveWishDialog({
   const removed = useRef(false);
   const board = useContext(BoardContext);
   const { pending, feedback, run, reset } = useFormAction<null>();
+  const { reload, reloading } = useReload(() => {
+    removed.current = false;
+    reset();
+  });
   return (
     <Dialog
       open={open}
@@ -144,7 +150,16 @@ function RemoveWishDialog({
               ? `${name} reste dans À inscrire : ${others.map(needReasonText).join(", ")}.`
               : `${name} ne sera plus dans À inscrire pour cette formation.`}
           </p>
-          <FormMessage feedback={feedback} />
+          <Message
+            feedback={feedback}
+            reload={() => {
+              // Her line may leave with the reload, and this dialog with it.
+              removed.current = true;
+              board.announce("La liste est à jour.");
+              reload();
+            }}
+            reloading={reloading}
+          />
           <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
@@ -204,12 +219,16 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
   const board = useContext(BoardContext);
   // Announced here, in the same pass as the save: the card may leave right after.
   const entry = useGroupEntry(undefined, (n) => {
-    const text = `${peopleText(n)} inscrite${n > 1 ? "s" : ""}.`;
+    const text = `${peopleText(n)} inscrite${n > 1 ? "s" : ""}${onDay}.`;
     board.announce(text);
     board.focus();
     return text;
   });
   const form = useMessageFocus(entry.message, !entry.pending);
+  const { reload, reloading } = useReload(() => {
+    entry.reset();
+    board.announce("La liste est à jour.");
+  });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   // Fixed once: a date added or started later does not move it.
   const [choice, setChoice] = useState<Choice>(() => firstChoice(dates));
@@ -222,6 +241,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
       ? `La date du ${formatDate(choice.day)} n'est plus proposée. Choisis une autre date.`
       : undefined;
   const chosenDay = choice === OTHER ? day : known?.day;
+  const onDay = chosenDay ? ` le ${formatDate(chosenDay)}` : "";
   // Somebody who left the list since is not sent.
   const personIds = group.people.map((p) => p.personId).filter((p) => ticked.has(p));
   const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
@@ -250,6 +270,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
         result: "REGISTERED",
         personIds,
         sessionId: known?.sessionId ?? null,
+        seenDate: known?.sessionId ? known.day : null,
         // A known session gives its own day.
         date: known ? (known.sessionId ? "" : known.day) : day,
       },
@@ -367,14 +388,16 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
           <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />
         )}
         {/* A success is said at page level. */}
-        <div data-message="">
-          <FormMessage feedback={entry.message?.tone === "danger" ? entry.message : null} />
-        </div>
+        <Message
+          feedback={entry.message?.tone === "danger" ? entry.message : null}
+          reload={reload}
+          reloading={reloading}
+        />
         {!entry.warnings && (
           <Button className="w-full" loading={entry.pending} onClick={save}>
             {personIds.length === 0
               ? "Inscrire"
-              : `Inscrire ${peopleText(personIds.length)}${chosenDay ? ` le ${formatDate(chosenDay)}` : ""}`}
+              : `Inscrire ${peopleText(personIds.length)}${onDay}`}
           </Button>
         )}
       </StickyBar>

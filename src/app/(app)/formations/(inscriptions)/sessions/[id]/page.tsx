@@ -208,7 +208,12 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
               limitReached={candidates.limitReached}
               people={candidates.people.filter((p) => !present.has(p.ref))}
               sessionId={date.id}
-              date={{ last: isoDay(last), today: isoDay(today), dayCame }}
+              date={{
+                start: isoDay(date.startDate),
+                last: isoDay(last),
+                today: isoDay(today),
+                dayCame,
+              }}
             />
           </CardContent>
         </Card>

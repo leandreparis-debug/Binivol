@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/
 import { Field, fieldErrorClasses, Input, Select, Textarea } from "@/components/ui/Field";
 import type { TrainingResult } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
 import type { GroupEntryResult } from "@/server/services/trainings";
@@ -329,44 +330,65 @@ export function GroupEntryForm({
   limitReached?: boolean;
   sessionId?: string;
   fixedTraining?: TrainingOption;
-  /** Days as `AAAA-MM-JJ`. */
-  date?: { last: string; today: string; dayCame: boolean };
+  /** First and last day of the date, and Paris day (`AAAA-MM-JJ`). */
+  date?: { start: string; last: string; today: string; dayCame: boolean };
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const initialDate = date ? obtentionDay(date.last, date.today) : "";
+  /** Null: the day proposed, which follows the page. */
+  const [typedDate, setTypedDate] = useState<string | null>(null);
   const [fields, setFields] = useState({
     referenceId: fixedTraining?.id ?? trainings[0]?.id ?? "",
-    date: initialDate,
     result: date ? "REGISTERED" : "PASSED",
   });
+  const obtained = typedDate ?? (date ? obtentionDay(date.last, date.today) : "");
   const registering = date !== undefined && fields.result === "REGISTERED";
+  const onDay = date ? ` le ${formatDate(date.start)}` : "";
   const entry = useGroupEntry(
     recordGroupAction,
-    registering ? (n) => `${peopleText(n)} inscrite${n > 1 ? "s" : ""}.` : undefined,
+    registering
+      ? (n) => `${peopleText(n)} inscrite${n > 1 ? "s" : ""}${onDay}.`
+      : date &&
+          ((n) => `${resultsText(n)} enregistré${n > 1 ? "s" : ""}, date du${onDay.slice(3)}.`),
   );
   const [wrong, setWrong] = useState<Record<string, string[]>>({});
-  const form = useMessageFocus(entry.message, !entry.pending);
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const message = entry.message ?? note;
+  const form = useMessageFocus(message, !entry.pending);
+  const { reload, reloading } = useReload(() => {
+    entry.reset();
+    setNote({
+      tone: "ok",
+      text: date
+        ? `La date est maintenant le ${formatDate(date.start)}. Vérifie avant d'enregistrer.`
+        : "La page est à jour. Vérifie avant d'enregistrer.",
+    });
+  });
   // On a date, the server takes its day: only an obtention may have another one.
   const showDate = !date || fields.result === "PASSED";
   // Somebody else may have registered them meanwhile: only the people offered count.
   const chosen = people.filter((p) => selected.has(p.id)).map((p) => p.id);
   const input = () => ({
     referenceId: fields.referenceId,
-    date: showDate ? fields.date : "",
+    date: showDate ? obtained : "",
     result: fields.result,
     personIds: chosen,
     sessionId: sessionId ?? null,
+    seenDate: sessionId && date ? date.start : null,
   });
+  const edited = () => {
+    setWrong({});
+    setNote(null);
+    entry.reset();
+  };
   const change = (patch: Partial<typeof fields>) => {
     setFields((f) => ({ ...f, ...patch }));
-    setWrong({});
-    entry.reset();
+    edited();
   };
   const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
   const save = () => {
     if (entry.pending) return;
     const refused = refusal({
-      date: date && showDate ? obtentionError(fields.date, date.today) : null,
+      date: date && showDate ? obtentionError(obtained, date.today) : null,
       personIds: peopleError(chosen.length),
     });
     if (refused && !refused.ok) {
@@ -375,6 +397,7 @@ export function GroupEntryForm({
       return;
     }
     setWrong({});
+    setNote(null);
     entry.submit(input(), () => {
       setSelected(new Set());
     });
@@ -419,10 +442,11 @@ export function GroupEntryForm({
                 id="ge-date"
                 type="date"
                 max={date?.today}
-                value={fields.date}
+                value={obtained}
                 onKeyDown={ignoreEnter}
                 onChange={(e) => {
-                  change({ date: e.target.value });
+                  setTypedDate(e.target.value);
+                  edited();
                 }}
               />
             </Field>
@@ -454,8 +478,7 @@ export function GroupEntryForm({
         selected={new Set(chosen)}
         onChange={(next) => {
           setSelected(next);
-          setWrong({});
-          entry.reset();
+          edited();
         }}
         error={errorOf("personIds")}
       />
@@ -463,9 +486,7 @@ export function GroupEntryForm({
         {entry.warnings && (
           <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />
         )}
-        <div data-message="">
-          <FormMessage feedback={entry.message} />
-        </div>
+        <Message feedback={message} reload={reload} reloading={reloading} />
         {!entry.warnings && (
           <Button
             className="w-full"
@@ -477,7 +498,7 @@ export function GroupEntryForm({
               ? "Vérifier et enregistrer"
               : chosen.length === 0
                 ? "Inscrire"
-                : `Inscrire ${peopleText(chosen.length)}`}
+                : `Inscrire ${peopleText(chosen.length)}${onDay}`}
           </Button>
         )}
       </StickyBar>

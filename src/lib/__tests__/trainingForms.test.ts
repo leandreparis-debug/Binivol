@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   editDateSchema,
+  groupEntrySchema,
   matrixCellSchema,
   recordUpdateSchema,
   resultsSchema,
@@ -72,6 +73,18 @@ describe("what the page displayed is always sent", () => {
         result: "PASSED",
       }).lines,
     ).toEqual([{ id: "r", seenResult: "ABSENT", seenDate: date }]);
+  });
+});
+
+describe("groupEntrySchema", () => {
+  const input = { referenceId: "t1", result: "REGISTERED", personIds: ["p1"], date: "" };
+
+  it("wants the day displayed with a known date, and only then", () => {
+    expect(groupEntrySchema.safeParse(input).success).toBe(true);
+    expect(groupEntrySchema.safeParse({ ...input, sessionId: "s1" }).success).toBe(false);
+    expect(
+      groupEntrySchema.safeParse({ ...input, sessionId: "s1", seenDate: "2027-01-12" }).success,
+    ).toBe(true);
   });
 });
 
