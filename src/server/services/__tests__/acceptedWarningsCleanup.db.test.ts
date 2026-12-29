@@ -13,15 +13,14 @@ const OLD = [
   "Anne Exemple n'est pas présent(e) (statut : parti).",
   "Benoît Test n'a pas de PSC valide à cette date (prérequis de PSE).",
   "Zoé D'Essai a déjà une ligne PSE le 12/01/2027.",
-  "Une phrase inconnue sur Yanis Fictif.",
 ];
+const UNKNOWN = "Une phrase inconnue sur Yanis Fictif.";
 const CODES = [
   "FUTURE_DATE",
   "SESSION_FULL",
   "NOT_PRESENT",
   "MISSING_PREREQUISITE",
   "DUPLICATE_SESSION",
-  "UNKNOWN",
 ];
 
 const entry = (data: Partial<Prisma.AuditLogUncheckedCreateInput>) =>
@@ -37,15 +36,16 @@ beforeEach(async () => {
 describe("old accepted warnings, from texts to codes", () => {
   it("knows every sentence of the old version", () => {
     expect(OLD.map(codeOfMessage)).toEqual(CODES);
+    expect(codeOfMessage(UNKNOWN)).toBe("UNKNOWN");
   });
 
   it("only counts by default", async () => {
     await entry({ newValue: OLD });
-    await entry({ newValue: [OLD[2] ?? ""] });
+    await entry({ newValue: [OLD[2] ?? "", UNKNOWN] });
     const before = await all();
     expect(await rewriteAcceptedWarnings(db, actor)).toEqual({
       entries: 2,
-      codes: { ...Object.fromEntries(CODES.map((c) => [c, 1])), NOT_PRESENT: 2 },
+      codes: { ...Object.fromEntries(CODES.map((c) => [c, 1])), NOT_PRESENT: 2, UNKNOWN: 1 },
       written: false,
     });
     expect(await all()).toEqual(before);
@@ -53,7 +53,7 @@ describe("old accepted warnings, from texts to codes", () => {
 
   it("rewrites them into codes, touches nothing else, and leaves one entry", async () => {
     const old = await entry({ newValue: OLD });
-    const odd = await entry({ newValue: { note: "Yanis Fictif" } });
+    const short = await entry({ newValue: [OLD[2] ?? ""] });
     const others = [
       // One entry per line, with its id.
       await entry({ entityId: "line1", newValue: { personId: "p1", codes: ["NOT_PRESENT"] } }),
@@ -67,10 +67,10 @@ describe("old accepted warnings, from texts to codes", () => {
 
     const rows = new Map((await all()).map((r) => [r.id, r]));
     expect(rows.get(old.id)).toEqual({ ...old, newValue: { codes: CODES } });
-    expect(rows.get(odd.id)).toEqual({ ...odd, newValue: { codes: ["UNKNOWN"] } });
+    expect(rows.get(short.id)).toEqual({ ...short, newValue: { codes: ["NOT_PRESENT"] } });
     for (const other of others) expect(rows.get(other.id)).toEqual(other);
 
-    const known = new Set([old.id, odd.id, ...others.map((o) => o.id)]);
+    const known = new Set([old.id, short.id, ...others.map((o) => o.id)]);
     const traces = [...rows.values()].filter((r) => !known.has(r.id));
     expect(traces).toHaveLength(1);
     expect(traces[0]).toMatchObject({
@@ -81,6 +81,19 @@ describe("old accepted warnings, from texts to codes", () => {
       actorLabel: "CLI",
       newValue: { count: 2 },
     });
+  });
+
+  it.each([
+    ["an unknown sentence", [OLD[0] ?? "", UNKNOWN]],
+    ["a value that is not a list of sentences", { note: "Yanis Fictif" }],
+  ])("with %s, refuses to write and changes nothing", async (_what, newValue) => {
+    await entry({ newValue: OLD });
+    await entry({ newValue });
+    const before = await all();
+    await expect(rewriteAcceptedWarnings(db, actor, { write: true })).rejects.toThrow(
+      "Rien n'est écrit : 1 texte n'est pas reconnu.",
+    );
+    expect(await all()).toEqual(before);
   });
 
   it("a second run finds nothing and leaves no trace", async () => {

@@ -44,7 +44,10 @@ export interface CleanupResult {
   written: boolean;
 }
 
-/** Counts by default; `write` rewrites, in one transaction, with one entry in the audit. */
+/**
+ * Counts by default; `write` rewrites, in one transaction, with one entry in the
+ * audit. With an unknown text, it refuses: nothing is lost by mistake.
+ */
 export async function rewriteAcceptedWarnings(
   db: Db,
   actor: AuditActor,
@@ -56,6 +59,11 @@ export async function rewriteAcceptedWarnings(
     const found = rows.map((r) => ({ id: r.id, codes: codesOf(r.value) }));
     const codes: CleanupResult["codes"] = {};
     for (const code of found.flatMap((r) => r.codes)) codes[code] = (codes[code] ?? 0) + 1;
+    const unknown = codes.UNKNOWN ?? 0;
+    if (write && unknown > 0)
+      throw new Error(
+        `Rien n'est écrit : ${unknown === 1 ? "1 texte n'est pas reconnu" : `${unknown} textes ne sont pas reconnus`}.`,
+      );
     const written = write && found.length > 0;
     if (written) {
       // The log is append-only: opened for these updates only, as for a purge.

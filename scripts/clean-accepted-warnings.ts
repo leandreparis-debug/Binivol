@@ -5,6 +5,8 @@
  *   pnpm audit:clean-warnings            counts, writes nothing
  *   pnpm audit:clean-warnings --write    replaces the texts by codes
  *
+ * With a text it does not know (UNKNOWN), --write refuses and writes nothing.
+ *
  * Reads DIRECT_URL (or DATABASE_URL). Prints counts only. Running it again
  * finds nothing left. Audited with actorLabel « CLI ».
  */
@@ -30,7 +32,13 @@ async function main(): Promise<void> {
     const lines = [
       written ? `Entrées réécrites : ${entries}` : `Entrées à réécrire : ${entries}`,
       ...Object.entries(codes).map(([code, n]) => `  ${code} : ${n}`),
-      ...(entries > 0 && !written ? ["Rien n'est écrit. Ajoute --write pour les réécrire."] : []),
+      ...(entries > 0 && !written
+        ? [
+            codes.UNKNOWN
+              ? "Rien n'est écrit. Des textes ne sont pas reconnus : --write refusera."
+              : "Rien n'est écrit. Ajoute --write pour les réécrire.",
+          ]
+        : []),
     ];
     process.stdout.write(`${lines.join("\n")}\n`);
   } finally {
