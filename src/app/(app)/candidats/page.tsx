@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AlarmClock, CheckCircle2, UserPlus } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatCard } from "@/components/ui/StatCard";
-import { getEnv } from "@/lib/env";
 import { CANDIDACY_STAGE_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { OPEN_STAGES } from "@/server/candidacy/machine";
@@ -64,7 +62,6 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         subtitle="Suivi des candidats et de leur intégration."
         actions={
           <>
-            {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
             {canFollow && (
               <Button asChild variant="outline">
                 <Link href="/candidats/suivi">Suivi des bénévoles</Link>

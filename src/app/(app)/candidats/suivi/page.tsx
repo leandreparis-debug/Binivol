@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDate, toParisDay } from "@/lib/dates";
-import { getEnv } from "@/lib/env";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -76,11 +74,7 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
   const todayIso = day.toISOString().slice(0, 10);
   return (
     <>
-      <PageHeader
-        title="Suivi des bénévoles"
-        subtitle="Points de suivi, parrainages et B3."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
-      />
+      <PageHeader title="Suivi des bénévoles" subtitle="Points de suivi, parrainages et B3." />
       <div className="mb-6 flex flex-wrap items-center gap-4">
         <Link
           href="/candidats"

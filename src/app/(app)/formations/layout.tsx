@@ -1,6 +1,4 @@
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { getEnv } from "@/lib/env";
 import { requirePageAccess } from "@/server/auth/page";
 import { canSome } from "@/server/policy/can";
 import { automationSettings } from "@/server/automationSettings";
@@ -35,12 +33,7 @@ export default async function FormationsLayout({ children }: { children: React.R
       <PageHeader
         title="Formations"
         subtitle="Sessions, résultats, listes d'attente et recherche d'équipe. Pegass fait foi pour les diplômes."
-        actions={
-          <>
-            {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
-            {manage && <UrgenceSummaryButton codes={urgenceCodes} />}
-          </>
-        }
+        actions={manage ? <UrgenceSummaryButton codes={urgenceCodes} /> : undefined}
       />
       <FormationsNav items={items} />
       <div className="mt-6 flex flex-col gap-6">{children}</div>

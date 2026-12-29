@@ -20,7 +20,7 @@ function Connector() {
   );
 }
 
-const SEARCH_SHAPE = "h-11 w-[118px] rounded-control bg-surface text-ink focus-ring";
+const SEARCH_SHAPE = "h-11 rounded-control bg-surface text-ink focus-ring";
 
 /**
  * Search, bell and account as one continuous white shape. The search is a real
@@ -38,7 +38,7 @@ export function HeaderTools({
         <>
           <Link
             href="/benevoles"
-            className={`${SEARCH_SHAPE} inline-flex items-center gap-2 px-3.5 text-small font-medium focus-visible:relative focus-visible:z-10 lg:hidden`}
+            className={`${SEARCH_SHAPE} inline-flex w-[118px] items-center gap-2 px-3.5 text-small font-medium focus-visible:relative focus-visible:z-10 lg:hidden`}
           >
             <Search aria-hidden="true" className="size-[18px] shrink-0" />
             Chercher
@@ -59,7 +59,7 @@ export function HeaderTools({
               name="q"
               aria-label="Nom, prénom ou NIVOL"
               placeholder="Chercher"
-              className={`${SEARCH_SHAPE} pr-2 pl-9 text-[16px] placeholder:text-ink xl:w-[170px]`}
+              className={`${SEARCH_SHAPE} w-[126px] pl-[38px] text-[16px] placeholder:text-ink xl:w-[170px]`}
             />
           </form>
           <Connector />

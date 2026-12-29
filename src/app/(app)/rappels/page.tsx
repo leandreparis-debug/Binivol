@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bell } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDateTime } from "@/lib/dates";
-import { getEnv } from "@/lib/env";
 import { canSeeAlerts } from "@/server/alerts/load";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -32,12 +30,7 @@ export default async function Page() {
       <PageHeader
         title="Rappels"
         subtitle="Échéances, relances et points de suivi qui te concernent."
-        actions={
-          <>
-            {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
-            {unread > 0 && <MarkAllRead />}
-          </>
-        }
+        actions={unread > 0 ? <MarkAllRead /> : undefined}
       />
       <RemindersNav items={remindersNavItems(canSeeAlerts(actor))} />
       <div className="mt-6">

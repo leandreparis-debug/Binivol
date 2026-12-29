@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, TriangleAlert } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { getEnv } from "@/lib/env";
 import { requirePageAccess } from "@/server/auth/page";
 import { automationSettings } from "@/server/automationSettings";
 import { getDb } from "@/server/db";
@@ -27,7 +25,6 @@ export default async function ExportsPage() {
       <PageHeader
         title="Exports"
         subtitle="Fichiers CSV pour Excel. Chaque export est enregistré dans le journal des accès."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

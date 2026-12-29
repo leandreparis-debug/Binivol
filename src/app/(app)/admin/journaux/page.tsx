@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { formatDateTime } from "@/lib/dates";
-import { getEnv } from "@/lib/env";
 import { ACCESS_SCOPE_LABELS, AUDIT_ACTION_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -57,7 +55,6 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
       <PageHeader
         title="Journaux"
         subtitle="Qui a fait quoi, qui a consulté quoi. Les valeurs sensibles restent masquées."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <nav aria-label="Journaux">
         <ul className="flex flex-wrap gap-2">

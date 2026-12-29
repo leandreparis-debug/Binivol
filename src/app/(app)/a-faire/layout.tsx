@@ -1,6 +1,4 @@
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { getEnv } from "@/lib/env";
 import { toParisDay } from "@/lib/dates";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
@@ -32,7 +30,6 @@ export default async function TodoLayout({ children }: { children: React.ReactNo
       <PageHeader
         title="À faire"
         subtitle="Votre liste, ce que vous avez confié, et les projets de l'équipe."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <div className="flex flex-col gap-6">
         <QuickAdd

@@ -2,12 +2,10 @@ import { loadIndicators } from "@/server/dashboard/indicators";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchX, Users, Download } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { personDisplayName } from "@/components/person/PersonName";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { getEnv } from "@/lib/env";
 import { alertCountsFor } from "@/server/services/alerts";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -88,18 +86,15 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         title="Bénévoles"
         subtitle="Retrouver une personne et ouvrir sa fiche."
         actions={
-          <>
-            {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
-            {canSome(actor, "person.export") && (
-              <a
-                href={`/api/exports/annuaire?${exportQuery(raw)}`}
-                download
-                className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
-              >
-                <Download aria-hidden="true" className="size-4" /> Exporter la liste (CSV)
-              </a>
-            )}
-          </>
+          canSome(actor, "person.export") ? (
+            <a
+              href={`/api/exports/annuaire?${exportQuery(raw)}`}
+              download
+              className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
+            >
+              <Download aria-hidden="true" className="size-4" /> Exporter la liste (CSV)
+            </a>
+          ) : undefined
         }
       />
       <DirectoryFilters

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowRight, Bell, Inbox, Plus, Search, Users } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { isDemoLoginEnabled } from "@/lib/env";
 import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Avatar } from "@/components/ui/Avatar";
@@ -38,7 +39,7 @@ export default function DesignPage() {
       <PageHeader
         title="Design system"
         subtitle="Tokens, typographie et composants de Binivole. Tout ce qui est affiché ici est fictif."
-        actions={<FakeDataBanner />}
+        actions={isDemoLoginEnabled() ? undefined : <FakeDataBanner />}
       />
 
       <div className="flex flex-col gap-4">

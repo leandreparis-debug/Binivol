@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
  * at the bottom of the screen below (placed by `[data-header-menu]` in
  * globals.css, over the scrim).
  */
-export function HeaderMenuContent({ className, ...props }: React.ComponentProps<"div">) {
+export function HeaderMenuContent({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <DropdownMenuContent
       align="end"
@@ -18,7 +18,13 @@ export function HeaderMenuContent({ className, ...props }: React.ComponentProps<
         className,
       )}
       {...props}
-    />
+    >
+      <div
+        aria-hidden="true"
+        className="mx-auto mb-4 h-[5px] w-10 rounded-pill bg-band lg:hidden"
+      />
+      {children}
+    </DropdownMenuContent>
   );
 }
 

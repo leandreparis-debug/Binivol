@@ -16,7 +16,7 @@ export function SectionIcon({ section, count = 0 }: { section: SectionKey; count
     <span aria-hidden="true" className="relative inline-flex shrink-0">
       <Icon className="size-5" />
       {count > 0 && (
-        <span className="absolute -top-2 -right-2.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-pill bg-danger-soft px-1 text-[11px] leading-none font-bold text-ink tabular-nums">
+        <span className="absolute -top-2.5 -right-2 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-danger-soft px-1 text-[11px] leading-none font-bold text-ink tabular-nums">
           {count > 99 ? "99+" : count}
         </span>
       )}

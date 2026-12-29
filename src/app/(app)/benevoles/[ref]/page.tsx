@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { DeadlineBar } from "@/components/person/DeadlineBar";
 import { DeadlineDot } from "@/components/person/DeadlineDot";
 import { personDisplayName } from "@/components/person/PersonName";
@@ -11,7 +10,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatAge, formatSeniority } from "@/lib/age";
-import { getEnv } from "@/lib/env";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { classifyDeadline } from "@/lib/deadlines";
 import {
@@ -141,7 +139,6 @@ function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
         >
           <ArrowLeft aria-hidden="true" className="size-4" /> Annuaire
         </Link>
-        {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
       </div>
       <div className="flex min-w-0 flex-col gap-2">
         <h1 className="text-title text-ink sm:text-display">{personDisplayName(person)}</h1>
@@ -181,7 +178,6 @@ function Header({ header, day, alerts }: { header: PersonHeader; day: Date; aler
         >
           <ArrowLeft aria-hidden="true" className="size-4" /> Annuaire
         </Link>
-        {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">

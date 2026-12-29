@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { StatusDot } from "@/components/ui/StatusDot";
-import { getEnv } from "@/lib/env";
 import { getDb } from "@/server/db";
 import { requireDossierPage } from "@/server/dossier/page";
 import { dossierStatus } from "@/server/dossier/store";
@@ -38,7 +36,6 @@ export default async function DossierReviewPage({ params }: { params: Promise<{ 
       <PageHeader
         title={`Dossier de ${person.firstName} ${person.lastName}`}
         subtitle="Relire, puis reporter dans la fiche"
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       {status.state === "submitted" ? (
         <DossierReview personId={personId} />
