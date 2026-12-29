@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
-/* Step 13: blocks of /chiffres per function, the competence matrix, the préfecture export. */
+/* The competence matrix and the préfecture export. */
 
 async function expectNoSeriousViolation(page: Page) {
   await expect(page).toHaveTitle(/.+/);
@@ -16,21 +16,6 @@ async function expectNoSeriousViolation(page: Page) {
     blocking.map((v) => `${v.id} : ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
   ).toEqual([]);
 }
-
-test("un compte FORMAT + DIAMANT voit les blocs de ses deux fonctions, sans autre", async ({
-  page,
-}) => {
-  await loginAs(page, "format-diamant");
-  await page.goto("/chiffres");
-  await expect(page.getByTestId("dlus-dashboard")).toBeVisible();
-  await expect(page.getByTestId("dashboard-FORMAT")).toBeVisible();
-  await expect(page.getByTestId("dashboard-DIAMANT")).toBeVisible();
-  await expect(page.getByTestId("dashboard-TOPAZE")).toHaveCount(0);
-  await expect(page.getByTestId("dashboard-ACTION")).toHaveCount(0);
-  await expect(page.locator("[data-variant='highlight']")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Entonnoir de recrutement" })).toBeVisible();
-  await expectNoSeriousViolation(page);
-});
 
 test("la matrice se parcourt au clavier", async ({ page }, testInfo) => {
   await loginAs(page, "format");

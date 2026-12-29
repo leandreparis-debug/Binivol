@@ -3,15 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/policy/types";
 import FiguresPage from "../page";
 
-const { dashboardFor, dlusDashboard, requirePageAccess } = vi.hoisted(() => ({
-  dashboardFor: vi.fn(),
+const { dlusDashboard, requirePageAccess } = vi.hoisted(() => ({
   dlusDashboard: vi.fn(),
   requirePageAccess: vi.fn(),
 }));
 
 vi.mock("@/server/auth/page", () => ({ requirePageAccess }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
-vi.mock("@/server/services/dashboard", () => ({ dashboardFor }));
 vi.mock("@/server/services/dlusDashboard", () => ({ dlusDashboard }));
 vi.mock("../Strength", () => ({ Strength: () => <p>Tableau DLUS</p> }));
 
@@ -23,20 +21,23 @@ const show = async (query: Record<string, string | string[]> = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  dashboardFor.mockResolvedValue([]);
   dlusDashboard.mockResolvedValue({});
 });
 
 describe("/chiffres", () => {
-  it("shows the DLUS dashboard to an account without any function nor block", async () => {
-    requirePageAccess.mockResolvedValue(actor());
-    await show();
+  it.each([[[]], [["FORMAT", "DIAMANT"]]])(
+    "shows the same page with the functions %j",
+    async (profiles) => {
+      requirePageAccess.mockResolvedValue(actor(...profiles));
+      await show();
 
-    expect(requirePageAccess).toHaveBeenCalledWith("dashboard.dlus.read");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Chiffres");
-    expect(screen.getByText("Tableau DLUS")).toBeInTheDocument();
-    expect(screen.queryByText("Aucun chiffre à afficher")).toBeNull();
-  });
+      expect(requirePageAccess).toHaveBeenCalledWith("dashboard.dlus.read");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Chiffres");
+      expect(screen.getByText("Tableau DLUS")).toBeInTheDocument();
+      // Nothing by function after it.
+      expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    },
+  );
 
   it.each([
     [{ periode: "annee" }, "annee"],
@@ -48,7 +49,6 @@ describe("/chiffres", () => {
     await show(query);
 
     expect(screen.getByText("Tableau DLUS")).toBeInTheDocument();
-    expect(screen.queryByText("Aucun chiffre à afficher")).toBeNull();
     expect(dlusDashboard).toHaveBeenCalledWith(expect.anything(), expect.anything(), { period });
   });
 

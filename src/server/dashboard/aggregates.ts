@@ -2,8 +2,8 @@ import type { CandidacyStage } from "@/generated/prisma/enums";
 import { addMonthsUtc } from "../reference";
 
 /**
- * Pure aggregates of the dashboards (step 13): recruitment funnel, retention
- * cohorts, monthly arrivals and departures. Tested without a database.
+ * Pure aggregates of « Effectifs »: recruitment funnel, quarters of arrival,
+ * periods, median and activities. Tested without a database.
  */
 
 const DAY = 86_400_000;
@@ -72,21 +72,6 @@ export function recruitmentFunnel(
   });
 }
 
-export interface CohortPerson {
-  entryDate: Date | null;
-  leftAt: Date | null;
-}
-
-export interface Cohort {
-  /** « T1 2025 ». */
-  label: string;
-  entered: number;
-  /** Still there 12 months after their entry. */
-  retained: number;
-  /** Percentage, rounded; null when nobody entered. */
-  rate: number | null;
-}
-
 const quarterOf = (d: Date) => Math.floor(d.getUTCMonth() / 3);
 
 export interface Quarter {
@@ -116,68 +101,8 @@ export function cohortQuarters(day: Date, count = 8): Quarter[] {
   });
 }
 
-/**
- * Retention by quarterly cohort: among the people who entered in a quarter,
- * the share still present 12 months after their own entry. Only the cohorts
- * whose 12 months are over (the last `count` of them).
- */
-export function retentionCohorts(people: readonly CohortPerson[], day: Date, count = 8): Cohort[] {
-  return cohortQuarters(day, count).map(({ label, start, end }) => {
-    const members = people.filter((p) => p.entryDate && p.entryDate >= start && p.entryDate < end);
-    const retained = members.filter((p) => {
-      if (!p.entryDate) return false;
-      const oneYear = addMonthsUtc(p.entryDate, 12);
-      return p.leftAt === null || p.leftAt.getTime() >= oneYear.getTime();
-    }).length;
-    return {
-      label,
-      entered: members.length,
-      retained,
-      rate: members.length === 0 ? null : Math.round((retained / members.length) * 100),
-    };
-  });
-}
-
-const MONTHS = [
-  "janv.",
-  "févr.",
-  "mars",
-  "avr.",
-  "mai",
-  "juin",
-  "juil.",
-  "août",
-  "sept.",
-  "oct.",
-  "nov.",
-  "déc.",
-];
-
-export interface MonthlyFlow {
-  /** « nov. 2026 ». */
-  label: string;
-  arrivals: number;
-  departures: number;
-}
-
-/** Arrivals (entry date) and departures (departure date) per month, the last 12 months. */
-export function monthlyFlows(people: readonly CohortPerson[], day: Date): MonthlyFlow[] {
-  const months: MonthlyFlow[] = [];
-  for (let i = 11; i >= 0; i -= 1) {
-    const start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() - i, 1));
-    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-    const inMonth = (d: Date | null) => d !== null && d >= start && d < end;
-    months.push({
-      label: `${MONTHS[start.getUTCMonth()] ?? ""} ${String(start.getUTCFullYear())}`,
-      arrivals: people.filter((p) => inMonth(p.entryDate)).length,
-      departures: people.filter((p) => inMonth(p.leftAt)).length,
-    });
-  }
-  return months;
-}
-
 // ---------------------------------------------------------------------------
-// DLUS dashboard (step 16): periods, arrivals by month, median, activities
+// Periods, median, activities
 // ---------------------------------------------------------------------------
 
 export const ARRIVAL_PERIODS = ["12mois", "annee", "precedente"] as const;
@@ -199,32 +124,6 @@ export function periodMonths(period: ArrivalPeriod, day: Date): { start: Date; e
   return Array.from({ length: 12 }, (_, i) => {
     const start = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + i, 1));
     return { start, end: new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1)) };
-  });
-}
-
-export interface PeriodFlow extends MonthlyFlow {
-  /** The month of `day` (shown in accent). */
-  current: boolean;
-  balance: number;
-}
-
-/** Arrivals (entry date), departures (left date) and balance per month of the period. */
-export function periodFlows(
-  people: readonly CohortPerson[],
-  period: ArrivalPeriod,
-  day: Date,
-): PeriodFlow[] {
-  return periodMonths(period, day).map(({ start, end }) => {
-    const inMonth = (d: Date | null) => d !== null && d >= start && d < end;
-    const arrivals = people.filter((p) => inMonth(p.entryDate)).length;
-    const departures = people.filter((p) => inMonth(p.leftAt)).length;
-    return {
-      label: `${MONTHS[start.getUTCMonth()] ?? ""} ${String(start.getUTCFullYear())}`,
-      arrivals,
-      departures,
-      balance: arrivals - departures,
-      current: day >= start && day < end,
-    };
   });
 }
 

@@ -71,6 +71,7 @@ test("captures", async ({ browser }) => {
   await shoot(topaze, "accueil-topaze");
   for (const [url, name] of [
     ["/chiffres", "chiffres"],
+    ["/chiffres/activite", "chiffres-activite"],
     ["/benevoles", "annuaire"],
     ["/candidats/suivi", "suivi-liste"],
     ["/alertes", "alertes"],
@@ -130,8 +131,6 @@ test("captures", async ({ browser }) => {
   for (const key of ["action", "laser", "format", "format-gp", "diamant"]) {
     const page = await as(browser, key);
     await shoot(page, `accueil-${key}`);
-    await visit(page, "/chiffres");
-    await shoot(page, `chiffres-${key}`);
     if (key === "format") {
       for (const [url, name] of [
         ["/formations", "formations"],

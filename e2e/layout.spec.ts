@@ -15,6 +15,7 @@ const PAGES = [
   "/design",
   "/moi",
   "/chiffres",
+  "/chiffres/activite",
   "/admin",
   "/admin/comptes",
   "/dossier/lien-invalide",

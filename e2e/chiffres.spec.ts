@@ -3,8 +3,8 @@ import { expectNoSeriousViolation } from "./dossierFlow";
 import { expectNoHorizontalScroll, isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
- * « Effectifs », the first tab of « Chiffres », for everybody. Each figure
- * opens the list of the people it counts: same total.
+ * « Chiffres », for everybody: « Effectifs », then « Activité ». Each figure
+ * opens the list of what it counts: same total.
  */
 
 const people = (n: number) => `${String(n)} ${n >= 2 ? "personnes" : "personne"}`;
@@ -100,26 +100,106 @@ test("sur téléphone, les blocs du bas sont repliés ; « Ancienneté » ouvre 
   await expectListOf(page, n);
 });
 
-test("une autre fonction voit les mêmes chiffres, puis ses blocs ; sans fonction, les chiffres seuls", async ({
-  page,
-}) => {
+test("mêmes chiffres avec ou sans fonction, et rien par fonction", async ({ page }) => {
   await loginAs(page, "topaze");
   await page.goto("/chiffres");
   const strength = page.getByTestId("indicator-SECOURISTES").locator("p.font-display");
   const reference = await strength.innerText();
+  const blocks = await page.getByRole("heading", { level: 2 }).allInnerTexts();
+  for (const key of ["format-diamant", "sans-fonction"]) {
+    await page.context().clearCookies();
+    await loginAs(page, key);
+    await page.goto("/chiffres");
+    await expect(strength).toHaveText(reference);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(blocks);
+  }
+});
 
-  await page.context().clearCookies();
-  await loginAs(page, "diamant");
+const ACTIVITY = "/chiffres/activite?periode=annee&type=poste";
+/** The missions, or the people, of a list of « Activité ». */
+const rows = (page: Page) =>
+  page.getByRole("main").locator('li a[href^="/benevoles/missions/"], li a[href^="/benevoles/P-"]');
+
+test("« Activité » : « Sans mission » et un mois ouvrent leur liste, la période et le type restent", async ({
+  page,
+}) => {
+  await loginAs(page, "topaze");
   await page.goto("/chiffres");
-  await expect(page.getByTestId("dlus-dashboard")).toBeVisible();
-  await expect(strength).toHaveText(reference);
-  await expect(page.getByTestId("dashboard-DIAMANT")).toBeVisible();
+  await sectionNav(page).getByRole("link", { name: "Activité" }).click();
+  await expect(page).toHaveURL(/\/chiffres\/activite$/);
+  await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Activité");
   await expect(page.locator('[data-variant="highlight"]')).toHaveCount(1);
 
-  await page.context().clearCookies();
-  await loginAs(page, "sans-fonction");
+  // Before 6 months of missions the card says when it starts, without a list.
+  const idle = page.getByRole("main").getByRole("listitem").filter({ hasText: "Sans mission" });
+  if ((await idle.getByRole("link").count()) === 0) {
+    await expect(idle).toContainText(/Trop tôt.*à partir du \d{2}\/\d{2}\/\d{4}/s);
+  } else {
+    const people = Number(await idle.locator("p.font-display").innerText());
+    await idle.getByRole("link").click();
+    await expect(page).toHaveURL(/voir=sans-mission/);
+    await expect(rows(page)).toHaveCount(people);
+  }
+
+  await page.goto("/chiffres/activite");
+  await page.getByRole("link", { name: "Année précédente" }).click();
+  await expect(page).toHaveURL(/periode=precedente$/);
+  await page.getByRole("link", { name: "12 mois glissants" }).click();
+  await page.getByRole("navigation", { name: "Type de mission" }).getByText("Postes").click();
+  await expect(page).toHaveURL(/periode=12mois&type=poste$/);
+
+  await page.getByText("Voir les données").click();
+  const month = page.getByRole("link", { name: /^[1-9]\d* missions?, / }).first();
+  const done = Number(/\d+/.exec(await month.innerText())?.[0]);
+  await month.click();
+  await expect(page).toHaveURL(/periode=12mois&type=poste&voir=missions&mois=\d{4}-\d{2}$/);
+  await expect(rows(page)).toHaveCount(done);
+  await page.getByRole("main").locator('a[href^="/chiffres/activite?"]').click();
+  await expect(page).toHaveURL(/\/chiffres\/activite\?periode=12mois&type=poste$/);
+});
+
+test("« Activité » : le nombre de missions d'une personne ouvre ses missions", async ({ page }) => {
+  await loginAs(page, "topaze");
+  await page.goto("/chiffres/activite");
+  const hers = page.locator('#classement a[href*="personne=P-"]:visible').first();
+  const done = Number(/\d+/.exec(await hers.innerText())?.[0]);
+  expect(done).toBeGreaterThan(0);
+  await hers.click();
+  await expect(page).toHaveURL(/voir=missions&personne=P-\d+$/);
+  await expect(rows(page)).toHaveCount(done);
+});
+
+test("les quatre pages : axe, pas de défilement horizontal, un onglet choisi, utilisables au clavier", async ({
+  page,
+}) => {
+  await loginAs(page, "topaze");
+  for (const [path, tab] of [
+    ["/chiffres", "Effectifs"],
+    ["/chiffres/liste?voir=arrivees&periode=12mois", "Effectifs"],
+    [ACTIVITY, "Activité"],
+    ["/chiffres/activite/liste?voir=personnes&periode=12mois", "Activité"],
+  ] as const) {
+    await page.goto(path);
+    await expect(sectionNav(page).getByRole("link")).toHaveText(["Effectifs", "Activité"]);
+    await expect(sectionNav(page).locator("[aria-current='page']")).toHaveText(tab);
+    await expectNoSeriousViolation(page);
+    await expectNoHorizontalScroll(page);
+  }
+
+  // A figure, then the way back, without a mouse.
   await page.goto("/chiffres");
-  await expect(page.getByTestId("dlus-dashboard")).toBeVisible();
-  await expect(strength).toHaveText(reference);
-  await expect(page.getByTestId(/^dashboard-/)).toHaveCount(0);
+  const arrivals = block(page, "Arrivées et départs").getByRole("link", { name: /^Arrivées \d+$/ });
+  await arrivals.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(arrivals).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/chiffres\/liste\?voir=arrivees/);
+  await page.goto("/chiffres/activite");
+  const data = page.getByText("Voir les données");
+  await data.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("table", { name: /par mois$/ })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(":focus")).toHaveAttribute("href", /voir=missions&mois=/);
 });

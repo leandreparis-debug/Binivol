@@ -9,8 +9,8 @@ import { relevesOfSql, type VisibilityContext } from "./visibility";
 
 /**
  * Whose work it is. Rights are the same for every active account
- * (`matrix.ts`); a function (`Profile`) only decides which alerts, reminders
- * and figures reach whom. **Nothing here allows or refuses anything.**
+ * (`matrix.ts`); a function (`Profile`) only decides which alerts and
+ * reminders reach whom. **Nothing here allows or refuses anything.**
  *
  * One rule holds everywhere: what no active account follows by its functions
  * reaches everybody. Nothing is ever lost.

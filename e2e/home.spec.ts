@@ -19,7 +19,6 @@ test.describe("Aujourd'hui", () => {
     await expect(page.getByRole("heading", { name: "Alertes pour toi" })).toBeVisible();
     await expect(page.locator("[data-variant='highlight']")).toHaveCount(1);
     await expect(page.getByTestId("dlus-dashboard")).toHaveCount(0);
-    await expect(page.getByTestId(/^dashboard-/)).toHaveCount(0);
   });
 
   test("une ancienne adresse avec une période mène à Chiffres", async ({ page }) => {

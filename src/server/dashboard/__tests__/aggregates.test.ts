@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   arrivalActivity,
+  cohortQuarters,
   median,
-  monthlyFlows,
-  periodFlows,
   periodMonths,
   recruitmentFunnel,
-  retentionCohorts,
 } from "../aggregates";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -46,39 +44,17 @@ describe("recruitment funnel", () => {
   });
 });
 
-describe("retention cohorts", () => {
-  it("only cohorts whose 12 months are over; share still present after 12 months", () => {
-    const people = [
-      { entryDate: d("2025-07-10"), leftAt: null },
-      { entryDate: d("2025-08-10"), leftAt: d("2026-01-01") }, // left within 12 months
-      { entryDate: d("2025-09-10"), leftAt: d("2026-10-01") }, // left after 12 months
-      { entryDate: d("2025-11-10"), leftAt: null }, // its quarter is not over
-    ];
-    const cohorts = retentionCohorts(people, day, 2);
-    expect(cohorts).toEqual([
-      { label: "T2 2025", entered: 0, retained: 0, rate: null },
-      { label: "T3 2025", entered: 3, retained: 2, rate: 67 },
+describe("quarters of arrival", () => {
+  it("only those whose 12 months are over, oldest first", () => {
+    // The running quarter of a year ago (T4 2025) is not over.
+    expect(cohortQuarters(day, 2)).toEqual([
+      { key: "2025-T2", label: "T2 2025", start: d("2025-04-01"), end: d("2025-07-01") },
+      { key: "2025-T3", label: "T3 2025", start: d("2025-07-01"), end: d("2025-10-01") },
     ]);
   });
 });
 
-describe("monthly flows", () => {
-  it("12 months of arrivals and departures, ending with the current month", () => {
-    const flows = monthlyFlows(
-      [
-        { entryDate: d("2026-11-02"), leftAt: null },
-        { entryDate: d("2025-01-01"), leftAt: d("2026-10-15") },
-      ],
-      day,
-    );
-    expect(flows).toHaveLength(12);
-    expect(flows[0]?.label).toBe("déc. 2025");
-    expect(flows.at(-1)).toEqual({ label: "nov. 2026", arrivals: 1, departures: 0 });
-    expect(flows.at(-2)).toEqual({ label: "oct. 2026", arrivals: 0, departures: 1 });
-  });
-});
-
-describe("DLUS dashboard aggregates (step 16)", () => {
+describe("periods, median and activities", () => {
   const day = new Date("2026-11-06T00:00:00Z");
 
   it("periods: 12 rolling months, this year, last year", () => {
@@ -87,16 +63,6 @@ describe("DLUS dashboard aggregates (step 16)", () => {
     expect(rolling[11]?.start.toISOString().slice(0, 7)).toBe("2026-11");
     expect(periodMonths("annee", day)[0]?.start.toISOString().slice(0, 7)).toBe("2026-01");
     expect(periodMonths("precedente", day)[11]?.start.toISOString().slice(0, 7)).toBe("2025-12");
-  });
-
-  it("flows: arrivals, departures, balance, the current month marked", () => {
-    const people = [
-      { entryDate: new Date("2026-11-02T00:00:00Z"), leftAt: null },
-      { entryDate: new Date("2025-03-01T00:00:00Z"), leftAt: new Date("2026-11-03T00:00:00Z") },
-    ];
-    const last = periodFlows(people, "12mois", day).at(-1);
-    expect(last).toMatchObject({ arrivals: 1, departures: 1, balance: 0, current: true });
-    expect(periodFlows(people, "precedente", day).some((m) => m.current)).toBe(false);
   });
 
   it("median rounded to the day", () => {
