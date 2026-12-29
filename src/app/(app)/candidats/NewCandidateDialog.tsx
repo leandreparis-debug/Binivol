@@ -164,8 +164,7 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
                     </div>
                   ) : (
                     <p className="text-small text-ink-2">
-                      Une fiche existe déjà avec ces informations, mais elle ne relève pas de tes
-                      profils.
+                      Une fiche existe déjà avec ces informations, mais tu n&apos;y as pas accès.
                     </p>
                   )}
                 </li>

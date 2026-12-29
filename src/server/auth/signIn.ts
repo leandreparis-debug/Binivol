@@ -3,8 +3,7 @@
  * Used by the password sign-in (`passwordSignIn.ts`) and the demo sign-in.
  */
 
-export type SignInDenial =
-  "domain" | "unknown" | "inactive" | "no_profile" | "bad_credentials" | "rate_limited";
+export type SignInDenial = "domain" | "unknown" | "inactive" | "bad_credentials" | "rate_limited";
 
 export interface SignInIdentity {
   /** Address of the account (demo sign-in). */
@@ -16,7 +15,6 @@ export interface SignInIdentity {
 export interface KnownUser {
   id: string;
   active: boolean;
-  profileCount: number;
 }
 
 export type SignInDecision =
@@ -38,7 +36,7 @@ export function isEmailInDomain(email: string, domain: string): boolean {
 
 /**
  * Applies, in this order: verified address, allowed domain, known account,
- * active account with at least one profile. Returns the first refusal.
+ * active account. Returns the first refusal.
  * An unknown address is refused, never created.
  */
 export function evaluateSignIn(
@@ -55,24 +53,21 @@ export function evaluateSignIn(
   return { ok: true, email, userId: user.id };
 }
 
-/** Active account with at least one profile: the checks shared by every sign-in. */
-export function accountDenial(user: KnownUser): "inactive" | "no_profile" | null {
-  if (!user.active) return "inactive";
-  if (user.profileCount === 0) return "no_profile";
-  return null;
+/** Active account, with or without a function: the check shared by every sign-in. */
+export function accountDenial(user: KnownUser): "inactive" | null {
+  return user.active ? null : "inactive";
 }
 
 /** French message of each refusal, shown on /connexion. */
 export const SIGN_IN_DENIAL_MESSAGES: Record<SignInDenial, string> = {
   domain: "Ce compte ne peut pas se connecter ici.",
-  unknown: "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS.",
-  inactive: "Ce compte est désactivé. Contacte le DLUS.",
-  no_profile: "Ce compte est désactivé. Contacte le DLUS.",
+  unknown: "Ce compte n'a pas encore accès à Binivole. Demande-le à un responsable.",
+  inactive: "Ce compte est désactivé. Contacte un responsable.",
   bad_credentials: "Identifiant ou mot de passe incorrect.",
   rate_limited: "Trop de tentatives en peu de temps. Réessaie dans quelques minutes.",
 };
 
-export const GENERIC_SIGN_IN_ERROR = "La connexion a échoué. Réessaie ou contacte le DLUS.";
+export const GENERIC_SIGN_IN_ERROR = "La connexion a échoué. Réessaie ou contacte un responsable.";
 
 /** Message for the `error` query parameter of /connexion (ours or Auth.js's). */
 export function signInErrorMessage(error: string | null | undefined): string | null {

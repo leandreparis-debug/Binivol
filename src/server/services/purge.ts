@@ -6,8 +6,10 @@ import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { dossierFootprint } from "../dossier/store";
 import { authorize } from "../policy/can";
+import { holdersOrEveryone } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { pseudonym, purgeRuleOf, PURGE_RULE_LABELS, type PurgeRule } from "../purgeRules";
+import { activeActors } from "../reminders/engine";
 import { sensitiveFootprint } from "../sensitive";
 import type { StorageService } from "../storage/types";
 
@@ -31,7 +33,7 @@ export interface PurgeCandidate {
   since: Date | null;
 }
 
-/** People eligible today (TOPAZE, /admin/purge). */
+/** People eligible today (/admin/purge). */
 export async function purgeCandidates(
   db: DbOrTx,
   actor: Actor | null,
@@ -161,7 +163,7 @@ async function deleteFiles(db: DbOrTx, storage: StorageService, keys: string[]):
 
 /**
  * Purges the given people, **each one re-checked**: a person who is not
- * eligible today is refused, unless `early` (TOPAZE's early erasure, with a
+ * eligible today is refused, unless `early` (early erasure, with a
  * reason). `actor` null: the daily task in AUTOMATIC mode.
  */
 export async function purgePeople(
@@ -173,7 +175,7 @@ export async function purgePeople(
 ): Promise<PurgeOutcome> {
   if (actor) authorize(actor, "person.purge");
   if (input.early && !actor)
-    throw new DomainError("INVALID_DATA", "Effacement anticipé : TOPAZE seul.");
+    throw new DomainError("INVALID_DATA", "Tu ne peux pas décider d'un effacement anticipé.");
   const eligible = new Map((await purgeCandidates(db, null, day)).map((c) => [c.id, c.rule]));
   let purged = 0;
   let orphans = 0;
@@ -230,7 +232,7 @@ export async function purgePeople(
   return { purged, orphans };
 }
 
-/** Files whose deletion failed, tried again (TOPAZE or the daily task). */
+/** Files whose deletion failed, tried again (by hand or by the daily task). */
 export async function retryStorageOrphans(
   db: DbOrTx,
   storage: StorageService,
@@ -256,7 +258,8 @@ export async function storageOrphans(db: DbOrTx, actor: Actor) {
 
 /**
  * Daily task: AUTOMATIC mode purges the eligible people; MANUAL mode (the
- * default) only tells TOPAZE, once per set of people.
+ * default) only tells TOPAZE (every active account when nobody holds it),
+ * once per set of people.
  */
 export async function runPurge(
   db: Db,
@@ -286,14 +289,11 @@ export async function runPurge(
     )
     .digest("hex")
     .slice(0, 24);
-  const topaze = await db.user.findMany({
-    where: { active: true, profiles: { some: { profile: "TOPAZE" } } },
-    select: { id: true },
-  });
+  const told = holdersOrEveryone(await activeActors(db), ["TOPAZE"]);
   await db.notification.createMany({
     skipDuplicates: true,
-    data: topaze.map((u) => ({
-      userId: u.id,
+    data: told.map((actor) => ({
+      userId: actor.userId,
       title: `${String(candidates.length)} fiche${candidates.length > 1 ? "s" : ""} à purger`,
       body: "La purge attend ta validation (RGPD).",
       href: "/admin/purge",
@@ -304,7 +304,7 @@ export async function runPurge(
 }
 
 /**
- * Early erasure (right to erasure, opposition): TOPAZE purges a person
+ * Early erasure (right to erasure, opposition): purges a person
  * before the end of her retention, with a reason kept in the trace.
  */
 export async function earlyPurge(

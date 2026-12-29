@@ -1,11 +1,9 @@
 import type { Perimeter, Profile, ReminderTrigger } from "@/generated/prisma/enums";
-import type { PolicyAction } from "@/lib/actions";
 import { formatDate } from "@/lib/dates";
 import { loadActor } from "../auth/loadActor";
 import type { DbOrTx } from "../db";
 import { signedDossierPersonIds } from "../dossier/store";
-import { ALERT_TOPIC_ACTION, trainingConcernsProfile } from "../policy/alerts";
-import { can } from "../policy/can";
+import { reminderReceivers, type ConcernTopic } from "../policy/concern";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { trainingState } from "../qualification";
@@ -16,8 +14,9 @@ import { b3Due } from "../statusRules";
  * Reminder engine (step 12): active `ReminderRule`s → dated `Notification`s
  * (the bell). Run by the daily task. Never twice the same notification: the
  * `dedupeKey` is stable (rule + object + due date) and `(user, dedupeKey)` is
- * unique in the database. A recipient only receives a reminder about a person
- * the policy lets them see for that subject.
+ * unique in the database. A reminder goes to the functions configured for its
+ * rule that follow the person and, for the integration of a candidate, to the
+ * owner of her candidacy (`reminderReceivers`). It is never lost.
  */
 
 const DAY = 86_400_000;
@@ -32,8 +31,8 @@ export interface ReminderItem {
   href: string;
   /** Stable key: rule + object + due date. */
   dedupeKey: string;
-  /** Action checked on the person for each recipient (none for a person-less reminder). */
-  action: PolicyAction | null;
+  /** Tells which functions follow the person (none for a person-less reminder). */
+  topic: ConcernTopic | null;
   /** For training reminders: the item's perimeters (ACTION, LASER, FORMAT GP by perimeter). */
   referencePerimeters?: readonly Perimeter[];
 }
@@ -86,7 +85,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
             body: `Dernière action le ${formatDate(lastDay)}.`,
             href: `/benevoles/${c.person.ref}?onglet=integration`,
             dedupeKey: `${rule.key}:${c.id}:${iso(lastDay)}`,
-            action: ALERT_TOPIC_ACTION.integration,
+            topic: "integration" as const,
           },
         ];
       });
@@ -99,7 +98,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         body: `Lien envoyé le ${formatDate(l.createdAt)}.`,
         href: `/benevoles/${l.person.ref}?onglet=integration`,
         dedupeKey: `${rule.key}:${l.id}`,
-        action: ALERT_TOPIC_ACTION.integration,
+        topic: "integration" as const,
       }));
     }
     case "TRAINING_EXPIRING": {
@@ -142,7 +141,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           body: `Échéance le ${formatDate(state.expiresAt)}.`,
           href: `/benevoles/${first.person.ref}?onglet=formations`,
           dedupeKey: `${rule.key}:${first.personId}:${first.referenceId}:${iso(state.expiresAt)}`,
-          action: ALERT_TOPIC_ACTION.training,
+          topic: "training" as const,
           referencePerimeters: first.reference.perimeters,
         });
       }
@@ -169,7 +168,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         body: f.scheduledAt ? `Prévu le ${formatDate(f.scheduledAt)}.` : null,
         href: `/benevoles/${f.person.ref}?onglet=suivi`,
         dedupeKey: `${rule.key}:${f.id}`,
-        action: ALERT_TOPIC_ACTION.integration,
+        topic: "integration" as const,
       }));
     }
     case "PERSON_INACTIVE": {
@@ -207,7 +206,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
             body: last ? `Dernière activité le ${formatDate(last)}.` : "Aucune activité connue.",
             href: `/benevoles/${p.ref}`,
             dedupeKey: `${rule.key}:${p.id}:${last ? iso(last) : "none"}`,
-            action: "person.full.read" as const,
+            topic: "person" as const,
           },
         ];
       });
@@ -239,7 +238,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           body: null,
           href: `/benevoles/${p.ref}?onglet=suivi`,
           dedupeKey: `${rule.key}:${p.id}:${String(day.getUTCFullYear())}`,
-          action: ALERT_TOPIC_ACTION.admin,
+          topic: "admin" as const,
         }));
     }
     case "PAUSE_RETURN": {
@@ -253,7 +252,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         body: p.pauseUntil ? `Reprise prévue le ${formatDate(p.pauseUntil)}.` : null,
         href: `/benevoles/${p.ref}`,
         dedupeKey: `${rule.key}:${p.id}:${p.pauseUntil ? iso(p.pauseUntil) : ""}`,
-        action: ALERT_TOPIC_ACTION.integration,
+        topic: "integration" as const,
       }));
     }
     case "GREETINGS_REVIEW":
@@ -264,7 +263,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           body: "Les e-mails d'anniversaire et d'engagement de l'année prochaine partent avec ces textes.",
           href: "/admin/reglages",
           dedupeKey: `${rule.key}:${String(day.getUTCFullYear())}`,
-          action: null,
+          topic: null,
         },
       ];
   }
@@ -308,23 +307,27 @@ export async function dossierLinksUnsigned(db: DbOrTx, day: Date, offset: number
   });
 }
 
-/** Whether `actor` receives `item` of a rule addressed to `recipients`. */
-export function receives(
-  actor: Actor,
-  recipients: readonly Profile[],
-  item: ReminderItem,
-  facts: Parameters<typeof can>[2],
-): boolean {
-  const profiles = recipients.filter((p) => actor.profiles.has(p));
-  if (profiles.length === 0) return false;
-  if (
-    item.referencePerimeters &&
-    !profiles.some((p) => trainingConcernsProfile(p, item.referencePerimeters ?? []))
-  ) {
-    return false;
-  }
-  if (item.action === null) return true;
-  return can(actor, item.action, facts).allowed;
+/** Every active account, as the receivers of what is sent automatically. */
+export async function activeActors(db: DbOrTx): Promise<Actor[]> {
+  const users = await db.user.findMany({
+    where: { active: true },
+    orderBy: { id: "asc" },
+    select: { id: true },
+  });
+  const actors = await Promise.all(users.map((u) => loadActor(db, u.id)));
+  return actors.filter((a): a is Actor => a !== null);
+}
+
+/** Owner of the open candidacy of each person who has one. */
+async function openCandidacyOwners(
+  db: DbOrTx,
+  personIds: string[],
+): Promise<Map<string, string | null>> {
+  const rows = await db.candidacy.findMany({
+    where: { personId: { in: personIds }, closedAt: null },
+    select: { personId: true, ownerId: true },
+  });
+  return new Map(rows.map((c) => [c.personId, c.ownerId]));
 }
 
 /**
@@ -336,22 +339,27 @@ export async function runReminders(db: DbOrTx, day: Date): Promise<number> {
     where: { active: true, channels: { has: "IN_APP" } },
     select: { id: true, key: true, trigger: true, offsetDays: true, recipients: true },
   });
-  const users = await db.user.findMany({ where: { active: true }, select: { id: true } });
-  const actors = (await Promise.all(users.map((u) => loadActor(db, u.id)))).filter(
-    (a): a is Actor => a !== null,
-  );
+  const actors = await activeActors(db);
   let created = 0;
   for (const rule of rules) {
     if (!calendarRuleDue(rule.trigger, day)) continue;
     const items = await itemsOf(db, rule, day);
     const personIds = [...new Set(items.flatMap((i) => (i.personId ? [i.personId] : [])))];
-    const facts = await loadPersonFactsMany(db, personIds, day);
+    const [facts, owners] = await Promise.all([
+      loadPersonFactsMany(db, personIds, day),
+      openCandidacyOwners(db, personIds),
+    ]);
     const data = [];
     for (const item of items) {
-      const person = item.personId ? facts.get(item.personId) : undefined;
+      const person = item.personId ? (facts.get(item.personId) ?? null) : null;
       if (item.personId && !person) continue;
-      for (const actor of actors) {
-        if (!receives(actor, rule.recipients, item, person ? { person } : {})) continue;
+      const receivers = reminderReceivers(actors, rule.recipients, {
+        topic: item.topic,
+        person,
+        ownerId: owners.get(item.personId ?? "") ?? null,
+        ...(item.referencePerimeters ? { trainingPerimeters: item.referencePerimeters } : {}),
+      });
+      for (const actor of receivers) {
         data.push({
           userId: actor.userId,
           ruleId: rule.id,

@@ -8,7 +8,7 @@ lecture métier. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 
 
 ```mermaid
 erDiagram
-  User ||--o{ UserProfile : "a les profils"
+  User ||--o{ UserProfile : "a les fonctions"
   User ||--o{ Account : "identité externe (inutilisée)"
   User ||--o{ AccountToken : "liens d'accès"
   User ||--o{ Session : "sessions en base"
@@ -156,7 +156,8 @@ entités qu'ils décrivent (voir plus bas).
   paginer (ADR-025).
 - **Documents** : la ligne `documents` est créée **après** l'écriture du fichier par
   `StorageService` (clé aléatoire, type vérifié par signature, SHA-256) ; jamais d'URL publique
-  (`docs/storage.md`, ADR-026 et ADR-027). Un document archivé n'est visible que par TOPAZE.
+  (`docs/storage.md`, ADR-026 et ADR-027). Tout compte actif voit
+  aussi les documents archivés (ADR-074).
 
 ## Contraintes posées en SQL
 
@@ -210,7 +211,7 @@ Sensibilité : **N** normale, **S** sensible (accès filtré à l'étape 3, jour
 | Table            | Rôle                                                    | Champs clés                                                                                                               | Sens. |
 | ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `users`          | Responsable qui se connecte                             | `email` et `username` uniques en minuscules, `password_hash` (argon2id), `password_changed_at`, `active`, `last_login_at` | N     |
-| `user_profiles`  | Profils cumulables d'un responsable                     | `(user_id, profile)` unique                                                                                               | N     |
+| `user_profiles`  | Fonctions d'un responsable (aucune, une ou plusieurs)   | `(user_id, profile)` unique                                                                                               | N     |
 | `accounts`       | Identité externe (Auth.js), inutilisée (ADR-070)        | `(provider, provider_account_id)` unique ; **aucun jeton OAuth**                                                          | N     |
 | `account_tokens` | Liens d'invitation et de nouveau mot de passe (ADR-070) | `token_hash` (SHA-256) unique, `purpose`, `expires_at`, `used_at`, `revoked_at`                                           | N     |
 | `sessions`       | Sessions en base (Auth.js, stratégie `database`)        | `session_token` unique (cookie HttpOnly), `expires`                                                                       | N     |
@@ -285,9 +286,9 @@ d'après `reference_items.perimeters`.
 ### À faire (étape 16, `/a-faire`)
 
 Listes de travail des responsables : tâches personnelles, confiées ou partagées, et projets
-communs. La visibilité est **relationnelle** (`src/server/policy/todos.ts`) : on voit une tâche
-si on en est l'auteur (`owner_id`), un assigné actif, ou un membre actif de son projet. TOPAZE
-n'a pas de passe-droit. Rien n'est supprimé : `archived_at` (tâche, projet, commentaire) et
+communs. Une tâche est **privée** à son auteur (`owner_id`) quand elle n'est dans aucun projet et n'a
+pas d'autre assigné actif ; sinon tout compte actif la voit et la modifie (`isPrivateTodo`,
+`src/server/policy/can.ts`, ADR-074). Rien n'est supprimé : `archived_at` (tâche, projet, commentaire) et
 `removed_at` (assignation, adhésion), en ajout seul.
 
 | Table                  | Rôle                                                                                             | Champs clés                                                                                                                                                         | Sens.                                  |
@@ -359,11 +360,12 @@ Source : `prisma/seed/referenceData.ts`.
 Les notes « Interprétation à valider » portent le texte complet « Interprétation à valider
 (équipage d'évacuation interdit aux mineurs, permis requis) ».
 
-- **Périmètres** (`perimeters`, visibilité des profils) : ajout de Binivol, inchangé depuis
+- **Périmètres** (`perimeters` : quelles personnes une fonction suit, sans effet sur les droits, ADR-074) : ajout de Binivol, inchangé depuis
   l'étape 2. La case « Formateur » d'une personne (`is_trainer`) ajoute aussi FORMAT_GP.
 - **Qui nomme à quelle fonction** (`managed_by`) : **répartition par défaut, à confirmer**.
   CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER ;
-  ASSIST_FORM par FORMAT GP. TOPAZE peut nommer à toutes les fonctions. Vide pour les
+  ASSIST_FORM par FORMAT GP. Cette répartition est indicative : tout
+  compte actif peut nommer à toutes les fonctions (ADR-074). Vide pour les
   formations (contrainte `reference_items_managed_by_functions_only`).
 - **Échéance au 31/12** : le 31 décembre de l'année d'obtention, même pour une obtention en
   décembre (confirmé par la note de FCCI : « à refaire tous les ans, échéance au 31/12 »).
@@ -497,7 +499,7 @@ avec un avertissement.
 | SAUVEGARDES_A_GARDER  | importée → `BACKUPS_TO_KEEP`             |                                                                         |
 | CLASSIFICATION        | importée → `DATA_CLASSIFICATION`         |                                                                         |
 | MAILS_VOEUX_ACTIFS    | importée → `GREETING_EMAILS_ENABLED`     |                                                                         |
-| EMAILS_ALERTES        | non reprise                              | destinataires définis par profil (`reminder_rules`)                     |
+| EMAILS_ALERTES        | non reprise                              | destinataires définis par fonction (`reminder_rules`)                   |
 | EDITEURS              | non reprise                              | « comptes à créer depuis l'administration » ; adresses jamais recopiées |
 | DOSSIER_SAUVEGARDE_ID | non reprise                              | dossier Google Drive, remplacé par `StorageService`                     |
 | DOSSIER_BENEVOLES_ID  | non reprise (présente deux fois)         | dossier Google Drive, remplacé par `StorageService`                     |

@@ -44,7 +44,7 @@ export function CopyEmails({ emails }: { emails: string[] }) {
 
 const PROFILES = ["ACTION", "LASER", "FORMAT", "FORMAT_GP", "DIAMANT"] as const;
 
-/** Edits one item of the reference list (TOPAZE, FORMAT). Never deleted: « Active ». */
+/** Edits one item of the reference list. Never deleted: « Active ». */
 export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: ReferenceOption[] }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
@@ -163,9 +163,10 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
           )}
           {item.kind === "FUNCTION" && (
             <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1 text-small font-medium text-ink">
-                Nommée par (avec TOPAZE)
-              </legend>
+              <legend className="mb-1 text-small font-medium text-ink">Nommée par</legend>
+              <p className="text-small text-muted">
+                C&apos;est un repère. Chaque responsable peut nommer.
+              </p>
               {PROFILES.map((p) => (
                 <Checkbox
                   key={p}

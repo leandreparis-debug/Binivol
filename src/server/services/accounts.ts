@@ -1,23 +1,27 @@
 import type { Profile } from "@/generated/prisma/enums";
 import { withAudit, type Actor as AuditActor } from "../audit";
-import { releaseTodosOfUser } from "./todos";
+import { releaseTodosOfUser, returnTodosToAuthor } from "./todos";
 import type { DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { authorize } from "../policy/can";
+import { staffedProfiles, unheldFunctions, type UnheldFunction } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { USERNAME_HINT } from "@/lib/username";
 import { normalizeUsername } from "../auth/credentials";
 import { normalizeEmail } from "../auth/signIn";
 
 /**
- * Management of responsible accounts (TOPAZE screen and `pnpm admin:*`).
+ * Management of responsible accounts (/admin/comptes and `pnpm admin:*`).
  * Authorisation (`user.manage`) is checked by the caller; this module holds
  * the business guards:
  * - an account is never deleted, only deactivated;
- * - the last active TOPAZE can be neither deactivated nor lose TOPAZE;
- * - nobody removes TOPAZE from themselves nor deactivates themselves;
+ * - the last active account cannot be deactivated;
+ * - nobody deactivates themselves;
  * - deactivating an account deletes its sessions (immediate sign-out);
  * - every change is audited (before and after).
+ *
+ * The profiles are the functions of the account: they route alerts and
+ * reminders and give no right. An account may have none.
  */
 
 export const PROFILE_ORDER: readonly Profile[] = [
@@ -45,15 +49,16 @@ export interface AccountRow {
 const sortProfiles = (profiles: Iterable<Profile>) =>
   [...new Set(profiles)].sort((a, b) => PROFILE_ORDER.indexOf(a) - PROFILE_ORDER.indexOf(b));
 
-/** Serialises the guard checks on TOPAZE accounts across concurrent transactions. */
-async function lockTopaze(tx: Tx): Promise<void> {
+/**
+ * Serialises the changes of accounts across concurrent transactions. The key
+ * keeps its former name, shared with a previous version still running.
+ */
+async function lockAccounts(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('binivol:topaze-accounts'))`;
 }
 
-async function otherActiveTopaze(tx: Tx, userId: string): Promise<number> {
-  return tx.user.count({
-    where: { id: { not: userId }, active: true, profiles: { some: { profile: "TOPAZE" } } },
-  });
+async function otherActiveAccounts(tx: Tx, userId: string): Promise<number> {
+  return tx.user.count({ where: { id: { not: userId }, active: true } });
 }
 
 /** Columns of an account row: never the password hash, only whether one is set. */
@@ -101,6 +106,18 @@ export async function listAccounts(db: DbOrTx): Promise<AccountRow[]> {
   return users.map(toAccountRow);
 }
 
+/** Functions nobody active holds, whose alerts or reminders reach everybody (/admin/comptes). */
+export async function listUnheldFunctions(db: DbOrTx): Promise<UnheldFunction[]> {
+  const [staffed, rules] = await Promise.all([
+    staffedProfiles(db),
+    db.reminderRule.findMany({ where: { active: true }, select: { recipients: true } }),
+  ]);
+  return unheldFunctions(
+    staffed,
+    rules.map((r) => r.recipients),
+  );
+}
+
 /** Normalised address; any domain is accepted since ADR-070. */
 function checkEmail(email: string): string {
   const normalized = normalizeEmail(email);
@@ -133,7 +150,7 @@ export async function assertUsernameFree(tx: DbOrTx, username: string): Promise<
 }
 
 /**
- * Creates an account with at least one profile, and no password: it gets one
+ * Creates an account, with or without functions, and no password: it gets one
  * through an invitation link (`accountAccess.ts`). The identifier may be fixed
  * now, or left to the person.
  */
@@ -146,7 +163,6 @@ export async function createAccount(
   const username =
     input.username && input.username.trim() !== "" ? checkUsername(input.username) : null;
   const profiles = sortProfiles(input.profiles);
-  if (profiles.length === 0) throw new DomainError("NO_PROFILE", "Coche au moins un profil.");
   return withAudit(db, actor, async (tx, audit) => {
     if (await tx.user.findUnique({ where: { email }, select: { id: true } })) {
       throw new DomainError("EMAIL_TAKEN", "Un compte existe déjà avec cette adresse e-mail.");
@@ -169,7 +185,7 @@ export async function createAccount(
   });
 }
 
-/** Replaces the profiles of an account, with the TOPAZE guards. */
+/** Replaces the functions of an account; none at all is allowed. */
 export async function setProfiles(
   db: DbOrTx,
   actor: AuditActor,
@@ -177,18 +193,8 @@ export async function setProfiles(
 ): Promise<AccountRow> {
   const profiles = sortProfiles(input.profiles);
   return withAudit(db, actor, async (tx, audit) => {
-    await lockTopaze(tx);
+    await lockAccounts(tx);
     const before = await loadAccount(tx, input.userId);
-    const losesTopaze = before.profiles.includes("TOPAZE") && !profiles.includes("TOPAZE");
-    if (losesTopaze && actor.userId === input.userId) {
-      throw new DomainError(
-        "SELF_TOPAZE_REMOVAL",
-        "Tu ne peux pas retirer ton propre profil TOPAZE.",
-      );
-    }
-    if (losesTopaze && before.active && (await otherActiveTopaze(tx, input.userId)) === 0) {
-      throw new DomainError("LAST_TOPAZE", "Impossible : c'est le dernier compte TOPAZE actif.");
-    }
     await tx.userProfile.deleteMany({
       where: { userId: input.userId, profile: { notIn: profiles } },
     });
@@ -208,28 +214,28 @@ export async function setProfiles(
   });
 }
 
-/** Deactivates (and signs out) or reactivates an account, with the TOPAZE guards. */
+/** Deactivates (and signs out) or reactivates an account. The last active one stays. */
 export async function setActive(
   db: DbOrTx,
   actor: AuditActor,
   input: { userId: string; active: boolean },
 ): Promise<AccountRow> {
   return withAudit(db, actor, async (tx, audit) => {
-    await lockTopaze(tx);
+    await lockAccounts(tx);
     const before = await loadAccount(tx, input.userId);
     if (before.active === input.active) return before;
     if (!input.active) {
       if (actor.userId === input.userId) {
         throw new DomainError("SELF_DEACTIVATION", "Tu ne peux pas désactiver ton propre compte.");
       }
-      if (before.profiles.includes("TOPAZE") && (await otherActiveTopaze(tx, input.userId)) === 0) {
-        throw new DomainError("LAST_TOPAZE", "Impossible : c'est le dernier compte TOPAZE actif.");
+      if ((await otherActiveAccounts(tx, input.userId)) === 0) {
+        throw new DomainError("LAST_ACTIVE_ACCOUNT", "Impossible : c'est le dernier compte actif.");
       }
       // Technical rows: deleting them signs the account out everywhere, now.
       await tx.session.deleteMany({ where: { userId: input.userId } });
       // « À faire »: her assignments go, her projects keep an OWNER (step 16).
-      await releaseTodosOfUser(tx, audit, input.userId);
-    }
+      await releaseTodosOfUser(tx, audit, actor, input.userId);
+    } else await returnTodosToAuthor(tx, audit, input.userId);
     await tx.user.update({
       where: { id: input.userId },
       data: { active: input.active, updatedById: actor.userId },
@@ -240,8 +246,9 @@ export async function setActive(
 }
 
 /**
- * `pnpm admin:grant`: creates the account if needed, sets exactly these
- * profiles and activates it. Same guards as the screen.
+ * `pnpm admin:grant`: creates the account if needed, activates it and sets
+ * exactly these functions. None given: an existing account keeps its own (it
+ * is the rescue command). Same guards as the screen.
  */
 export async function grantAccount(
   db: DbOrTx,
@@ -261,9 +268,8 @@ export async function grantAccount(
       created: true,
     };
   }
-  if (input.profiles.length === 0)
-    throw new DomainError("NO_PROFILE", "Indique au moins un profil.");
-  await setActive(db, actor, { userId: existing.id, active: true });
+  const account = await setActive(db, actor, { userId: existing.id, active: true });
+  if (input.profiles.length === 0) return { account, created: false };
   return {
     account: await setProfiles(db, actor, { userId: existing.id, profiles: input.profiles }),
     created: false,
@@ -284,7 +290,7 @@ export async function revokeAccount(
   return setActive(db, actor, { userId: existing.id, active: false });
 }
 
-/** Names of the accounts, for the filters of the logs (step 14, TOPAZE). */
+/** Names of the accounts, for the filters of the logs (step 14). */
 export async function listUserNames(
   db: DbOrTx,
   actor: Actor,

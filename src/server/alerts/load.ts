@@ -1,9 +1,11 @@
 import { Prisma } from "@/generated/prisma/client";
+import type { Profile } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
 import { ALERT_TOPIC_ACTION, type AlertTopic } from "../policy/alerts";
 import { can, canSome } from "../policy/can";
+import { concernsActor, concernsSql, staffedProfiles, type PersonTopic } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
 import { alertSensitiveFacts } from "../sensitive";
@@ -20,21 +22,24 @@ import {
 
 /**
  * Alert engine, loading part (step 12). Everything is loaded in a fixed number
- * of grouped queries (no N+1), then evaluated by the pure rules. Visibility:
- * an alert is kept when its topic's action (`policy/alerts.ts`) is allowed on
- * the person, decided **in SQL** by `visibleSql()`.
+ * of grouped queries (no N+1), then evaluated by the pure rules. An alert is
+ * kept when its topic's action (`policy/alerts.ts`) is allowed on the person
+ * and, for « Pour moi », when it concerns the actor (`policy/concern.ts`):
+ * both decided **in SQL**.
  */
 
 export interface LoadedAlert extends Alert {
-  /** Owner of the person's latest candidacy (« responsable » filter). */
+  /** Owner of the person's open candidacy, or of the latest one (« responsable » filter). */
   ownerId: string | null;
 }
 
-const PERSON_TOPICS: readonly Exclude<AlertTopic, "reference">[] = [
-  "training",
-  "integration",
-  "admin",
-];
+/**
+ * `mine` (« Pour moi »): what the actor's functions follow, the integration of
+ * the candidates she is in charge of, and what nobody follows. `all` (« Toutes »): every alert, the same for everybody.
+ */
+export type AlertScope = "mine" | "all";
+
+const PERSON_TOPICS: readonly PersonTopic[] = ["training", "integration", "admin"];
 
 async function alertConfig(db: DbOrTx, day: Date): Promise<AlertConfig> {
   const [numeric, auto] = await Promise.all([numericSettings(db), automationSettings(db)]);
@@ -154,8 +159,8 @@ export async function loadAlertPeople(
   const people = persons.map((p): AlertPerson => {
     const facts = sensitive.get(p.id);
     const personCandidacies = candidaciesBy.get(p.id) ?? [];
-    owners.set(p.id, personCandidacies[0]?.ownerId ?? null);
     const open = personCandidacies.find((c) => c.closedAt === null);
+    owners.set(p.id, (open ?? personCandidacies[0])?.ownerId ?? null);
     return {
       ...p,
       regularMinorSupervisor: p.regularMinorSupervisor === true,
@@ -181,63 +186,76 @@ export async function loadAlertPeople(
 }
 
 /** People an alert may concern: present ones, and those who left with a passed purge date. */
-function concernedSql(day: Date): Prisma.Sql {
+function alertableSql(day: Date): Prisma.Sql {
   return Prisma.sql`p.archived_at IS NULL AND (
     p.status IN ('CANDIDATE'::"PersonStatus", 'ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus", 'SUSPENDED'::"PersonStatus")
     OR (p.status = 'LEFT'::"PersonStatus" AND p.purge_eligible_at <= ${day}::date)
   )`;
 }
 
-/** For each person topic the actor may see, the ids of the visible people (SQL). */
-async function visibleByTopic(
+/** For each person topic the actor may see, the ids of the people to check (SQL). */
+async function peopleByTopic(
   db: DbOrTx,
   actor: Actor,
   ctx: VisibilityContext,
   only: readonly string[] | null,
+  /** Functions held, for « Pour moi »; null for « Toutes ». */
+  staffed: ReadonlySet<Profile> | null,
 ): Promise<Map<AlertTopic, Set<string>>> {
   const result = new Map<AlertTopic, Set<string>>();
   const restrict = only === null ? Prisma.empty : Prisma.sql`AND p.id = ANY(${[...only]}::text[])`;
   for (const topic of PERSON_TOPICS) {
     const action = ALERT_TOPIC_ACTION[topic];
     if (!canSome(actor, action)) continue;
+    const mine = staffed
+      ? Prisma.sql`AND ${concernsSql(actor, topic, staffed, ctx)}`
+      : Prisma.empty;
     const rows = await db.$queryRaw<{ id: string }[]>`
       SELECT p.id FROM persons p
-      WHERE ${visibleSql(actor, action, ctx)} AND ${concernedSql(ctx.day)} ${restrict}`;
+      WHERE ${visibleSql(actor, action, ctx)} AND ${alertableSql(ctx.day)} ${mine} ${restrict}`;
     result.set(topic, new Set(rows.map((r) => r.id)));
   }
   return result;
 }
 
 /**
- * Alerts the actor may see, sorted by priority. `personIds` restricts the
- * computation to some people (directory page, person header) and leaves out
- * the reference list alerts.
+ * Alerts for the actor in a scope, sorted by priority. `personIds` restricts
+ * the computation to some people (directory page, person header) and leaves
+ * out the reference list alerts.
  */
 export async function alertsFor(
   db: DbOrTx,
   actor: Actor,
-  options: { day?: Date; personIds?: readonly string[] } = {},
+  options: { day?: Date; personIds?: readonly string[]; scope: AlertScope },
 ): Promise<LoadedAlert[]> {
   const day = options.day ?? toParisDay();
   const only = options.personIds ?? null;
   if (only !== null && only.length === 0) return [];
-  const [config, numeric] = await Promise.all([alertConfig(db, day), numericSettings(db)]);
+  const [config, numeric, staffed] = await Promise.all([
+    alertConfig(db, day),
+    numericSettings(db),
+    options.scope === "mine" ? staffedProfiles(db) : null,
+  ]);
   const ctx: VisibilityContext = { day, newVolunteerMonths: numeric.newVolunteerMonths };
-  const visible = await visibleByTopic(db, actor, ctx, only);
+  const kept = await peopleByTopic(db, actor, ctx, only, staffed);
   const ids = new Set<string>();
-  for (const set of visible.values()) for (const id of set) ids.add(id);
+  for (const set of kept.values()) for (const id of set) ids.add(id);
   const references = await loadAlertReferences(db);
   const { people, owners } = await loadAlertPeople(db, [...ids], day);
 
   const alerts: LoadedAlert[] = [];
   for (const person of people) {
     for (const alert of personAlerts(person, references, config)) {
-      if (visible.get(alert.topic)?.has(person.id)) {
+      if (kept.get(alert.topic)?.has(person.id)) {
         alerts.push({ ...alert, ownerId: owners.get(person.id) ?? null });
       }
     }
   }
-  if (only === null && can(actor, ALERT_TOPIC_ACTION.reference).allowed) {
+  if (
+    only === null &&
+    can(actor, ALERT_TOPIC_ACTION.reference).allowed &&
+    (staffed === null || concernsActor(actor, "reference", null, staffed))
+  ) {
     for (const alert of referenceAlerts(references.values(), config)) {
       alerts.push({ ...alert, ownerId: null });
     }
@@ -245,7 +263,7 @@ export async function alertsFor(
   return sortAlerts(alerts) as LoadedAlert[];
 }
 
-/** Number of visible alerts per person (directory badge, person header). */
+/** Number of alerts per person, whoever follows them (directory badge, person header). */
 export async function alertCounts(
   db: DbOrTx,
   actor: Actor,
@@ -253,7 +271,11 @@ export async function alertCounts(
   day?: Date,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
-  const alerts = await alertsFor(db, actor, { personIds, ...(day ? { day } : {}) });
+  const alerts = await alertsFor(db, actor, {
+    personIds,
+    scope: "all",
+    ...(day ? { day } : {}),
+  });
   for (const a of alerts) {
     if (a.personId) counts.set(a.personId, (counts.get(a.personId) ?? 0) + 1);
   }

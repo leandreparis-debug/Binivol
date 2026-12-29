@@ -2,14 +2,14 @@ import type { Profile } from "@/generated/prisma/enums";
 import type { PolicyAction } from "@/lib/actions";
 import { POLICY_ACTION_LABELS } from "@/lib/labels";
 import {
-  CONDITION_LABELS,
-  CONDITION_ORDER,
+  ALL_PROFILES,
+  ANY,
   MATRIX,
   PROFILE_PERIMETER,
   type ActionRule,
-  type Condition,
+  type Grant,
 } from "./matrix";
-import type { Actor, PersonFacts, PolicyDecision, PolicyResource } from "./types";
+import type { Actor, PersonFacts, PolicyDecision, PolicyResource, TodoFacts } from "./types";
 
 /**
  * True when the person « relève » of the profile:
@@ -17,7 +17,9 @@ import type { Actor, PersonFacts, PolicyDecision, PolicyResource } from "./types
  * - DIAMANT: the person is in the DIAMANT scope (candidates included);
  * - ACTION, LASER, FORMAT_GP: the person is not a candidate and her perimeters
  *   contain the profile's perimeter;
- * - TOPAZE and FORMAT: nobody relève of them (they have global rights instead).
+ * - TOPAZE and FORMAT: nobody relève of them (they follow everybody).
+ *
+ * It gives no right: it tells whose work the person is.
  */
 export function relevesOf(person: PersonFacts, profile: Profile): boolean {
   if (person.archived) return false;
@@ -33,67 +35,58 @@ export function profilesInCharge(person: PersonFacts): Profile[] {
 }
 
 /**
- * « À faire » (step 16): the actor takes part in the task (author, active
- * assignee, active member of its project) or, for a project, is an active
- * member. Without task nor project: her own list, always.
+ * A private task: without project and without any active assignee other than
+ * its author. Only its author sees it, on every screen.
  */
-export function isTodoParticipant(userId: string | undefined, resource?: PolicyResource): boolean {
-  if (!userId) return false;
-  const todo = resource?.todo;
-  if (todo) {
-    return (
-      todo.ownerId === userId ||
-      todo.assigneeIds.includes(userId) ||
-      todo.projectMemberIds.includes(userId)
-    );
-  }
-  if (resource?.project) return resource.project.memberIds.includes(userId);
-  return true;
+export function isPrivateTodo(todo: TodoFacts): boolean {
+  return !todo.hasProject && todo.assigneeIds.every((id) => id === todo.ownerId);
 }
 
-/** The actor may edit, reassign or archive the task: its author, or an OWNER of its project. */
-export function isTodoManager(userId: string | undefined, resource?: PolicyResource): boolean {
-  const todo = resource?.todo;
-  if (!userId || !todo) return false;
-  return todo.ownerId === userId || todo.projectOwnerIds.includes(userId);
+type PolicyActor = Pick<Actor, "profiles"> & { userId?: string };
+
+/** The grant is for this actor: ANY, or one of her profiles. */
+export function grantConcerns(grant: Grant, actor: Pick<Actor, "profiles">): boolean {
+  return grant.profiles === ANY || grant.profiles.some((p) => actor.profiles.has(p));
 }
 
 function conditionHolds(
-  condition: Condition,
-  profile: Profile,
+  grant: Grant,
+  actor: PolicyActor,
   resource: PolicyResource | undefined,
-  userId: string | undefined,
 ): boolean {
-  const person = resource?.person;
-  switch (condition) {
+  switch (grant.when) {
     case "always":
       return true;
-    case "notArchived":
-      return person !== undefined && !person.archived;
-    case "notArchivedNotCandidate":
-      return person !== undefined && !person.archived && person.status !== "CANDIDATE";
-    case "inScope":
-      return person !== undefined && relevesOf(person, profile);
-    case "managedFunctionInScope":
-      return (
-        person !== undefined &&
-        resource?.function !== undefined &&
-        resource.function.managedBy.includes(profile) &&
-        relevesOf(person, profile)
-      );
-    case "todoParticipant":
-      return isTodoParticipant(userId, resource);
-    case "todoManager":
-      return isTodoManager(userId, resource);
-    case "projectOwner":
-      return userId !== undefined && (resource?.project?.ownerIds.includes(userId) ?? false);
+    case "inScope": {
+      const person = resource?.person;
+      if (!person) return false;
+      const profiles = grant.profiles === ANY ? ALL_PROFILES : grant.profiles;
+      return profiles.some((p) => actor.profiles.has(p) && relevesOf(person, p));
+    }
+    case "todoShared": {
+      if (!actor.userId) return false;
+      const todo = resource?.todo;
+      return !todo || !isPrivateTodo(todo) || todo.ownerId === actor.userId;
+    }
   }
+}
+
+/**
+ * Applies one rule: true as soon as one grant holds. `can()` calls it with the
+ * rule of the matrix; exported so that a test proves a restriction still works.
+ */
+export function evaluate(rule: ActionRule, actor: PolicyActor, resource?: PolicyResource): boolean {
+  if (missingResource(rule, resource)) return false;
+  return rule.grants.some(
+    (grant) => grantConcerns(grant, actor) && conditionHolds(grant, actor, resource),
+  );
 }
 
 function missingResource(rule: ActionRule, resource: PolicyResource | undefined): string | null {
   if (rule.target === "none") return null;
-  // A task rule without a task applies to one's own list; `todoManager` checks the task itself.
-  if (rule.target === "todo") return null;
+  // Without a task: one's own list.
+  if (rule.target === "todoOrList") return null;
+  if (rule.target === "todo") return resource?.todo ? null : "Tâche non précisée.";
   if (rule.target === "todoProject") return resource?.project ? null : "Projet non précisé.";
   if (!resource?.person) return "Personne non précisée.";
   if (rule.target === "personAndFunction" && !resource.function) return "Fonction non précisée.";
@@ -102,13 +95,14 @@ function missingResource(rule: ActionRule, resource: PolicyResource | undefined)
 
 /**
  * The access policy. **Pure**: it never reads the database, every fact it
- * needs is passed in. Profiles add up: the actor is allowed as soon as one
- * of her profiles is. The « À faire » rules also need the actor's `userId`.
+ * needs is passed in. Every active account has the same rights (`MATRIX`); an
+ * unknown or deactivated account never gets an `Actor` (`loadActor`). The
+ * « À faire » rules also need the actor's `userId`.
  *
  * @example can(actor, "person.sensitive.read", { person: facts })
  */
 export function can(
-  actor: Pick<Actor, "profiles"> & { userId?: string },
+  actor: PolicyActor,
   action: PolicyAction,
   resource?: PolicyResource,
 ): PolicyDecision {
@@ -116,51 +110,28 @@ export function can(
   const label = POLICY_ACTION_LABELS[action];
   const missing = missingResource(rule, resource);
   if (missing) return { allowed: false, reason: `${label} : ${missing}` };
-
-  for (const grant of rule.grants) {
-    for (const profile of grant.profiles) {
-      if (
-        actor.profiles.has(profile) &&
-        conditionHolds(grant.when, profile, resource, actor.userId)
-      ) {
-        return { allowed: true, reason: `${label} : autorisé par le profil ${profile}.` };
-      }
-    }
+  if (evaluate(rule, actor, resource)) return { allowed: true, reason: `${label} : autorisé.` };
+  if (actor.userId && resource?.todo && isPrivateTodo(resource.todo)) {
+    return { allowed: false, reason: `${label} : Tâche privée de son auteur.` };
   }
-  if (resource?.person?.archived && !actor.profiles.has("TOPAZE")) {
-    return { allowed: false, reason: `${label} : personne archivée, réservé à TOPAZE.` };
-  }
-  return { allowed: false, reason: `${label} : aucun de tes profils ne le permet.` };
+  return { allowed: false, reason: `${label} : non autorisé.` };
 }
 
 /**
- * True when at least one profile of the actor holds the action for *some*
- * resource (whatever the condition). Used for menus, page entry and `/moi`;
- * the final check on a given person is always `can()`.
+ * True when the actor holds the action for *some* resource (whatever the
+ * condition). Used for menus, page entry and `/moi`; the final check on a
+ * given person is always `can()`.
  */
 export function canSome(actor: Pick<Actor, "profiles">, action: PolicyAction): boolean {
-  return MATRIX[action].grants.some((grant) => grant.profiles.some((p) => actor.profiles.has(p)));
-}
-
-/** The most permissive condition under which a profile holds an action, or null. */
-export function conditionFor(action: PolicyAction, profile: Profile): Condition | null {
-  const conditions = MATRIX[action].grants
-    .filter((grant) => grant.profiles.includes(profile))
-    .map((grant) => grant.when);
-  return CONDITION_ORDER.find((c) => conditions.includes(c)) ?? null;
-}
-
-/** French wording of `conditionFor`, « — » when the profile never holds the action. */
-export function describeGrant(action: PolicyAction, profile: Profile): string {
-  const condition = conditionFor(action, profile);
-  return condition ? CONDITION_LABELS[condition] : "—";
+  const rule: ActionRule = MATRIX[action];
+  return rule.grants.some((grant) => grantConcerns(grant, actor));
 }
 
 /**
  * How much of the person page the actor may open:
  * - `full`: `person.full.read` (every tab the other rights allow);
- * - `trainings`: `training.read` without `person.full.read` (FORMAT): a header
- *   reduced to the directory fields and the Formations tab only;
+ * - `trainings`: `training.read` without `person.full.read` (nobody today): a
+ *   header reduced to the directory fields and the Formations tab only;
  * - `null`: no person page (403, or 404 when the directory hides the person).
  */
 export type PersonPageAccess = "full" | "trainings" | null;
@@ -187,7 +158,7 @@ export class ForbiddenError extends Error {
 
 /** Like `can()`, but throws a `ForbiddenError` on refusal. */
 export function authorize(
-  actor: Pick<Actor, "profiles"> & { userId?: string },
+  actor: PolicyActor,
   action: PolicyAction,
   resource?: PolicyResource,
 ): void {

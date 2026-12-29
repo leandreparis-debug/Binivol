@@ -23,7 +23,7 @@ type LinkState =
     };
 
 const INVALID_TEXT =
-  "Ce lien n'est plus valable : il a déjà servi, il a expiré ou il a été remplacé par un plus récent. Demandes-en un nouveau au DLUS.";
+  "Ce lien n'est plus valable : il a déjà servi, il a expiré ou il a été remplacé par un plus récent. Demandes-en un nouveau à un responsable.";
 
 /**
  * Reads the token from the fragment and removes it from the address bar and

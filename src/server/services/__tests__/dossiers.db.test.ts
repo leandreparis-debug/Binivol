@@ -10,8 +10,10 @@ import {
   saveDraft,
   submitDraft,
 } from "@/server/dossier/store";
-import { hashDossierToken } from "@/server/dossier/token";
+import { accessLinkUrl } from "@/server/auth/credentials";
+import { dossierLinkUrl, hashDossierToken, newDossierToken } from "@/server/dossier/token";
 import { logMail, openMail } from "@/server/mail";
+import { accessLinkMail, dossierLinkMail } from "@/server/mail/templates";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { createCandidate } from "@/server/services/candidacies";
@@ -394,7 +396,11 @@ describe("draft, submission and review", () => {
     });
     expect(row("firstName")).toMatchObject({ defaultChecked: false, differs: true });
     expect(row("nivol")).toMatchObject({ reportable: false, proposed: "00099881111A" });
-    await expect(readDossierForReview(db, who("action"), c.personId, facts)).rejects.toThrow();
+    // The same review for another function, journaled as well.
+    expect(await readDossierForReview(db, who("action"), c.personId, facts)).toEqual(review);
+    expect(await db.accessLog.count({ where: { personId: c.personId, context: "dossier" } })).toBe(
+      logs + 2,
+    );
 
     await applyDossier(db, who("diamant"), {
       personId: c.personId,
@@ -471,10 +477,62 @@ describe("draft, submission and review", () => {
 });
 
 describe("mail log (/admin/courriels)", () => {
-  it("is TOPAZE only, and decrypts the kept e-mails", async () => {
+  it("decrypts the kept e-mails, for every account", async () => {
     await logMail(db, null).send({ to: "lu@exemple.test", subject: "Sujet", text: "Corps fictif" });
     const mails = await listOutboundMails(db, who("topaze"));
     expect(mails[0]).toMatchObject({ to: "lu@exemple.test", text: "Corps fictif" });
-    await expect(listOutboundMails(db, who("diamant"))).rejects.toThrow();
+    expect(await listOutboundMails(db, who("diamant"))).toEqual(mails);
+  });
+
+  it("hides the personal links outside the demo mode, and only them", async () => {
+    const { token } = newDossierToken();
+    const expiresAt = new Date("2026-11-20T00:00:00Z");
+    const base = { ulName: "UL fictive", expiresAt };
+    const links = [
+      dossierLinkMail({
+        ...base,
+        firstName: "Lu",
+        url: dossierLinkUrl("https://binivole.exemple.org", token),
+      }),
+      ...(["INVITE", "RESET"] as const).map((purpose) =>
+        accessLinkMail({
+          ...base,
+          name: "Lu",
+          purpose,
+          url: accessLinkUrl("https://binivole.exemple.org", token),
+        }),
+      ),
+    ];
+    for (const mail of links) await logMail(db, null).send({ to: "lu@exemple.test", ...mail });
+    await logMail(db, null).send({
+      to: "lu@exemple.test",
+      subject: "Sans jeton",
+      text: "Pour corriger : https://binivole.exemple.org/alertes",
+    });
+
+    const texts = async (demo: boolean) =>
+      (await listOutboundMails(db, who("topaze"), { demo, limit: 4 })).map((m) => m.text ?? "");
+    const hidden = await texts(false);
+    expect(hidden).toContain("Pour corriger : https://binivole.exemple.org/alertes");
+    expect(hidden.filter((t) => t.includes("\nlien masqué\n"))).toHaveLength(3);
+    expect(hidden.join("\n")).not.toContain(token);
+    expect((await texts(true)).filter((t) => t.includes(`#${token}`))).toHaveLength(3);
+  });
+
+  it("each opening is written in the access log, with its author", async () => {
+    const count = () => db.accessLog.count({ where: { userId: who("diamant").userId } });
+    const before = await count();
+    const mails = await listOutboundMails(db, who("diamant"));
+    expect(await count()).toBe(before + 1);
+    expect(
+      await db.accessLog.findFirstOrThrow({
+        where: { userId: who("diamant").userId },
+        orderBy: { at: "desc" },
+      }),
+    ).toMatchObject({
+      personId: null,
+      scope: "SENSITIVE_VIEW",
+      context: `courriels:${String(mails.length)} messages`,
+    });
   });
 });

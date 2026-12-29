@@ -4,18 +4,18 @@ Outil de gestion des bénévoles de l'**unité locale de Versailles de la Croix-
 Il suit toute la vie d'un bénévole : candidature, intégration (dossier signé en ligne, création
 du compte Gaia, attribution du NIVOL), formations, nominations, points de suivi, départ.
 
-Les utilisateurs sont les six profils de responsables (TOPAZE, ACTION, LASER, FORMAT, FORMAT GP,
-DIAMANT). **Les bénévoles n'ont pas de compte.** Les candidats remplissent leur dossier depuis
+Les utilisateurs sont les responsables de l'unité. Tout compte actif a les mêmes droits ; six
+fonctions (TOPAZE, ACTION, LASER, FORMAT, FORMAT GP, DIAMANT) répartissent les alertes et les rappels. **Les bénévoles n'ont pas de compte.** Les candidats remplissent leur dossier depuis
 un lien sécurisé, sur téléphone.
 
 > **V1 (étapes 1 à 15)** : candidatures et intégration (dossier signé en ligne, assistant Gaia),
 > annuaire et fiche, formations, compétences et nominations, points de suivi, parrainage, B3,
-> pauses et départs, alertes et rappels (tâche quotidienne), tableaux de bord par profil,
+> pauses et départs, alertes et rappels (tâche quotidienne), tableaux de bord par fonction,
 > matrice et exports, RGPD (purge, export d'une personne, journaux), paramètres, sauvegardes
 > chiffrées. Aucune donnée réelle n'est présente dans ce dépôt : tout ce qui est affiché est
 > synthétique et marqué « Données fictives ».
 
-**Où lire quoi** : guides par profil `docs/guides/` (aussi sur `/aide`), mise en service
+**Où lire quoi** : guides par fonction `docs/guides/` (aussi sur `/aide`), mise en service
 `docs/mise-en-service.md`, droits `docs/permissions.md`, décisions `docs/decisions.md`, RGPD
 `docs/rgpd.md`, tâches planifiées `docs/taches.md`, sauvegardes `docs/sauvegarde.md`, audits
 `docs/audit-securite.md` et `docs/audit-accessibilite.md`.
@@ -46,8 +46,8 @@ une invitation par lien (ADR-070) ; le guide complet est dans `docs/auth.md`, le
 `docs/permissions.md`.
 
 - **En local, comptes de démonstration** : mets `AUTH_DEMO_LOGIN=true` et un `AUTH_SECRET` dans `.env`. La
-  page `/connexion` liste les 7 comptes fictifs `@binivol.test` du seed (un par profil, plus
-  un compte FORMAT + DIAMANT). Interdit sur Vercel : le serveur refuse de démarrer.
+  page `/connexion` liste les 8 comptes fictifs `@binivol.test` du seed (un par fonction,
+  un compte FORMAT + DIAMANT, un compte sans fonction). Interdit sur Vercel : le serveur refuse de démarrer.
 - **Premier compte TOPAZE** : la commande crée le compte et affiche un lien d'invitation à
   usage unique (`APP_URL` ou `AUTH_URL` requise), où la personne choisit son mot de passe :
 
@@ -55,8 +55,8 @@ une invitation par lien (ADR-070) ; le guide complet est dans `docs/auth.md`, le
   pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom"
   ```
 
-  `pnpm admin:revoke <email>` désactive un compte. Ensuite, TOPAZE invite les autres
-  responsables et leur émet de nouveaux liens dans l'app (`/admin/comptes`).
+  `pnpm admin:revoke <email>` désactive un compte. Ensuite, un responsable invite les
+  autres et leur émet de nouveaux liens dans l'app (`/admin/comptes`).
 
 ## Commandes
 
@@ -87,7 +87,7 @@ une invitation par lien (ADR-070) ; le guide complet est dans `docs/auth.md`, le
 | `pnpm import:classeur`   | Import de l'ancien classeur (`<fichier.xlsx> [--dry-run]`), voir `docs/import.md` |
 | `pnpm fixtures:classeur` | Régénère les classeurs fictifs de `tests/fixtures/`                               |
 | `pnpm db:studio`         | Prisma Studio, pour parcourir les tables                                          |
-| `pnpm admin:grant`       | Crée ou modifie un compte responsable (`<email> <PROFIL...>`)                     |
+| `pnpm admin:grant`       | Crée ou modifie un compte responsable (`<email> [FONCTION...]`)                   |
 | `pnpm admin:revoke`      | Désactive un compte responsable (`<email>`)                                       |
 | `pnpm docs:permissions`  | Régénère `docs/permissions.md` depuis la matrice des droits                       |
 
@@ -120,7 +120,7 @@ un cookie de 2 h), DIAMANT le relit puis reporte les champs choisis dans la fich
 `docs/dossier.md`. Il signe ensuite les trois documents officiels (tracé ou nom saisi, depuis le
 lien du dossier, sans code), un responsable contresigne la charte, et Binivole remplit, aplatit, range et envoie
 les PDF, avec une preuve de signature : `docs/signature.md`. Les e-mails passent par `MailService` : pilote `log` par défaut (rien ne part,
-les messages chiffrés se lisent dans **Administration › Courriels**), `smtp` pour un envoi réel
+les messages chiffrés se lisent dans **Administration**, **E-mails envoyés**), `smtp` pour un envoi réel
 (`docs/mail.md`).
 
 ## Base de données

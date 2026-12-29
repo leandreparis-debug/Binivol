@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
-import { todosForGdprExport } from "./todos";
+import { GDPR_PRIVATE_TODOS_NOTICE, todosForGdprExport } from "./todos";
 import { formatDate, formatDateTime, toParisDay } from "@/lib/dates";
 import {
   CANDIDACY_STAGE_LABELS,
@@ -20,9 +20,10 @@ import { createZip, type ZipEntry } from "../zip";
 
 /**
  * Export of all the data of a person (step 14, right of access and
- * portability, TOPAZE only): a ZIP with `donnees.json` (everything,
+ * portability, `person.gdprExport`): a ZIP with `donnees.json` (everything,
  * sensitive data included, structured and commented), `resume.pdf` (readable,
- * in French) and her stored documents. Every read is journaled (« export
+ * in French) and her stored documents. The private tasks of the other
+ * responsibles are left out, and the export always says so. Every read is journaled (« export
  * RGPD »). Without a storage (demo), the archive lists the missing files.
  */
 
@@ -114,7 +115,7 @@ export async function gdprExport(
   });
   const sensitive = await readPersonSensitive(db, actor, personId, "export RGPD");
   const dossiers = await dossiersForGdprExport(db, actor, personId);
-  const todos = await todosForGdprExport(db, personId);
+  const todos = await todosForGdprExport(db, actor, personId);
   const documents = await listPersonDocuments(db, actor, personId, facts);
 
   const files: ZipEntry[] = [];
@@ -235,7 +236,7 @@ export async function gdprExport(
         fin: iso(m.endDate),
       })),
     ],
-    taches_liees: todos,
+    taches_liees: { _commentaire: GDPR_PRIVATE_TODOS_NOTICE, taches: todos },
     dossiers_en_ligne: dossiers.map((d) => ({
       statut: d.status,
       envoye_le: d.submittedAt?.toISOString() ?? null,
@@ -265,6 +266,7 @@ export async function gdprExport(
       lines: [
         `Exporté le ${formatDateTime(now)} par ${actor.name}.`,
         "Le fichier donnees.json contient l'ensemble des données, ce résumé les principales.",
+        GDPR_PRIVATE_TODOS_NOTICE,
       ],
     },
     {

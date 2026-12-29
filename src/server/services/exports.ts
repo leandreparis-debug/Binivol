@@ -1,11 +1,13 @@
 import type { ReferenceCategory } from "@/generated/prisma/enums";
 import { csvFileName, toCsv } from "@/lib/csv";
-import { toParisDay } from "@/lib/dates";
+import { formatDateTime, toParisDay } from "@/lib/dates";
 import { PERSON_STATUS_LABELS } from "@/lib/labels";
 import { loadAlertPeople, loadAlertReferences } from "../alerts/load";
 import { statesOf } from "../alerts/rules";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
+import { getImportRun } from "../import/history";
+import { reportToCsv } from "../import/report";
 import { authorize } from "../policy/can";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
@@ -86,6 +88,25 @@ export async function prefectureExport(
   ]);
   await logExport(db, actor, "prefecture", rows.length);
   return { fileName: csvFileName("prefecture", day), csv, rows: rows.length };
+}
+
+/** The stored report of an import (/admin/import), or null when there is none. */
+export async function importReportExport(
+  db: DbOrTx,
+  actor: Actor,
+  runId: string,
+): Promise<CsvExport | null> {
+  authorize(actor, "import.run");
+  const run = await getImportRun(db, runId);
+  if (!run?.parsedReport) return null;
+  const csv = reportToCsv(run.parsedReport, {
+    date: formatDateTime(run.startedAt),
+    author: run.actorLabel,
+  });
+  const rows = run.parsedReport.issues.length;
+  await logExport(db, actor, "rapport-import", rows);
+  const day = run.startedAt.toISOString().slice(0, 10);
+  return { fileName: `rapport-import-${day}-${run.id}.csv`, csv, rows };
 }
 
 /** The directory as filtered on screen, non-sensitive columns only. */

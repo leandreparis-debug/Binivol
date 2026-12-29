@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { KeyRound, UserPlus } from "lucide-react";
 import type { Profile } from "@/generated/prisma/enums";
 import { Button } from "@/components/ui/Button";
@@ -14,12 +14,16 @@ import { formatDateTime } from "@/lib/dates";
 import { PROFILE_LABELS } from "@/lib/labels";
 import { USERNAME_HINT } from "@/lib/username";
 import type { ActionResult } from "@/server/actions/defineAction";
+import { ConfirmButton } from "../../a-faire/ConfirmButton";
 import {
   inviteAccountAction,
   issueAccessLinkAction,
   setAccountActiveAction,
   updateProfilesAction,
 } from "./actions";
+
+const FUNCTIONS_HELP =
+  "Elles servent à répartir les alertes et les rappels. Dans Binivole, elles ne donnent aucun droit. Dans Binitenue, TOPAZE ouvre encore l'accès.";
 
 const PROFILES: Profile[] = ["TOPAZE", "ACTION", "LASER", "FORMAT", "FORMAT_GP", "DIAMANT"];
 
@@ -153,6 +157,18 @@ function NewAccountForm() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [issued, setIssued] = useState<{ link: IssuedLinkView; to: string } | null>(null);
   const legendId = useId();
+  const helpId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const withTopaze = profiles.includes("TOPAZE");
+  const invite = (
+    <Button
+      type={withTopaze ? "button" : "submit"}
+      loading={pending}
+      leftIcon={<UserPlus className="size-4" />}
+    >
+      Inviter
+    </Button>
+  );
   return (
     <Card>
       <CardHeader>
@@ -160,6 +176,7 @@ function NewAccountForm() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form
+          ref={form}
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -212,16 +229,27 @@ function NewAccountForm() {
               />
             </Field>
           </div>
-          <fieldset aria-labelledby={legendId}>
+          <fieldset aria-labelledby={legendId} aria-describedby={helpId}>
             <legend id={legendId} className="mb-1 text-small font-medium text-ink">
-              Profils
+              Fonctions
             </legend>
+            <p id={helpId} className="mb-1 text-small text-muted">
+              {FUNCTIONS_HELP}
+            </p>
             <ProfileChoices name="new-profiles" value={profiles} onChange={setProfiles} />
           </fieldset>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" loading={pending} leftIcon={<UserPlus className="size-4" />}>
-              Inviter
-            </Button>
+            {withTopaze ? (
+              <ConfirmButton
+                trigger={invite}
+                title="Inviter avec la fonction TOPAZE ?"
+                description="Cette personne pourra aussi ouvrir Binitenue, l'application des tenues."
+                confirmLabel="Inviter avec TOPAZE"
+                onConfirm={() => form.current?.requestSubmit()}
+              />
+            ) : (
+              invite
+            )}
             <FeedbackLine feedback={feedback} />
           </div>
         </form>
@@ -231,12 +259,42 @@ function NewAccountForm() {
   );
 }
 
-function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean }) {
+function AccountRow({
+  account,
+  isSelf,
+  helpId,
+}: {
+  account: AccountItem;
+  isSelf: boolean;
+  /** Id of the text that says what a function is, shown once above the list. */
+  helpId: string;
+}) {
   const { pending, feedback, run } = useAction();
   const [profiles, setProfiles] = useState<Profile[]>(account.profiles);
   const [issued, setIssued] = useState<IssuedLinkView | null>(null);
   const changed = [...profiles].sort().join() !== [...account.profiles].sort().join();
   const legendId = useId();
+  const hadTopaze = account.profiles.includes("TOPAZE");
+  const topazeChanges = profiles.includes("TOPAZE") !== hadTopaze;
+  const saveFunctions = () => {
+    run(() => updateProfilesAction({ userId: account.id, profiles }), "Fonctions enregistrées.");
+  };
+  const saveButton = (
+    <Button
+      variant="primary"
+      disabled={!changed}
+      loading={pending}
+      onClick={topazeChanges ? undefined : saveFunctions}
+    >
+      Enregistrer les fonctions
+    </Button>
+  );
+  const setActive = (active: boolean) => {
+    run(
+      () => setAccountActiveAction({ userId: account.id, active }),
+      active ? "Compte réactivé." : "Compte désactivé, ses sessions sont fermées.",
+    );
+  };
   return (
     <li
       className="flex flex-col gap-4 border-t border-line py-5 first:border-t-0 first:pt-0"
@@ -273,9 +331,9 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
           ))}
         </div>
       </div>
-      <fieldset aria-labelledby={legendId}>
+      <fieldset aria-labelledby={legendId} aria-describedby={helpId}>
         <legend id={legendId} className="mb-1 text-small font-medium text-ink">
-          Profils de {account.name}
+          Fonctions de {account.name}
         </legend>
         <ProfileChoices
           name={`profiles-${account.id}`}
@@ -285,31 +343,46 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
         />
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="primary"
-          disabled={!changed}
-          loading={pending}
-          onClick={() => {
-            run(
-              () => updateProfilesAction({ userId: account.id, profiles }),
-              "Profils enregistrés.",
-            );
-          }}
-        >
-          Enregistrer les profils
-        </Button>
-        <Button
-          variant="outline"
-          loading={pending}
-          onClick={() => {
-            run(
-              () => setAccountActiveAction({ userId: account.id, active: !account.active }),
-              account.active ? "Compte désactivé, ses sessions sont fermées." : "Compte réactivé.",
-            );
-          }}
-        >
-          {account.active ? "Désactiver" : "Réactiver"}
-        </Button>
+        {topazeChanges ? (
+          <ConfirmButton
+            trigger={saveButton}
+            title={hadTopaze ? "Retirer la fonction TOPAZE ?" : "Donner la fonction TOPAZE ?"}
+            description={
+              hadTopaze
+                ? `${account.name} ne pourra plus ouvrir Binitenue, l'application des tenues, sauf si une délégation lui a été donnée là-bas.`
+                : `${account.name} pourra aussi ouvrir Binitenue, l'application des tenues.`
+            }
+            confirmLabel={hadTopaze ? "Retirer TOPAZE" : "Donner TOPAZE"}
+            onConfirm={saveFunctions}
+          />
+        ) : (
+          saveButton
+        )}
+        {account.active ? (
+          <ConfirmButton
+            trigger={
+              <Button variant="outline" loading={pending}>
+                Désactiver
+              </Button>
+            }
+            title={`Désactiver le compte de ${account.name} ?`}
+            description="Son accès est coupé tout de suite. Les tâches qu'on lui a confiées reviennent à leurs auteurs. Réactiver le compte ne les lui rendra pas."
+            confirmLabel="Désactiver le compte"
+            onConfirm={() => {
+              setActive(false);
+            }}
+          />
+        ) : (
+          <Button
+            variant="outline"
+            loading={pending}
+            onClick={() => {
+              setActive(true);
+            }}
+          >
+            Réactiver
+          </Button>
+        )}
         {account.active && (
           <Button
             variant="outline"
@@ -339,7 +412,7 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
   );
 }
 
-/** Account management screen (TOPAZE). */
+/** Account management screen. */
 export function AccountsManager({
   accounts,
   currentUserId,
@@ -347,6 +420,7 @@ export function AccountsManager({
   accounts: AccountItem[];
   currentUserId: string;
 }) {
+  const helpId = useId();
   return (
     <div className="flex flex-col gap-4">
       <NewAccountForm />
@@ -354,8 +428,11 @@ export function AccountsManager({
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Comptes ({accounts.length})</CardTitle>
           <p className="text-small text-muted">
-            Un compte n'est jamais supprimé : on le désactive. Le dernier compte TOPAZE actif ne
-            peut être ni désactivé ni privé de TOPAZE.
+            Un compte n'est jamais supprimé : on le désactive. Le dernier compte actif ne peut pas
+            être désactivé.
+          </p>
+          <p className="text-small text-muted">
+            Coche les fonctions de chacun. <span id={helpId}>{FUNCTIONS_HELP}</span>
           </p>
         </CardHeader>
         <CardContent>
@@ -365,6 +442,7 @@ export function AccountsManager({
                 key={account.id}
                 account={account}
                 isSelf={account.id === currentUserId}
+                helpId={helpId}
               />
             ))}
           </ul>

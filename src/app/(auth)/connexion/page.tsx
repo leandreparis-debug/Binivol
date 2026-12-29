@@ -61,7 +61,7 @@ export default async function SignInPage({
         <PasswordSignInForm />
       </div>
       <p className="mt-3 text-small text-muted">
-        Mot de passe oublié ? Demande un nouveau lien au DLUS.
+        Mot de passe oublié ? Demande un nouveau lien à un responsable.
       </p>
 
       {demo && (

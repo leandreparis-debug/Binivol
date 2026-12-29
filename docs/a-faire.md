@@ -2,7 +2,7 @@
 
 Chaque responsable connecté a sa propre liste de travail. Il peut aussi mettre une tâche dans la
 liste d'un autre, la partager à plusieurs, ou monter un projet commun. Guide utilisateur :
-`docs/guides/a-faire.md` (affiché sur `/aide` pour tous les profils). Décision : ADR-067.
+`docs/guides/a-faire.md` (affiché sur `/aide` pour tout le monde). Décisions : ADR-067 et ADR-074.
 
 ## Modèle
 
@@ -14,28 +14,47 @@ la coche (`completed_by_id`). `position` est propre à chaque assigné (l'ordre 
 
 ## Droits (`src/server/policy/`)
 
-| Action                | Qui                                                                     |
-| --------------------- | ----------------------------------------------------------------------- |
-| `todo.read`           | l'auteur, un assigné actif, un membre actif du projet de la tâche       |
-| `todo.write`          | les mêmes : cocher, commenter, ajouter dans le projet, se retirer       |
-| `todo.manage`         | l'auteur, ou un OWNER actif du projet : modifier, réattribuer, archiver |
-| `todo.project.manage` | un OWNER actif du projet : membres, rôles, nom, archivage (≥ 1 OWNER)   |
+Une tâche est **privée** quand elle n'est dans aucun projet et n'est confiée à personne d'autre que
+son auteur (`isPrivateTodo`). Toute autre tâche est ouverte à tous les comptes actifs.
 
-- Les conditions (`todoParticipant`, `todoManager`, `projectOwner`) sont **relationnelles** et
-  identiques pour tous les profils : **TOPAZE n'a pas de passe-droit**.
+| Action                | Tâche privée    | Autre tâche, ou projet                                                    |
+| --------------------- | --------------- | ------------------------------------------------------------------------- |
+| `todo.read`           | son auteur seul | tout compte actif, commentaires compris                                   |
+| `todo.write`          | son auteur seul | tout compte actif : cocher, commenter, ajouter dans un projet, se retirer |
+| `todo.manage`         | son auteur seul | tout compte actif : modifier, réattribuer, archiver                       |
+| `todo.project.manage` | sans objet      | tout compte actif : membres, rôles, nom, archivage (≥ 1 OWNER)            |
+
+- La règle est la même avec toutes les fonctions, ou sans aucune. Pour les autres, une tâche privée
+  est **introuvable** : même réponse qu'une tâche qui n'existe pas.
 - `todoVisibleSql(userId)` (`visibility.ts`) est le miroir SQL de `todo.read`, testé contre
   `can()` sur le seed, compte par compte (`todos.db.test.ts`).
-- Confier / partager : uniquement à des responsables actifs ; dans un projet, à ses membres.
-- Rattacher une personne exige `person.directory.read` sur elle. À l'affichage, une personne
-  que le profil ne voit plus est remplacée par « Personne non accessible » ; le lien vers la
-  fiche n'apparaît qu'avec l'accès à la fiche (`personPageAccess`).
+- Une assignation retirée ne compte plus. Retirer le dernier assigné d'une tâche sans projet la rend
+  privée à son auteur : le panneau prévient avant l'enregistrement.
+- Confier ou partager : uniquement à des responsables actifs ; dans un projet, à ses membres.
+- Supprimer la tâche d'un autre, archiver un projet et retirer un membre demandent une
+  confirmation.
+- Rattacher une personne exige `person.directory.read` sur elle, que tout compte actif a. Si la
+  fiche n'est plus lisible, « Personne non accessible » la remplace.
 - Retirer un membre retire aussi ses assignations sur les tâches ouvertes du projet.
+- « Ce n'est pas pour moi » : l'auteur ne peut pas quitter sa tâche s'il est le dernier à l'avoir.
+- Le panneau n'envoie que les champs modifiés : un panneau resté ouvert n'efface pas la note d'un
+  collègue et ne sort pas la tâche de son projet.
+
+## Changements au même moment
+
+Un seul ordre de verrous pour toutes les écritures (`lockInOrder`, `todos.ts`) : les comptes qui
+peuvent recevoir une tâche, puis les projets, puis les tâches, chacun par id. Ensuite tout est relu
+avant de décider : membres, assignés, droits. Une tâche devenue privée entre-temps répond « Tâche
+introuvable. » ; une tâche qui vient de changer de projet demande de recommencer. Tests :
+`todosLocks.db.test.ts`.
 
 ## Journal d'audit
 
 Toutes les écritures passent par `withAudit`. `Todo.title`, `Todo.note`,
 `TodoComment.body` et `TodoProject.description` sont masqués (`SENSITIVE_FIELDS`) : le journal
-garde l'id, le champ modifié et la date, jamais le texte. Le nom d'un projet n'est pas masqué.
+garde l'id, le champ modifié et la date, jamais le texte. Le nom d'un projet n'est pas masqué. Les
+lignes d'une tâche privée y restent aussi : on voit qu'elle existe, son auteur, son échéance et la
+personne liée.
 
 ## Notifications (cloche, pas d'e-mail en V1)
 
@@ -53,10 +72,14 @@ Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique ri
 ## Cycle de vie
 
 - **Désactivation d'un compte** (`setActive`) : ses assignations sont retirées ; une tâche qui
-  n'a plus personne revient à son auteur ; les tâches qu'il avait confiées restent visibles de
+  n'a plus personne revient à son auteur, qui est prévenu (à celui qui désactive si l'auteur est
+  inactif) ; une tâche faite ou supprimée revient à son auteur sans notification, jamais à un
+  autre ; les tâches qu'il avait confiées restent visibles de
   leurs assignés ; s'il était le dernier OWNER d'un projet, le membre actif le plus ancien
-  devient OWNER (tracé dans l'audit).
-- **RGPD** : l'export d'une personne inclut `taches_liees` (titre, dates) ; la purge détache
+  devient OWNER (à ancienneté égale, le premier par id ; tracé dans l'audit).
+- **RGPD** : l'export d'une personne inclut `taches_liees` (titre, dates), sans les tâches
+  privées des autres responsables ; il le dit toujours, qu'il y en ait ou non,
+  et rappelle que personne ne voit celles d'un compte désactivé. La purge détache
   ses tâches (`person_id` à nul) sans les supprimer.
 - **Restauration** : une tâche ou un projet archivé se restaure pendant 30 jours.
 
@@ -67,7 +90,10 @@ Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique ri
 - Ajout rapide (`src/lib/todos.ts`, `parseQuickAdd`) : « aujourd'hui », « demain »,
   « après-demain », un jour de la semaine (le prochain, jamais aujourd'hui), « 12/11 » (cette
   année, ou la suivante si passée), « 12/11/2026 » ; `@Prénom` (ou `@prénom.nom`) ; `#projet`.
-  Tout est aussi choisissable par menus (« Options »).
+  Tout est aussi choisissable par menus (« Options »). Depuis la fiche d'une personne, l'envoi
+  attend qu'elle soit trouvée ; si elle ne l'est pas, l'écran le dit avant d'ajouter la tâche.
+- **Projets** : « Mes projets » (ceux dont on est membre), puis « Autres projets ».
 - Navigation : rubrique **Aujourd'hui** (onglets Ma liste, Confiées, Projets), avec le nombre de
   tâches en retard ou du jour ; sur **En bref** (`/`) : carte
-  « Mes tâches » ; fiche d'une personne : « Mes tâches liées » et « Ajouter une tâche ».
+  « Mes tâches » ; fiche d'une personne : « Tâches liées » (toutes, sauf les tâches privées des autres) et
+  « Ajouter une tâche ».

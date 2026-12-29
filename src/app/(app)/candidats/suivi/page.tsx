@@ -55,8 +55,8 @@ function FollowUpList({ rows }: { rows: BoardFollowUp[] }) {
 }
 
 /**
- * Follow-up of the volunteers (step 11, DIAMANT and TOPAZE): points overdue,
- * this week, this month; mentorships in progress; B3 to check (TOPAZE). A tab
+ * Follow-up of the volunteers (step 11, `followUp.manage`): points overdue,
+ * this week, this month; mentorships in progress; B3 to check. A tab
  * of « Bénévoles »; the address stays under /candidats (docs/suivi.md).
  */
 export default async function FollowUpPage({ searchParams }: { searchParams: SearchParams }) {

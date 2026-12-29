@@ -73,7 +73,8 @@ test.describe("Formations (bureau)", () => {
   test("ACTION trouve une équipe PSE + PSC et copie les e-mails", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await loginAs(page, "action");
-    await page.goto("/formations");
+    await page.goto("/benevoles");
+    await sectionNav(page).getByRole("link", { name: "Trouver", exact: true }).click();
     await expect(page).toHaveURL(/\/formations\/trouver$/);
     await page.getByLabel("Compétence 1").selectOption("PSE");
     await page.getByLabel("Compétence 2").selectOption("PSC");
@@ -162,11 +163,18 @@ test.describe("Formations (bureau)", () => {
     await expect(cell).toHaveAccessibleName(/: aucune — /);
   });
 
-  test("ACTION voit la matrice en lecture seule", async ({ page }) => {
+  test("ACTION corrige la matrice comme TOPAZE", async ({ page }) => {
     await loginAs(page, "action");
     await page.goto("/formations/matrice");
     const matrix = page.getByTestId("matrix");
-    await expect(matrix.locator("td").first()).toHaveAttribute("aria-label", /^[A-Z_]+ : /);
-    await expect(matrix.getByRole("button")).toHaveCount(0);
+    const cells = await matrix.locator("td").count();
+    expect(cells).toBeGreaterThan(0);
+    await expect(matrix.locator("td").getByRole("button")).toHaveCount(cells);
+    const first = matrix.locator("td").first().getByRole("button");
+    await expect(first).toHaveAccessibleName(/^[A-Z_]+ : /);
+    await first.click();
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: "Ajouter", exact: true }),
+    ).toBeVisible();
   });
 });

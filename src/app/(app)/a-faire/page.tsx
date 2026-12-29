@@ -8,7 +8,7 @@ import { toParisDay } from "@/lib/dates";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
-import { listMyProjects, listMyTodos, listRestorableTodos } from "@/server/services/todos";
+import { listMyTodos, listProjects, listRestorableTodos } from "@/server/services/todos";
 import { RestoreList } from "./RestoreList";
 import { TodoList } from "./TodoList";
 import { TodoQuickAdd } from "./TodoQuickAdd";
@@ -29,18 +29,18 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const projectId = typeof raw === "string" ? raw : null;
   const db = getDb();
   const [projects, list, restorable] = await Promise.all([
-    listMyProjects(db, actor),
+    listProjects(db, actor),
     listMyTodos(db, actor, { projectId }),
     listRestorableTodos(db, actor),
   ]);
   const today = isoDay(toParisDay());
-  const filters = [{ id: null, name: "Tout" }, ...projects.active];
+  const filters = [{ id: null, name: "Tout" }, ...projects.mine];
   return (
     <>
       <PageHeader title="Aujourd'hui" />
       <div className="flex flex-col gap-6">
         <TodoQuickAdd />
-        {projects.active.length > 0 && (
+        {projects.mine.length > 0 && (
           <nav aria-label="Filtrer par projet" className="flex flex-wrap gap-2">
             {filters.map((p) => {
               const active = p.id === projectId;

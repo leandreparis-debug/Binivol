@@ -15,6 +15,7 @@ import {
   TODO_TITLE_MAX,
 } from "@/lib/todos";
 import { createTodoAction, linkablePersonAction } from "./actions";
+import { ProjectOptions } from "./ProjectOptions";
 import { useQuickAddDraft } from "./QuickAddDraft";
 import type { TodoOption } from "./types";
 
@@ -40,7 +41,8 @@ function dueLabel(day: string): string {
  * added. Shortcuts in the text (« demain », « lundi », « 12/11 », « @Prénom »,
  * « #projet ») are shown as removable chips before validation; the same
  * choices are offered by plain controls (« Options »), so nobody depends on
- * the syntax. `?personne=P-00012` (from a person page) links the task.
+ * the syntax. `?personne=P-00012` (from a person page) links the task: sent
+ * before the person is found, it waits for her.
  * The draft lives in `QuickAddDraftProvider`, so it survives a change of page.
  */
 export function QuickAdd({ today, actorId, responsibles, projects, fixedProject }: QuickAddProps) {
@@ -62,6 +64,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
     setManualProject,
     person,
     setPerson,
+    link,
     optionsOpen,
     setOptionsOpen,
     error,
@@ -76,18 +79,32 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const personRef = params.get("personne");
   useEffect(() => {
     if (!personRef) return;
-    void linkablePersonAction({ ref: personRef }).then((result) => {
-      if (result.ok && result.data) {
-        setPerson(result.data);
-        inputRef.current?.focus();
-      }
+    const found = linkablePersonAction({ ref: personRef }).then(
+      (result) => (result.ok ? result.data : null),
+      () => null,
+    );
+    link.current = found;
+    void found.then((data) => {
+      // Another person since, or the link removed.
+      if (!data || link.current !== found) return;
+      setPerson(data);
+      inputRef.current?.focus();
     });
-  }, [personRef, setPerson]);
+  }, [personRef, setPerson, link]);
 
   const parsed = useMemo(() => parseQuickAdd(text, today), [text, today]);
   const others = responsibles.filter((r) => r.id !== actorId);
   const mentions = resolveMentions(parsed.mentions, responsibles);
-  const taggedProject = fixedProject ?? resolveProjectTag(parsed.projectTag, projects);
+  const taggedProject =
+    fixedProject ??
+    resolveProjectTag(
+      parsed.projectTag,
+      projects.filter((p) => p.mine),
+    ) ??
+    resolveProjectTag(
+      parsed.projectTag,
+      projects.filter((p) => !p.mine),
+    );
   const project =
     fixedProject ?? (manualProject ? projects.find((p) => p.id === manualProject) : taggedProject);
   const dueDate = manualDue || (ignoreDue ? null : parsed.dueDate);
@@ -95,13 +112,16 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const nameOf = (id: string) => responsibles.find((r) => r.id === id)?.name ?? "";
 
   /** Clears what was sent; what changed while it was being sent belongs to the next task. */
-  const clearSent = () => {
+  const clearSent = (sentLink: typeof link.current) => {
     setText((now) => (now === text ? "" : now));
     setIgnoreDue((now) => (now === ignoreDue ? false : now));
     setManualDue((now) => (now === manualDue ? "" : now));
     setManualAssignees((now) => (now === manualAssignees ? [] : now));
     setManualProject((now) => (now === manualProject ? "" : now));
-    setPerson((now) => (now === person ? null : now));
+    if (link.current === sentLink) {
+      link.current = null;
+      setPerson(null);
+    }
     setError(null);
   };
 
@@ -113,16 +133,34 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
       return;
     }
     if (parsed.projectTag && !taggedProject && !manualProject && !fixedProject) {
-      setError(`Projet « #${parsed.projectTag} » introuvable parmi tes projets.`);
+      setError(`Projet « #${parsed.projectTag} » introuvable.`);
+      return;
+    }
+    // Without a name, the task would go to the actor, who is no member.
+    if (project && assigneeIds.length === 0 && !project.memberIds?.includes(actorId)) {
+      setError(
+        "Tu n'es pas membre de ce projet. Confie la tâche à un membre, ou ajoute-toi au projet.",
+      );
+      setOptionsOpen(true);
       return;
     }
     sending.current = true;
     startTransition(async () => {
+      const sentLink = link.current;
+      const linked = await sentLink;
+      if (sentLink && !linked) {
+        sending.current = false;
+        if (link.current === sentLink) link.current = null;
+        setError(
+          "Cette personne n'a pas pu être liée à la tâche. Envoie de nouveau pour l'ajouter sans elle.",
+        );
+        return;
+      }
       const result = await createTodoAction({
         title,
         dueDate: dueDate ?? null,
         projectId: project?.id ?? null,
-        personId: person?.id ?? null,
+        personId: linked?.id ?? null,
         assigneeIds,
       }).finally(() => {
         sending.current = false;
@@ -132,7 +170,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         return;
       }
       setAnnounce(`Tâche ajoutée : ${title}.`);
-      clearSent();
+      clearSent(sentLink);
       // Read now, not at the sending: the user may have changed page since.
       const { pathname, search } = window.location;
       if (new URLSearchParams(search).has("personne")) router.replace(pathname, { scroll: false });
@@ -192,6 +230,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
       key: "person",
       label: `Lié à : ${person.name}`,
       onRemove: () => {
+        link.current = null;
         setPerson(null);
       },
     });
@@ -229,7 +268,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
               ? `Ajouter à ${fixedProject.name}… (demain, @Prénom)`
               : "Ajouter une tâche… (demain, @Prénom, #projet)"
           }
-          aria-describedby={error ? `${inputId}-error` : undefined}
+          aria-describedby={error ? `${inputId}-error ${inputId}-hint` : `${inputId}-hint`}
           aria-invalid={error ? true : undefined}
           onChange={(event) => {
             setText(event.target.value);
@@ -260,6 +299,10 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
           <Plus className="size-5" />
         </IconButton>
       </form>
+      <p id={`${inputId}-hint`} className="text-small text-muted">
+        Pour toi seul, elle reste privée. Confiée ou dans un projet, tous les responsables la
+        voient.
+      </p>
 
       {(chips.length > 0 || mentions.unknown.length > 0) && (
         <ul className="flex flex-wrap gap-2" aria-label="Ce qui sera enregistré">
@@ -324,17 +367,13 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
               }}
             >
               <option value="">Aucun projet</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              <ProjectOptions projects={projects} />
             </Select>
           </Field>
         )}
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-small font-medium text-ink">
-            Mettre dans la liste de… (plusieurs : tâche partagée)
+            Mettre dans la liste de (un ou plusieurs responsables)
           </legend>
           {peopleChoices.length === 0 && (
             <p className="text-small text-muted">Personne d&apos;autre à qui la confier ici.</p>

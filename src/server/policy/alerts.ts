@@ -3,17 +3,14 @@ import type { PolicyAction } from "@/lib/actions";
 import { PROFILE_PERIMETER } from "./matrix";
 
 /**
- * Who sees which alert (step 12). Each alert rule belongs to a **topic**;
- * each topic is governed by one action of the matrix. Screens and e-mails
- * never test a profile: they ask `can()` / `visibleSql()` for this action.
+ * The **topics** of the alerts (step 12). Each alert rule belongs to one; each
+ * topic is governed by one action of the matrix, allowed to every active
+ * account. Which function follows which topic is in `concern.ts`.
  *
- * - `training`: trainings and appointments (TOPAZE, FORMAT, ACTION, LASER,
- *   FORMAT GP on the people of their perimeter);
- * - `integration`: candidates, follow-ups, pauses, file completeness (TOPAZE,
- *   DIAMANT in scope);
- * - `admin`: B3, purge, NIVOL, reference list problems on a person (TOPAZE);
- * - `reference`: alerts on the reference list itself, not on a person
- *   (`reference.manage`: TOPAZE, FORMAT).
+ * - `training`: trainings and appointments;
+ * - `integration`: candidates, follow-ups, pauses, file completeness;
+ * - `admin`: B3, purge, NIVOL, reference list problems on a person;
+ * - `reference`: alerts on the reference list itself, not on a person.
  */
 export type AlertTopic = "training" | "integration" | "admin" | "reference";
 

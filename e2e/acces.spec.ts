@@ -77,7 +77,7 @@ test("un TOPAZE invite, l'invité choisit ses identifiants et se connecte ; le l
   await signIn(guestPage, username.toUpperCase(), PASSWORD);
   await guestPage.waitForURL((u) => !u.pathname.startsWith("/connexion"));
   await guestPage.goto("/moi");
-  await expect(guestPage.getByRole("list", { name: "Mes profils" }).first()).toContainText(
+  await expect(guestPage.getByRole("list", { name: "Tes fonctions" }).first()).toContainText(
     "ACTION",
   );
 
@@ -145,5 +145,10 @@ test("un lien expiré ou remplacé est refusé ; un nouveau lien remplace le mot
   // The password chosen with the invitation still works.
   await signIn(guestPage, username, PASSWORD);
   await guestPage.waitForURL((u) => !u.pathname.startsWith("/connexion"));
+  // The bell says who created a link for this account.
+  await guestPage.goto("/rappels");
+  await expect(
+    guestPage.getByText("Alex Démo a créé un nouveau lien d'accès pour ton compte"),
+  ).toBeVisible();
   await guest.close();
 });

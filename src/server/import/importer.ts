@@ -57,7 +57,7 @@ export interface ImportContext {
   now: Date;
   /** Paris calendar day of the import (00:00 UTC). */
   today: Date;
-  /** Who runs the import (TOPAZE account, or null from the CLI). */
+  /** Who runs the import (an account, or null from the CLI). */
   actorUserId: string | null;
   /** Test hook: called after each sheet (to provoke a failure in the middle). */
   afterSheet?: (sheet: SheetName) => void | Promise<void>;
@@ -350,7 +350,7 @@ const PARAMETERS: Record<string, { key: string; type: "int" | "text" | "bool" }>
 
 export const NOT_IMPORTED_PARAMETERS: Record<string, string> = {
   EMAILS_ALERTES:
-    "non repris : les destinataires des rappels sont définis par profil dans Binivole.",
+    "non repris : les destinataires des rappels sont définis par fonction dans Binivole.",
   EDITEURS: "non repris : comptes à créer depuis l'administration.",
   DOSSIER_SAUVEGARDE_ID: "non repris : dossier Google Drive, remplacé par le stockage de Binivole.",
   DOSSIER_BENEVOLES_ID: "non repris : dossier Google Drive, remplacé par le stockage de Binivole.",

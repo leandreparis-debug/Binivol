@@ -6,7 +6,7 @@ import { requireActor } from "./actor";
 
 /**
  * Page guard: the signed-in actor (or a redirect to /connexion), and a 403
- * when none of her profiles holds `action`. Pages about one person call
+ * when the policy never allows her `action`. Pages about one person call
  * `authorizePage` again with the resource once it is loaded.
  */
 export async function requirePageAccess(action: PolicyAction): Promise<Actor> {

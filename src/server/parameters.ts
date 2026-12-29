@@ -5,7 +5,7 @@ import { DEFAULT_INDICATORS, linesToIndicators } from "@/lib/indicators";
 import { DEFAULT_SETTINGS } from "./settings";
 
 /**
- * Parameters of the UL (step 14, /admin/parametres, TOPAZE): every `Setting`
+ * Parameters of the UL (step 14, /admin/parametres): every `Setting`
  * of the previous steps, grouped by theme, with a clear label, a help, its
  * default and its validation. The automation settings (digest, Urgence,
  * greetings, alert rules) keep their own screen, /admin/reglages.
@@ -135,10 +135,10 @@ export const PARAMETERS: readonly ParameterDef[] = [
     key: "PURGE_MODE",
     theme: "delais",
     label: "Mode de purge",
-    help: "Manuel : la tâche quotidienne liste, TOPAZE valide. Automatique : elle purge seule.",
+    help: "Manuel : la tâche quotidienne liste, un responsable valide. Automatique : elle purge seule.",
     kind: "enum",
     options: [
-      { value: "MANUAL", label: "Manuel (validation par TOPAZE)" },
+      { value: "MANUAL", label: "Manuel (validation par un responsable)" },
       { value: "AUTOMATIC", label: "Automatique" },
     ],
     defaultLabel: "Manuel",

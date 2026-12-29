@@ -6,7 +6,7 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { restoreProjectAction } from "../actions";
 
-/** Restores an archived project (OWNER, 30 days). */
+/** Restores an archived project (30 days). */
 export function RestoreProjectButton({ projectId }: { projectId: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();

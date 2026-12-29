@@ -24,13 +24,13 @@ function Text({ parts }: { parts: GuideInline[] }) {
   );
 }
 
-/** Aide (step 15): the guide of each profile of the signed-in responsible. */
+/** Aide (step 15): every guide, those of the reader's functions first. */
 export default async function HelpPage() {
   const actor = await requireActor();
   const guides = await guidesFor(actor.profiles);
   return (
     <>
-      <PageHeader title="Aide" subtitle="Le guide de chacun de tes profils." />
+      <PageHeader title="Aide" subtitle="Tous les guides. Ceux de tes fonctions sont en premier." />
       <div className="flex flex-col gap-6">
         {guides.map((g) => (
           <Card key={g.key}>

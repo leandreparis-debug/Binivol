@@ -37,7 +37,7 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = [
       {
         href: "/admin/comptes",
         label: "Comptes",
-        hint: "Qui se connecte, avec quel profil",
+        hint: "Qui se connecte, avec quelles fonctions",
         icon: Users,
         access: "user.manage",
       },

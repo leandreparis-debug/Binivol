@@ -186,7 +186,7 @@ function UndoDialog({ personId, candidacyId }: { personId: string; candidacyId: 
 /**
  * « Gaia » block of the Intégration tab (step 9): the sheet to copy into Gaia,
  * the dated checklist; after the closure, the certificate completed with the
- * NIVOL and, for TOPAZE within 7 days, the undo.
+ * NIVOL and, within 7 days, the undo.
  */
 export function GaiaBlock({
   personId,

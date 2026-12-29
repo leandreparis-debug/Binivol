@@ -1,6 +1,6 @@
 # Import de l'ancien classeur (v03)
 
-Guide de l'import réel, pour le DLUS (compte TOPAZE). L'import reprend le classeur Google Sheets
+Guide de l'import réel, pour le DLUS (tout compte actif peut le faire). L'import reprend le classeur Google Sheets
 « v03 » dans Binivol. Il se fait **une fois**, sur la base de production, après l'accord du DPO.
 Il est rejouable : relancer le même fichier ne change rien.
 
@@ -20,7 +20,7 @@ taille, son empreinte et le rapport.
    Jamais `db:seed:demo` en production : il crée des comptes et des personnes fictifs (il refuse
    d'ailleurs une base qui contient de vraies personnes).
 
-3. **Le premier compte TOPAZE** (voir `docs/auth.md`) :
+3. **Le premier compte** (voir `docs/auth.md`) :
 
    ```bash
    pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom"
@@ -42,7 +42,7 @@ fictives de `tests/fixtures/`).
 
 ## 3. Simulation
 
-1. Se connecter avec le compte TOPAZE, menu du compte, **Administration**, **Importer le classeur**
+1. Se connecter, menu du compte, **Administration**, **Importer le classeur**
    (`/admin/import`).
 2. Déposer le fichier, puis **Lancer la simulation**. Rien n'est écrit.
 3. Lire le rapport :
@@ -98,9 +98,8 @@ pnpm import:classeur chemin/vers/classeur.xlsx
 - [ ] Les prospects sont en candidats, et celui qui a un « NIVOL attribué » est rattaché au
       bénévole, sans doublon.
 - [ ] Quelques formations et nominations : code, date, résultat, annulations.
-- [ ] Les périmètres : une personne titulaire du PSE est visible par ACTION et LASER, une
-      personne « Formateur » par FORMAT GP (`/moi` des comptes concernés, ou l'annuaire à
-      l'étape 5).
+- [ ] Les périmètres : dans l'annuaire, le filtre « Périmètre » donne une personne titulaire du PSE
+      avec ACTION et avec LASER, et une personne « Formateur » avec FORMAT GP.
 - [ ] Les téléphones : affichés `06 12 34 56 78` sur les fiches (le 0 de tête a été rétabli).
 - [ ] Les nominations sans date de début apparaissent « actives » sur les fiches.
 - [ ] Le journal importé : quelques lignes, avec les valeurs sensibles masquées et les dates

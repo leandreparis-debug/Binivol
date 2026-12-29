@@ -1,18 +1,21 @@
 # Guide TOPAZE (DLUS)
 
-Tu vois et gères tout. **Chiffres** montre l'effectif, les inscriptions et les arrivées.
+Tu suis toute l'unité : toutes les alertes sont pour toi. Les autres responsables ont les mêmes droits que toi. **Chiffres** montre l'effectif, les inscriptions et les arrivées.
 **Aujourd'hui** compte les alertes par priorité.
 
-![Aujourd'hui, profil TOPAZE](../captures/accueil-topaze-1440.png)
+![Aujourd'hui, fonction TOPAZE](../captures/accueil-topaze-1440.png)
 
 ## Se connecter
 
 1. Ouvre Binivole et saisis ton identifiant et ton mot de passe.
-2. Seuls les comptes invités par TOPAZE entrent. Pour ajouter un responsable : menu du compte,
+2. Seuls les comptes invités entrent. Pour ajouter un responsable : menu du compte,
    **Administration**, **Comptes**, puis **Inviter**. Transmets-lui le lien affiché (usage unique, 7
    jours). Mot de passe oublié : **Lien de nouveau mot de passe** sur sa ligne (24 h).
+   La personne est prévenue par la cloche.
 
 ## Chiffres : le tableau de bord DLUS
+
+Tous les responsables le voient. Leurs propres chiffres viennent dessous.
 
 - **Effectifs opérationnels** : secouristes, bénurs, formateurs PSC, initiateurs, stagiaires. Clique
   un chiffre : l'annuaire s'ouvre sur exactement ces personnes. Sous chaque chiffre, la variation
@@ -26,8 +29,15 @@ Tu vois et gères tout. **Chiffres** montre l'effectif, les inscriptions et les 
 
 Les pages d'administration sont dans le menu du compte, **Administration**.
 
-- **Créer un compte responsable** : **Comptes**, « Inviter un responsable », coche ses profils.
-- **Traiter les alertes** : **Aujourd'hui**, onglet **Alertes**, filtre « Haute ». Clique une
+- **Créer un compte responsable** : **Comptes**, « Inviter un responsable ». Coche ses fonctions, ou
+  aucune : il pourra tout ouvrir dans les deux cas.
+- **Un responsable s'en va** : **Comptes**, « Désactiver » sur sa ligne, le jour même. Il n'a plus
+  accès à rien. Les tâches qu'on lui a confiées reviennent à leurs auteurs, ses projets passent à un
+  autre membre. Ses tâches privées restent cachées, personne ne les voit : avant son départ,
+  demande-lui de les confier à quelqu'un ou de les ranger dans un projet. Réactiver le compte ne
+  rend pas les tâches confiées.
+- **Traiter les alertes** : **Aujourd'hui**, onglet **Alertes**, filtre « Haute ». « Toutes »
+  montre celles de tout le monde. Clique une
   alerte : la fiche s'ouvre au bon onglet. Une alerte disparaît dès que la donnée est corrigée.
 - **Vérifier un B3** : **Bénévoles**, onglet **Suivi**, partie « B3 à vérifier ». Ouvre la fiche,
   onglet Suivi, « Enregistrer la vérification du B3 » (date et issue, jamais de copie du casier).

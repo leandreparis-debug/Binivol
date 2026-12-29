@@ -1,7 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { allowedSections } from "../src/components/layout/sections";
-import { canSome } from "../src/server/policy/can";
-import { allowedActions } from "../src/server/policy/describe";
 import { DEMO_ACCOUNTS, isMobileProject, loginAs, mainNav } from "./helpers";
 
 test.describe("Connexion", () => {
@@ -20,15 +17,17 @@ test.describe("Connexion", () => {
     await expect(page.getByTestId("demo-banner")).toHaveText("Mode démonstration");
     const demoList = page.getByRole("list", { name: "Comptes de démonstration" });
     for (const account of DEMO_ACCOUNTS) await expect(demoList).toContainText(account.email);
+    await expect(demoList.getByRole("listitem").filter({ hasText: "sans-fonction" })).toContainText(
+      "Aucune fonction",
+    );
     await expect(page.getByText("Données confidentielles (C3)")).toBeVisible();
   });
 });
 
 for (const [reason, message] of [
   ["bad_credentials", "Identifiant ou mot de passe incorrect."],
-  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS."],
-  ["inactive", "Ce compte est désactivé. Contacte le DLUS."],
-  ["no_profile", "Ce compte est désactivé. Contacte le DLUS."],
+  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demande-le à un responsable."],
+  ["inactive", "Ce compte est désactivé. Contacte un responsable."],
 ] as const) {
   test(`/connexion affiche le refus « ${reason} » en clair`, async ({ page }) => {
     await page.goto(`/connexion?error=${reason}`);
@@ -38,40 +37,34 @@ for (const [reason, message] of [
 
 test.describe("Chaque compte de démonstration", () => {
   for (const account of DEMO_ACCOUNTS) {
-    test(`${account.name} (${account.profiles.join(" + ")}) : menu et /moi conformes à la politique`, async ({
+    test(`${account.name} (${account.profiles.join(" + ") || "sans fonction"}) : le même menu pour tous, ses fonctions dans /moi`, async ({
       page,
     }, testInfo) => {
       await loginAs(page, account.key);
-      const actor = { profiles: new Set(account.profiles) };
-
-      // /alertes is never the only page of its section: its access does not change the menu.
-      const expectedNav = allowedSections(
-        (access) => access !== "alerts" && canSome(actor, access),
-      ).map((section) => section.label);
       const nav = mainNav(page, testInfo);
       // A menu entry may carry a badge (overdue follow-ups on « Parcours »).
-      await expect(nav.getByRole("link")).toHaveText(
-        expectedNav.map((label) => new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))),
-      );
+      await expect(nav.getByRole("link")).toHaveText([
+        /Aujourd'hui/,
+        /Bénévoles/,
+        /Parcours/,
+        /Formations/,
+        /Chiffres/,
+      ]);
 
       await page.goto("/moi");
-      await expect(page.getByRole("list", { name: "Mes profils" }).first()).toContainText(
-        account.profiles[0]?.replace("_", " ") ?? "",
-      );
-      const expectedActions = allowedActions(actor).map((a) => a.action);
-      const shown = await page
-        .getByTestId("allowed-actions")
-        .locator("li")
-        .evaluateAll((items) => items.map((li) => li.getAttribute("data-action")));
-      expect(shown).toEqual(expectedActions);
+      await expect(page.getByRole("heading", { name: "Tes fonctions" })).toBeVisible();
+      const functions = page.getByRole("list", { name: "Tes fonctions" });
+      if (account.profiles.length === 0) {
+        await expect(page.getByText("Aucune fonction pour le moment.")).toBeVisible();
+        await expect(functions).toHaveCount(0);
+      } else {
+        for (const profile of account.profiles) {
+          await expect(functions).toContainText(profile.replace("_", " "));
+        }
+      }
 
       const admin = await page.goto("/admin/comptes");
-      expect(admin?.status()).toBe(account.profiles.includes("TOPAZE") ? 200 : 403);
-      if (!account.profiles.includes("TOPAZE")) {
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-          "Tu n'as pas accès à cette page",
-        );
-      }
+      expect(admin?.status()).toBe(200);
     });
   }
 });
@@ -85,7 +78,7 @@ test("la déconnexion ferme la session", async ({ page }) => {
   await expect(page).toHaveURL(/\/connexion$/);
 });
 
-test.describe("Gestion des comptes (TOPAZE)", () => {
+test.describe("Gestion des comptes", () => {
   test.beforeEach(({ browserName }, testInfo) => {
     test.skip(
       isMobileProject(testInfo) || browserName !== "chromium",
@@ -93,7 +86,9 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     );
   });
 
-  test("ajoute un compte, change ses profils, le désactive puis le réactive", async ({ page }) => {
+  test("ajoute un compte, change ses fonctions, le désactive puis le réactive", async ({
+    page,
+  }) => {
     const email = `e2e.${Date.now()}@binivol.test`;
     await loginAs(page, "topaze");
     await page.goto("/admin/comptes");
@@ -110,11 +105,12 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     const row = page.locator(`[data-testid="account-row"][data-email="${email}"]`);
     await expect(row).toContainText("Compte E2E fictif");
     await row.getByText("LASER", { exact: true }).click();
-    await row.getByRole("button", { name: "Enregistrer les profils" }).click();
-    await expect(row.getByRole("status")).toHaveText("Profils enregistrés.");
+    await row.getByRole("button", { name: "Enregistrer les fonctions" }).click();
+    await expect(row.getByRole("status")).toHaveText("Fonctions enregistrées.");
     await expect(row.locator("span", { hasText: /^LASER$/ }).first()).toBeVisible();
 
     await row.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(row.getByRole("status")).toHaveText(
       "Compte désactivé, ses sessions sont fermées.",
     );
@@ -123,7 +119,7 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     await expect(row).toContainText("Actif");
   });
 
-  test("refuse un identifiant invalide et protège le dernier TOPAZE", async ({ page }) => {
+  test("refuse un identifiant invalide et protège son propre compte", async ({ page }) => {
     await loginAs(page, "topaze");
     await page.goto("/admin/comptes");
     await page.getByLabel("Adresse e-mail").fill("quelquun@exemple.org");
@@ -137,8 +133,9 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
 
     const self = page.locator('[data-testid="account-row"][data-email="demo.topaze@binivol.test"]');
     await self.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(self.getByRole("alert")).toHaveText(
-      /Tu ne peux pas désactiver ton propre compte|dernier compte TOPAZE/,
+      "Tu ne peux pas désactiver ton propre compte.",
     );
   });
 });

@@ -9,10 +9,10 @@ import {
 } from "@/server/auth/signIn";
 
 const DOMAIN = "croix-rouge.fr";
-const active: KnownUser = { id: "u1", active: true, profileCount: 1 };
+const active: KnownUser = { id: "u1", active: true };
 
 describe("evaluateSignIn", () => {
-  it("accepts a verified address of the domain with an active account and a profile", () => {
+  it("accepts a verified address of the domain with an active account", () => {
     expect(
       evaluateSignIn({ email: "camille.demo@croix-rouge.fr", emailVerified: true }, active, DOMAIN),
     ).toEqual({
@@ -64,12 +64,6 @@ describe("evaluateSignIn", () => {
       { ...active, active: false },
       "inactive",
     ],
-    [
-      "an account without profile",
-      { email: "x@croix-rouge.fr", emailVerified: true },
-      { ...active, profileCount: 0 },
-      "no_profile",
-    ],
   ] as const)("refuses %s", (_label, identity, user, reason) => {
     expect(evaluateSignIn(identity, user, DOMAIN)).toMatchObject({ ok: false, reason });
   });
@@ -82,10 +76,9 @@ describe("evaluateSignIn", () => {
 });
 
 describe("accountDenial (every sign-in)", () => {
-  it("accepts an active account with a profile and refuses the others", () => {
+  it("accepts an active account and refuses a deactivated one", () => {
     expect(accountDenial(active)).toBeNull();
     expect(accountDenial({ ...active, active: false })).toBe("inactive");
-    expect(accountDenial({ ...active, profileCount: 0 })).toBe("no_profile");
   });
 });
 
@@ -95,10 +88,11 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage("bad_credentials")).toBe("Identifiant ou mot de passe incorrect.");
     expect(signInErrorMessage("rate_limited")).toMatch(/Trop de tentatives/);
     expect(signInErrorMessage("unknown")).toBe(
-      "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS.",
+      "Ce compte n'a pas encore accès à Binivole. Demande-le à un responsable.",
     );
-    expect(signInErrorMessage("inactive")).toBe("Ce compte est désactivé. Contacte le DLUS.");
-    expect(signInErrorMessage("no_profile")).toBe("Ce compte est désactivé. Contacte le DLUS.");
+    expect(signInErrorMessage("inactive")).toBe(
+      "Ce compte est désactivé. Contacte un responsable.",
+    );
     expect(signInErrorMessage("OAuthAccountNotLinked")).toMatch(/La connexion a échoué/);
     expect(signInErrorMessage(undefined)).toBeNull();
   });

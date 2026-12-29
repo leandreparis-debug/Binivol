@@ -4,7 +4,7 @@ import type { DbOrTx } from "./db";
 
 /**
  * Settings of the alerts, reminders and automatic e-mails (step 12), edited
- * by TOPAZE on /admin/reglages. Each value is parsed by Zod; an invalid or
+ * on /admin/reglages. Each value is parsed by Zod; an invalid or
  * missing value falls back to its default (never a crash).
  */
 
@@ -71,7 +71,7 @@ export interface AutomationSettings {
   anniversaryText: string;
   /** Export préfecture (step 13): trainings that put a volunteer on the list. */
   prefectureCodes: string[];
-  /** GDPR purge (step 14): validated by TOPAZE (MANUAL) or run by the daily task. */
+  /** GDPR purge (step 14): validated by hand (MANUAL) or run by the daily task. */
   purgeMode: "MANUAL" | "AUTOMATIC";
   /** An abandoned candidacy is purged after this many months. */
   abandonedRetentionMonths: number;
@@ -127,7 +127,7 @@ export const AUTOMATION_KEYS: Record<keyof AutomationSettings, [AutomationKey, s
   ],
   purgeMode: [
     "PURGE_MODE",
-    "Purge RGPD : MANUAL (validée par TOPAZE) ou AUTOMATIC (par la tâche quotidienne).",
+    "Purge RGPD : MANUAL (validée par un responsable) ou AUTOMATIC (par la tâche quotidienne).",
   ],
   abandonedRetentionMonths: [
     "ABANDONED_RETENTION_MONTHS",

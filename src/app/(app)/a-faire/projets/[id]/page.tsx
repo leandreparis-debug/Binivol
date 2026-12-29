@@ -21,9 +21,8 @@ type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
- * A project: its tasks « À faire » and « Fait », a filter by member, and for
- * its OWNERs the members (add, remove, role) and the archiving. Not a member:
- * not found.
+ * A project, open to every responsible: its tasks « À faire » and « Fait », a
+ * filter by member, its members (add, remove, role) and the archiving.
  */
 export default async function Page({
   params,
@@ -45,7 +44,7 @@ export default async function Page({
     throw error;
   }
   const { project, todos } = data;
-  const responsibles = project.isOwner ? await listResponsibles(db, actor) : [];
+  const responsibles = project.canManage ? await listResponsibles(db, actor) : [];
   const shown = member ? todos.filter((t) => t.assignees.some((a) => a.id === member)) : todos;
   const today = isoDay(toParisDay());
   const filters = [{ userId: null, name: "Tout le monde" }, ...project.members];

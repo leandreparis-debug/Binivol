@@ -51,7 +51,7 @@ export function digestMail(input: {
   const text = [
     `Bonjour ${input.name},`,
     "",
-    `Voici le récapitulatif des alertes de ton périmètre : ${String(input.total)} au total.`,
+    `Voici le récapitulatif des alertes pour toi : ${String(input.total)} au total.`,
     input.counts.map((c) => `${c.label} : ${String(c.count)}`).join("\n"),
     "",
     input.lines.map((l) => `[${l.priority}] ${l.subject} : ${l.label}. ${l.message}`).join("\n"),
@@ -141,7 +141,7 @@ export function anniversaryMail(input: {
 
 /**
  * Reminder of an unsigned dossier. The link is **not** in it (the token is
- * never stored): the candidate asks for a new one, or DIAMANT sends it.
+ * never stored): the candidate asks for a new one, or a responsible sends it.
  */
 export function dossierReminderMail(input: {
   firstName: string;

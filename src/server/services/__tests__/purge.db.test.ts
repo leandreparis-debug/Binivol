@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { ForbiddenError } from "@/server/policy/can";
 import type { Actor } from "@/server/policy/types";
 import {
   purgeCandidates,
@@ -73,9 +72,11 @@ beforeAll(async () => {
 }, 180_000);
 
 describe("GDPR purge", () => {
-  it("lists the eligible people (TOPAZE only); MANUAL mode purges nothing by itself", async () => {
-    await expect(purgeCandidates(db, who("diamant"), day)).rejects.toBeInstanceOf(ForbiddenError);
+  it("lists the same eligible people to every account; MANUAL mode purges nothing by itself", async () => {
     const list = await purgeCandidates(db, who("topaze"), day);
+    expect(await purgeCandidates(db, who("diamant"), day)).toEqual(list);
+    const noFunction: Actor = { ...who("diamant"), profiles: new Set() };
+    expect(await purgeCandidates(db, noFunction, day)).toEqual(list);
     expect(list.map((c) => c.rule).sort()).toEqual(["ABANDONED", "RETENTION"]);
     const before = await db.person.count();
     const result = await runPurge(db, storage(), day);
@@ -86,14 +87,13 @@ describe("GDPR purge", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("refuses a person who is not eligible", async () => {
+  it("refuses a person who is not eligible, whatever the account", async () => {
     const active = await db.person.findFirstOrThrow({ where: { status: "ACTIVE" } });
-    await expect(
-      purgePeople(db, storage(), who("topaze"), { personIds: [active.id] }, day),
-    ).rejects.toThrow(/pas éligible/);
-    await expect(
-      purgePeople(db, storage(), who("diamant"), { personIds: [active.id] }, day),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    for (const key of ["topaze", "diamant"]) {
+      await expect(
+        purgePeople(db, storage(), who(key), { personIds: [active.id] }, day),
+      ).rejects.toThrow(/pas éligible/);
+    }
   });
 
   it("purges a person who left: nothing left in the database, logs anonymised, minimal trace", async () => {

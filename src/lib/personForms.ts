@@ -167,7 +167,7 @@ export const statusChangeSchema = z
   });
 export type StatusChangeInput = z.input<typeof statusChangeSchema>;
 
-/** NIVOL correction (`person.nivol.correct`, TOPAZE), with a mandatory reason. */
+/** NIVOL correction (`person.nivol.correct`), with a mandatory reason. */
 export const nivolCorrectionSchema = z.object({
   personId,
   nivol: z.string({ error: "Le NIVOL est obligatoire." }).transform((v, ctx) => {

@@ -114,7 +114,10 @@ export async function updateReferenceItem(
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const before = await tx.referenceItem.findUniqueOrThrow({ where: { id: input.id } });
     if (before.kind === "TRAINING" && input.managedBy.length > 0) {
-      throw new DomainError("INVALID_DATA", "Seule une fonction a des profils de nomination.");
+      throw new DomainError(
+        "INVALID_DATA",
+        "Seule une fonction peut indiquer par qui elle est nommée.",
+      );
     }
     const after = await tx.referenceItem.update({
       where: { id: input.id },
@@ -705,7 +708,8 @@ export async function waitingLists(
   authorize(actor, "trainingSession.manage");
   const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
   const visible = await db.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM persons p WHERE ${visibleSql(actor, "trainingWish.manage", ctx)}`;
+    SELECT p.id FROM persons p
+    WHERE ${visibleSql(actor, "trainingWish.manage", ctx)} AND p.archived_at IS NULL`;
   const rows = await db.trainingWish.findMany({
     where: {
       status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] },
@@ -980,9 +984,9 @@ export type AppointmentResult =
   | { saved: false; warnings: Warning[]; warningsKey: string };
 
 /**
- * Appoints a person to a function. Allowed to the profiles of the
- * function's `managedBy` and to TOPAZE (the policy decides). A minor and a
- * function forbidden to minors: **blocking** refusal. Other checks warn.
+ * Appoints a person to a function (`appointment.write`, the policy decides).
+ * A minor and a function forbidden to minors: **blocking** refusal. Other
+ * checks warn.
  */
 export async function createAppointment(
   db: Db,

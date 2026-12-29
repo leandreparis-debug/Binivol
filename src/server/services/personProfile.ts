@@ -44,7 +44,7 @@ export type PersonLookup =
  *   never reveals that she exists;
  * - visible in the directory but neither `person.full.read` nor `training.read`
  *   → `forbidden`;
- * - `access` says whether the page is full or reduced to the trainings (FORMAT).
+ * - `access` says whether the page is full or reduced to the trainings.
  */
 export async function lookupPerson(db: DbOrTx, actor: Actor, ref: string): Promise<PersonLookup> {
   const normalized = ref.trim().toUpperCase();
@@ -69,10 +69,10 @@ export async function lookupPerson(db: DbOrTx, actor: Actor, ref: string): Promi
 export interface PersonPermissions {
   update: boolean;
   changeStatus: boolean;
-  /** « Retour d'un ancien » (LEFT → ACTIVE), TOPAZE and DIAMANT. */
+  /** « Retour d'un ancien » (LEFT → ACTIVE). */
   returnFormer: boolean;
   correctNivol: boolean;
-  /** Export of all the data (GDPR, TOPAZE). */
+  /** Export of all the data (GDPR). */
   gdprExport: boolean;
   readSensitive: boolean;
   readTrainings: boolean;
@@ -96,7 +96,7 @@ export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissio
     readSensitive: on("person.sensitive.read"),
     readTrainings: on("training.read"),
     readAppointments: on("appointment.read"),
-    // « Suivi » tab: follow-ups and mentorships (TOPAZE holds followUp.manage).
+    // « Suivi » tab: follow-ups and mentorships.
     readFollowUp: on("followUp.manage"),
     readDocuments: on("document.read"),
     uploadDocuments: on("document.upload"),
@@ -153,7 +153,7 @@ export interface ReducedHeader {
 }
 
 /**
- * Header of the reduced page (`training.read` only, FORMAT): the directory
+ * Header of the reduced page (`training.read` only): the directory
  * fields, the perimeters and the trainer flag. No age, no entry date, no action.
  */
 export async function personReducedHeader(

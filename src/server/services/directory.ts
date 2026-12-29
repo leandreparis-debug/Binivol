@@ -138,7 +138,7 @@ export interface DirectoryRow {
   email: string | null;
   phone: string | null;
   archived: boolean;
-  /** The line links to the person page (full, or reduced to the trainings for FORMAT). */
+  /** The line links to the person page (full, or reduced to the trainings). */
   canOpen: boolean;
   /** Present only with `training.read` on this person. */
   training: DirectoryTrainingSummary | null;
@@ -382,7 +382,7 @@ export async function qualificationOptions(db: DbOrTx): Promise<{ code: string; 
   });
 }
 
-/** True when the actor sees archived people in the directory (TOPAZE), from `can()`. */
+/** True when the actor sees archived people in the directory, from `can()`. */
 export function directoryShowsArchived(actor: Pick<Actor, "profiles">): boolean {
   return can(actor, "person.directory.read", {
     person: {

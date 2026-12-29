@@ -98,5 +98,5 @@ export const reminderRuleSchema = z.object({
     .int("Nombre de jours entier.")
     .min(0, "0 jour au moins.")
     .max(730, "730 jours au plus."),
-  recipients: z.array(z.enum(PROFILES)).min(1, "Au moins un profil destinataire."),
+  recipients: z.array(z.enum(PROFILES)).min(1, "Au moins une fonction destinataire."),
 });

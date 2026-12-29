@@ -9,8 +9,8 @@ import type { Actor } from "@/server/policy/types";
 import { personTodos } from "@/server/services/todos";
 
 /**
- * « Mes tâches liées » on a person page (step 16): only the actor's own tasks
- * linked to the person (author or assignee), and « Ajouter une tâche », which
+ * « Tâches liées » on a person page (step 16): every task linked to the
+ * person, except the private ones of the others, with who has it, and « Ajouter une tâche », which
  * opens « À faire » with the link filled in.
  */
 export async function PersonTodos({
@@ -27,7 +27,7 @@ export async function PersonTodos({
   return (
     <Card className="mt-6">
       <CardHeader>
-        <CardTitle as="h2">Mes tâches liées</CardTitle>
+        <CardTitle as="h2">Tâches liées</CardTitle>
         <Link
           href={`/a-faire?personne=${encodeURIComponent(personRef)}`}
           className="inline-flex min-h-11 press items-center gap-2 rounded-control border border-ink bg-surface px-5 text-body font-medium text-ink focus-ring hover:bg-veil"
@@ -38,7 +38,7 @@ export async function PersonTodos({
       </CardHeader>
       <CardContent>
         {todos.length === 0 ? (
-          <p className="text-body text-muted">Aucune de tes tâches ne concerne cette personne.</p>
+          <p className="text-body text-muted">Aucune tâche ne concerne cette personne.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {todos.map((t) => (
@@ -56,7 +56,12 @@ export async function PersonTodos({
                 >
                   {t.title}
                 </Link>
-                <span className="flex items-center gap-3 text-small text-ink-2">
+                <span className="flex flex-wrap items-center gap-3 text-small text-ink-2">
+                  <span>
+                    {t.assignees.length > 0
+                      ? t.assignees.map((a) => (a.id === actor.userId ? "Toi" : a.name)).join(", ")
+                      : "Personne pour l'instant"}
+                  </span>
                   {t.dueDate && (
                     <span className="font-mono tabular-nums">{shortDay(t.dueDate)}</span>
                   )}

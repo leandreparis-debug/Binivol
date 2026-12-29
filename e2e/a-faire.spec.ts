@@ -5,7 +5,7 @@ import { isMobileProject, loginAs, sectionNav } from "./helpers";
 /*
  * « À faire » (step 16): quick add on a phone, check and undo, a task
  * confided and a task shared between two accounts, a project with a comment,
- * a member removed, a hidden person link, the keyboard. Every test types its
+ * a member removed (the project stays open to her), a person link, the keyboard. Every test types its
  * own titles (a unique suffix), so they never step on each other's data.
  */
 
@@ -193,7 +193,7 @@ test.describe("À faire (bureau)", () => {
     );
   });
 
-  test("un projet à deux, un commentaire, puis le membre retiré ne le voit plus", async ({
+  test("un projet à deux, un commentaire, puis le membre retiré le voit toujours", async ({
     page,
     browser,
   }) => {
@@ -228,20 +228,38 @@ test.describe("À faire (bureau)", () => {
 
     await page.goto(projectUrl);
     await page.getByRole("button", { name: "Retirer Camille Démo du projet" }).click();
+    const confirm = page.getByRole("dialog", { name: "Retirer Camille Démo du projet ?" });
+    await expectNoSeriousViolation(page);
+    await confirm.getByRole("button", { name: "Retirer du projet" }).click();
     await expect(page.getByRole("button", { name: "Retirer Camille Démo du projet" })).toHaveCount(
       0,
     );
-    const response = await action.goto(projectUrl);
-    expect(response?.status()).toBe(404);
+    // No longer a member: still open, but listed under « Autres projets ».
+    await action.goto(projectUrl);
+    await expect(action.getByRole("heading", { level: 1 })).toHaveText(name);
+    await action.goto("/a-faire/projets");
+    await expect(
+      action.getByRole("region", { name: "Autres projets" }).getByRole("link", { name }),
+    ).toBeVisible();
   });
 
-  test("le lien vers une fiche est masqué quand le profil ne la voit pas", async ({ page }) => {
-    // Seed: DIAMANT linked a candidate and shared the task with ACTION (no candidates).
-    await loginAs(page, "action");
-    await page.goto("/a-faire?tache=seed_todo_hidden_person");
-    const panel = page.getByRole("dialog", { name: "Proposer une date de rencontre" });
-    await expect(panel).toContainText("Personne non accessible");
-    await expect(panel.getByRole("link", { name: /benevoles/ })).toHaveCount(0);
+  test("la fiche liée à une tâche s'ouvre pour chaque responsable qui voit la tâche", async ({
+    page,
+  }) => {
+    // Seed: DIAMANT linked a candidate and shared the task with ACTION.
+    for (const key of ["action", "sans-fonction"]) {
+      await page.context().clearCookies();
+      await loginAs(page, key);
+      await page.goto("/a-faire?tache=seed_todo_hidden_person");
+      const panel = page.getByRole("dialog", { name: "Proposer une date de rencontre" });
+      const link = panel.locator('a[href^="/benevoles/P-"]');
+      await expect(link).toBeVisible();
+      await expect(panel).not.toContainText("Personne non accessible");
+      const name = await link.innerText();
+      await link.click();
+      await expect(page).toHaveURL(/\/benevoles\/P-\d+$/);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    }
   });
 
   test("navigation clavier : ajouter, cocher, déplacer", async ({ page }) => {

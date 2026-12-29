@@ -12,7 +12,10 @@ import {
 } from "@/lib/todos";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
+import { DomainError } from "@/server/errors";
+import { can } from "@/server/policy/can";
 import { loadProjectFacts, loadTodoFacts } from "@/server/policy/todoFacts";
+import type { Actor } from "@/server/policy/types";
 import {
   addProjectMember,
   archiveProject,
@@ -27,7 +30,6 @@ import {
   restoreProject,
   restoreTodo,
   setProjectMemberRole,
-  setTodoAssignees,
   setTodoCompleted,
   updateProject,
   updateTodo,
@@ -56,9 +58,13 @@ function refresh(): void {
   revalidatePath("/", "layout");
 }
 
-const todoResource = async ({ todoId }: { todoId: string }) => {
+/** The private task of somebody else answers like a task that does not exist. */
+const todoResource = async ({ todoId }: { todoId: string }, actor: Actor) => {
   const todo = await loadTodoFacts(getDb(), todoId);
-  return todo ? { todo } : {};
+  if (!todo || !can(actor, "todo.read", { todo }).allowed) {
+    throw new DomainError("NOT_FOUND", "Tâche introuvable.");
+  }
+  return { todo };
 };
 
 const projectResource = async ({ projectId }: { projectId: string }) => {
@@ -92,6 +98,7 @@ export const updateTodoAction = defineAction({
     dueDate: day.optional(),
     personId: id.nullable().optional(),
     projectId: id.nullable().optional(),
+    assigneeIds: z.array(id).max(20).optional(),
   }),
   resource: todoResource,
   handler: async ({ input, actor }) => {
@@ -117,17 +124,6 @@ export const reorderTodosAction = defineAction({
   input: z.object({ todoIds: z.array(id).min(1).max(500) }),
   handler: async ({ input, actor }) => {
     const result = await reorderMyTodos(getDb(), actor, input);
-    refresh();
-    return result;
-  },
-});
-
-export const setTodoAssigneesAction = defineAction({
-  action: "todo.manage",
-  input: z.object({ todoId: id, userIds: z.array(id).max(20) }),
-  resource: todoResource,
-  handler: async ({ input, actor }) => {
-    const result = await setTodoAssignees(getDb(), actor, input);
     refresh();
     return result;
   },

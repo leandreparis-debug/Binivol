@@ -72,7 +72,7 @@ export class TemplateModifiedError extends DomainError {
   constructor(label: string) {
     super(
       "TEMPLATE_MODIFIED",
-      `Le modèle « ${label} » ne correspond pas à l'empreinte attendue : la génération des documents est bloquée. TOPAZE doit remettre le modèle officiel dans assets/modeles/.`,
+      `Le modèle « ${label} » ne correspond pas à l'empreinte attendue : la génération des documents est bloquée. Un responsable doit remettre le modèle officiel dans assets/modeles/.`,
     );
   }
 }

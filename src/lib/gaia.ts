@@ -147,7 +147,7 @@ export function gaiaCopyText(rows: GaiaRow[]): string {
   return rows.map((r) => `${r.label}\t${r.value}`).join("\n");
 }
 
-/** Undo of a closure made by mistake: TOPAZE, within 7 days of the closure. */
+/** Undo of a closure made by mistake: within 7 days of the closure. */
 export const UNDO_FINALIZE_DAYS = 7;
 
 export function canUndoFinalize(closedAt: Date | null, now: Date = new Date()): boolean {

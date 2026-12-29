@@ -24,7 +24,7 @@ export const SIMULATION_VALIDITY_MS = 30 * 60 * 1000;
 const IMPORT_LOCK_KEY = 4_204_202_604; // arbitrary, constant: « binivol import »
 
 export interface ImportActor {
-  /** TOPAZE account, or null from the command line. */
+  /** Account, or null from the command line. */
   userId: string | null;
   /** Shown in the history: account name, or « CLI ». */
   label: string;

@@ -33,8 +33,6 @@ export interface SensitiveView {
   country: string | null;
   b3CheckedAt: Date | null;
   b3Status: string | null;
-  /** The outcome is hidden from this reader (FLAGGED, TOPAZE only). */
-  b3Restricted: boolean;
   /** Null when unknown (empty legacy cell). */
   parentalAuthorization: boolean | null;
   parentalAuthorizationDate: Date | null;
@@ -95,13 +93,11 @@ export async function readPersonSensitive(
       city: sensitive?.city ?? null,
       country: sensitive?.country ?? null,
       b3CheckedAt: sensitive?.b3CheckedAt ?? null,
-      // FLAGGED is visible to TOPAZE only (`b3.manage`, step 11): others see that it was checked.
+      // The outcome FLAGGED needs `b3.manage`; without it, only the date of the check is given.
       b3Status:
         sensitive?.b3Status === "FLAGGED" && !can(actor, "b3.manage", { person: facts }).allowed
           ? null
           : (sensitive?.b3Status ?? null),
-      b3Restricted:
-        sensitive?.b3Status === "FLAGGED" && !can(actor, "b3.manage", { person: facts }).allowed,
       parentalAuthorization: sensitive?.parentalAuthorization ?? null,
       parentalAuthorizationDate: sensitive?.parentalAuthorizationDate ?? null,
       emergencyContacts: contacts.map((c) => ({
@@ -155,7 +151,7 @@ export async function readDocument(
   if (!owner) throw new DomainError("INVALID_DATA", "Document introuvable.");
   const person = await personFactsOrThrow(db, owner.personId);
   authorize(actor, "document.read", { person });
-  // An archived document stays readable by TOPAZE only.
+  // An archived document has its own action (`document.archived.read`).
   if (owner.archivedAt) authorize(actor, "document.archived.read", { person });
   return inTransaction(db, async (tx) => {
     const doc = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
@@ -259,7 +255,7 @@ export interface DocumentListItem {
 
 /**
  * Documents of a person (`document.read`). Archived documents are included
- * only for `document.archived.read` (TOPAZE). Listing metadata is not a
+ * with `document.archived.read`. Listing metadata is not a
  * consultation: the access log is written when a file is opened
  * (`readDocument`, route `GET /api/documents/[id]`).
  */
@@ -329,7 +325,7 @@ export function minorSql(day: Date): Prisma.Sql {
 
 // ---------------------------------------------------------------------------
 // Import of the legacy workbook (step 4). The import is authorised by
-// `import.run` (TOPAZE) before it starts; it compares and writes sensitive
+// `import.run` before it starts; it compares and writes sensitive
 // values here, so this module stays the only one touching these tables. Every
 // change is audited with masked values (no access log: no one views them).
 // ---------------------------------------------------------------------------
@@ -423,7 +419,7 @@ export async function hasDocumentOfKind(
 // ---------------------------------------------------------------------------
 
 /**
- * Records a B3 check (`b3.manage`, TOPAZE): date, outcome (`CLEAR` or
+ * Records a B3 check (`b3.manage`): date, outcome (`CLEAR` or
  * `FLAGGED`), who checked. **No copy of the record is ever stored**
  * (ADR-054). One check per civil year. The audit masks the outcome; a
  * separate entry « b3Check » (date only) feeds the timeline.
@@ -475,7 +471,7 @@ export interface B3ToCheck {
 }
 
 /**
- * « B3 à vérifier cette année » (TOPAZE): present regular supervisors of
+ * « B3 à vérifier cette année »: present regular supervisors of
  * minors without a check in the current civil year. Dates only, never the
  * outcome.
  */

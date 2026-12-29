@@ -33,7 +33,7 @@ export default async function Page() {
         <EmptyState
           icon={<Bell />}
           title="Aucun rappel"
-          description="Les rappels arrivent chaque matin, selon les règles réglées par TOPAZE."
+          description="Les rappels arrivent chaque matin, selon les règles de l'administration."
         />
       ) : (
         <Card>

@@ -9,7 +9,7 @@ import { DomainError } from "@/server/errors";
 import { previewIndicators } from "@/server/services/dlusDashboard";
 import { saveParameter } from "@/server/services/parameters";
 
-/* /admin/parametres (step 14): TOPAZE; validation by the parameter registry. */
+/* /admin/parametres (step 14): `setting.manage`; validation by the parameter registry. */
 export const saveParameterAction = defineAction({
   action: "setting.manage",
   input: z.object({

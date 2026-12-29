@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { ForbiddenError } from "@/server/policy/can";
 import type { Actor } from "@/server/policy/types";
 import {
   accessLogPage,
@@ -84,15 +83,21 @@ describe("logs", () => {
     expect(page.total).toBeGreaterThanOrEqual(6);
   });
 
-  it("export of a log is journaled; everything refused to a non-TOPAZE", async () => {
+  it("export of a log is journaled; the logs are the same for every account", async () => {
     const result = await logExport(db, who("topaze"), "audit", parseLogFilters({}));
     expect(result.csv.startsWith("﻿Date;Auteur;Action;Objet")).toBe(true);
     expect(
       await db.accessLog.count({ where: { context: { startsWith: "export:journal-audit:" } } }),
     ).toBe(1);
-    await expect(auditLogPage(db, who("diamant"), parseLogFilters({}))).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
-    await expect(frequentConsultations(db, who("diamant"))).rejects.toBeInstanceOf(ForbiddenError);
+    const filters = parseLogFilters({});
+    const noFunction: Actor = { ...who("diamant"), profiles: new Set() };
+    for (const actor of [who("diamant"), noFunction]) {
+      expect(await auditLogPage(db, actor, filters)).toEqual(
+        await auditLogPage(db, who("topaze"), filters),
+      );
+      expect(await frequentConsultations(db, actor)).toEqual(
+        await frequentConsultations(db, who("topaze")),
+      );
+    }
   });
 });

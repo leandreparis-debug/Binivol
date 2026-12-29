@@ -111,7 +111,7 @@ export function useGroupEntry(
   };
 }
 
-/** New session (FORMAT, TOPAZE). */
+/** New session. */
 export function NewSessionDialog({ trainings }: { trainings: TrainingOption[] }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<{ id: string }>();
