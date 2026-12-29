@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const LINK =
   "inline-flex min-h-11 items-center text-body text-ink underline underline-offset-4 focus-ring";
 
-/** Paramètres de l'UL (step 14, TOPAZE): every setting, by theme. */
+/** Paramètres de l'UL (step 14): every setting, by theme. */
 export default async function ParametersPage() {
   const actor = await requirePageAccess("setting.manage");
   const values = await parametersOverview(getDb(), actor);

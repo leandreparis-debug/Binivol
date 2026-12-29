@@ -5,7 +5,7 @@ import { DEFAULT_INDICATORS, linesToIndicators } from "@/lib/indicators";
 import { DEFAULT_SETTINGS } from "./settings";
 
 /**
- * Parameters of the UL (step 14, /admin/parametres, TOPAZE): every `Setting`
+ * Parameters of the UL (step 14, /admin/parametres): every `Setting`
  * of the previous steps, grouped by theme, with a clear label, a help, its
  * default and its validation. The automation settings (digest, Urgence,
  * greetings, alert rules) keep their own screen, /admin/reglages.

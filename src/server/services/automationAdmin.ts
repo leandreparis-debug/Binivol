@@ -16,7 +16,7 @@ import { authorize } from "../policy/can";
 import type { Actor } from "../policy/types";
 
 /**
- * /admin/reglages (step 12, TOPAZE): alert rules, reminder rules, digest,
+ * /admin/reglages (step 12): alert rules, reminder rules, digest,
  * prévenance Urgence, greetings; the last runs of the daily task and the
  * automatic e-mails that failed. Every change is validated and audited.
  */
@@ -98,7 +98,7 @@ function valuesOf(form: SettingsForm): [AutomationKey, unknown][] {
   }
 }
 
-/** Saves one section of the settings (TOPAZE). */
+/** Saves one section of the settings. */
 export async function saveAutomationSettings(
   db: DbOrTx,
   actor: Actor,
@@ -148,7 +148,7 @@ export async function saveAutomationSettings(
   });
 }
 
-/** Changes a reminder rule: activity, delay, recipient profiles (TOPAZE). */
+/** Changes a reminder rule: activity, delay, recipient functions. */
 export async function updateReminderRule(
   db: DbOrTx,
   actor: Actor,

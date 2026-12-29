@@ -57,7 +57,7 @@ export interface ImportContext {
   now: Date;
   /** Paris calendar day of the import (00:00 UTC). */
   today: Date;
-  /** Who runs the import (TOPAZE account, or null from the CLI). */
+  /** Who runs the import (an account, or null from the CLI). */
   actorUserId: string | null;
   /** Test hook: called after each sheet (to provoke a failure in the middle). */
   afterSheet?: (sheet: SheetName) => void | Promise<void>;

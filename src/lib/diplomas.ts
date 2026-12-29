@@ -1,7 +1,7 @@
 /**
  * Declared diplomas of the online dossier (step 16): the catalogue the
- * candidate chooses from (setting `DECLARED_DIPLOMA_CATALOG`, editable by
- * TOPAZE), then « Autre (préciser) ». Client-safe, pure.
+ * candidate chooses from (setting `DECLARED_DIPLOMA_CATALOG`, editable on
+ * /admin/parametres), then « Autre (préciser) ». Client-safe, pure.
  *
  * Codes follow the reference list of step 10 when it has the same thing
  * (PSC, GQS, FCPSE, FPSC, FPSE, TCAU): same code = same thing. `reference`

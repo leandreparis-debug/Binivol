@@ -31,7 +31,7 @@ function urgency(a: Card, b: Card): number {
 }
 
 /**
- * /candidats (DIAMANT, TOPAZE): figures per stage, overdue follow-ups and
+ * /candidats: figures per stage, overdue follow-ups and
  * integrations of the last 12 months; columns per stage on desktop, a list
  * grouped by stage on mobile. Stages change through the buttons of the
  * person page (« Intégration » tab), never by drag and drop.

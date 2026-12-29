@@ -44,7 +44,7 @@ export function CopyEmails({ emails }: { emails: string[] }) {
 
 const PROFILES = ["ACTION", "LASER", "FORMAT", "FORMAT_GP", "DIAMANT"] as const;
 
-/** Edits one item of the reference list (TOPAZE, FORMAT). Never deleted: « Active ». */
+/** Edits one item of the reference list. Never deleted: « Active ». */
 export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: ReferenceOption[] }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
