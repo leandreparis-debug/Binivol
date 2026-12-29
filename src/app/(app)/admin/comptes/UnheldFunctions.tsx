@@ -17,6 +17,8 @@ export function UnheldFunctions({ functions }: { functions: UnheldFunction[] }) 
         <li key={f.profile}>
           Personne n&apos;a la fonction {f.profile.replace("_", " ")}. {whatReachesEverybody(f)} à
           tout le monde.
+          {f.profile === "TOPAZE" &&
+            " Plus personne ne peut ouvrir Binitenue, l'application des tenues, sauf par une délégation donnée là-bas."}
         </li>
       ))}
     </ul>

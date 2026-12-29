@@ -110,6 +110,7 @@ test.describe("Gestion des comptes", () => {
     await expect(row.locator("span", { hasText: /^LASER$/ }).first()).toBeVisible();
 
     await row.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(row.getByRole("status")).toHaveText(
       "Compte désactivé, ses sessions sont fermées.",
     );
@@ -132,6 +133,7 @@ test.describe("Gestion des comptes", () => {
 
     const self = page.locator('[data-testid="account-row"][data-email="demo.topaze@binivol.test"]');
     await self.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(self.getByRole("alert")).toHaveText(
       "Tu ne peux pas désactiver ton propre compte.",
     );
