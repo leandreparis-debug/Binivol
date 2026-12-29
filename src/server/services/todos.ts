@@ -510,7 +510,7 @@ async function assertPersonLinkable(db: DbOrTx, actor: Actor, personId: string) 
 async function activeMembers(tx: DbOrTx, projectId: string) {
   return tx.todoProjectMember.findMany({
     where: { projectId, removedAt: null },
-    orderBy: { addedAt: "asc" },
+    orderBy: [{ addedAt: "asc" }, { id: "asc" }],
     select: { id: true, userId: true, role: true, addedAt: true },
   });
 }
@@ -551,7 +551,8 @@ async function addAssignees(
   actor: { userId: string | null; name?: string },
   todo: { id: string; title: string },
   userIds: readonly string[],
-  noticeTitle = `${actor.name} t'a confié une tâche`,
+  /** Null: nobody is told. */
+  noticeTitle: string | null = `${actor.name} t'a confié une tâche`,
 ) {
   for (const userId of userIds) {
     const row = await tx.todoAssignee.create({
@@ -564,7 +565,7 @@ async function addAssignees(
     });
     audit.created("TodoAssignee", row.id, row);
     // The command line and the migration that mirrors it tell nobody.
-    if (actor.userId === null) continue;
+    if (actor.userId === null || noticeTitle === null) continue;
     await notify(tx, actor.userId, [
       {
         userId,
@@ -577,9 +578,39 @@ async function addAssignees(
   }
 }
 
-/** One change at a time on these tasks: « nobody left » is then counted for good. */
-async function lockTodos(tx: Tx, where: Prisma.Sql) {
-  await tx.$queryRaw`SELECT t.id FROM todos t WHERE ${where} ORDER BY t.id FOR UPDATE`;
+/**
+ * One lock order for every change of « À faire », so that two changes made at
+ * the same moment wait for each other instead of blocking each other:
+ *   1. the accounts that may receive a task (shared lock: only a deactivation waits),
+ *   2. the projects,
+ *   3. the tasks,
+ * each by id; then everything is read again before deciding: the members, the
+ * assignees, the rights. A change takes only the levels it needs, never a
+ * level above one it already holds.
+ */
+async function lockInOrder(
+  tx: Tx,
+  ids: {
+    accounts?: readonly (string | null | undefined)[];
+    projects?: readonly (string | null | undefined)[];
+    todos?: readonly string[];
+  },
+) {
+  const accounts = (ids.accounts ?? []).filter((id) => id != null);
+  const projects = (ids.projects ?? []).filter((id) => id != null);
+  const todos = ids.todos ?? [];
+  if (accounts.length > 0) {
+    await tx.$queryRaw`
+      SELECT id FROM users WHERE id IN (${Prisma.join(accounts)}) ORDER BY id FOR SHARE`;
+  }
+  if (projects.length > 0) {
+    await tx.$queryRaw`
+      SELECT id FROM todo_projects WHERE id IN (${Prisma.join(projects)}) ORDER BY id FOR UPDATE`;
+  }
+  if (todos.length > 0) {
+    await tx.$queryRaw`
+      SELECT id FROM todos WHERE id IN (${Prisma.join([...todos])}) ORDER BY id FOR UPDATE`;
+  }
 }
 
 /** How many active accounts have the task in their list. */
@@ -637,6 +668,7 @@ export async function createTodo(
   const targets = assigneeIds.length > 0 ? assigneeIds : [actor.userId];
 
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { accounts: targets, projects: [projectId] });
     if (projectId) {
       const project = await tx.todoProject.findUnique({
         where: { id: projectId },
@@ -663,6 +695,7 @@ export async function createTodo(
   });
 }
 
+/** The task as it is now, or « introuvable ». To call once the task is locked. */
 async function loadManaged(db: DbOrTx, actor: Actor, todoId: string) {
   const facts = await loadTodoFacts(db, todoId);
   if (!facts || !can(actor, "todo.read", { todo: facts }).allowed) {
@@ -696,16 +729,31 @@ export interface UpdateTodoInput {
  * same write: the task never becomes private, nor refused, in between.
  */
 export async function updateTodo(db: DbOrTx, actor: Actor, input: UpdateTodoInput) {
-  await loadManaged(db, actor, input.todoId);
-  if (input.personId) await assertPersonLinkable(db, actor, input.personId);
-  if (input.projectId) {
-    const facts = await loadProjectFacts(db, input.projectId);
-    if (!facts) throw new DomainError("NOT_FOUND", "Projet introuvable.");
-    authorize(actor, "todo.write", { project: facts });
-  }
   return withAudit(db, actor, async (tx, audit) => {
-    await lockTodos(tx, Prisma.sql`t.id = ${input.todoId}`);
+    const seen = await tx.todo.findUnique({
+      where: { id: input.todoId },
+      select: { projectId: true, ownerId: true },
+    });
+    await lockInOrder(tx, {
+      accounts: [...(input.assigneeIds ?? []), seen?.ownerId, actor.userId],
+      projects: [seen?.projectId, input.projectId],
+      todos: [input.todoId],
+    });
+    await loadManaged(tx, actor, input.todoId);
+    if (input.personId) await assertPersonLinkable(tx, actor, input.personId);
+    if (input.projectId) {
+      const facts = await loadProjectFacts(tx, input.projectId);
+      if (!facts) throw new DomainError("NOT_FOUND", "Projet introuvable.");
+      authorize(actor, "todo.write", { project: facts });
+    }
     const before = await tx.todo.findUniqueOrThrow({ where: { id: input.todoId } });
+    // Its project is not the locked one: its members could change under us.
+    if (before.projectId !== seen?.projectId) {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Cette tâche vient de changer de projet. Recharge la page et recommence.",
+      );
+    }
     if (before.archivedAt) throw new DomainError("INVALID_DATA", "Cette tâche est archivée.");
     const projectId = input.projectId === undefined ? before.projectId : input.projectId;
     if (input.assigneeIds === undefined && projectId && projectId !== before.projectId) {
@@ -744,8 +792,9 @@ export async function setTodoCompleted(
   actor: Actor,
   input: { todoId: string; completed: boolean },
 ) {
-  await loadParticipating(db, actor, input.todoId);
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { todos: [input.todoId] });
+    await loadParticipating(tx, actor, input.todoId);
     const before = await tx.todo.findUniqueOrThrow({ where: { id: input.todoId } });
     if (before.archivedAt) throw new DomainError("INVALID_DATA", "Cette tâche est archivée.");
     if ((before.completedAt !== null) === input.completed) return { id: before.id };
@@ -774,6 +823,7 @@ export async function reorderMyTodos(db: DbOrTx, actor: Actor, input: { todoIds:
   authorize(actor, "todo.write");
   const ids = [...new Set(input.todoIds)];
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { todos: ids });
     const rows = await tx.todoAssignee.findMany({
       where: { userId: actor.userId, removedAt: null, todoId: { in: ids } },
       select: { id: true, todoId: true, position: true },
@@ -866,12 +916,17 @@ async function assertCanGiveBack(tx: Tx, ownerId: string, heirId: string, projec
 /**
  * « Ce n'est pas pour moi »: the actor leaves the task; its author is told.
  * When nobody is left, the task goes back to its author's list. The last one
- * cannot leave when the author's account is inactive: the task would be lost.
+ * cannot leave when the author's account is inactive, nor when she is the
+ * author: the task would be lost.
  */
 export async function withdrawFromTodo(db: DbOrTx, actor: Actor, input: { todoId: string }) {
-  await loadParticipating(db, actor, input.todoId);
   return withAudit(db, actor, async (tx, audit) => {
-    await lockTodos(tx, Prisma.sql`t.id = ${input.todoId}`);
+    const seen = await tx.todo.findUnique({
+      where: { id: input.todoId },
+      select: { ownerId: true },
+    });
+    await lockInOrder(tx, { accounts: [seen?.ownerId], todos: [input.todoId] });
+    await loadParticipating(tx, actor, input.todoId);
     const todo = await tx.todo.findUniqueOrThrow({
       where: { id: input.todoId },
       select: { id: true, title: true, ownerId: true },
@@ -890,8 +945,14 @@ export async function withdrawFromTodo(db: DbOrTx, actor: Actor, input: { todoId
         "L'auteur de cette tâche n'a plus de compte actif. Confie-la d'abord à quelqu'un d'autre.",
       );
     }
+    if (left === 0 && todo.ownerId === actor.userId) {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Tu es la seule personne à avoir cette tâche. Confie-la d'abord à quelqu'un d'autre, ou supprime-la.",
+      );
+    }
     // Her refusal is told below: no second notice for the return.
-    if (left === 0 && todo.ownerId !== actor.userId) {
+    if (left === 0) {
       const back = await tx.todoAssignee.create({
         data: {
           todoId: todo.id,
@@ -924,8 +985,9 @@ export async function commentTodo(
   actor: Actor,
   input: { todoId: string; body: string },
 ) {
-  const facts = await loadParticipating(db, actor, input.todoId);
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { todos: [input.todoId] });
+    const facts = await loadParticipating(tx, actor, input.todoId);
     const todo = await tx.todo.findUniqueOrThrow({
       where: { id: input.todoId },
       select: { id: true, title: true },
@@ -952,8 +1014,9 @@ export async function commentTodo(
 
 /** « Supprimer »: archives the task (`todo.manage`); its author is told, she can restore it. */
 export async function archiveTodo(db: DbOrTx, actor: Actor, input: { todoId: string }) {
-  await loadManaged(db, actor, input.todoId);
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { todos: [input.todoId] });
+    await loadManaged(tx, actor, input.todoId);
     const before = await tx.todo.findUniqueOrThrow({ where: { id: input.todoId } });
     if (before.archivedAt) return { id: before.id };
     const archivedAt = new Date();
@@ -979,8 +1042,9 @@ export async function restoreTodo(
   input: { todoId: string },
   now: Date = new Date(),
 ) {
-  await loadManaged(db, actor, input.todoId);
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { todos: [input.todoId] });
+    await loadManaged(tx, actor, input.todoId);
     const before = await tx.todo.findUniqueOrThrow({ where: { id: input.todoId } });
     if (!before.archivedAt) return { id: before.id };
     if (before.archivedAt < doneSince(now)) {
@@ -1012,6 +1076,7 @@ export async function createProject(
   authorize(actor, "todo.write");
   const others = [...new Set(input.memberIds ?? [])].filter((id) => id !== actor.userId);
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { accounts: others });
     await assertAssignable(tx, others, null);
     const project = await tx.todoProject.create({
       data: {
@@ -1096,6 +1161,7 @@ export async function addProjectMember(
 ) {
   await loadOwnedProject(db, actor, input.projectId);
   return withAudit(db, actor, async (tx, audit) => {
+    await lockInOrder(tx, { accounts: [input.userId], projects: [input.projectId] });
     const project = await tx.todoProject.findUniqueOrThrow({
       where: { id: input.projectId },
       select: { id: true, name: true },
@@ -1121,7 +1187,7 @@ export async function removeProjectMember(
 ) {
   await loadOwnedProject(db, actor, input.projectId);
   return withAudit(db, actor, async (tx, audit) => {
-    await tx.$executeRaw`SELECT 1 FROM todo_projects WHERE id = ${input.projectId} FOR UPDATE`;
+    await lockInOrder(tx, { projects: [input.projectId] });
     const members = await activeMembers(tx, input.projectId);
     const row = members.find((m) => m.userId === input.userId);
     if (!row) return { id: input.projectId };
@@ -1134,8 +1200,12 @@ export async function removeProjectMember(
     const now = new Date();
     await tx.todoProjectMember.update({ where: { id: row.id }, data: { removedAt: now } });
     audit.updated("TodoProjectMember", row.id, { removedAt: null }, { removedAt: now });
-    // A task leaving the project at the same moment keeps its assignee, or goes back.
-    await lockTodos(tx, Prisma.sql`t.project_id = ${input.projectId}`);
+    // No task enters or leaves the project while it is locked.
+    const todos = await tx.todo.findMany({
+      where: { projectId: input.projectId, assignees: { some: { userId: input.userId } } },
+      select: { id: true },
+    });
+    await lockInOrder(tx, { todos: todos.map((t) => t.id) });
     const assignments = await tx.todoAssignee.findMany({
       where: {
         userId: input.userId,
@@ -1160,7 +1230,7 @@ export async function setProjectMemberRole(
 ) {
   await loadOwnedProject(db, actor, input.projectId);
   return withAudit(db, actor, async (tx, audit) => {
-    await tx.$executeRaw`SELECT 1 FROM todo_projects WHERE id = ${input.projectId} FOR UPDATE`;
+    await lockInOrder(tx, { projects: [input.projectId] });
     const members = await activeMembers(tx, input.projectId);
     const row = members.find((m) => m.userId === input.userId);
     if (!row) throw new DomainError("NOT_FOUND", "Ce responsable n'est pas membre du projet.");
@@ -1254,6 +1324,7 @@ export async function returnTodosToAuthor(tx: Tx, audit: AuditRecorder, userId: 
     orderBy: { createdAt: "asc" },
     select: { id: true },
   });
+  await lockInOrder(tx, { todos: waiting.map((t) => t.id) });
   for (const { id } of waiting) {
     const row = await tx.todoAssignee.create({
       data: {
@@ -1270,8 +1341,9 @@ export async function returnTodosToAuthor(tx: Tx, audit: AuditRecorder, userId: 
  * A responsible's account is deactivated: her tasks stay; her assignments
  * are removed (tasks she confided stay with their assignees); a task
  * left with nobody goes back (`giveBack`), except her own ones, which wait for
- * her return (`returnTodosToAuthor`): a private one is shown to nobody. For every project where she was
- * the last OWNER, the oldest other member becomes OWNER (traced).
+ * her return (`returnTodosToAuthor`): a private one is shown to nobody. For
+ * every project where she was the last OWNER, the oldest other member becomes
+ * OWNER (traced); two as old as each other: the first by id.
  */
 export async function releaseTodosOfUser(
   tx: Tx,
@@ -1280,19 +1352,34 @@ export async function releaseTodosOfUser(
   userId: string,
 ) {
   const now = new Date();
-  await lockTodos(
-    tx,
-    Prisma.sql`t.id IN (SELECT todo_id FROM todo_assignees WHERE user_id = ${userId} AND removed_at IS NULL)`,
-  );
+  // Same order as `lockInOrder`. Her account first, not shared: from here on, nobody gives her a task.
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
+  const mine = { userId, removedAt: null };
+  const projects = await tx.todoProjectMember.findMany({
+    where: mine,
+    select: { projectId: true },
+  });
+  await lockInOrder(tx, { projects: projects.map((p) => p.projectId) });
+  const held = await tx.todoAssignee.findMany({ where: mine, select: { todoId: true } });
+  await lockInOrder(tx, { todos: held.map((a) => a.todoId) });
   const assignments = await tx.todoAssignee.findMany({
-    where: { userId, removedAt: null },
-    select: { id: true, todo: { select: { id: true, title: true, ownerId: true } } },
+    where: mine,
+    select: {
+      id: true,
+      todo: {
+        select: { id: true, title: true, ownerId: true, completedAt: true, archivedAt: true },
+      },
+    },
   });
   for (const a of assignments) {
     await tx.todoAssignee.update({ where: { id: a.id }, data: { removedAt: now } });
     audit.updated("TodoAssignee", a.id, { removedAt: null }, { removedAt: now });
     const left = await tx.todoAssignee.count({ where: { todoId: a.todo.id, removedAt: null } });
-    if (left === 0 && a.todo.ownerId !== userId) await giveBack(tx, audit, actor, a.todo);
+    if (left > 0 || a.todo.ownerId === userId) continue;
+    // Done or deleted, nothing is left to do: to its author, even inactive, without a notice.
+    if (a.todo.completedAt || a.todo.archivedAt) {
+      await addAssignees(tx, audit, actor, a.todo, [a.todo.ownerId], null);
+    } else await giveBack(tx, audit, actor, a.todo);
   }
   const owned = await tx.todoProjectMember.findMany({
     where: { userId, removedAt: null, role: "OWNER" },
@@ -1301,7 +1388,7 @@ export async function releaseTodosOfUser(
   for (const { projectId } of owned) {
     const members = await tx.todoProjectMember.findMany({
       where: { projectId, removedAt: null, userId: { not: userId }, user: { active: true } },
-      orderBy: { addedAt: "asc" },
+      orderBy: [{ addedAt: "asc" }, { id: "asc" }],
       select: { id: true, role: true },
     });
     if (members.some((m) => m.role === "OWNER")) continue;
@@ -1317,7 +1404,7 @@ export async function releaseTodosOfUser(
  * it only when there are some, or how many, would reveal them.
  */
 export const GDPR_PRIVATE_TODOS_NOTICE =
-  "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne.";
+  "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne. Personne ne voit celles d'un compte désactivé : pour les vérifier, il faut d'abord réactiver ce compte.";
 
 /**
  * GDPR export of a person: the tasks linked to her, archived ones included

@@ -524,6 +524,83 @@ describe("a task is never lost", () => {
     await setActive(db, who("topaze"), { userId: who("laser").userId, active: true });
   });
 
+  it("a deactivated assignee: what is done or deleted goes back silently, never to who deactivates", async () => {
+    const give = async (title: string) =>
+      (await createTodo(db, who("format"), { title, assigneeIds: [who("laser").userId] })).id;
+    const [open, done, archived] = [
+      await give("Ouverte"),
+      await give("Faite"),
+      await give("Supprimée"),
+    ];
+    await setTodoCompleted(db, who("laser"), { todoId: done, completed: true });
+    await archiveTodo(db, who("format"), { todoId: archived });
+    const holders = async (id: string) => (await loadTodoFacts(db, id))?.assigneeIds;
+    const cycle = async () => {
+      await setActive(db, who("topaze"), { userId: who("laser").userId, active: false });
+      await setActive(db, who("topaze"), { userId: who("laser").userId, active: true });
+    };
+    await cycle();
+    for (const id of [open, done, archived]) {
+      expect(await holders(id)).toEqual([who("format").userId]);
+    }
+    expect(await told("format", open, "revient dans ta liste")).toBe(1);
+    for (const id of [done, archived]) expect(await told("format", id, "revient")).toBe(0);
+
+    for (const id of [open, done, archived]) {
+      await db.todoAssignee.updateMany({
+        where: { todoId: id, removedAt: null },
+        data: { removedAt: new Date() },
+      });
+      await db.todoAssignee.create({ data: { todoId: id, userId: who("laser").userId } });
+    }
+    await whileInactive("format", cycle);
+    expect(await holders(open)).toEqual([who("topaze").userId]);
+    for (const id of [done, archived]) {
+      expect(await holders(id)).toEqual([who("format").userId]);
+      expect(await told("topaze", id, "revient")).toBe(0);
+    }
+  });
+
+  it("the author cannot leave her own task with nobody", async () => {
+    const { id } = await createTodo(db, who("format"), { title: "À moi" });
+    await expect(withdrawFromTodo(db, who("format"), { todoId: id })).rejects.toThrow(
+      "Tu es la seule personne à avoir cette tâche.",
+    );
+    expect(await listed("format", id)).toBe(true);
+    // Somebody else has it: she may leave.
+    await updateTodo(db, who("format"), {
+      todoId: id,
+      assigneeIds: [who("format").userId, who("action").userId],
+    });
+    await withdrawFromTodo(db, who("format"), { todoId: id });
+    expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([who("action").userId]);
+  });
+
+  it("the private task of somebody else answers like an unknown one, for every change", async () => {
+    const { id } = await createTodo(db, who("topaze"), { title: "Secrète" });
+    const refusal = (run: Promise<unknown>) =>
+      run.then(
+        () => null,
+        (error: unknown) =>
+          error instanceof DomainError ? { code: error.code, message: error.message } : error,
+      );
+    const changes: ((todoId: string) => Promise<unknown>)[] = [
+      (todoId) => setTodoCompleted(db, who("laser"), { todoId, completed: true }),
+      (todoId) => archiveTodo(db, who("laser"), { todoId }),
+      (todoId) => restoreTodo(db, who("laser"), { todoId }),
+      (todoId) => commentTodo(db, who("laser"), { todoId, body: "Vu." }),
+      (todoId) => withdrawFromTodo(db, who("laser"), { todoId }),
+      // Even with another mistake in the same call.
+      (todoId) => updateTodo(db, who("laser"), { todoId, personId: "inconnue" }),
+      (todoId) => updateTodo(db, who("laser"), { todoId, projectId: "inconnu" }),
+    ];
+    for (const change of changes) {
+      const unknown = await refusal(change("tache-inconnue"));
+      expect(unknown).toEqual({ code: "NOT_FOUND", message: "Tâche introuvable." });
+      expect(await refusal(change(id))).toEqual(unknown);
+    }
+  });
+
   it("a reactivated account finds its private tasks again, and nobody saw them", async () => {
     const { id } = await createTodo(db, who("laser"), { title: "Rien qu'à moi" });
     await setActive(db, who("topaze"), { userId: who("laser").userId, active: false });
@@ -610,6 +687,27 @@ describe("system", () => {
     const after = await db.todo.findUniqueOrThrow({ where: { id: todo.id } });
     expect(after.personId).toBeNull();
     expect(after.title).toBe(todo.title);
+  });
+
+  it("two members as old as each other: the project goes to the first id", async () => {
+    const { id: projectId } = await createProject(db, who("laser"), { name: "Ex aequo" });
+    // Written in the other order, so that the order of the table does not decide.
+    for (const [id, key] of [
+      ["zz-tie", "action"],
+      ["aa-tie", "format"],
+    ] as const) {
+      await db.todoProjectMember.create({
+        data: { id, projectId, userId: who(key).userId, addedAt: day },
+      });
+    }
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: false });
+    const roles = await db.todoProjectMember.findMany({
+      where: { id: { in: ["aa-tie", "zz-tie"] } },
+      orderBy: { id: "asc" },
+      select: { role: true },
+    });
+    expect(roles.map((r) => r.role)).toEqual(["OWNER", "MEMBER"]);
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: true });
   });
 
   it("deactivating an account removes its assignments and hands its projects to the oldest member", async () => {
