@@ -19,7 +19,6 @@ import type { AllowedTransition } from "@/server/candidacy/machine";
 import type { CandidacyView, IntegrationTab } from "@/server/services/candidacies";
 import {
   changeStageAction,
-  endMentorshipAction,
   finalizeAction,
   reengageAction,
   updateCandidacyAction,
@@ -451,65 +450,6 @@ function Summary({ candidacy }: { candidacy: CandidacyView }) {
       {candidacy.legacyRef &&
         row("Ancien classeur", <span className="font-mono text-mono">{candidacy.legacyRef}</span>)}
     </dl>
-  );
-}
-
-/** Used by `/candidats/suivi` only: the person page no longer shows mentorships. */
-export function EndMentorship({
-  mentorship,
-  today,
-}: {
-  mentorship: { id: string; mentorName: string };
-  today: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) reset();
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="ghost" aria-label={`Terminer le parrainage de ${mentorship.mentorName}`}>
-          Terminer
-        </Button>
-      </DialogTrigger>
-      <DialogContent title="Terminer le parrainage">
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            run(
-              () =>
-                endMentorshipAction({
-                  mentorshipId: mentorship.id,
-                  endDate: get(form, "endDate"),
-                  note: get(form, "note"),
-                }),
-              {
-                onSuccess: () => {
-                  setOpen(false);
-                },
-              },
-            );
-          }}
-        >
-          <Field label="Date de fin" htmlFor="me-end" error={errorOf("endDate")} required>
-            <Input id="me-end" name="endDate" type="date" defaultValue={today} />
-          </Field>
-          <Field label="Note" htmlFor="me-note" error={errorOf("note")}>
-            <Textarea id="me-note" name="note" rows={2} />
-          </Field>
-          <FormMessage feedback={feedback} />
-          <Buttons pending={pending} label="Terminer le parrainage" />
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 
