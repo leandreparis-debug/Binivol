@@ -225,4 +225,4 @@ jargon. Les PDF officiels de la Croix-Rouge ne sont pas réécrits.
 Produites par `pnpm captures` (`scripts/captures/captures.spec.ts`, seed fictif), en trois
 largeurs, dans `docs/captures/`.
 
-![Accueil 1440](captures/accueil-1440.png)
+![Aujourd'hui 1440](captures/accueil-1440.png)

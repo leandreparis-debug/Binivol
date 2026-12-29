@@ -42,7 +42,7 @@ fictives de `tests/fixtures/`).
 
 ## 3. Simulation
 
-1. Se connecter avec le compte TOPAZE, menu du compte → **Importer le classeur**
+1. Se connecter avec le compte TOPAZE, menu du compte, **Administration**, **Importer le classeur**
    (`/admin/import`).
 2. Déposer le fichier, puis **Lancer la simulation**. Rien n'est écrit.
 3. Lire le rapport :

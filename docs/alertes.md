@@ -52,7 +52,7 @@ que si `can()` l'autorise sur la personne (filtré **en SQL** par `visibleSql()`
 
 ## Affichage
 
-- `/alertes` (sous « Rappels ») : regroupées par priorité, filtres priorité, règle,
+- `/alertes` (rubrique « Aujourd'hui », onglet « Alertes ») : regroupées par priorité, filtres priorité, règle,
   responsable (« Mes candidats » : responsable de la dernière candidature) ; un clic ouvre la
   fiche au bon onglet. `?personne=P-00012` limite à une personne.
 - Le **nombre d'alertes** s'affiche dans l'annuaire (pastille près du nom) et en tête de la

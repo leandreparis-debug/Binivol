@@ -1,6 +1,6 @@
 # Tableaux de bord (étape 13)
 
-L'accueil (`/`) montre un **bloc par profil** de la personne connectée (profils cumulables),
+La page **Chiffres** (`/chiffres`) montre un **bloc par profil** de la personne connectée (profils cumulables),
 dans l'ordre stable des profils (TOPAZE, ACTION, LASER, FORMAT, FORMAT GP, DIAMANT), sans
 doublon. Code : `src/server/services/dashboard.ts` (requêtes) et
 `src/server/dashboard/aggregates.ts` (agrégats purs, testés sans base).
@@ -18,7 +18,7 @@ DIAMANT voit donc deux blocs, chacun avec ses propres chiffres.
 | FORMAT    | sessions à venir, résultats à reporter, personnes en liste d'attente                         | prochaines sessions | listes d'attente par formation                                         |
 | FORMAT GP | formateurs et assistants actifs, recyclages FCPSE / FCCI à faire                             | recyclages          |                                                                        |
 
-Sous les blocs : les derniers rappels et le nombre d'alertes du périmètre par priorité.
+Les derniers rappels et le nombre d'alertes du périmètre par priorité sont sur **Aujourd'hui** (`/`).
 
 ## Définitions
 
@@ -40,8 +40,8 @@ bloc.
 
 ## Tableau de bord DLUS (TOPAZE, étape 16, ADR-069)
 
-Le bloc TOPAZE de l'accueil devient une vue d'ensemble de l'unité, en trois zones
-(`src/server/services/dlusDashboard.ts`, `src/app/(app)/DlusDashboard.tsx`, droit
+Le bloc TOPAZE de **Chiffres** devient une vue d'ensemble de l'unité, en trois zones
+(`src/server/services/dlusDashboard.ts`, `src/app/(app)/chiffres/DlusDashboard.tsx`, droit
 `dashboard.dlus.read`). Les autres profils gardent leurs blocs, sans chiffre mis en avant (le
 seul de l'écran est « Secouristes »). Tout est agrégé en SQL après `visibleSql()`, sans donnée
 sensible.
@@ -70,7 +70,7 @@ l'annuaire** (`directoryConditions`, visibilité comprise), donc même filtre, m
   pas historisés), et, pour les qualifications, le nombre qui **expire sous 60 jours**
   (`ALERT_DAYS_BEFORE_EXPIRY`) : comptées aujourd'hui, mais toutes leurs formations qui les font
   compter expirent dans ce délai. « dont PSE2 : n » n'apparaît que si le référentiel a `PSE2`.
-- Paramètre : Paramètres de l'UL → « Tableau de bord DLUS » ; une ligne par indicateur
+- Paramètre : menu du compte, **Administration**, « Paramètres de l'unité locale », partie « Tableau de bord DLUS » ; une ligne par indicateur
   « CLÉ | libellé | valide ou inscription | codes requis | codes exclus | dont X=CODES » ;
   **Aperçu** donne le nombre de chaque ligne avant d'enregistrer.
 

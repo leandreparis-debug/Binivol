@@ -53,16 +53,17 @@ nouveaux avertissements s'affichent au lieu d'enregistrer.
 
 ## `/formations`
 
-Sous-navigation en pilules, chaque page vérifie son action :
+Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la matrice (onglet
+« Compétences ») sont dans la rubrique **Bénévoles**. Chaque page vérifie son action :
 
 | Page             | Qui                                       | Contenu                                                                                        |
 | ---------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Sessions         | `trainingSession.manage` (TOPAZE, FORMAT) | à venir et passées, création (formation, dates, lieu, lien Pegass, places), annulation motivée |
+| Inscriptions     | `trainingSession.manage` (TOPAZE, FORMAT) | à venir et passées, création (formation, dates, lieu, lien Pegass, places), annulation motivée |
 | Session          | idem                                      | inscrits, résultats un par un ou en lot, inscription de personnes, attente de la formation     |
 | Saisie de groupe | idem                                      | une formation, une date, un résultat, puis des cases sur les personnes (recherche)             |
-| Listes d'attente | idem                                      | souhaits par formation, priorité puis ancienneté ; « Inscrire » sur une session à venir        |
+| À inscrire       | idem                                      | souhaits par formation, priorité puis ancienneté ; « Inscrire » sur une session à venir        |
 | Trouver          | `training.read`                           | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom                |
-| Matrice          | `training.read`                           | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)             |
+| Compétences      | `training.read`                           | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)             |
 | Référentiel      | `reference.manage` (TOPAZE, FORMAT)       | libellé, catégorie, validité, 31/12, interdit aux mineurs, prérequis, `managedBy`, actif       |
 
 - **Résultats** : `REGISTERED` → `PASSED`, `FAILED`, `ABSENT`, `TO_CONFIRM` ; `expiresAt`
