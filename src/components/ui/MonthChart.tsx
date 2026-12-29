@@ -40,8 +40,18 @@ const PATTERNS = [
 
 const sum = (values: readonly number[]) => values.reduce((s, v) => s + v, 0);
 const format = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-/** Above a bar on a phone there is no room for « 124,5 »: the table has the exact value. */
+/** Above a bar there is no room for « 124,5 »: the table has the exact value. */
 const formatShort = (n: number) => format(n >= 10 ? Math.round(n) : n);
+/** « 1,2 k », « 12 k »: twelve totals from 1 000 up do not fit side by side on a phone. */
+const formatThousands = (n: number) => `${formatShort(Math.round(n) / 1000)}\u00a0k`;
+
+const SEGMENT_MIN = 4;
+const SEGMENT_GAP = 2;
+/** Room for the smallest segments and their gaps: a low bar never runs into its total. */
+const barMinHeight = (values: readonly number[]) => {
+  const segments = values.filter((v) => v > 0).length;
+  return segments === 0 ? 0 : segments * SEGMENT_MIN + (segments - 1) * SEGMENT_GAP;
+};
 
 /**
  * Stacked bars, one column per month, drawn by hand (no chart library). The
@@ -101,19 +111,33 @@ export function MonthChart({
             <div key={m.label} data-month className="flex h-full items-end justify-center pt-5">
               <div
                 className="relative w-full max-w-6"
-                style={{ height: `${String((m.total / max) * 100)}%` }}
+                style={{
+                  height: `${String((m.total / max) * 100)}%`,
+                  minHeight: barMinHeight(m.values),
+                }}
               >
                 <span className="absolute bottom-full left-1/2 -translate-x-1/2 text-[11px] leading-4 font-semibold whitespace-nowrap text-ink tabular-nums">
-                  {formatShort(m.total)}
+                  {Math.round(m.total) >= 1000 ? (
+                    <>
+                      <span className="sm:hidden">{formatThousands(m.total)}</span>
+                      <span className="max-sm:hidden">{formatShort(m.total)}</span>
+                    </>
+                  ) : (
+                    formatShort(m.total)
+                  )}
                 </span>
-                <div className="flex h-full origin-bottom animate-grow flex-col-reverse gap-0.5">
+                <div
+                  className="absolute inset-0 flex origin-bottom animate-grow flex-col-reverse"
+                  style={{ gap: SEGMENT_GAP }}
+                >
                   {m.values.map((value, i) =>
                     value > 0 ? (
                       <span
                         key={series[i]}
                         data-pattern={PATTERNS[i]?.name}
-                        className={cn("min-h-1 basis-0 last:rounded-t-bar", PATTERNS[i]?.classes)}
-                        style={{ flexGrow: value }}
+                        className={cn("basis-0 last:rounded-t-bar", PATTERNS[i]?.classes)}
+                        // Shares of 100: a sum of flex-grow below 1 would leave the bar unfilled.
+                        style={{ flexGrow: (value / m.total) * 100, minHeight: SEGMENT_MIN }}
                       />
                     ) : null,
                   )}

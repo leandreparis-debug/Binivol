@@ -358,9 +358,17 @@ describe("peopleWithoutMission", () => {
 describe("on the whole seed", () => {
   it("noMissionSql and lastMissionSql agree with the functions, person by person, on the seed", async () => {
     const rows = await db.$queryRaw<
-      { id: string; status: PersonStatus; archived: boolean; idle: boolean; last: Date | null }[]
+      {
+        id: string;
+        status: PersonStatus;
+        archived: boolean;
+        entryDate: Date | null;
+        idle: boolean;
+        last: Date | null;
+      }[]
     >`
       SELECT p.id, p.status::text AS status, p.archived_at IS NOT NULL AS archived,
+        p.entry_date AS "entryDate",
         ${noMissionSql(SINCE, TODAY)} AS idle, ${lastMissionSql(TODAY)} AS last
       FROM persons p`;
     const lines = await doneLines(db, actor, { range: EVER }, TODAY);
@@ -376,6 +384,7 @@ describe("on the whole seed", () => {
         )
       ).map((p) => [p.id, p.last]),
     );
+    const active = new Set(await idleIds());
     expect(rows.length).toBeGreaterThan(60);
     expect(new Set(rows.map((r) => r.idle))).toEqual(new Set([true, false]));
     for (const r of rows) {
@@ -390,10 +399,12 @@ describe("on the whole seed", () => {
       const activity = await activityOf(r.id);
       expect(activity.last?.date ?? null, r.id).toEqual(last);
       expect(activity.year, r.id).toEqual(summaries.get(r.id)?.year ?? tallyLines([]));
-      if (idle.has(r.id)) {
-        expect(r.idle && !r.archived, r.id).toBe(true);
-        expect(idle.get(r.id), r.id).toEqual(last);
-      }
+      // Listed if and only if she should be, for every status and for the active ones alone.
+      const here = r.entryDate === null || r.entryDate <= SINCE;
+      const listed = r.idle && !r.archived && here;
+      expect(idle.has(r.id), r.id).toBe(listed);
+      expect(active.has(r.id), r.id).toBe(listed && r.status === "ACTIVE");
+      if (listed) expect(idle.get(r.id), r.id).toEqual(last);
     }
   });
 
