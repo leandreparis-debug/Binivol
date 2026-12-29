@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import type { Perimeter, Profile } from "@/generated/prisma/enums";
+import type { MissionType, Perimeter, Profile } from "@/generated/prisma/enums";
 import type { DbOrTx } from "../db";
 import { trainingConcernsProfile, type AlertTopic } from "./alerts";
 import { relevesOf } from "./can";
@@ -9,8 +9,8 @@ import { relevesOfSql, type VisibilityContext } from "./visibility";
 
 /**
  * Whose work it is. Rights are the same for every active account
- * (`matrix.ts`); a function (`Profile`) only decides which alerts and
- * reminders reach whom. **Nothing here allows or refuses anything.**
+ * (`matrix.ts`); a function (`Profile`) only decides which alerts, reminders and
+ * lines of « Aujourd'hui » reach whom. **Nothing here allows or refuses anything.**
  *
  * One rule holds everywhere: what no active account follows by its functions
  * reaches everybody. Nothing is ever lost.
@@ -58,6 +58,14 @@ export type ConcernTopic = AlertTopic | "person";
 /** Topics whose alerts are about a person. */
 export type PersonTopic = Exclude<AlertTopic, "reference">;
 
+/** Who confirms the presences of a mission. TOPAZE follows them all. */
+export const MISSION_FUNCTIONS: Record<MissionType, readonly Profile[]> = {
+  POSTE: ["TOPAZE", "ACTION"],
+  RESEAU: ["TOPAZE", "ACTION"],
+  URGENCE: ["TOPAZE", "LASER"],
+  AUTRE: ["TOPAZE"],
+};
+
 const functionsOf = (topic: ConcernTopic) =>
   topic === "person" ? PERSON_FUNCTIONS : TOPIC_FUNCTIONS[topic];
 
@@ -102,8 +110,26 @@ export function concernsActor(
   ownerId?: string | null,
 ): boolean {
   if (ownsCandidacy(actor, topic, ownerId)) return true;
-  const concerned = [...concernedBy(topic, person)];
-  return concerned.some((p) => actor.profiles.has(p)) || !concerned.some((p) => staffed.has(p));
+  return heldOrUnheld(actor, [...concernedBy(topic, person)], staffed);
+}
+
+/** One of the functions is hers, or no active account holds any of them. */
+const heldOrUnheld = (
+  actor: Account,
+  functions: readonly Profile[],
+  staffed: ReadonlySet<Profile>,
+) => functions.some((p) => actor.profiles.has(p)) || !functions.some((p) => staffed.has(p));
+
+/** Same rule for the presences of a mission; whoever created it comes on top. */
+export function concernsMission(
+  actor: Account,
+  mission: { type: MissionType; createdById?: string | null },
+  staffed: ReadonlySet<Profile>,
+): boolean {
+  return (
+    mission.createdById === actor.userId ||
+    heldOrUnheld(actor, MISSION_FUNCTIONS[mission.type], staffed)
+  );
 }
 
 /** The functions held by at least one active account. */
@@ -154,6 +180,19 @@ export function concernsSql(
           WHERE oc.person_id = p.id AND oc.closed_at IS NULL AND oc.owner_id = ${actor.userId})`
       : FALSE;
   return Prisma.sql`(${heldBy(actor.profiles)} OR NOT ${heldBy(staffed)} OR ${owned})`;
+}
+
+/** The people whose topic concerns the actor, archived ones included: one query. */
+export async function concernedIds(
+  db: DbOrTx,
+  actor: Actor,
+  topic: PersonTopic,
+  staffed: ReadonlySet<Profile>,
+  ctx: VisibilityContext,
+): Promise<Set<string>> {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT p.id FROM persons p WHERE ${concernsSql(actor, topic, staffed, ctx)}`;
+  return new Set(rows.map((r) => r.id));
 }
 
 /** The accounts holding one of the functions, or every account when nobody does. */

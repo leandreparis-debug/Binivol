@@ -190,6 +190,20 @@ function pseStep(records: readonly StepRecord[], day: Date): PseStep {
   };
 }
 
+/** What to do next, once told whether every module is done or dated. */
+export function nextStep(
+  { gear, post, pse, ready }: Pick<TraineeSteps, "gear" | "post" | "pse" | "ready">,
+  modulesInOrder: boolean,
+): NextStep {
+  if (!modulesInOrder) return "MODULE";
+  if (gear.state === "MISSING") return "GEAR";
+  // The post comes after the gear.
+  if (gear.state === "DONE" && post.state === "MISSING") return "POST";
+  if (pse.awaitsResult) return "PSE_RESULT";
+  if (ready && pse.state === "MISSING") return "PSE";
+  return "VIEW";
+}
+
 /** Every step of a trainee on `day`, what is missing and what to do next. */
 export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   const modules = input.modules
@@ -220,13 +234,7 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   if (post.state !== "DONE") missing.push({ kind: "POST" });
   const ready = missing.length === 0;
 
-  let next: NextStep = "VIEW";
-  if (!modulesInOrder) next = "MODULE";
-  else if (gear.state === "MISSING") next = "GEAR";
-  // The post comes after the gear.
-  else if (gear.state === "DONE" && post.state === "MISSING") next = "POST";
-  else if (pse.awaitsResult) next = "PSE_RESULT";
-  else if (ready && pse.state === "MISSING") next = "PSE";
+  const next = nextStep({ gear, post, pse, ready }, modulesInOrder);
   return { modules, gear, post, pse, missing, ready, next };
 }
 

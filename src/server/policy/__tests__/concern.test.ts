@@ -3,6 +3,7 @@ import type { Perimeter, Profile } from "@/generated/prisma/enums";
 import {
   concernedBy,
   concernsActor,
+  concernsMission,
   holdersOrEveryone,
   reminderReceivers,
   unheldFunctions,
@@ -236,5 +237,34 @@ describe("unheldFunctions: whose alerts or reminders reach everybody", () => {
       { profile: "FORMAT_GP", alerts: true, reminders: false },
       { profile: "DIAMANT", alerts: true, reminders: true },
     ]);
+  });
+});
+
+describe("concernsMission: whose presences to confirm", () => {
+  const types = ["POSTE", "RESEAU", "URGENCE", "AUTRE"] as const;
+  const followed = (profile: Profile, staffed: ReadonlySet<Profile> = EVERY) =>
+    types.filter((type) => concernsMission(account("u", profile), { type }, staffed));
+
+  it("by type: ACTION, LASER, and TOPAZE for all", () => {
+    expect(followed("ACTION")).toEqual(["POSTE", "RESEAU"]);
+    expect(followed("LASER")).toEqual(["URGENCE"]);
+    expect(followed("TOPAZE")).toEqual([...types]);
+    for (const other of ["FORMAT", "FORMAT_GP", "DIAMANT"] as const)
+      expect(followed(other)).toEqual([]);
+  });
+
+  it("what nobody follows goes to everybody", () => {
+    expect(followed("DIAMANT", new Set<Profile>(["ACTION", "DIAMANT"]))).toEqual([
+      "URGENCE",
+      "AUTRE",
+    ]);
+    expect(types.every((type) => concernsMission(account("u"), { type }, new Set()))).toBe(true);
+  });
+
+  it("whoever created it comes on top, and replaces nobody", () => {
+    const mission = { type: "POSTE" as const, createdById: "me" };
+    expect(concernsMission(account("me"), mission, EVERY)).toBe(true);
+    expect(concernsMission(account("other"), mission, EVERY)).toBe(false);
+    expect(concernsMission(account("other", "ACTION"), mission, EVERY)).toBe(true);
   });
 });
