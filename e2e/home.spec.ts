@@ -11,13 +11,8 @@ test.describe("Aujourd'hui", () => {
   }) => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("En bref");
-    const today = new Intl.DateTimeFormat("fr-FR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "Europe/Paris",
-    }).format(new Date());
-    await expect(page.getByRole("main")).toContainText(new RegExp(today, "i"));
+    const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+    await expect(page.getByRole("main")).toContainText(today);
     await expect(page.getByRole("heading", { name: "Mes tâches" })).toBeVisible();
     await expect(page.getByTestId("fake-data")).toHaveText("Données fictives");
     await expect(page.getByRole("heading", { name: "Derniers rappels" })).toBeVisible();
