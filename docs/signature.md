@@ -10,7 +10,7 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
 1. **Envoi.** Le dossier passe à `SUBMITTED`. Le lien ne rouvre plus le formulaire : seulement
    les écrans de signature (ADR-044).
 2. **Signature du bénévole** (`/dossier`, sur son téléphone) :
-   1. « Signature de ton dossier » : les trois documents, avec un **aperçu PDF** de chacun,
+   1. « Signe tes trois documents » (une seule signature suffit pour les trois) : les trois documents, avec un **aperçu PDF** de chacun,
       généré à la volée, marqué « Aperçu, non signé », **jamais stocké** ;
    2. le **tracé** (doigt, stylet ou souris ; « Effacer », « Valider »), ou, au clavier et pour
       les lecteurs d'écran, **le nom complet saisi**, affiché dans une police manuscrite
@@ -20,7 +20,7 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
 
    **Pas de code** (ADR-072) : la vérification est le lien personnel du dossier lui-même.
 
-3. **Mineur** : « Au tour du représentant légal ». Il signe à son tour, sur le même lien.
+3. **Mineur** : « Au tour du parent ou tuteur ». Il signe à son tour la charte, sur le même lien.
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans l'onglet Intégration, le bloc « Dossier » affiche « À contresigner ».
 5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de
@@ -151,7 +151,7 @@ signé côté unité locale ».
 
 | Écran                                                                               | Fichier                                                                                                     |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Au tour du représentant légal (390)                                                 | `docs/captures/signature-parent-390.png`                                                                    |
+| Au tour du parent ou tuteur, sur place (390)                                        | `docs/captures/signature-parent-390.png`                                                                    |
 | Signature au clavier, nom en police manuscrite (390)                                | `docs/captures/signature-clavier-390.png`                                                                   |
 | Confirmation avant « Signer » (390), à générer avec le script de captures           | `docs/captures/signature-confirmation-390.png`                                                              |
 | Dossier signé (390)                                                                 | `docs/captures/signature-signe-390.png`                                                                     |

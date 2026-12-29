@@ -52,3 +52,50 @@ il ne doit jamais effacer une correction. Les deux premiers points se font donc 
 - **Retour en arrière** : remettre la version précédente de l'application suffit, la base n'a rien
   à changer. Les textes modifiés aux points 1 et 2 restent tels quels et fonctionnent avec les deux
   versions.
+
+## Passage au lot 10
+
+Le dossier du candidat passe à quatre étapes (ADR-077). Des candidats peuvent être en train de le
+remplir : ce lot se met en ligne **à une heure calme** (tard le soir ou tôt le matin), **après avoir
+compté les brouillons et les liens actifs**.
+
+1. **Compter** (Léandre). Requête en lecture seule, qui ne donne que des nombres, aucun nom :
+
+   ```sql
+   SELECT 'dossiers ' || status AS quoi, count(*) AS nombre
+     FROM dossier_submissions WHERE status IN ('DRAFT', 'SUBMITTED', 'SIGNED') GROUP BY status
+   UNION ALL
+   SELECT 'liens actifs ' || mode, count(*)
+     FROM dossier_links
+    WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > now() GROUP BY mode
+   UNION ALL
+   SELECT 'brouillons modifiés depuis une heure', count(*)
+     FROM dossier_submissions WHERE status = 'DRAFT' AND updated_at > now() - interval '1 hour';
+   ```
+
+   Si un brouillon a été modifié depuis une heure, attends. Note les nombres : ils doivent être les
+   mêmes après la mise en ligne, sauf activité entre les deux.
+
+2. **Sauvegarder** la base (`docs/sauvegarde.md`).
+3. **Mettre en ligne.** La migration `20261229170000_undeclared_levels` ajoute deux colonnes avec
+   une valeur par défaut. Elle ne réécrit aucune ligne et ne convertit aucun brouillon.
+4. **Vérifier** : recompter, puis ouvrir un dossier d'essai avec un candidat fictif.
+
+À savoir :
+
+- **Page déjà ouverte pendant la mise en ligne** : ses boutons peuvent ne plus répondre. Le candidat
+  recharge la page ou rouvre son lien, et retrouve son dernier enregistrement.
+- **Dossier commencé avant** : il s'ouvre dans les nouvelles étapes, sans rien perdre. Les niveaux,
+  années et organismes déjà saisis ne sont plus affichés ni envoyés.
+- **Dossier envoyé ou signé avant** : inchangé. Ses PDF montrent ce qui a été signé.
+- **Retour en arrière** : remettre la version précédente de l'application, sans toucher à la base
+  (les deux colonnes restent). Dans ce cas :
+  - un brouillon de la version 4 s'ouvre avec toutes ses réponses et l'avertissement « Une partie de
+    tes réponses précédentes… » ; l'ancien formulaire redemande les niveaux et les trois
+    « oui ou non » ;
+  - un dossier déjà envoyé peut toujours être signé et contresigné ;
+  - **ne pas utiliser « Reporter dans la fiche »** sur un dossier envoyé en version 4 : l'ancienne
+    version inventerait un niveau « Débutant » ou « Notions », et le noterait comme déclaré ;
+  - une compétence déjà reportée sans niveau s'affiche « Débutant » ou « Notions » jusqu'au retour
+    de la nouvelle version. Un niveau choisi pendant ce temps sur une telle ligne reste masqué
+    ensuite, jusqu'à ce que la ligne soit modifiée de nouveau.

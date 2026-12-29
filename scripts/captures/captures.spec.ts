@@ -1,5 +1,11 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { createCandidate, fictitious, fillAdultSteps, next } from "../../e2e/dossierFlow";
+import {
+  createCandidate,
+  fictitious,
+  fillAdultSteps,
+  next,
+  sendDossier,
+} from "../../e2e/dossierFlow";
 import { loginAs } from "../../e2e/helpers";
 
 /*
@@ -176,22 +182,23 @@ test("captures", async ({ browser }) => {
     reducedMotion: "reduce",
   });
   const candidate = await candidateContext.newPage();
+  const toTop = () =>
+    candidate.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
   await candidate.goto(url);
   await expect(candidate.getByTestId("dossier-step-title")).toBeVisible();
   await shoot(candidate, "dossier-accueil");
-  await next(candidate, "Identité");
+  await next(candidate, "Ton identité");
   await shoot(candidate, "dossier-identite");
   await candidate.getByRole("button", { name: "Continuer" }).click();
-  await shoot(candidate, "dossier-identite-erreurs");
+  await shoot(candidate, "dossier-identite-erreurs", toTop);
   await candidate.goto("/dossier");
   await fillAdultSteps(candidate, "1995-04-12");
-  await shoot(candidate, "dossier-profil");
-  await next(candidate, "Pièces jointes");
-  await next(candidate, "Relecture et envoi");
+  await shoot(candidate, "dossier-profil", toTop);
+  await next(candidate, "Relis ton dossier");
   await shoot(candidate, "dossier-relecture");
-  await candidate.getByText(/J'ai lu l'information/).click();
-  await candidate.getByRole("button", { name: "Envoyer mon dossier" }).click();
-  await expect(candidate.getByTestId("signing-title")).toHaveText("Signature de ton dossier");
+  await sendDossier(candidate);
   await shoot(candidate, "signature-documents");
 
   await visit(diamant, `/benevoles/${ref}?onglet=integration`);
@@ -201,7 +208,7 @@ test("captures", async ({ browser }) => {
 
   // Signature with the typed name, then the confirmation (no code: ADR-072).
   await candidate.getByRole("button", { name: "Commencer la signature" }).click();
-  await candidate.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
+  await candidate.getByRole("button", { name: "Écrire mon nom à la place" }).click();
   await candidate.locator("#signature-typed").fill(`${who.firstName} ${who.lastName}`);
   await shoot(candidate, "signature-clavier");
   await candidate.getByTestId("signature-validate").click();
@@ -217,9 +224,17 @@ test("captures", async ({ browser }) => {
   await diamant.getByRole("link", { name: "Contresigner" }).click();
   await expect(diamant.getByRole("heading", { level: 1 })).toContainText("Contresigner");
   await shoot(diamant, "contresignature");
-  await diamant.getByRole("button", { name: /saisissant mon nom/ }).click();
+  await diamant.getByRole("button", { name: "Écrire mon nom à la place" }).click();
   await diamant.locator("#signature-typed").fill("Maé Démo");
   await diamant.getByTestId("signature-validate").click();
   await expect(diamant.getByTestId("countersign-done")).toBeVisible({ timeout: 60_000 });
   await shoot(diamant, "contresignature-faite");
+
+  // On site: the mode not opened yet, then the parent's turn of the seed (P-00062).
+  await visit(diamant, "/benevoles/P-00058/dossier/sur-place");
+  await shoot(diamant, "dossier-sur-place");
+  await visit(diamant, "/benevoles/P-00062?onglet=integration");
+  await shoot(diamant, "signature-bloc-parent");
+  await visit(diamant, "/benevoles/P-00062/dossier/sur-place");
+  await shoot(diamant, "signature-parent");
 });

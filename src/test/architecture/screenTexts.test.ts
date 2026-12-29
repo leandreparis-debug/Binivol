@@ -29,7 +29,7 @@ const DOSSIER_STEP: readonly { file: string; text: string }[] = [
   { file: "src/server/dossier/compare.ts", text: "Profil" },
   {
     file: "docs/guides/candidat.md",
-    text: "profil, pièces jointes, puis relecture. L'enregistrement est automatique et il peut revenir plus",
+    text: "et « Ton profil » (facultatif), puis une relecture.",
   },
 ];
 
