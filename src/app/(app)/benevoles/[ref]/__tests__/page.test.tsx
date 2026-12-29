@@ -1,8 +1,10 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Dates from "@/lib/dates";
+import { revealEmergencyContactsAction } from "../actions";
 import Page from "../page";
 
 /* The whole page, with its services replaced: which block is in which tab, and where old addresses lead. */
@@ -620,10 +622,52 @@ describe("nothing of the seven tabs is lost", () => {
     expect(m.personJournal.mock.lastCall?.[4]).toBeGreaterThan(20);
   });
 
+  it("Dossier: « Voir plus » keeps the open block, opening a block keeps the whole journal", async () => {
+    const entry = { id: "c1", author: "Sofia", at: new Date("2026-01-14"), body: "Fictif" };
+    m.personJournal.mockResolvedValue({ entries: [entry], total: 3 });
+    const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+    await show({ onglet: "dossier", voir: "historique" });
+    expect(href("Voir plus")).toBe(
+      "/benevoles/P-00001?onglet=dossier&journal=tout&voir=historique",
+    );
+    cleanup();
+    await show({ onglet: "dossier", journal: "tout" });
+    expect(href("Voir l'arrivée")).toBe(
+      "/benevoles/P-00001?onglet=dossier&voir=arrivee&journal=tout#arrivee",
+    );
+    expect(href("Voir l'historique")).toBe(
+      "/benevoles/P-00001?onglet=dossier&voir=historique&journal=tout#historique",
+    );
+  });
+
   it("Dossier: no value of the emergency contacts, and nothing read, before the button", async () => {
+    const reveal = vi.mocked(revealEmergencyContactsAction);
+    reveal.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: "e1",
+          civility: null,
+          firstName: "Paul",
+          lastName: "Secours",
+          relationship: "frère",
+          phone1: "0639980099",
+          phone2: null,
+          email: null,
+        },
+      ],
+    });
+    const html = renderToString(<>{await resolved(await open({ onglet: "dossier" }))}</>);
+    expect(html).toContain("Personne à prévenir");
+    expect(html).not.toMatch(/Secours, frère|06 39 98 00 99|639980099/);
     await show({ onglet: "dossier" });
     const block = within(screen.getByRole("region", { name: "Personne à prévenir" }));
     expect(block.getByText(/Chaque consultation est enregistrée\./)).toBeInTheDocument();
+    expect(reveal).not.toHaveBeenCalled();
+    await userEvent.click(block.getByRole("button", { name: "Afficher la personne à prévenir" }));
+    expect(await block.findByText("Paul Secours, frère")).toBeInTheDocument();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({ personId: "p1" });
+    cleanup();
     m.header.permissions = { ...permissions, readSensitive: false };
     cleanup();
     await show({ onglet: "dossier" });

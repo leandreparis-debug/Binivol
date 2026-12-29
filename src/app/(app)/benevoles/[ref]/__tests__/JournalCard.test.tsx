@@ -62,7 +62,16 @@ it("« Voir plus » only when some are missing; the focus goes to the first one 
   fireEvent.click(more);
   rerender(card([entry, { ...entry, id: "c0", body: "Le plus ancien" }]));
   expect(screen.queryByRole("link", { name: "Voir plus" })).toBeNull();
-  expect(screen.getAllByRole("listitem")[1]).toHaveFocus();
+  expect(screen.getAllByRole("listitem")[1]?.firstElementChild).toHaveFocus();
+});
+
+it("the line between two comments is straight: the rounded focus target is inside", () => {
+  render(<JournalCard personId="p1" note={null} entries={[entry]} total={1} />);
+  const line = screen.getByRole("listitem");
+  expect(line).not.toHaveClass("rounded-inner");
+  expect(line).not.toHaveAttribute("tabindex");
+  expect(line.firstElementChild).toHaveClass("rounded-inner", "focus-ring");
+  expect(line.firstElementChild).toHaveAttribute("tabindex", "-1");
 });
 
 it("the reports of the follow-up points are elsewhere", () => {

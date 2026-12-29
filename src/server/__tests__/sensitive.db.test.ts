@@ -1,9 +1,23 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { revealEmergencyContactsAction } from "@/app/(app)/benevoles/[ref]/actions";
 import type { Profile } from "@/generated/prisma/enums";
+import { loadActor } from "@/server/auth/loadActor";
+import type * as DbModule from "@/server/db";
 import { ALL_PROFILES } from "@/server/policy/matrix";
 import { readDocument, readEmergencyContacts, readPersonSensitive } from "@/server/sensitive";
-import { makePerson, testNivol } from "@/test/db/factories";
+import { makePerson, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
+
+// The action runs for real, only the session cookie and the page cache are replaced.
+const signedIn = vi.hoisted(() => ({ userId: "" }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/server/db", async (original) => ({
+  ...(await original<typeof DbModule>()),
+  getDb: () => getTestDb(),
+}));
+vi.mock("@/server/auth/actor", () => ({
+  getActor: () => loadActor(getTestDb(), signedIn.userId),
+}));
 
 const db = getTestDb();
 const actor = (...profiles: Profile[]) => ({
@@ -152,6 +166,26 @@ describe("readEmergencyContacts", () => {
       "Personne introuvable.",
     );
     expect(await db.accessLog.count()).toBe(0);
+  });
+
+  it("refuses without a session and for a deactivated account, without any access log", async () => {
+    const { person } = await personWithSensitiveData();
+    const account = await makeUser(db);
+    await db.user.update({ where: { id: account.id }, data: { active: false } });
+    for (const userId of ["", account.id]) {
+      signedIn.userId = userId;
+      const result = await revealEmergencyContactsAction({ personId: person.id });
+      expect(result).toMatchObject({ ok: false, code: "UNAUTHENTICATED" });
+      expect(result).not.toHaveProperty("data");
+    }
+    expect(await db.accessLog.count()).toBe(0);
+    // The same account, active: it is its state that was refused.
+    await db.user.update({ where: { id: account.id }, data: { active: true } });
+    expect(await revealEmergencyContactsAction({ personId: person.id })).toMatchObject({
+      ok: true,
+      data: [{ lastName: "Contact" }],
+    });
+    expect(await db.accessLog.count()).toBe(1);
   });
 });
 

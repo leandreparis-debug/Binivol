@@ -40,6 +40,20 @@ it("reads nothing before the button, then shows who to call", async () => {
   );
   expect(screen.getAllByText("06 39 98 00 13").length).toBeGreaterThan(0);
   expect(screen.getAllByText("paul@exemple.test").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Aucun numéro noté.")).toBeNull();
+});
+
+it.each([
+  ["nothing", null],
+  ["an e-mail only", "paul@exemple.test"],
+])("a contact with %s: says that no number is noted", async (_, email) => {
+  const data = [{ ...paul, phone1: null, phone2: null, email }];
+  revealEmergencyContactsAction.mockResolvedValue({ ok: true, data });
+  render(<EmergencyContacts personId="p1" />);
+  await userEvent.click(show());
+  expect(await screen.findByText("Paul Exemple, frère")).toBeInTheDocument();
+  expect(screen.getByText("Aucun numéro noté.")).toBeInTheDocument();
+  expect(screen.queryAllByText("paul@exemple.test").length > 0).toBe(email !== null);
 });
 
 it("« Masquer » forgets the values: showing them again is a new consultation", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Pencil, RotateCcw } from "lucide-react";
 import type { CandidacyStage } from "@/generated/prisma/enums";
 import { FollowUpDot } from "@/components/person/FollowUpDot";
@@ -171,14 +172,21 @@ function TransitionDialog({
 /** Finalisation: from GAIA to DONE. */
 function FinalizeDialog({
   candidacy,
+  href,
   today,
   onDone,
+  onClosed,
 }: {
   candidacy: CandidacyView;
+  href: string;
   today: string;
   onDone: () => void;
+  /** Once finalized and closed: its button is gone, the focus goes elsewhere. */
+  onClosed: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const done = useRef(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
   return (
     <Dialog
@@ -194,6 +202,11 @@ function FinalizeDialog({
       <DialogContent
         title="Finaliser l'intégration"
         description="La personne devient bénévole active, et un point de suivi à 3 mois est planifié."
+        onCloseAutoFocus={(event) => {
+          if (!done.current) return;
+          event.preventDefault();
+          onClosed();
+        }}
       >
         <form
           noValidate
@@ -201,6 +214,9 @@ function FinalizeDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
+            // The action renders the page again. Without `onglet` or `voir`, a
+            // volunteer's page no longer shows this block, nor its last message.
+            router.replace(href, { scroll: false });
             run(
               () =>
                 finalizeAction({
@@ -211,6 +227,7 @@ function FinalizeDialog({
                 }),
               {
                 onSuccess: () => {
+                  done.current = true;
                   setOpen(false);
                   onDone();
                 },
@@ -520,16 +537,25 @@ function ReengageButton({ personId }: { personId: string }) {
  */
 export function IntegrationPanel({
   personId,
+  href,
   tab,
   today,
   defaultFollowUpAt,
 }: {
   personId: string;
+  /** Address of « Arrivée », open whatever the status of the person. */
+  href: string;
   tab: IntegrationTab;
   today: string;
   defaultFollowUpAt: string;
 }) {
   const [finalized, setFinalized] = useState(false);
+  const message = useRef<HTMLParagraphElement>(null);
+  // The arrival of a volunteer is lower in the page than that of a candidate.
+  const moved = finalized && tab.personStatus !== "CANDIDATE";
+  useEffect(() => {
+    if (moved) message.current?.scrollIntoView({ block: "center" });
+  }, [moved]);
   const c = tab.current;
   const stageIndex = (stage: CandidacyStage) =>
     ["FIRST_CONTACT", "MEETING", "CONFIRMED", "FILE", "GAIA", "DONE"].indexOf(stage) + 1;
@@ -538,7 +564,12 @@ export function IntegrationPanel({
       {finalized && (
         <Card>
           <CardContent className="flex flex-col gap-3">
-            <p role="status" className="text-body font-medium text-ok-ink">
+            <p
+              ref={message}
+              role="status"
+              tabIndex={-1}
+              className="rounded-inner text-body font-medium text-ok-ink focus-ring"
+            >
               Intégration finalisée : la personne est bénévole active, et un point de suivi à 3 mois
               est planifié.
             </p>
@@ -570,10 +601,12 @@ export function IntegrationPanel({
                   <FinalizeDialog
                     key={t.to}
                     candidacy={c}
+                    href={href}
                     today={today}
                     onDone={() => {
                       setFinalized(true);
                     }}
+                    onClosed={() => message.current?.focus()}
                   />
                 ) : (
                   <TransitionDialog

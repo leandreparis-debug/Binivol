@@ -23,6 +23,23 @@ describe("addresses of a person page", () => {
     expect(personHref("P-00001", place)).toBe(`/benevoles/P-00001${end}`);
   });
 
+  it("keeps the open block and the whole journal when one of them changes", () => {
+    const href = (...args: Parameters<typeof personHref>) => personHref(...args).split("?")[1];
+    expect(href("P-00001", "journalEntier", { voir: "historique" })).toBe(
+      "onglet=dossier&journal=tout&voir=historique",
+    );
+    expect(href("P-00001", "arrivee", { wholeJournal: true })).toBe(
+      "onglet=dossier&voir=arrivee&journal=tout#arrivee",
+    );
+    expect(href("P-00001", "historique", { voir: "arrivee", wholeJournal: false })).toBe(
+      "onglet=dossier&voir=historique#historique",
+    );
+    // Only a block of the page, never a text taken from the address.
+    expect(href("P-00001", "journalEntier", { voir: "x&onglet=apercu" })).toBe(
+      "onglet=dossier&journal=tout",
+    );
+  });
+
   it.each([
     ["integration", "arrivee"],
     ["fonctions", "fonctions"],

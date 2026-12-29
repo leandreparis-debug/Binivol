@@ -64,14 +64,17 @@ test.describe("Candidats (mobile 390 px)", () => {
     await move(page, "Passer à « Création Gaia »");
     await expect(page.getByText("Étape 5 sur 6")).toBeVisible();
 
+    // Opened as from the directory, without a tab: the last message must stay.
+    await page.goto(page.url().split("?")[0] ?? "");
     await page.getByRole("button", { name: "Finaliser l'intégration" }).click();
     const finalize = page.getByRole("dialog", { name: "Finaliser l'intégration" });
     await finalize.getByLabel("NIVOL").fill(` ${who.nivol.slice(0, 5)} ${who.nivol.slice(5)} `);
     await finalize.getByRole("button", { name: "Finaliser" }).click();
-    await expect(
-      page.getByRole("status").filter({ hasText: /Intégration finalisée/ }),
-    ).toBeVisible();
+    const done = page.getByRole("status").filter({ hasText: /Intégration finalisée/ });
+    await expect(done).toBeFocused();
+    await expect(done).toBeInViewport();
     await expect(page.getByText("Actif", { exact: true }).first()).toBeVisible();
+    await expect(page).toHaveURL(/\?onglet=dossier&voir=arrivee#arrivee$/);
 
     // Mentorships left the page (decision 6).
     await expect(page.getByText(/parrain/i)).toHaveCount(0);

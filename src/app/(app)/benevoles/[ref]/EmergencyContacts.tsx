@@ -29,12 +29,15 @@ function Contact({ contact }: { contact: EmergencyContactView }) {
       <h3 className="font-semibold wrap-anywhere">
         {[contactName(contact), relationship].filter(Boolean).join(", ")}
       </h3>
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {lines.map(
-          ([kind, label, value], i) =>
-            value && <ContactValue key={i} kind={kind} label={label} value={value} />,
-        )}
-      </dl>
+      {!phone1 && !phone2 && <p>Aucun numéro noté.</p>}
+      {(phone1 ?? phone2 ?? email) && (
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {lines.map(
+            ([kind, label, value], i) =>
+              value && <ContactValue key={i} kind={kind} label={label} value={value} />,
+          )}
+        </dl>
+      )}
     </li>
   );
 }

@@ -162,7 +162,7 @@ function Folded({ title, text, href, link }: Record<"title" | "text" | "href" | 
 }
 
 /** « Arrivée »: application, Gaia, online dossier. */
-async function Arrival({ actor, header, facts, day }: BlockProps) {
+async function Arrival({ actor, header, facts, day, href }: BlockProps & { href: string }) {
   const { person } = header;
   const db = getDb();
   const canDossier = can(actor, "dossier.manage", { person: facts }).allowed;
@@ -182,6 +182,7 @@ async function Arrival({ actor, header, facts, day }: BlockProps) {
       </h2>
       <IntegrationPanel
         personId={person.id}
+        href={href}
         tab={tab}
         today={day.toISOString().slice(0, 10)}
         defaultFollowUpAt={defaultFollowUp(day, tab.followUpDays).toISOString().slice(0, 10)}
@@ -220,17 +221,19 @@ export async function DossierTab({
     personJournal(getDb(), actor, person.id, facts, wholeJournal ? WHOLE_JOURNAL : undefined),
     personOverview(getDb(), actor, person.id, facts, header.alertDays, day),
   ]);
+  const arrivalHref = personHref(person.ref, "arrivee", { wholeJournal });
   // Keyed and always a child of the same list: the message of the end of the
   // arrival survives when the candidate becomes a volunteer and the block moves.
+  // It needs `voir=arrivee` in the address by then: finalizing goes there first.
   const arrival = permissions.readCandidacy ? (
     candidate || voir === "arrivee" ? (
-      <Arrival key="arrivee" {...props} />
+      <Arrival key="arrivee" {...props} href={arrivalHref} />
     ) : (
       <Folded
         key="arrivee"
         title="Arrivée"
         text="Du premier contact à l'engagement."
-        href={personHref(person.ref, "arrivee")}
+        href={arrivalHref}
         link="Voir l'arrivée"
       />
     )
@@ -242,7 +245,7 @@ export async function DossierTab({
       note={person.notes}
       entries={journal.entries}
       total={journal.total}
-      moreHref={wholeJournal ? undefined : personHref(person.ref, "journalEntier")}
+      moreHref={wholeJournal ? undefined : personHref(person.ref, "journalEntier", { voir })}
       followUpHref={permissions.readFollowUp ? personHref(person.ref, "suivi") : undefined}
     />,
     <Contacts key="contacts" header={header} />,
@@ -262,7 +265,7 @@ export async function DossierTab({
             key="historique"
             title="Historique complet"
             text="Tout ce qui s'est passé, année par année."
-            href={personHref(person.ref, "historique")}
+            href={personHref(person.ref, "historique", { wholeJournal })}
             link="Voir l'historique"
           />
         ),

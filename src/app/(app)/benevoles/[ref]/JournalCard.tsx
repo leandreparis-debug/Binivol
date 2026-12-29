@@ -142,7 +142,7 @@ export function JournalCard({
   const shownBefore = useRef<number | null>(null);
   useEffect(() => {
     if (shownBefore.current === null || entries.length <= shownBefore.current) return;
-    const first = list.current?.children[shownBefore.current];
+    const first = list.current?.children[shownBefore.current]?.firstElementChild;
     shownBefore.current = null;
     if (first instanceof HTMLElement) first.focus();
   }, [entries.length]);
@@ -170,18 +170,16 @@ export function JournalCard({
             {entries.map((entry) => {
               const day = formatLongDate(entry.at);
               return (
-                <li
-                  key={entry.id}
-                  tabIndex={-1}
-                  className="flex flex-col gap-1 rounded-inner py-3 focus-ring"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-x-3">
-                    <p className="text-small font-semibold">
-                      {entry.author}, {day}
-                    </p>
-                    <TakeOff id={entry.id} day={day} onDone={() => title.current?.focus()} />
+                <li key={entry.id} className="py-3">
+                  <div tabIndex={-1} className="flex flex-col gap-1 rounded-inner focus-ring">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
+                      <p className="text-small font-semibold">
+                        {entry.author}, {day}
+                      </p>
+                      <TakeOff id={entry.id} day={day} onDone={() => title.current?.focus()} />
+                    </div>
+                    <p className="wrap-anywhere whitespace-pre-line">{entry.body}</p>
                   </div>
-                  <p className="wrap-anywhere whitespace-pre-line">{entry.body}</p>
                 </li>
               );
             })}

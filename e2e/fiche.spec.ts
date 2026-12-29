@@ -94,13 +94,31 @@ test("le journal : écrire, relire, retirer", async ({ page }) => {
 test("la personne à prévenir : rien avant le bouton, puis « Masquer »", async ({ page }) => {
   await loginAs(page, "topaze");
   const person = await reachable(page);
-  await page.goto(`${person}?onglet=dossier`);
+  // The reveal is the only Server Action this test may send.
+  let actions = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.headers()["next-action"]) actions += 1;
+  });
+  const html = (await (await page.goto(`${person}?onglet=dossier`))?.text()) ?? "";
+  expect(html).toContain("Personne à prévenir");
   const block = page.getByRole("region", { name: "Personne à prévenir" });
   await expect(block.getByText(/Chaque consultation est enregistrée\./)).toBeVisible();
   await expect(block.locator("dl")).toHaveCount(0);
+  await expect(block.getByRole("listitem")).toHaveCount(0);
+  expect(actions).toBe(0);
   await block.getByRole("button", { name: "Afficher la personne à prévenir" }).click();
   const hide = block.getByRole("button", { name: "Masquer la personne à prévenir" });
   await expect(hide).toBeFocused();
+  expect(actions).toBe(1);
+  // Somebody is noted, and none of what appeared was in the HTML of the server.
+  const name = (await block.getByRole("heading", { level: 3 }).first().textContent()) ?? "";
+  expect(name).not.toBe("");
+  expect(html).not.toContain(name);
+  for (const link of await block.locator('a[href^="tel:"], a[href^="mailto:"]').all()) {
+    const value = (await link.textContent())?.trim() ?? "";
+    expect(value).not.toBe("");
+    expect(html).not.toContain(value);
+  }
   await expectNoSeriousViolation(page);
   await hide.click();
   await expect(block.locator("dl")).toHaveCount(0);
