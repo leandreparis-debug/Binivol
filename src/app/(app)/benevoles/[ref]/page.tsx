@@ -884,7 +884,7 @@ export default async function Page({
   if (lookup.status === "forbidden") forbidden();
   const day = toParisDay();
   if (lookup.access === "trainings") {
-    // FORMAT: header reduced to the directory fields, Formations tab only.
+    // `training.read` alone: header reduced to the directory fields, Formations tab only.
     const reduced = await personReducedHeader(getDb(), actor, lookup.personId, lookup.facts);
     return (
       <>

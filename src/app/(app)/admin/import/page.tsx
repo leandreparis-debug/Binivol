@@ -10,7 +10,7 @@ import { ImportWizard } from "./ImportWizard";
 
 export const metadata: Metadata = { title: "Import du classeur" };
 
-/** TOPAZE: import of the legacy workbook (simulation, then real import). */
+/** Import of the legacy workbook (simulation, then real import). */
 export default async function ImportPage() {
   await requirePageAccess("import.run");
   const runs = await listImportRuns(getDb());

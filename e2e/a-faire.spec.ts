@@ -243,13 +243,23 @@ test.describe("À faire (bureau)", () => {
     ).toBeVisible();
   });
 
-  test("le lien vers une fiche est masqué quand le profil ne la voit pas", async ({ page }) => {
-    // Seed: DIAMANT linked a candidate and shared the task with ACTION (no candidates).
-    await loginAs(page, "action");
-    await page.goto("/a-faire?tache=seed_todo_hidden_person");
-    const panel = page.getByRole("dialog", { name: "Proposer une date de rencontre" });
-    await expect(panel).toContainText("Personne non accessible");
-    await expect(panel.getByRole("link", { name: /benevoles/ })).toHaveCount(0);
+  test("la fiche liée à une tâche s'ouvre pour chaque responsable qui voit la tâche", async ({
+    page,
+  }) => {
+    // Seed: DIAMANT linked a candidate and shared the task with ACTION.
+    for (const key of ["action", "sans-fonction"]) {
+      await page.context().clearCookies();
+      await loginAs(page, key);
+      await page.goto("/a-faire?tache=seed_todo_hidden_person");
+      const panel = page.getByRole("dialog", { name: "Proposer une date de rencontre" });
+      const link = panel.locator('a[href^="/benevoles/P-"]');
+      await expect(link).toBeVisible();
+      await expect(panel).not.toContainText("Personne non accessible");
+      const name = await link.innerText();
+      await link.click();
+      await expect(page).toHaveURL(/\/benevoles\/P-\d+$/);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    }
   });
 
   test("navigation clavier : ajouter, cocher, déplacer", async ({ page }) => {

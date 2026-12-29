@@ -19,9 +19,13 @@ le nom de l'unité locale.
 - Chaque message devient une ligne `outbound_mails` : destinataire, objet, date, auteur, et le
   corps chiffré en AES-256-GCM (`sealed.ts`, clé dérivée d'`AUTH_SECRET`). Un lien de dossier
   n'est donc jamais stocké en clair, même dans ce journal.
-- TOPAZE lit ces messages dans le menu du compte, **Administration**, **E-mails envoyés**
-  (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage et rend les
-  liens cliquables : c'est ainsi que les tests e2e récupèrent le lien du dossier.
+- Tout responsable lit ces messages dans le menu du compte, **Administration**, **E-mails envoyés**
+  (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage. Chaque
+  ouverture écrit une ligne dans `access_logs` (contexte `courriels:<n> messages`).
+- **Les liens personnels sont masqués** (« lien masqué ») : un lien de dossier, d'invitation ou de
+  nouveau mot de passe porte un jeton, qui permettrait d'agir au nom de quelqu'un d'autre. Pour
+  transmettre un lien, copie-le au moment où tu le crées. En mode démonstration
+  (`AUTH_DEMO_LOGIN`), ils restent affichés et cliquables : les tests e2e s'en servent.
 - Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et la ligne de l'administration disparaît.
 - Si `AUTH_SECRET` change, les messages déjà consignés ne se déchiffrent plus (« contenu
   illisible ») : c'est un outil de test, pas un historique.
@@ -35,7 +39,7 @@ le nom de l'unité locale.
 | `SMTP_PORT`     | port (587 par défaut : STARTTLS ; 465 : TLS) | `587`                               |
 | `SMTP_USER`     | identifiant SMTP                             | identifiant du compte Brevo         |
 | `SMTP_PASSWORD` | clé SMTP                                     | saisie dans Vercel, jamais ailleurs |
-| `SMTP_FROM`     | expéditeur (obligatoire)                     | `Binivol <no-reply@exemple.org>`    |
+| `SMTP_FROM`     | expéditeur (obligatoire)                     | `Binivole <no-reply@exemple.org>`   |
 
 Sur le VPS, les mêmes variables `SMTP_*` pointent vers le relais choisi. Les secrets se saisissent
 directement dans Vercel ou sur le serveur : jamais dans un message, un commit ou un journal.
@@ -55,13 +59,13 @@ clé de dédoublonnage (`automated_messages`) : jamais envoyé deux fois ; un é
 (type, date, erreur générique) et visible dans `/admin/reglages`, et ne défait jamais ce qui a
 été enregistré avant.
 
-| E-mail                       | Quand                                                                                                                                                                                | Destinataires                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| Récapitulatif des alertes    | `DIGEST_FREQUENCY` : le 1er du mois (défaut), le lundi, ou jamais                                                                                                                    | chaque responsable, ses alertes visibles seulement |
-| Prévenance du pôle Urgence   | une session `URGENCE_NOTIFY_CODES` (TCAU) validée ou inscrite, **un e-mail par saisie de groupe**, après la transaction                                                              | `URGENCE_NOTIFY_RECIPIENTS` (vide : rien ne part)  |
-| Récapitulatif TCAU           | bouton sur `/formations` (TOPAZE, FORMAT)                                                                                                                                            | idem                                               |
-| Anniversaire, engagement     | **désactivés par défaut** (`GREETING_EMAILS_ENABLED`) ; 29/02 fêté le 28 ; un seul message par jour et par personne ; case « Ne pas recevoir les messages d'anniversaire » respectée | la personne, depuis `SMTP_FROM`                    |
-| Relance de dossier non signé | règle `DOSSIER_UNSIGNED` (5 j) ; **sans le lien** (le jeton n'est jamais stocké) : invite à demander un nouveau lien                                                                 | le candidat                                        |
+| E-mail                       | Quand                                                                                                                                                                                | Destinataires                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Récapitulatif des alertes    | `DIGEST_FREQUENCY` : le 1er du mois (défaut), le lundi, ou jamais                                                                                                                    | chaque responsable, ses alertes « Pour moi » ; rien s'il n'en a pas |
+| Prévenance du pôle Urgence   | une session `URGENCE_NOTIFY_CODES` (TCAU) validée ou inscrite, **un e-mail par saisie de groupe**, après la transaction                                                              | `URGENCE_NOTIFY_RECIPIENTS` (vide : rien ne part)                   |
+| Récapitulatif TCAU           | bouton sur `/formations`                                                                                                                                                             | idem                                                                |
+| Anniversaire, engagement     | **désactivés par défaut** (`GREETING_EMAILS_ENABLED`) ; 29/02 fêté le 28 ; un seul message par jour et par personne ; case « Ne pas recevoir les messages d'anniversaire » respectée | la personne, depuis `SMTP_FROM`                                     |
+| Relance de dossier non signé | règle `DOSSIER_UNSIGNED` (5 j) ; **sans le lien** (le jeton n'est jamais stocké) : invite à demander un nouveau lien                                                                 | le candidat                                                         |
 
 Sur la démo hébergée (`MAIL_DRIVER=log`), tout est consigné dans `/admin/courriels` au lieu de
 partir.

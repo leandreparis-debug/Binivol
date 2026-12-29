@@ -31,7 +31,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const CELL = "border-b border-line px-3 py-2 text-left align-top";
 
 /**
- * Journaux (step 14, TOPAZE): the audit log and the sensitive consultations,
+ * Journaux (step 14): the audit log and the sensitive consultations,
  * filtered and paginated by the server; CSV export (journaled).
  */
 export default async function LogsPage({ searchParams }: { searchParams: SearchParams }) {

@@ -196,11 +196,16 @@ describe("seed", () => {
     expect(await db.person.count({ where: { isTrainer: null } })).toBeGreaterThan(40);
   });
 
-  it("creates the seven demo accounts", async () => {
+  it("creates the eight demo accounts, one of them without any function", async () => {
     const users = await db.user.findMany({ include: { profiles: true } });
     expect(users.map((u) => u.email).sort()).toEqual(USERS.map((u) => seedUserEmail(u.key)).sort());
     const cumul = users.find((u) => u.email === seedUserEmail("format-diamant"));
     expect(cumul?.profiles.map((p) => p.profile).sort()).toEqual(["DIAMANT", "FORMAT"]);
+    expect(users).toHaveLength(SEED_VOLUMES.users);
+    const without = users.filter((u) => u.profiles.length === 0);
+    expect(without.map((u) => [u.email, u.active])).toEqual([
+      [seedUserEmail("sans-fonction"), true],
+    ]);
   });
 
   it("has expired, soon-expiring and undated trainings", async () => {

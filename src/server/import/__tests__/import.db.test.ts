@@ -7,6 +7,8 @@ import { personRepository } from "@/server/repositories/personRepository";
 import { perimetersOf } from "@/server/perimeter";
 import { runImport, SIMULATION_VALIDITY_MS, type ImportActor } from "@/server/import/service";
 import type { ImportReport } from "@/server/import/report";
+import { loadActor } from "@/server/auth/loadActor";
+import { importReportExport } from "@/server/services/exports";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -447,6 +449,29 @@ describe("blocking errors and failures", () => {
       error: "Un autre import est déjà en cours. Réessaie dans quelques minutes.",
     });
     expect((await first).ok).toBe(true);
+  });
+});
+
+describe("download of a report", () => {
+  it("is written in the access log like the other exports, before the file leaves", async () => {
+    const sim = await simulate();
+    const actor = await loadActor(db, topaze.userId ?? "");
+    if (!actor) throw new Error("no actor");
+    const file = await importReportExport(db, actor, sim.runId);
+    expect(file?.csv).toContain("Rapport d'import Binivole");
+    expect(file?.fileName).toBe(`rapport-import-2026-11-04-${sim.runId}.csv`);
+    expect(file?.rows).toBe(issues(sim.report).length);
+    expect(await db.accessLog.findMany()).toMatchObject([
+      {
+        userId: actor.userId,
+        personId: null,
+        scope: "EXPORT",
+        context: `export:rapport-import:${String(file?.rows)} lignes`,
+      },
+    ]);
+    // Nothing leaves, nothing is traced.
+    expect(await importReportExport(db, actor, "absent")).toBeNull();
+    expect(await db.accessLog.count()).toBe(1);
   });
 });
 

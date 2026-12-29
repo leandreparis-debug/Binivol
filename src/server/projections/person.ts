@@ -22,7 +22,7 @@ export const DIRECTORY_FIELDS = [
 ] as const;
 
 /**
- * The reduced person page of FORMAT (`training.read` without `person.full.read`):
+ * The reduced person page (`training.read` without `person.full.read`):
  * the directory fields and the « Formateur » flag, nothing else.
  */
 export const REDUCED_FIELDS = [...DIRECTORY_FIELDS, "isTrainer"] as const;

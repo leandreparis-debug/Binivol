@@ -83,7 +83,7 @@ describe("GDPR export of a person", () => {
   });
 
   const PRIVATE_TASKS_NOTICE =
-    "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne.";
+    "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne. Personne ne voit celles d'un compte désactivé : pour les vérifier, il faut d'abord réactiver ce compte.";
 
   async function exportedTodos(actor: Actor, personId: string) {
     const files = names((await gdprExport(db, null, actor, personId)).zip);

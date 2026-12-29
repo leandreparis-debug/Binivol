@@ -7,7 +7,7 @@ import { getDb } from "@/server/db";
 import { earlyPurge, purgePeople, retryStorageOrphans } from "@/server/services/purge";
 import { getStorage } from "@/server/storage";
 
-/* /admin/purge (step 14): TOPAZE only, typed confirmation. */
+/* /admin/purge (step 14): `person.purge`, typed confirmation. */
 
 const confirm = z.literal("PURGER", { error: "Tape PURGER pour confirmer." });
 

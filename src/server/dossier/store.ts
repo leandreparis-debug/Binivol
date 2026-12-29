@@ -810,7 +810,7 @@ export async function dossierFootprint(
 }
 
 /**
- * Every dossier of a person, for her GDPR export (step 14, TOPAZE): status,
+ * Every dossier of a person, for her GDPR export (step 14): status,
  * dates and the data she typed. Journaled (`SENSITIVE_VIEW`, « export RGPD »).
  */
 export async function dossiersForGdprExport(db: DbOrTx, actor: Actor, personId: string) {

@@ -222,7 +222,7 @@ function StatusDialog({ personId, status, nivol, legacyImport }: PersonActionsPr
   );
 }
 
-/** « Retour d'un ancien » (DIAMANT): LEFT → ACTIVE, with a reason. */
+/** « Retour d'un ancien »: LEFT → ACTIVE, with a reason. */
 function ReturnDialog({ personId }: { personId: string }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();

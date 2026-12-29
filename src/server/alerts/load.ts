@@ -29,13 +29,13 @@ import {
  */
 
 export interface LoadedAlert extends Alert {
-  /** Owner of the person's latest candidacy (« responsable » filter). */
+  /** Owner of the person's open candidacy, or of the latest one (« responsable » filter). */
   ownerId: string | null;
 }
 
 /**
- * `mine` (« Pour moi »): what the actor's functions follow, and what nobody
- * follows. `all` (« Toutes »): every alert, the same for everybody.
+ * `mine` (« Pour moi »): what the actor's functions follow, the integration of
+ * the candidates she is in charge of, and what nobody follows. `all` (« Toutes »): every alert, the same for everybody.
  */
 export type AlertScope = "mine" | "all";
 
@@ -159,8 +159,8 @@ export async function loadAlertPeople(
   const people = persons.map((p): AlertPerson => {
     const facts = sensitive.get(p.id);
     const personCandidacies = candidaciesBy.get(p.id) ?? [];
-    owners.set(p.id, personCandidacies[0]?.ownerId ?? null);
     const open = personCandidacies.find((c) => c.closedAt === null);
+    owners.set(p.id, (open ?? personCandidacies[0])?.ownerId ?? null);
     return {
       ...p,
       regularMinorSupervisor: p.regularMinorSupervisor === true,

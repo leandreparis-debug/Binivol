@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountsManager, type AccountItem } from "../AccountsManager";
@@ -58,5 +58,99 @@ describe("/admin/comptes", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Enregistrer les fonctions" }));
     expect(actions.updateProfilesAction).toHaveBeenCalledWith({ userId: "u1", profiles: [] });
     expect(await within(row).findByRole("status")).toHaveTextContent("Fonctions enregistrées.");
+  });
+
+  const row = () => screen.getByTestId("account-row");
+  const save = () =>
+    userEvent.click(within(row()).getByRole("button", { name: "Enregistrer les fonctions" }));
+  const confirm = (name: string) =>
+    userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
+
+  it("asks before giving TOPAZE, which opens Binitenue", async () => {
+    actions.updateProfilesAction.mockResolvedValue({ ok: true, data: null });
+    await userEvent.click(within(row()).getByRole("checkbox", { name: /TOPAZE/ }));
+    await save();
+    expect(actions.updateProfilesAction).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Donner la fonction TOPAZE ?" });
+    expect(dialog).toHaveAccessibleDescription(
+      "Noa Fictive pourra aussi ouvrir Binitenue, l'application des tenues.",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(actions.updateProfilesAction).not.toHaveBeenCalled();
+
+    await save();
+    await confirm("Donner TOPAZE");
+    expect(actions.updateProfilesAction).toHaveBeenCalledWith({
+      userId: "u1",
+      profiles: ["LASER", "TOPAZE"],
+    });
+  });
+
+  it("asks before removing TOPAZE, but not for another function of the same account", async () => {
+    cleanup();
+    render(
+      <AccountsManager
+        accounts={[{ ...account, profiles: ["TOPAZE", "LASER"] }]}
+        currentUserId="u0"
+      />,
+    );
+    actions.updateProfilesAction.mockResolvedValue({ ok: true, data: null });
+    await userEvent.click(within(row()).getByRole("checkbox", { name: /LASER/ }));
+    await save();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions.updateProfilesAction).toHaveBeenLastCalledWith({
+      userId: "u1",
+      profiles: ["TOPAZE"],
+    });
+
+    await userEvent.click(within(row()).getByRole("checkbox", { name: /TOPAZE/ }));
+    await save();
+    expect(actions.updateProfilesAction).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("dialog", { name: "Retirer la fonction TOPAZE ?" }),
+    ).toHaveAccessibleDescription(
+      "Noa Fictive ne pourra plus ouvrir Binitenue, l'application des tenues, sauf si une délégation lui a été donnée là-bas.",
+    );
+    await confirm("Retirer TOPAZE");
+    expect(actions.updateProfilesAction).toHaveBeenLastCalledWith({ userId: "u1", profiles: [] });
+  });
+
+  it("asks before inviting somebody with TOPAZE", async () => {
+    actions.inviteAccountAction.mockResolvedValue({ ok: false, error: "Refus fictif." });
+    await userEvent.type(screen.getByLabelText(/Adresse e-mail/), "sam@exemple.org");
+    const functions = screen.getByRole("group", { name: "Fonctions" });
+    await userEvent.click(within(functions).getByRole("checkbox", { name: /TOPAZE/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Inviter" }));
+    expect(actions.inviteAccountAction).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: "Inviter avec la fonction TOPAZE ?" }),
+    ).toHaveAccessibleDescription(
+      "Cette personne pourra aussi ouvrir Binitenue, l'application des tenues.",
+    );
+    await confirm("Inviter avec TOPAZE");
+    expect(actions.inviteAccountAction).toHaveBeenCalledWith({
+      email: "sam@exemple.org",
+      name: "",
+      username: "",
+      profiles: ["TOPAZE"],
+    });
+  });
+
+  it("asks before deactivating, saying what happens to the tasks; not before reactivating", async () => {
+    actions.setAccountActiveAction.mockResolvedValue({ ok: true, data: null });
+    await userEvent.click(within(row()).getByRole("button", { name: "Désactiver" }));
+    expect(actions.setAccountActiveAction).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: "Désactiver le compte de Noa Fictive ?" }),
+    ).toHaveAccessibleDescription(
+      "Son accès est coupé tout de suite. Les tâches qu'on lui a confiées reviennent à leurs auteurs. Réactiver le compte ne les lui rendra pas.",
+    );
+    await confirm("Désactiver le compte");
+    expect(actions.setAccountActiveAction).toHaveBeenCalledWith({ userId: "u1", active: false });
+
+    cleanup();
+    render(<AccountsManager accounts={[{ ...account, active: false }]} currentUserId="u0" />);
+    await userEvent.click(within(row()).getByRole("button", { name: "Réactiver" }));
+    expect(actions.setAccountActiveAction).toHaveBeenLastCalledWith({ userId: "u1", active: true });
   });
 });

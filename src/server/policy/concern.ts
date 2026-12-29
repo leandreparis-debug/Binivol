@@ -14,6 +14,9 @@ import { relevesOfSql, type VisibilityContext } from "./visibility";
  *
  * One rule holds everywhere: what no active account follows by its functions
  * reaches everybody. Nothing is ever lost.
+ *
+ * The owner of an open candidacy also follows its integration, whatever her
+ * functions: she comes on top of the others and never replaces them.
  */
 
 export interface TopicFunction {
@@ -77,16 +80,28 @@ export function concernedBy(topic: ConcernTopic, person: PersonFacts | null): Se
   );
 }
 
+type Account = Pick<Actor, "userId" | "profiles">;
+
+/** Whether the account owns the open candidacy whose integration it is about. */
+const ownsCandidacy = (
+  { userId }: Account,
+  topic: ConcernTopic | null,
+  ownerId: string | null | undefined,
+) => topic === "integration" && userId === ownerId;
+
 /**
- * Whether the actor is concerned: one of her functions is, or no concerned
- * function is held (`staffed`, from `staffedProfiles()`).
+ * Whether the actor is concerned: she owns the open candidacy (`ownerId`), one
+ * of her functions is concerned, or no concerned function is held (`staffed`,
+ * from `staffedProfiles()`).
  */
 export function concernsActor(
-  actor: Pick<Actor, "profiles">,
+  actor: Account,
   topic: ConcernTopic,
   person: PersonFacts | null,
   staffed: ReadonlySet<Profile>,
+  ownerId?: string | null,
 ): boolean {
+  if (ownsCandidacy(actor, topic, ownerId)) return true;
   const concerned = [...concernedBy(topic, person)];
   return concerned.some((p) => actor.profiles.has(p)) || !concerned.some((p) => staffed.has(p));
 }
@@ -121,7 +136,7 @@ export function topicFunctionSql(
 
 /** Mirror of `concernsActor()`, on `persons p`. */
 export function concernsSql(
-  actor: Pick<Actor, "profiles">,
+  actor: Account,
   topic: PersonTopic,
   staffed: ReadonlySet<Profile>,
   ctx: VisibilityContext,
@@ -132,13 +147,17 @@ export function concernsSql(
         .filter((f) => held.has(f.profile))
         .map((f) => topicFunctionSql(topic, f.profile, ctx)),
     );
-  return Prisma.sql`(${heldBy(actor.profiles)} OR NOT ${heldBy(staffed)})`;
+  const owned =
+    topic === "integration"
+      ? Prisma.sql`EXISTS (
+          SELECT 1 FROM candidacies oc
+          WHERE oc.person_id = p.id AND oc.closed_at IS NULL AND oc.owner_id = ${actor.userId})`
+      : FALSE;
+  return Prisma.sql`(${heldBy(actor.profiles)} OR NOT ${heldBy(staffed)} OR ${owned})`;
 }
 
-type Account = Pick<Actor, "profiles">;
-
 /** The accounts holding one of the functions, or every account when nobody does. */
-export function holdersOrEveryone<A extends Account>(
+export function holdersOrEveryone<A extends Pick<Actor, "profiles">>(
   accounts: readonly A[],
   functions: readonly Profile[],
 ): A[] {
@@ -151,6 +170,8 @@ export interface ReminderSubject {
   /** Null: a reminder that every configured recipient receives. */
   topic: ConcernTopic | null;
   person: PersonFacts | null;
+  /** Owner of the person's open candidacy. */
+  ownerId?: string | null;
   /** Perimeters of the training: ACTION, LASER and FORMAT GP only follow theirs. */
   trainingPerimeters?: readonly Perimeter[];
 }
@@ -159,12 +180,12 @@ export interface ReminderSubject {
  * The accounts that receive a reminder, among the active ones: those whose
  * function is configured for the rule **and** concerned by the subject. When
  * there is none, the holders of the configured functions; without any holder,
- * everybody.
+ * everybody. The owner of an open candidacy is added for its integration.
  */
 export function reminderReceivers<A extends Account>(
   accounts: readonly A[],
   configured: readonly Profile[],
-  { topic, person, trainingPerimeters }: ReminderSubject,
+  { topic, person, ownerId, trainingPerimeters }: ReminderSubject,
 ): A[] {
   const concerned = topic === null ? null : concernedBy(topic, person);
   const functions = configured.filter(
@@ -173,7 +194,9 @@ export function reminderReceivers<A extends Account>(
       (!trainingPerimeters || trainingConcernsProfile(p, trainingPerimeters)),
   );
   const receivers = accounts.filter((a) => functions.some((p) => a.profiles.has(p)));
-  return receivers.length > 0 ? receivers : holdersOrEveryone(accounts, configured);
+  const told = receivers.length > 0 ? receivers : holdersOrEveryone(accounts, configured);
+  const owner = accounts.find((a) => ownsCandidacy(a, topic, ownerId));
+  return owner && !told.includes(owner) ? [...told, owner] : told;
 }
 
 /** A function without any active holder, and which part of its work reaches everybody. */

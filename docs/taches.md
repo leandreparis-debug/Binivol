@@ -41,5 +41,5 @@ Le secret vient de l'environnement du service (fichier protégé, jamais version
 
 ## Suivi
 
-`/admin/reglages` (TOPAZE) montre les 7 dernières exécutions et les e-mails automatiques en
+`/admin/reglages` montre les 7 dernières exécutions et les e-mails automatiques en
 échec (type, date, erreur générique ; jamais d'adresse ni de contenu).

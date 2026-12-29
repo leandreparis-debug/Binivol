@@ -33,7 +33,7 @@ export interface PurgeCandidate {
   since: Date | null;
 }
 
-/** People eligible today (TOPAZE, /admin/purge). */
+/** People eligible today (/admin/purge). */
 export async function purgeCandidates(
   db: DbOrTx,
   actor: Actor | null,
@@ -166,7 +166,7 @@ async function deleteFiles(db: DbOrTx, storage: StorageService, keys: string[]):
 
 /**
  * Purges the given people, **each one re-checked**: a person who is not
- * eligible today is refused, unless `early` (TOPAZE's early erasure, with a
+ * eligible today is refused, unless `early` (early erasure, with a
  * reason). `actor` null: the daily task in AUTOMATIC mode.
  */
 export async function purgePeople(
@@ -237,7 +237,7 @@ export async function purgePeople(
   return { purged, orphans };
 }
 
-/** Files whose deletion failed, tried again (TOPAZE or the daily task). */
+/** Files whose deletion failed, tried again (by hand or by the daily task). */
 export async function retryStorageOrphans(
   db: DbOrTx,
   storage: StorageService,
@@ -309,7 +309,7 @@ export async function runPurge(
 }
 
 /**
- * Early erasure (right to erasure, opposition): TOPAZE purges a person
+ * Early erasure (right to erasure, opposition): purges a person
  * before the end of her retention, with a reason kept in the trace.
  */
 export async function earlyPurge(

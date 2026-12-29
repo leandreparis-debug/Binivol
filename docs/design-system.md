@@ -2,8 +2,7 @@
 
 Style retenu pour la refonte (ADR-073, qui remplace l'ADR-065 et l'ADR-066) : pages blanches,
 bandeau vert pâle, cartes arrondies à icône nichée dans l'angle, menu flottant, texte noir.
-Les maquettes sont dans `docs/maquettes/`. La spec est
-`docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`.
+La spec est `docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`.
 
 Les valeurs vivent dans `src/app/globals.css`, les composants dans `src/components/ui/`, la
 coquille dans `src/components/layout/`, la géométrie du logo dans `src/components/brand/`.

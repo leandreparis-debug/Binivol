@@ -19,7 +19,7 @@ function text(status: number, message: string): Response {
 }
 
 /**
- * Export of all the data of a person (step 14, TOPAZE, docs/rgpd.md): a ZIP
+ * Export of all the data of a person (step 14, docs/rgpd.md): a ZIP
  * (JSON, PDF summary, documents). Journaled by the service.
  */
 export async function GET(

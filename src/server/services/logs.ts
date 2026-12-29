@@ -8,7 +8,7 @@ import { authorize } from "../policy/can";
 import type { Actor } from "../policy/types";
 
 /**
- * /admin/journaux (step 14, TOPAZE): the audit log and the log of sensitive
+ * /admin/journaux (step 14): the audit log and the log of sensitive
  * consultations, filtered and paginated **in the database**. Values were
  * masked when written (`withAudit`); nothing is unmasked here.
  */

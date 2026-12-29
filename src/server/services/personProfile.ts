@@ -44,7 +44,7 @@ export type PersonLookup =
  *   never reveals that she exists;
  * - visible in the directory but neither `person.full.read` nor `training.read`
  *   → `forbidden`;
- * - `access` says whether the page is full or reduced to the trainings (FORMAT).
+ * - `access` says whether the page is full or reduced to the trainings.
  */
 export async function lookupPerson(db: DbOrTx, actor: Actor, ref: string): Promise<PersonLookup> {
   const normalized = ref.trim().toUpperCase();
@@ -153,7 +153,7 @@ export interface ReducedHeader {
 }
 
 /**
- * Header of the reduced page (`training.read` only, FORMAT): the directory
+ * Header of the reduced page (`training.read` only): the directory
  * fields, the perimeters and the trainer flag. No age, no entry date, no action.
  */
 export async function personReducedHeader(
