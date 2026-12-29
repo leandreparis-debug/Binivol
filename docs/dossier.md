@@ -16,7 +16,8 @@ ne sont pas traitées ici.
    enregistrée une seconde après la frappe, et à chaque changement d'étape. Il peut s'arrêter et
    reprendre avec le même lien : « Reprendre » mène à la première étape incomplète. Une page
    rechargée juste après la frappe relit le serveur, et montre la dernière réponse enregistrée.
-   Avec deux onglets ouverts, le dernier enregistrement l'emporte.
+   Partir par un lien de la page enregistre aussi. Sans réseau, le formulaire réessaie toutes les
+   dix secondes tant qu'une réponse n'est pas enregistrée.
 3. **Envoi.** À la relecture, le candidat coche la case d'information sur ses données
    (`RGPD_NOTICE`) et envoie. Le dossier passe à `SUBMITTED` ; les pièces jointes deviennent des
    `Document` de la personne ; le lien est marqué utilisé (`usedAt`).
@@ -121,6 +122,17 @@ elle est envoyée avec le dossier.
   formulaire ne se modifie plus) ; `usedAt` le ferme à la **signature complète** (le bénévole, et
   le représentant légal pour un mineur). Un nouveau lien révoque les précédents ; le dossier en
   cours (brouillon ou envoyé non signé) est **rattaché au nouveau lien**.
+- **Un seul dossier par téléphone** : le cookie désigne un dossier, mais un parent peut en ouvrir
+  deux (deux enfants, deux onglets). La page envoie donc l'identifiant du dossier qu'elle montre
+  avec chaque écriture et chaque signature ; s'il n'est pas celui du cookie, l'action refuse
+  (`refuseOtherDossier`) : « Un autre dossier est ouvert sur ce téléphone. Rouvre ton lien. » Ce
+  qui est à l'écran reste affiché.
+- **Même dossier dans deux onglets** : un ancien onglet qui revient à l'écran relit le serveur et
+  montre les dernières réponses, s'il n'a rien à enregistrer. Une page plus ancienne que le dernier
+  enregistrement ne remplace jamais les réponses. Limite : si deux écrans sont utilisés en même
+  temps, ou si l'ancien onglet a une réponse non enregistrée, le dernier enregistrement l'emporte.
+- **Ouverture sans réseau, ou trop de tentatives** : la page le dit et propose « Réessayer » avec le
+  même jeton, gardé en mémoire seulement. Seul un refus du lien mène à « Ce lien n'est plus valable ».
 - **Session expirée** : les actions répondent « Ta session a expiré… » ; ce qui est à l'écran
   reste affiché, et rouvrir le lien (s'il est valable) relance la session.
 - **Actions publiques** : `src/app/(public)/dossier/actions.ts`, cinq actions par
