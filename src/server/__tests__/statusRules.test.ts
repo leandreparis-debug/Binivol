@@ -41,6 +41,8 @@ describe("dates", () => {
 
   it("retention: departure + N years", () => {
     expect(purgeEligibleAt(d("2020-06-30"), 5)).toEqual(d("2025-06-30"));
+    expect(purgeEligibleAt(d("2024-02-29"), 5)).toEqual(d("2029-02-28"));
+    expect(purgeEligibleAt(d("2024-02-29"), 4)).toEqual(d("2028-02-29"));
   });
 
   it("board buckets", () => {

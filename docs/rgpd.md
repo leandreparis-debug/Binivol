@@ -28,6 +28,30 @@ les e-mails d'anniversaire et le droit de s'y opposer.
   ouvre **Administration**, **Purge RGPD** une fois par mois : la liste y est toujours à jour.
 - **Une personne purgée reste dans les sauvegardes** jusqu'à leur suppression. Ne garde pas de vieilles
   copies. Après une restauration, refais les purges faites depuis la copie.
+- **Fiches importées « Parti(e) »** : l'import calcule la date de purge comme un départ normal. Si des
+  fiches parties n'ont pas de date de purge, `pnpm purge:dates` les complète (ci-dessous).
+
+### Compléter les dates de purge manquantes
+
+**Demande l'accord du responsable du projet avant de l'utiliser en production**, et fais une sauvegarde
+(`docs/sauvegarde.md`). Sur le serveur, dans `/opt/apps/binivol` :
+
+```bash
+docker compose run --rm migrate pnpm purge:dates
+```
+
+Cette commande **n'écrit rien** : elle affiche des nombres, sans aucun nom. Si le résultat convient :
+
+```bash
+docker compose run --rm migrate pnpm purge:dates --write
+```
+
+- La date est le départ plus la durée de conservation réglée dans l'application. Chaque date écrite est
+  dans le journal d'audit, avec l'auteur « CLI ». Relancée, la commande ne change rien de plus.
+- **Elle ne supprime personne.** Les fiches dont la conservation est échue arrivent dans **Purge RGPD**,
+  où un responsable valide. Elle refuse d'écrire si la purge est en mode automatique.
+- Ensuite, un import qui changerait l'une de ces fiches la signale « ignorée pour conflit » et n'y touche
+  pas. C'est normal et sans danger (`docs/import.md`).
 
 ## Qui accède à quoi
 

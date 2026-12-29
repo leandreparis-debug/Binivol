@@ -121,4 +121,5 @@ pnpm import:classeur chemin/vers/classeur.xlsx
   transmettre le message (sans le fichier) pour analyse. Une fois corrigé, relancer simulation
   puis import : l'import étant idempotent, ce qui a déjà été repris restera « inchangé ».
 - Après un import réussi, une ligne modifiée dans Binivole n'est plus jamais écrasée par un
-  nouvel import (« ignorée pour conflit »).
+  nouvel import (« ignorée pour conflit »). C'est aussi le cas des fiches complétées par
+  `pnpm purge:dates` (`docs/rgpd.md`).

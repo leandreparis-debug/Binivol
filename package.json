@@ -39,6 +39,7 @@
     "db:fresh": "tsx scripts/db-fresh.ts",
     "db:backup": "tsx scripts/db-backup.ts",
     "db:restore": "tsx scripts/db-restore.ts",
+    "purge:dates": "tsx scripts/purge-dates.ts",
     "import:classeur": "tsx scripts/import-classeur.ts",
     "fixtures:classeur": "tsx scripts/make-fixture-classeur.ts",
     "geo:postal-codes": "tsx scripts/generate-postal-codes.ts"
