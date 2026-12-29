@@ -3,6 +3,7 @@ import { FollowUpDot } from "@/components/person/FollowUpDot";
 import { Chip } from "@/components/ui/Chip";
 import { CANDIDACY_STAGE_LABELS } from "@/lib/labels";
 import type { CandidateCard as Card } from "@/server/services/candidacies";
+import { personHref } from "@/lib/personTabs";
 
 /** One candidate on the board: name, stage, next action, follow-up, owner, idle days. */
 export function CandidateCard({ card, showStage }: { card: Card; showStage: boolean }) {
@@ -11,7 +12,7 @@ export function CandidateCard({ card, showStage }: { card: Card; showStage: bool
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-body font-semibold text-ink">
           <Link
-            href={`/benevoles/${card.ref}?onglet=integration`}
+            href={personHref(card.ref, "arrivee")}
             className="rounded-inner underline-offset-4 focus-ring hover:underline"
           >
             {card.firstName} {card.lastName}

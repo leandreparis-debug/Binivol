@@ -195,7 +195,7 @@ test.describe("Dossier en ligne, plusieurs onglets et réseau faible (390 px)", 
     await expect(city(page)).toHaveValue("Rennes");
     await city(page).fill("Brest");
     await page.getByRole("link", { name: "Rendre l'appareil au responsable" }).click();
-    await page.waitForURL(/onglet=integration/);
+    await page.waitForURL(/voir=arrivee/);
     await expect(async () => {
       await page.goto(`/benevoles/${who.ref}/dossier/sur-place`);
       await page.getByRole("button", { name: /^Ton identité/ }).click();

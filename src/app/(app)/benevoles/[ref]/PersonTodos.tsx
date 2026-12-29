@@ -25,7 +25,7 @@ export async function PersonTodos({
   const todos = await personTodos(getDb(), actor, personId);
   const today = isoDay(toParisDay());
   return (
-    <Card className="mt-6">
+    <Card>
       <CardHeader>
         <CardTitle as="h2">Tâches liées</CardTitle>
         <Link

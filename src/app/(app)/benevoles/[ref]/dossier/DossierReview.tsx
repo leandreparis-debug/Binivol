@@ -260,7 +260,7 @@ export function DossierReview({ personId }: { personId: string }) {
               ))}
             </ul>
             <p className="mt-2 text-small text-muted">
-              Elles sont aussi dans l&apos;onglet Documents de la fiche.
+              Elles sont aussi dans l&apos;onglet Dossier de la fiche, dans Documents.
             </p>
           </CardContent>
         </Card>

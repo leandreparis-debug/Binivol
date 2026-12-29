@@ -10,6 +10,7 @@ import { Field, Input, Textarea } from "@/components/ui/Field";
 import type { NewCandidateInput } from "@/lib/candidacyForms";
 import { PERSON_STATUS_LABELS } from "@/lib/labels";
 import type { DuplicateMatch } from "@/server/services/candidacies";
+import { personHref } from "@/lib/personTabs";
 import { createCandidateAction, reengageAction } from "./actions";
 
 const MATCHED: Record<"email" | "phone" | "name", string> = {
@@ -66,7 +67,7 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
       }
       setOpen(false);
       reset();
-      router.push(`/benevoles/${result.data.ref}?onglet=integration`);
+      router.push(personHref(result.data.ref, "arrivee"));
     });
   };
 
@@ -84,7 +85,7 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
       }
       setOpen(false);
       reset();
-      router.push(`/benevoles/${result.data.ref}?onglet=integration`);
+      router.push(personHref(result.data.ref, "arrivee"));
     });
   };
 
@@ -155,7 +156,7 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
                         )}
                         {m.openCandidacy && (
                           <Button asChild variant="outline">
-                            <Link href={`/benevoles/${m.ref}`}>
+                            <Link href={personHref(m.ref)}>
                               C&apos;est la même personne : ouvrir sa fiche
                             </Link>
                           </Button>

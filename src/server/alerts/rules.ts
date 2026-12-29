@@ -73,7 +73,7 @@ export const ALERT_RULES = {
     priority: "MEDIUM",
     topic: "integration",
     label: "Mineur sans autorisation parentale",
-    place: "apercu",
+    place: "dossier",
   },
   B3_DUE: {
     priority: "MEDIUM",
@@ -127,7 +127,7 @@ export const ALERT_RULES = {
     priority: "LOW",
     topic: "integration",
     label: "Fiche incomplète",
-    place: "apercu",
+    place: "dossier",
   },
   REFERENCE_NO_VALIDITY: {
     priority: "INFO",

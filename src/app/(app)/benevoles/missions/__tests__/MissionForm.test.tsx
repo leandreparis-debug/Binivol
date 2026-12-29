@@ -106,6 +106,16 @@ describe("a new mission", () => {
     expect(replace).toHaveBeenCalledWith("/benevoles/missions/m9");
   });
 
+  it("starts with the people given", async () => {
+    createMissionAction.mockResolvedValue({ ok: true, data: { id: "m9" } });
+    render(<MissionForm people={people} initialPersonIds={["p1"]} today={TODAY} />);
+    expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeChecked();
+    await userEvent.click(save());
+    expect(createMissionAction).toHaveBeenCalledWith(
+      expect.objectContaining({ personIds: ["p1"] }),
+    );
+  });
+
   it("can be saved with nobody chosen", async () => {
     createMissionAction.mockResolvedValue({ ok: true, data: { id: "m9" } });
     render(<MissionForm people={people} today={TODAY} />);

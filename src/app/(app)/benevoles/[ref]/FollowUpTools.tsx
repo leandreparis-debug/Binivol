@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardCheck, ShieldCheck } from "lucide-react";
+import { CalendarPlus, ClipboardCheck, ShieldCheck } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
-import { completeFollowUpAction, recordB3Action } from "./followUpActions";
+import { formatDate } from "@/lib/dates";
+import { useDialogState, type DialogControl } from "./dialogControl";
+import { completeFollowUpAction, planFollowUpAction, recordB3Action } from "./followUpActions";
 
 const get = (form: FormData, key: string) => {
   const v = form.get(key);
@@ -119,9 +121,104 @@ export function CompleteFollowUpDialog({
   );
 }
 
+/** The open point of a person, `AAAA-MM-JJ`; `date` is null when none was fixed. */
+export interface OpenFollowUp {
+  date: string | null;
+}
+
+/** « Planifier un suivi »: a new point, or the open one moved to another day. */
+export function PlanFollowUpDialog({
+  personId,
+  today,
+  open: planned,
+  control,
+}: {
+  personId: string;
+  today: string;
+  /** The point already open, null when there is none. */
+  open: OpenFollowUp | null;
+  control?: DialogControl;
+}) {
+  const [open, setOpen] = useDialogState(control);
+  const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) reset();
+      }}
+    >
+      {!control && (
+        <DialogTrigger asChild>
+          <Button
+            variant="outline"
+            className="self-start"
+            leftIcon={<CalendarPlus aria-hidden="true" />}
+          >
+            Planifier un suivi
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent
+        title="Planifier un suivi"
+        description={
+          !planned
+            ? "Un seul point est prévu à la fois."
+            : planned.date
+              ? `Le point prévu le ${formatDate(planned.date)} sera déplacé.`
+              : "Le point sans date sera fixé à ce jour."
+        }
+        onCloseAutoFocus={control?.onCloseAutoFocus}
+      >
+        <form
+          noValidate
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const f = new FormData(event.currentTarget);
+            run(
+              () =>
+                planFollowUpAction({
+                  personId,
+                  date: get(f, "date"),
+                  seenDate: planned?.date ?? "",
+                }),
+              {
+                onSuccess: () => {
+                  setOpen(false);
+                },
+              },
+            );
+          }}
+        >
+          <Field label="Date" htmlFor="plan-date" error={errorOf("date")} required>
+            <Input id="plan-date" name="date" type="date" min={today} />
+          </Field>
+          <FormMessage feedback={feedback} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Close />
+            <Button type="submit" loading={pending}>
+              Planifier
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** B3: date and outcome of the check only, never a copy of the record. */
-export function B3Dialog({ personId, today }: { personId: string; today: string }) {
-  const [open, setOpen] = useState(false);
+export function B3Dialog({
+  personId,
+  today,
+  control,
+}: {
+  personId: string;
+  today: string;
+  control?: DialogControl;
+}) {
+  const [open, setOpen] = useDialogState(control);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
     <Dialog
@@ -131,16 +228,19 @@ export function B3Dialog({ personId, today }: { personId: string; today: string 
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          className="self-start"
-          leftIcon={<ShieldCheck aria-hidden="true" />}
-        >
-          Enregistrer la vérification du B3
-        </Button>
-      </DialogTrigger>
+      {!control && (
+        <DialogTrigger asChild>
+          <Button
+            variant="outline"
+            className="self-start"
+            leftIcon={<ShieldCheck aria-hidden="true" />}
+          >
+            Enregistrer la vérification du B3
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
+        onCloseAutoFocus={control?.onCloseAutoFocus}
         title="Vérification du B3"
         description="Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
       >

@@ -1,0 +1,491 @@
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Dates from "@/lib/dates";
+import Page from "../page";
+
+/* The whole page, with its services replaced: which block is in which tab, and where old addresses lead. */
+
+const m = vi.hoisted(() => {
+  const lookup: object = {};
+  const person: Record<string, unknown> = {};
+  const header: Record<string, unknown> = {};
+  return {
+    lookup,
+    person,
+    header,
+    integrationTab: vi.fn(),
+    timelineOf: vi.fn(),
+    personTrainings: vi.fn(),
+    personJournal: vi.fn(),
+    personFollowUp: vi.fn(),
+    personTodos: vi.fn(),
+    listPersonDocuments: vi.fn(),
+  };
+});
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  unstable_rethrow: vi.fn(),
+  notFound: () => {
+    throw new Error("404");
+  },
+  forbidden: () => {
+    throw new Error("403");
+  },
+  redirect: (url: string) => {
+    throw new Error(`redirect ${url}`);
+  },
+}));
+vi.mock("@/lib/dates", async (original) => ({
+  ...(await original<typeof Dates>()),
+  toParisDay: () => new Date("2026-12-29T00:00:00.000Z"),
+}));
+vi.mock("@/server/auth/page", () => ({
+  requirePageAccess: () => Promise.resolve({ userId: "u1", name: "Sofia", profiles: [] }),
+}));
+vi.mock("@/server/actions/defineAction", () => ({ defineAction: () => vi.fn() }));
+vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/server/services/personProfile", () => ({
+  lookupPerson: () => Promise.resolve(m.lookup),
+  personHeader: () => Promise.resolve({ ...m.header, person: m.person }),
+  personReducedHeader: () => Promise.resolve({ person: m.person, perimeters: [], alertDays: 60 }),
+  personOverview: () =>
+    Promise.resolve({
+      skills: [{ id: "s1", label: "Cuisine", level: null }],
+      languages: [{ id: "l1", label: "Anglais", level: null }],
+      licenses: [{ id: "b1", category: "B" }],
+      annexes: [{ id: "a1", code: "CACES", label: null, validUntil: null, deadline: "none" }],
+      declaredDiplomas: ["BAFA"],
+      wishedActivities: ["Maraude"],
+    }),
+  personTrainings: m.personTrainings,
+  personAppointments: () => {
+    const line = {
+      ref: "N-1",
+      code: "CI",
+      label: "Chef d'intervention",
+      startDate: null,
+      endDate: null,
+      authorizedBy: null,
+      decisionRef: null,
+      cancelledAt: null,
+      cancelReason: null,
+    };
+    return Promise.resolve({ active: [{ ...line, id: "ap1" }], past: [], cancelled: [] });
+  },
+  personFollowUp: m.personFollowUp,
+  openFollowUp: () => Promise.resolve(null),
+}));
+vi.mock("@/server/services/trainings", () => ({
+  referenceOptions: () => Promise.resolve([{ id: "r1", code: "PSC", label: "Premiers secours" }]),
+  appointableFunctions: () =>
+    Promise.resolve([{ id: "f1", code: "CI", label: "Chef d'intervention" }]),
+}));
+vi.mock("@/server/services/declaredDiplomas", () => ({
+  diplomaProposals: () => Promise.resolve([]),
+}));
+vi.mock("@/server/services/alerts", () => ({
+  alertsFor: () =>
+    Promise.resolve([
+      {
+        code: "NIVOL_INVALID",
+        message: "Aucun NIVOL.",
+        href: "/benevoles/P-00001?onglet=apercu",
+        referenceId: null,
+        priority: "HIGH",
+      },
+    ]),
+}));
+vi.mock("@/server/services/todos", () => ({ personTodos: m.personTodos }));
+vi.mock("@/server/services/journal", () => ({ personJournal: m.personJournal }));
+vi.mock("@/server/services/candidacies", () => ({ integrationTab: m.integrationTab }));
+vi.mock("@/server/services/dossiers", () => ({ dossierBlock: () => Promise.resolve({}) }));
+vi.mock("@/server/services/gaia", () => ({ gaiaBlock: () => Promise.resolve({}) }));
+vi.mock("@/server/sensitive", () => ({ listPersonDocuments: m.listPersonDocuments }));
+vi.mock("@/server/timeline", () => ({ timelineOf: m.timelineOf }));
+// Unchanged blocks, tested on their own.
+vi.mock("../IntegrationPanel", () => ({ IntegrationPanel: () => <p>Bloc candidature</p> }));
+vi.mock("../GaiaBlock", () => ({ GaiaBlock: () => <p>Bloc Gaia</p> }));
+vi.mock("../DossierBlock", () => ({ DossierBlock: () => <p>Bloc dossier en ligne</p> }));
+
+/** Runs the async server components, which the test renderer does not know. */
+async function resolved(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all((node as ReactNode[]).map(resolved));
+  if (!isValidElement<{ children?: ReactNode }>(node)) return node;
+  if (typeof node.type === "function" && node.type.constructor.name === "AsyncFunction") {
+    const run = node.type as unknown as (props: object) => Promise<ReactNode>;
+    return resolved(await run(node.props));
+  }
+  const { children } = node.props;
+  if (children === undefined || typeof children === "function") return node;
+  const inner = await resolved(children);
+  return Array.isArray(inner)
+    ? cloneElement(node as ReactElement, {}, ...(inner as ReactNode[]))
+    : cloneElement(node as ReactElement, {}, inner);
+}
+
+const open = (query: Record<string, string> = {}) =>
+  Page({
+    params: Promise.resolve({ ref: "P-00001" }),
+    searchParams: Promise.resolve(query),
+  });
+const show = async (query: Record<string, string> = {}) => {
+  render(<>{await resolved(await open(query))}</>);
+};
+const block = (id: string) => {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`#${id}`);
+  return element;
+};
+const currentTab = () =>
+  within(screen.getByRole("navigation", { name: "Sections de la fiche" })).getByRole("link", {
+    current: "page",
+  }).textContent;
+
+const permissions = {
+  update: true,
+  changeStatus: true,
+  returnFormer: true,
+  correctNivol: true,
+  gdprExport: true,
+  readSensitive: true,
+  readTrainings: true,
+  readAppointments: true,
+  readFollowUp: true,
+  readDocuments: true,
+  uploadDocuments: true,
+  readArchivedDocuments: true,
+  readCandidacy: true,
+  readMentorships: true,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.lookup = {
+    status: "ok",
+    personId: "p1",
+    access: "full",
+    facts: { status: "ACTIVE", archived: false, perimeters: new Set() },
+  };
+  m.header = {
+    legacyImport: false,
+    age: 17,
+    minor: true,
+    perimeters: ["ACTION"],
+    alertDays: 60,
+    permissions,
+  };
+  m.person = {
+    id: "p1",
+    ref: "P-00001",
+    civility: "MME",
+    firstName: "Anne",
+    lastName: "Exemple",
+    birthName: null,
+    usageName: null,
+    nivol: "00001234567A",
+    status: "ACTIVE",
+    email: "anne@exemple.test",
+    phone: "0639980011",
+    proEmail: "pro@exemple.test",
+    proPhone: "0639980012",
+    crfEmail: "crf@exemple.test",
+    entryDate: new Date("2022-09-05T00:00:00.000Z"),
+    leftAt: null,
+    leftReason: null,
+    leftComment: null,
+    isMember: true,
+    aptitude: null,
+    aptitudeDate: null,
+    otherAasc: false,
+    regularMinorSupervisor: true,
+    isTrainer: true,
+    profession: "Comptable",
+    sector: null,
+    company: null,
+    notes: "Note fictive",
+    greetingOptOut: false,
+    archivedAt: null,
+  };
+  m.integrationTab.mockResolvedValue({ followUpDays: 90 });
+  m.timelineOf.mockResolvedValue([]);
+  m.personJournal.mockResolvedValue({ entries: [], total: 0 });
+  m.personTodos.mockResolvedValue([]);
+  m.listPersonDocuments.mockResolvedValue([]);
+  m.personFollowUp.mockResolvedValue({
+    followUps: [
+      {
+        id: "fu1",
+        kind: "ANNUAL",
+        scheduledAt: new Date("2026-12-01T00:00:00.000Z"),
+        doneAt: null,
+        conductedBy: null,
+        summary: null,
+        nextDate: null,
+        cancelledAt: null,
+        cancelReason: null,
+      },
+    ],
+    mentorships: [],
+  });
+  const line = {
+    label: "Formation",
+    result: "PASSED",
+    date: null,
+    lastDay: null,
+    pending: false,
+    comesBackAfterMiss: false,
+    expiresAt: null,
+    deadline: null,
+    place: null,
+    cancelled: false,
+  };
+  m.personTrainings.mockResolvedValue({
+    groups: [
+      {
+        category: "SECOURS",
+        lines: [{ ...line, id: "t1", ref: "F-1", code: "PSC", pending: true }],
+      },
+    ],
+    qualifications: [],
+    counts: {},
+    wishes: [{ id: "w1", code: "PSE", label: "Secours en équipe", status: "OPEN", comment: null }],
+  });
+});
+
+describe("old addresses", () => {
+  const TABLE = [
+    ["integration", "?onglet=dossier&voir=arrivee#arrivee"],
+    ["fonctions", "?onglet=formations#fonctions"],
+    ["suivi", "?onglet=activite#suivi"],
+    ["documents", "?onglet=dossier#documents"],
+    ["historique", "?onglet=dossier&voir=historique#historique"],
+  ] as const;
+
+  describe.each(["ACTIVE", "CANDIDATE"])("%s", (status) => {
+    beforeEach(() => {
+      m.person.status = status;
+    });
+    it.each(TABLE)("%s leads to %s", async (key, place) => {
+      await expect(open({ onglet: key })).rejects.toThrow(`redirect /benevoles/P-00001${place}`);
+    });
+    it.each([
+      ["apercu", "Aperçu"],
+      ["formations", "Formations"],
+      ["activite", "Activité"],
+      ["dossier", "Dossier"],
+    ])("%s opens its tab", async (key, tab) => {
+      await show({ onglet: key });
+      expect(currentTab()).toBe(tab);
+    });
+  });
+
+  it("an unknown person or a refused one is told before any redirect", async () => {
+    m.lookup = { status: "notFound" };
+    await expect(open({ onglet: "suivi" })).rejects.toThrow("404");
+    m.lookup = { status: "forbidden", reason: "" };
+    await expect(open({ onglet: "suivi" })).rejects.toThrow("403");
+  });
+
+  it("an unknown key opens the first tab, or the application of a candidate", async () => {
+    await show({ onglet: "inconnu" });
+    expect(currentTab()).toBe("Aperçu");
+  });
+
+  it("the page of a candidate opens on her application, first and open", async () => {
+    m.person.status = "CANDIDATE";
+    m.person.entryDate = null;
+    await show();
+    expect(currentTab()).toBe("Dossier");
+    expect(screen.getByText("Bloc candidature")).toBeInTheDocument();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles[0]).toBe("Arrivée");
+    expect(screen.getByText("Candidature en cours")).toBeInTheDocument();
+    expect(screen.queryByText("Date d'entrée non renseignée")).toBeNull();
+  });
+});
+
+describe("header, on every tab", () => {
+  it.each(["apercu", "formations", "activite", "dossier"])("%s", async (onglet) => {
+    await show({ onglet });
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("heading", { level: 1, name: "Anne Exemple" })).toBeInTheDocument();
+    for (const text of [
+      "Bénévole depuis septembre 2022",
+      "Actif",
+      "17 ans",
+      "Mineur",
+      "Formateur",
+    ]) {
+      expect(header.getByText(text)).toBeInTheDocument();
+    }
+    expect(header.getAllByText(/P-00001/).length).toBeGreaterThan(0);
+    expect(header.getAllByText(/00001234567A/).length).toBeGreaterThan(0);
+    expect(header.getByText(/4 ans et 3 mois d'ancienneté/)).toBeInTheDocument();
+    expect(header.getByRole("link", { name: "Appeler Anne Exemple" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("tel:"),
+    );
+    expect(header.getByRole("button", { name: "Toutes les actions" })).toBeInTheDocument();
+  });
+
+  it("without an entry date", async () => {
+    m.person.entryDate = null;
+    await show();
+    expect(screen.getByText("Date d'entrée non renseignée")).toBeInTheDocument();
+  });
+
+  it("somebody who left, archived: departure, reason and banner", async () => {
+    Object.assign(m.person, {
+      status: "LEFT",
+      leftAt: new Date("2025-03-10T00:00:00.000Z"),
+      leftReason: "MOVED",
+      archivedAt: new Date("2026-01-02T00:00:00.000Z"),
+    });
+    await show();
+    expect(screen.getByText("Bénévole jusqu'en mars 2025")).toBeInTheDocument();
+    expect(screen.queryByText(/Bénévole depuis/)).toBeNull();
+    expect(screen.getByText(/Départ le 10\/03\/2025 \(Déménagement\)/)).toBeInTheDocument();
+    expect(screen.getByTestId("archived-banner")).toBeInTheDocument();
+  });
+});
+
+describe("nothing of the seven tabs is lost", () => {
+  const button = (name: string | RegExp) => screen.getAllByRole("button", { name })[0];
+
+  it("Aperçu: alerts and linked tasks", async () => {
+    await show({ onglet: "apercu" });
+    const todo = within(screen.getByRole("region", { name: "À traiter" }));
+    expect(todo.getByText("NIVOL manquant ou invalide")).toBeInTheDocument();
+    expect(todo.getByText("Aucun NIVOL.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tâches liées" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ajouter une tâche" })).toHaveAttribute(
+      "href",
+      "/a-faire?personne=P-00001",
+    );
+  });
+
+  it("Formations: lines, requests, functions and other skills", async () => {
+    await show({ onglet: "formations" });
+    for (const name of [
+      "Ajouter une formation",
+      "Ajouter une demande",
+      "Valider PSC, Anne Exemple",
+      /^Annuler .*PSC/,
+      "Nommer",
+      "Terminer CI — Chef d'intervention",
+      "Annuler CI — Chef d'intervention",
+    ]) {
+      expect(button(name)).toBeInTheDocument();
+    }
+    expect(screen.getByText("Demandes de formation")).toBeInTheDocument();
+    const functions = block("fonctions");
+    for (const title of ["Fonctions actives", "Fonctions passées", "Nominations annulées"]) {
+      expect(within(functions).getByRole("heading", { name: title })).toBeInTheDocument();
+    }
+    const skills = within(screen.getByRole("region", { name: "Autres compétences" }));
+    for (const text of ["CACES", "Cuisine", "Anglais", "B", "BAFA"]) {
+      expect(skills.getByText(text)).toBeInTheDocument();
+    }
+  });
+
+  it("Activité: follow-up points and the B3", async () => {
+    await show({ onglet: "activite" });
+    const followUp = within(block("suivi"));
+    expect(followUp.getByText("En retard")).toBeInTheDocument();
+    for (const name of [
+      "Compléter le point",
+      "Planifier un suivi",
+      "Enregistrer la vérification du B3",
+    ]) {
+      expect(followUp.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/Parrain/)).toBeNull();
+  });
+
+  it("Activité: no B3 for somebody who does not supervise minors", async () => {
+    m.person.regularMinorSupervisor = false;
+    await show({ onglet: "activite" });
+    expect(screen.queryByRole("button", { name: /B3/ })).toBeNull();
+  });
+
+  it("Dossier: contacts, commitment, note, journal, sensitive data, documents", async () => {
+    await show({ onglet: "dossier" });
+    const contacts = within(screen.getByRole("region", { name: "Coordonnées" }));
+    for (const text of [
+      "anne@exemple.test",
+      "06 39 98 00 11",
+      "crf@exemple.test",
+      "pro@exemple.test",
+      "06 39 98 00 12",
+    ]) {
+      expect(contacts.getAllByText(text).length).toBeGreaterThan(0);
+    }
+    const commitment = within(screen.getByRole("region", { name: "Engagement" }));
+    for (const text of [
+      "Adhérent",
+      "Aptitude",
+      "Autre AASC",
+      "Encadrant régulier de mineurs",
+      "Formateur",
+      "Profession",
+      "Comptable",
+      "Maraude",
+    ]) {
+      expect(commitment.getByText(text)).toBeInTheDocument();
+    }
+    expect(screen.getByText("Note fictive")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Ajouter un commentaire/)).toBeInTheDocument();
+    expect(button("Afficher les données sensibles")).toBeInTheDocument();
+    const documents = within(block("documents"));
+    expect(documents.getByRole("button", { name: "Déposer" })).toBeInTheDocument();
+  });
+
+  it("Dossier: a folded block shows its link and loads nothing", async () => {
+    await show({ onglet: "dossier" });
+    expect(m.integrationTab).not.toHaveBeenCalled();
+    expect(m.timelineOf).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Voir l'arrivée" })).toHaveAttribute(
+      "href",
+      "/benevoles/P-00001?onglet=dossier&voir=arrivee#arrivee",
+    );
+    expect(screen.getByRole("link", { name: "Voir l'historique" })).toHaveAttribute(
+      "href",
+      "/benevoles/P-00001?onglet=dossier&voir=historique#historique",
+    );
+  });
+
+  it("Dossier: « Arrivée » and « Historique » open on their address", async () => {
+    await show({ onglet: "dossier", voir: "arrivee" });
+    const arrival = within(block("arrivee"));
+    for (const text of ["Bloc candidature", "Bloc Gaia", "Bloc dossier en ligne"]) {
+      expect(arrival.getByText(text)).toBeInTheDocument();
+    }
+    expect(m.timelineOf).not.toHaveBeenCalled();
+    await show({ onglet: "dossier", voir: "historique" });
+    expect(m.timelineOf).toHaveBeenCalledOnce();
+  });
+
+  it("only the active tab is loaded", async () => {
+    await show({ onglet: "apercu" });
+    for (const load of [
+      m.personTrainings,
+      m.personFollowUp,
+      m.personJournal,
+      m.listPersonDocuments,
+    ]) {
+      expect(load).not.toHaveBeenCalled();
+    }
+  });
+
+  it("the reduced page keeps the trainings alone", async () => {
+    m.lookup = { status: "ok", personId: "p1", access: "trainings", facts: { status: "ACTIVE" } };
+    await show({ onglet: "suivi" });
+    expect(currentTab()).toBe("Formations");
+    expect(screen.getByText("Fiche réduite aux formations.")).toBeInTheDocument();
+    expect(screen.queryByText("Autres compétences")).toBeNull();
+    expect(screen.queryByText("Fonctions actives")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Toutes les actions" })).toBeNull();
+  });
+});

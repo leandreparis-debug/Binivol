@@ -20,6 +20,7 @@ import {
   submitOnSiteDossierAction,
   suggestOnSiteAddressAction,
 } from "@/app/(app)/benevoles/[ref]/dossierActions";
+import { personHref } from "@/lib/personTabs";
 
 export const metadata: Metadata = {
   title: "Dossier sur place",
@@ -36,7 +37,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
   const { personId, actor } = await requireDossierPage(ref);
   const db = getDb();
   const person = await dossierPerson(db, personId);
-  const exitHref = `/benevoles/${person.ref}?onglet=integration`;
+  const exitHref = personHref(person.ref, "arrivee");
   const context = await onSiteContext(db, personId);
   const banner = (
     <div
@@ -93,7 +94,8 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
             <CardContent className="flex flex-col gap-3">
               <h1 className="text-title text-ink">Le mode sur place n&apos;est pas ouvert</h1>
               <p className="text-body text-ink-2">
-                Ouvre-le depuis l&apos;onglet Intégration de la fiche (« Remplir sur place »).
+                Ouvre-le depuis « Arrivée », dans l&apos;onglet Dossier de la fiche (« Remplir sur
+                place »).
               </p>
             </CardContent>
           </Card>

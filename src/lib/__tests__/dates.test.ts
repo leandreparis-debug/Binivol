@@ -4,6 +4,8 @@ import {
   formatDate,
   formatDateTime,
   formatDayWithWeekday,
+  formatLongDate,
+  formatMonthYear,
   formatRelative,
   toParisDay,
 } from "@/lib/dates";
@@ -100,5 +102,20 @@ describe("formatDayWithWeekday", () => {
 
   it("renders the placeholder for a missing date", () => {
     expect(formatDayWithWeekday(null)).toBe("—");
+  });
+});
+
+describe("dates in words", () => {
+  it("day, month and year", () => {
+    expect(formatLongDate(new Date("2026-01-14T10:00:00Z"))).toBe("14 janvier 2026");
+    expect(formatLongDate(new Date("2026-02-01T10:00:00Z"))).toBe("1er février 2026");
+    // Already the next day in Paris.
+    expect(formatLongDate(new Date("2026-01-14T23:30:00Z"))).toBe("15 janvier 2026");
+    expect(formatLongDate(null)).toBe("—");
+  });
+
+  it("month and year", () => {
+    expect(formatMonthYear(new Date("2022-09-05T00:00:00Z"))).toBe("septembre 2022");
+    expect(formatMonthYear(undefined)).toBe("—");
   });
 });

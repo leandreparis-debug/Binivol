@@ -160,7 +160,7 @@ async function onSite(
   if (!context || (submissionId && submissionId !== context.draft.submissionId)) {
     throw new DomainError(
       "DOSSIER_SESSION_EXPIRED",
-      "Le mode sur place n'est plus ouvert pour cette personne. Rouvre-le depuis l'onglet Intégration.",
+      "Le mode sur place n'est plus ouvert pour cette personne. Rouvre-le depuis « Arrivée », dans l'onglet Dossier.",
     );
   }
   return { context, audit: formActor(context, actor) };

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, openAction } from "./helpers";
 
 /*
  * Step 11: DIAMANT completes a 3-month point, TOPAZE records a departure.
@@ -42,7 +42,7 @@ test.describe("Suivi des bénévoles", () => {
 
     const item = board.getByRole("listitem").filter({ hasText: "Point à 3 mois" }).first();
     await item.getByRole("link").click();
-    await expect(page).toHaveURL(/onglet=suivi/);
+    await expect(page).toHaveURL(/onglet=activite#suivi$/);
     await expectNoSeriousViolation(page);
 
     await page.getByRole("button", { name: "Compléter le point" }).first().click();
@@ -55,7 +55,7 @@ test.describe("Suivi des bénévoles", () => {
     await expect(page.getByText("Point annuel").first()).toBeVisible();
   });
 
-  test("TOPAZE enregistre un départ : nominations et parrainages clos", async ({ page }) => {
+  test("TOPAZE enregistre un départ : nominations closes", async ({ page }) => {
     await loginAs(page, "topaze");
     await page.goto("/candidats/suivi");
     const item = page
@@ -64,9 +64,9 @@ test.describe("Suivi des bénévoles", () => {
       .filter({ hasText: "Point annuel" })
       .first();
     await item.getByRole("link").click();
-    await expect(page).toHaveURL(/onglet=suivi/);
+    await expect(page).toHaveURL(/onglet=activite#suivi$/);
 
-    await page.getByRole("button", { name: "Changer le statut" }).click();
+    await openAction(page, "Changer le statut");
     const dialog = page.getByRole("dialog");
     await dialog.locator("#status-choice").selectOption("LEFT");
     await dialog.locator("#left-at").fill(new Date().toISOString().slice(0, 10));
@@ -74,9 +74,8 @@ test.describe("Suivi des bénévoles", () => {
     await expect(
       dialog.getByRole("checkbox", { name: "Terminer les nominations en cours à cette date" }),
     ).toBeChecked();
-    await expect(
-      dialog.getByRole("checkbox", { name: "Clore les parrainages en cours à cette date" }),
-    ).toBeChecked();
+    // Mentorships are still closed, without a word: they left the page.
+    await expect(dialog.getByRole("checkbox")).toHaveCount(1);
     await expectNoSeriousViolation(page);
     await dialog.getByRole("button", { name: "Enregistrer le statut" }).click();
     await expect(dialog).toBeHidden();

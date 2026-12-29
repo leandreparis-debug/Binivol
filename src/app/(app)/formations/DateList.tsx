@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { formatDate } from "@/lib/dates";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
+import { personHref } from "@/lib/personTabs";
 import { OpenDateButton } from "./DateForms";
 import { isoDay, isPending, lastDayOf, periodText, registeredText, resultText } from "./dateText";
 import { ValidateTraining } from "./ValidateTraining";
@@ -114,7 +115,7 @@ function DatePeople({ row, today }: { row: TrainingDateRow; today: Date }) {
         <li key={p.recordId} className="flex min-h-11 flex-wrap items-center justify-between gap-2">
           <span className="flex min-w-0 flex-col">
             <Link
-              href={`/benevoles/${p.ref}?onglet=formations`}
+              href={personHref(p.ref, "formations")}
               className="w-fit rounded-inner text-ink underline-offset-4 focus-ring hover:underline"
             >
               {p.name}

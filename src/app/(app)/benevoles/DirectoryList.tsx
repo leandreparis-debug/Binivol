@@ -11,6 +11,7 @@ import { StatusDot } from "@/components/ui/StatusDot";
 import type { DeadlineClass } from "@/lib/deadlines";
 import { formatPhone, phoneHref } from "@/lib/phone";
 import { toVolunteerStatus } from "@/lib/status";
+import { personHref } from "@/lib/personTabs";
 
 /** A directory line as sent to the client (only what the actor may see). */
 export interface DirectoryItem extends Record<string, unknown> {
@@ -48,7 +49,7 @@ function NameCell({ item }: { item: DirectoryItem }) {
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
         <Link
-          href={`/benevoles/${item.ref}`}
+          href={personHref(item.ref)}
           className="inline-flex min-h-11 items-center rounded-inner font-medium text-ink underline-offset-4 focus-ring hover:underline"
         >
           {item.name}

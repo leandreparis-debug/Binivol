@@ -49,7 +49,11 @@ test.describe("Alertes, rappels et réglages", () => {
     await link.click();
     await expect(page).toHaveURL(new RegExp(`${href.replace("?", "\\?")}$`));
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(page.getByTestId("person-alerts")).toBeVisible();
+    const tabs = page.getByRole("navigation", { name: "Sections de la fiche" });
+    await tabs.getByRole("link", { name: "Aperçu" }).click();
+    await expect(page.getByRole("region", { name: "À traiter" })).toContainText(
+      "Formation expirée",
+    );
 
     // Filter by priority.
     await page.goto("/alertes");

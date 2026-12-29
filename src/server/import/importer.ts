@@ -960,7 +960,7 @@ async function importTrainings(
         S,
         row,
         id,
-        `Le code ${code ?? ""} est une fonction : à saisir dans l'onglet Fonctions.`,
+        `Le code ${code ?? ""} est une fonction : à saisir dans l'onglet Formations de la fiche.`,
       );
       continue;
     }

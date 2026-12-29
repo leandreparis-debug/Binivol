@@ -14,6 +14,7 @@ import type { Actor } from "@/server/policy/types";
 import { readPersonSensitive } from "@/server/sensitive";
 import {
   lookupPerson,
+  openFollowUp,
   personAppointments,
   personHeader,
   personOverview,
@@ -558,5 +559,36 @@ describe("timelineOf", () => {
     const undated = events.findIndex((e) => e.date === null);
     expect(undated).toBeGreaterThanOrEqual(0);
     expect(events.slice(undated).every((e) => e.date === null)).toBe(true);
+  });
+});
+
+describe("openFollowUp", () => {
+  it("gives the earliest open point, neither done nor cancelled, or null", async () => {
+    const person = await makePerson(db, { status: "ACTIVE", legacyImport: true });
+    const read = async () => openFollowUp(db, who("topaze"), person.id, await facts(person.id));
+    expect(await read()).toBeNull();
+    const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    const base = { personId: person.id, kind: "ANNUAL" as const };
+    await db.followUp.createMany({
+      data: [
+        { ...base, scheduledAt: d("2026-01-01"), doneAt: d("2026-01-02") },
+        {
+          ...base,
+          scheduledAt: d("2026-02-01"),
+          cancelledAt: d("2026-02-02"),
+          cancelReason: "Fictif",
+        },
+      ],
+    });
+    expect(await read()).toBeNull();
+    await db.followUp.create({ data: { ...base, scheduledAt: null } });
+    expect(await read()).toEqual({ scheduledAt: null });
+    await db.followUp.createMany({
+      data: [
+        { ...base, scheduledAt: d("2027-05-01") },
+        { ...base, scheduledAt: d("2027-03-01") },
+      ],
+    });
+    expect(await read()).toEqual({ scheduledAt: d("2027-03-01") });
   });
 });

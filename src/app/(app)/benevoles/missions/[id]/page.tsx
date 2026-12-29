@@ -13,6 +13,7 @@ import type { Tone } from "@/lib/status";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { missionDetail } from "@/server/services/missions";
+import { personHref } from "@/lib/personTabs";
 import { AttendanceForm } from "./AttendanceForm";
 import { CancelMission } from "./CancelMission";
 
@@ -108,7 +109,7 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
               {mission.lines.map((line) => (
                 <li key={line.id} className="flex items-center justify-between gap-4 py-1">
                   <Link
-                    href={`/benevoles/${line.ref}`}
+                    href={personHref(line.ref)}
                     className="inline-flex min-h-11 items-center rounded-inner font-semibold text-ink underline-offset-4 focus-ring hover:underline"
                   >
                     {line.name}

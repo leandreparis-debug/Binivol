@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { isMobileProject, loginAs } from "../helpers";
+import { isMobileProject, loginAs, openAction } from "../helpers";
 
 /*
  * Step 15, the life of a volunteer on one person: pause with a planned
@@ -16,7 +16,7 @@ test("pause, reprise puis départ d'un même bénévole", async ({ page }, testI
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 
   const change = async (status: string, fill?: () => Promise<void>) => {
-    await page.getByRole("button", { name: "Changer le statut" }).click();
+    await openAction(page, "Changer le statut");
     const dialog = page.getByRole("dialog");
     await dialog.locator("#status-choice").selectOption(status);
     if (fill) await fill();

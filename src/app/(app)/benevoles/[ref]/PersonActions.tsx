@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Hash, Pencil, RefreshCw, FileArchive } from "lucide-react";
 import type { LeftReason, PersonStatus } from "@/generated/prisma/enums";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { CIVILITY_LABELS, LEFT_REASON_LABELS, PERSON_STATUS_LABELS } from "@/lib/labels";
 import { NIVOL_EXAMPLE } from "@/lib/nivol";
@@ -18,6 +17,7 @@ import {
   returnFormerAction,
   updateIdentityAction,
 } from "./actions";
+import type { DialogControl } from "./dialogControl";
 
 /** Identity fields the edit form starts from (no sensitive field). */
 export interface IdentityValues {
@@ -37,21 +37,21 @@ export interface IdentityValues {
   greetingOptOut: boolean;
 }
 
-export interface PersonActionsProps {
-  personId: string;
+/** The person as the forms of the menu need her. */
+export interface PersonForActions {
+  id: string;
+  /** Readable reference (P-00001). */
+  ref: string;
+  name: string;
   status: PersonStatus;
   nivol: string | null;
   legacyImport: boolean;
   identity: IdentityValues;
-  can: {
-    update: boolean;
-    changeStatus: boolean;
-    correctNivol: boolean;
-    returnFormer: boolean;
-    gdprExport: boolean;
-  };
-  /** Readable reference, for the GDPR export link. */
-  personRef: string;
+}
+
+interface FormProps {
+  person: PersonForActions;
+  control: DialogControl;
 }
 
 const text = (form: FormData, key: string) => {
@@ -74,25 +74,22 @@ function FormButtons({ pending, label }: { pending: boolean; label: string }) {
   );
 }
 
-function StatusDialog({ personId, status, nivol, legacyImport }: PersonActionsProps) {
-  const [open, setOpen] = useState(false);
+/** « Changer le statut »: pause, departure, return. */
+export function StatusDialog({ person, control }: FormProps) {
+  const { id: personId, status, nivol, legacyImport } = person;
   const [choice, setChoice] = useState<PersonStatus>(status === "CANDIDATE" ? "ACTIVE" : status);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   const nivolMissing = choice === "ACTIVE" && !nivol && !legacyImport;
   return (
     <Dialog
-      open={open}
+      open={control.open}
       onOpenChange={(next) => {
-        setOpen(next);
+        control.onOpenChange(next);
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" leftIcon={<RefreshCw aria-hidden="true" />}>
-          Changer le statut
-        </Button>
-      </DialogTrigger>
       <DialogContent
+        onCloseAutoFocus={control.onCloseAutoFocus}
         title="Changer le statut"
         description="Le changement est enregistré dans l'historique de la fiche."
       >
@@ -113,12 +110,11 @@ function StatusDialog({ personId, status, nivol, legacyImport }: PersonActionsPr
                   pauseUntil: text(form, "pauseUntil"),
                   pauseReason: text(form, "pauseReason"),
                   endAppointments: form.get("endAppointments") === "on",
-                  endMentorships: form.get("endMentorships") === "on",
                   reason: text(form, "reason"),
                 }),
               {
                 onSuccess: () => {
-                  setOpen(false);
+                  control.onOpenChange(false);
                 },
               },
             );
@@ -175,11 +171,6 @@ function StatusDialog({ personId, status, nivol, legacyImport }: PersonActionsPr
                 defaultChecked
                 label="Terminer les nominations en cours à cette date"
               />
-              <Checkbox
-                name="endMentorships"
-                defaultChecked
-                label="Clore les parrainages en cours à cette date"
-              />
               <p className="text-small text-muted">
                 La date de purge est calculée à partir de la date de départ et de la durée de
                 conservation.
@@ -223,23 +214,19 @@ function StatusDialog({ personId, status, nivol, legacyImport }: PersonActionsPr
 }
 
 /** « Retour d'un ancien »: LEFT → ACTIVE, with a reason. */
-function ReturnDialog({ personId }: { personId: string }) {
-  const [open, setOpen] = useState(false);
+export function ReturnDialog({ person, control }: FormProps) {
+  const personId = person.id;
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
     <Dialog
-      open={open}
+      open={control.open}
       onOpenChange={(next) => {
-        setOpen(next);
+        control.onOpenChange(next);
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" leftIcon={<RefreshCw aria-hidden="true" />}>
-          Retour d&apos;un ancien
-        </Button>
-      </DialogTrigger>
       <DialogContent
+        onCloseAutoFocus={control.onCloseAutoFocus}
         title="Retour d'un ancien bénévole"
         description="La personne redevient active ; sa date de purge est effacée. Le retour est tracé."
       >
@@ -251,7 +238,7 @@ function ReturnDialog({ personId }: { personId: string }) {
             const form = new FormData(event.currentTarget);
             run(() => returnFormerAction({ personId, reason: text(form, "reason") }), {
               onSuccess: () => {
-                setOpen(false);
+                control.onOpenChange(false);
               },
             });
           }}
@@ -267,8 +254,9 @@ function ReturnDialog({ personId }: { personId: string }) {
   );
 }
 
-function IdentityDialog({ personId, identity }: PersonActionsProps) {
-  const [open, setOpen] = useState(false);
+/** « Modifier la fiche »: identity, contacts and note. */
+export function IdentityDialog({ person, control }: FormProps) {
+  const { id: personId, identity } = person;
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   type TextKey = Exclude<keyof IdentityValues, "greetingOptOut" | "civility">;
   const field = (name: TextKey, label: string, type = "text") => (
@@ -288,18 +276,14 @@ function IdentityDialog({ personId, identity }: PersonActionsProps) {
   );
   return (
     <Dialog
-      open={open}
+      open={control.open}
       onOpenChange={(next) => {
-        setOpen(next);
+        control.onOpenChange(next);
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="primary" leftIcon={<Pencil aria-hidden="true" />}>
-          Modifier
-        </Button>
-      </DialogTrigger>
       <DialogContent
+        onCloseAutoFocus={control.onCloseAutoFocus}
         title="Modifier l'identité et les coordonnées"
         description="Le NIVOL et l'e-mail Croix-Rouge sont gérés avec Gaia."
       >
@@ -330,7 +314,7 @@ function IdentityDialog({ personId, identity }: PersonActionsProps) {
                 }),
               {
                 onSuccess: () => {
-                  setOpen(false);
+                  control.onOpenChange(false);
                 },
               },
             );
@@ -384,23 +368,19 @@ function IdentityDialog({ personId, identity }: PersonActionsProps) {
   );
 }
 
-function NivolDialog({ personId, nivol }: PersonActionsProps) {
-  const [open, setOpen] = useState(false);
+export function NivolDialog({ person, control }: FormProps) {
+  const { id: personId, nivol } = person;
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
     <Dialog
-      open={open}
+      open={control.open}
       onOpenChange={(next) => {
-        setOpen(next);
+        control.onOpenChange(next);
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="ghost" leftIcon={<Hash aria-hidden="true" />}>
-          Corriger le NIVOL
-        </Button>
-      </DialogTrigger>
       <DialogContent
+        onCloseAutoFocus={control.onCloseAutoFocus}
         title="Corriger le NIVOL"
         description="Réservé aux erreurs de saisie. Le motif est enregistré dans le journal d'audit."
       >
@@ -418,7 +398,7 @@ function NivolDialog({ personId, nivol }: PersonActionsProps) {
                 }),
               {
                 onSuccess: () => {
-                  setOpen(false);
+                  control.onOpenChange(false);
                 },
               },
             );
@@ -447,31 +427,5 @@ function NivolDialog({ personId, nivol }: PersonActionsProps) {
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Buttons of the person header, shown only when `can()` allows them. */
-export function PersonActions(props: PersonActionsProps) {
-  const { can } = props;
-  const returnOnly = !can.changeStatus && can.returnFormer && props.status === "LEFT";
-  if (!can.update && !can.changeStatus && !can.correctNivol && !returnOnly && !can.gdprExport) {
-    return null;
-  }
-  return (
-    <div className="flex flex-wrap gap-2">
-      {can.update && <IdentityDialog {...props} />}
-      {can.changeStatus && props.status !== "CANDIDATE" && <StatusDialog {...props} />}
-      {returnOnly && <ReturnDialog personId={props.personId} />}
-      {can.correctNivol && <NivolDialog {...props} />}
-      {can.gdprExport && (
-        <a
-          href={`/api/rgpd/${props.personRef}`}
-          download
-          className="inline-flex min-h-11 items-center gap-2 rounded-control px-4 text-body font-medium text-ink focus-ring hover:bg-veil"
-        >
-          <FileArchive aria-hidden="true" className="size-4" /> Exporter les données (RGPD)
-        </a>
-      )}
-    </div>
   );
 }

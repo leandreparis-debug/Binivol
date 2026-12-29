@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SteadyLabel, tabClasses } from "@/components/ui/Chosen";
+import { cn } from "@/lib/cn";
 
 export interface TabLink {
   key: string;
@@ -34,7 +35,8 @@ export function TabNav({
                 href={tab.href}
                 scroll={false}
                 aria-current={current ? "page" : undefined}
-                className={tabClasses(current)}
+                // The four tabs of a person hold on one line of a phone.
+                className={cn(tabClasses(current), "max-sm:px-2.5")}
               >
                 <SteadyLabel>{tab.label}</SteadyLabel>
               </Link>

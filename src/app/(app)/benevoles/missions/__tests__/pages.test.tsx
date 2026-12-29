@@ -78,10 +78,31 @@ describe.each([
 });
 
 it("/nouvelle asks for the right and offers the people", async () => {
-  render(await NewPage());
+  render(await NewPage({ searchParams: Promise.resolve({}) }));
   expect(requirePageAccess).toHaveBeenCalledWith("mission.manage");
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nouvelle mission");
-  expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Anne Adam" })).not.toBeChecked();
+});
+
+describe("/nouvelle?personne=", () => {
+  const bob = { ...anne, id: "p2", ref: "P-00002", firstName: "Bob", lastName: "Zola" };
+  const boxes = async (personne: string | string[]) => {
+    missionCandidates.mockResolvedValue([anne, bob]);
+    render(await NewPage({ searchParams: Promise.resolve({ personne }) }));
+    return screen.getAllByRole<HTMLInputElement>("checkbox");
+  };
+
+  it("chooses the person, first of the list", async () => {
+    const [first, second] = await boxes("P-00002");
+    expect(first).toHaveAccessibleName("Bob Zola");
+    expect(first).toBeChecked();
+    expect(second).not.toBeChecked();
+  });
+
+  it.each([["P-99999"], ["../x"], [["P-00002", "P-00001"]]])("ignores %j", async (personne) => {
+    for (const box of await boxes(personne)) expect(box).not.toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 it("/inscrire says when everybody is already there", async () => {

@@ -7,6 +7,7 @@ import { formatDate, toParisDay } from "@/lib/dates";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { entryCandidates, sessionDetail } from "@/server/services/trainings";
+import { personHref } from "@/lib/personTabs";
 import { CancelDateDialog, EditDateDialog } from "../../../DateForms";
 import {
   isoDay,
@@ -144,7 +145,7 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
                 <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="flex flex-col">
                     <Link
-                      href={`/benevoles/${l.ref}?onglet=formations`}
+                      href={personHref(l.ref, "formations")}
                       className="rounded-inner text-ink underline-offset-4 focus-ring hover:underline"
                     >
                       {l.name}

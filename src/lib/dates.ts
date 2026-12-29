@@ -58,6 +58,31 @@ export function formatDayWithWeekday(input: DateInput): string {
   return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${dateFormatter.format(date)}`;
 }
 
+const longDateFormatter = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: TIME_ZONE,
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+/** Formats a date in words, « 14 janvier 2026 », in the Paris time zone. « — » when missing. */
+export function formatLongDate(input: DateInput): string {
+  const date = toDate(input);
+  return date ? longDateFormatter.format(date).replace(/^1 /, "1er ") : EMPTY_VALUE;
+}
+
+const monthYearFormatter = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: TIME_ZONE,
+  month: "long",
+  year: "numeric",
+});
+
+/** Formats a month in words, « septembre 2022 », in the Paris time zone. « — » when missing. */
+export function formatMonthYear(input: DateInput): string {
+  const date = toDate(input);
+  return date ? monthYearFormatter.format(date) : EMPTY_VALUE;
+}
+
 /**
  * Formats a date and time as `JJ/MM/AAAA HH:MM` in the Paris time zone.
  * Returns « — » for `null`, `undefined` or an invalid date.

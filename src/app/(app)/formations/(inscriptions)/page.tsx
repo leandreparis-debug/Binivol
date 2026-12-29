@@ -8,6 +8,7 @@ import { getDb } from "@/server/db";
 import { listRecentEnrolments, type RecentEnrolment } from "@/server/services/dlusDashboard";
 import { trainingDates } from "@/server/services/trainingDates";
 import { entryCandidates, referenceOptions } from "@/server/services/trainings";
+import { personHref } from "@/lib/personTabs";
 import { AddDateDialog } from "../DateForms";
 import { DateList } from "../DateList";
 import { FormationsHeader } from "./FormationsHeader";
@@ -38,7 +39,7 @@ function RecentEnrolments({ rows }: { rows: RecentEnrolment[] }) {
                   <span className="flex min-w-0 flex-col gap-0.5">
                     {e.person.ref ? (
                       <Link
-                        href={`/benevoles/${e.person.ref}`}
+                        href={personHref(e.person.ref)}
                         className="rounded-inner font-medium text-ink underline-offset-4 focus-ring hover:underline"
                       >
                         {e.person.name}

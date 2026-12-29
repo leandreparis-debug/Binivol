@@ -41,11 +41,11 @@ export async function createCandidate(
   await dialog.locator("#nc-last").fill(who.lastName);
   await dialog.locator("#nc-email").fill(who.email);
   await dialog.getByRole("button", { name: "Enregistrer le candidat" }).click();
-  await page.waitForURL(/\/benevoles\/P-\d+\?onglet=integration/);
+  await page.waitForURL(/\/benevoles\/P-\d+\?onglet=dossier&voir=arrivee/);
   return /\/benevoles\/(P-\d+)/.exec(page.url())?.[1] ?? "";
 }
 
-/** Creates a link from the Intégration tab, returns it: shown once, and copied (no e-mail leaves here). */
+/** Creates a link from « Arrivée », returns it: shown once, and copied (no e-mail leaves here). */
 export async function createLink(page: Page): Promise<string> {
   await page.getByRole("button", { name: /Créer un (nouveau )?lien/ }).click();
   const dialog = page.getByRole("dialog");

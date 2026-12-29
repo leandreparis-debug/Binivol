@@ -242,7 +242,8 @@ export function GaiaBlock({
             )}
             {block.attestation === "done" && (
               <p className="text-small text-ink-2">
-                L&apos;attestation d&apos;aptitude est complétée avec le NIVOL (onglet Documents).
+                L&apos;attestation d&apos;aptitude est complétée avec le NIVOL (onglet Dossier,
+                Documents).
               </p>
             )}
             <FormMessage feedback={feedback} />

@@ -270,6 +270,16 @@ describe("alert rules", () => {
     expect(codes(clean({ status: "LEFT", nivol: null, email: null }))).toEqual([]);
   });
 
+  it("what is corrected in « Dossier » leads there", () => {
+    const hrefs = Object.fromEntries(
+      personAlerts(clean({ age: 16, email: null }), REFS, config()).map((a) => [a.code, a.href]),
+    );
+    expect(hrefs).toMatchObject({
+      MINOR_NO_PARENTAL_AUTH: "/benevoles/P-00001?onglet=dossier",
+      PROFILE_INCOMPLETE: "/benevoles/P-00001?onglet=dossier",
+    });
+  });
+
   it("every rule leads to a place of the person page", () => {
     const places: Record<PersonPlace, true> = {
       apercu: true,
@@ -281,6 +291,7 @@ describe("alert rules", () => {
       documents: true,
       arrivee: true,
       historique: true,
+      journal: true,
     };
     for (const code of ALERT_CODES) expect(places, code).toHaveProperty(ALERT_RULES[code].place);
     const [late] = personAlerts(

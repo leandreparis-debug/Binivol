@@ -569,3 +569,18 @@ export async function personFollowUp(
     }),
   };
 }
+
+/** Day of the open follow-up point (the earliest, as `planFollowUp` moves it), or null when none is open. */
+export async function openFollowUp(
+  db: DbOrTx,
+  actor: Actor,
+  personId: string,
+  facts: PersonFacts,
+): Promise<{ scheduledAt: Date | null } | null> {
+  authorize(actor, "followUp.manage", { person: facts });
+  return db.followUp.findFirst({
+    where: { personId, doneAt: null, cancelledAt: null },
+    orderBy: { scheduledAt: { sort: "asc", nulls: "last" } },
+    select: { scheduledAt: true },
+  });
+}

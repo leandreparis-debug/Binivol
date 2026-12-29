@@ -114,7 +114,8 @@ test("captures", async ({ browser }) => {
   await visit(topaze, person);
   await shoot(topaze, "depart", async () => {
     await topaze.keyboard.press("Escape");
-    await topaze.getByRole("button", { name: "Changer le statut" }).click();
+    await topaze.getByRole("button", { name: "Toutes les actions" }).click();
+    await topaze.getByRole("dialog").getByRole("button", { name: "Changer le statut" }).click();
     await topaze.getByRole("dialog").locator("#status-choice").selectOption("LEFT");
   });
   await topaze.keyboard.press("Escape");

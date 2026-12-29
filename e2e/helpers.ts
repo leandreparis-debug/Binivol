@@ -56,3 +56,9 @@ export function mainNav(page: Page, testInfo: TestInfo) {
 export function sectionNav(page: Page) {
   return page.getByRole("navigation", { name: "Dans cette rubrique" });
 }
+
+/** Opens « Toutes les actions » of a person page, then one of its forms. */
+export async function openAction(page: Page, name: string) {
+  await page.getByRole("button", { name: "Toutes les actions" }).click();
+  await page.getByRole("dialog").getByRole("button", { name }).click();
+}

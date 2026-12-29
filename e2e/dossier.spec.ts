@@ -186,8 +186,9 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await expect(page.getByTestId("review-street")).toContainText("Identique");
 
     // The page now holds the reported values.
-    await page.goto(`/benevoles/${ref}?onglet=apercu`);
-    await expect(page.getByText("06 39 98 00 01")).toBeVisible();
+    await page.goto(`/benevoles/${ref}?onglet=dossier`);
+    const contacts = page.getByRole("region", { name: "Coordonnées" });
+    await expect(contacts.getByText("06 39 98 00 01").locator("visible=true")).toBeVisible();
 
     await page.goto(`/benevoles/${ref}/dossier/contresigner`);
     await page.getByRole("button", { name: "Écrire mon nom à la place" }).click();
@@ -230,7 +231,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await expect(page.getByTestId("review-street")).toBeVisible();
     await page.getByRole("button", { name: /Reporter dans la fiche/ }).click();
     await expect(page.getByRole("status").filter({ hasText: "Report effectué" })).toBeVisible();
-    await page.goto(`/benevoles/${ref}?onglet=apercu`);
+    await page.goto(`/benevoles/${ref}?onglet=formations`);
     await expect(page.getByText("Informatique", { exact: true })).toBeVisible();
     await expect(page.getByText(/Débutant|Confirmé/)).toHaveCount(0);
   });
@@ -362,7 +363,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await page.locator("#dossier-identity-birthCity").fill("Versailles");
     await expectSaved(page);
     await page.getByRole("link", { name: "Rendre l'appareil au responsable" }).click();
-    await page.waitForURL(new RegExp(`/benevoles/${ref}\\?onglet=integration`));
+    await page.waitForURL(new RegExp(`/benevoles/${ref}\\?onglet=dossier&voir=arrivee`));
     await expect(page.getByTestId("dossier-link").first()).toContainText("Sur place");
   });
 
@@ -390,7 +391,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await expect(page.getByText(/Il reste une étape/)).toHaveCount(0);
     await expectNoSeriousViolation(page);
     await page.getByRole("link", { name: "Rendre l'appareil au responsable" }).first().click();
-    await page.waitForURL(new RegExp(`/benevoles/${ref}\\?onglet=integration`));
+    await page.waitForURL(new RegExp(`/benevoles/${ref}\\?onglet=dossier&voir=arrivee`));
     await expect(page.getByTestId("dossier-signature-state")).toContainText("À contresigner");
   });
 });

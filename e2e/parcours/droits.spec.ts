@@ -55,12 +55,9 @@ test.describe("Mêmes droits pour tous", () => {
       const tabs = page.getByRole("navigation", { name: "Sections de la fiche" });
       await expect(tabs.getByRole("link")).toHaveText([
         "Aperçu",
-        "Intégration",
         "Formations",
-        "Fonctions",
-        "Suivi",
-        "Documents",
-        "Historique",
+        "Activité",
+        "Dossier",
       ]);
     });
   }

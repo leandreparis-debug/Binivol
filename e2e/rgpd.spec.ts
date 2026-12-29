@@ -34,6 +34,7 @@ test.describe("RGPD et administration", () => {
       await loginAs(page, key);
       await page.goto("/benevoles");
       await page.locator('a[href^="/benevoles/P-"]').first().click();
+      await page.getByRole("button", { name: "Toutes les actions" }).click();
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.getByRole("link", { name: "Exporter les données (RGPD)" }).click(),

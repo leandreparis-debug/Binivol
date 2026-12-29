@@ -12,15 +12,25 @@ import { MissionForm } from "../MissionForm";
 export const metadata: Metadata = { title: "Nouvelle mission" };
 export const dynamic = "force-dynamic";
 
-export default async function NewMissionPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** `?personne=P-00001`: she is chosen, first of the list. Somebody unknown or not offered is ignored. */
+export default async function NewMissionPage({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("mission.manage");
-  const people = await missionCandidates(getDb(), actor, {});
+  const { personne } = await searchParams;
+  const all = await missionCandidates(getDb(), actor, {});
+  const chosen = all.filter((p) => p.ref === personne);
+  const people = [...chosen, ...all.filter((p) => p.ref !== personne)];
   return (
     <>
       <BackLink href="/benevoles/missions">Missions</BackLink>
       <PageHeader title="Nouvelle mission" />
       <Card>
-        <MissionForm people={people} today={isoDay(toParisDay())} />
+        <MissionForm
+          people={people}
+          initialPersonIds={chosen.map((p) => p.id)}
+          today={isoDay(toParisDay())}
+        />
       </Card>
     </>
   );

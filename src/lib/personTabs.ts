@@ -7,7 +7,10 @@ export type PersonTab = "apercu" | "formations" | "activite" | "dossier";
 
 /** A tab, or a block inside a tab. */
 export type PersonPlace =
-  PersonTab | "fonctions" | "suivi" | "documents" | "arrivee" | "historique";
+  PersonTab | "fonctions" | "suivi" | "documents" | "journal" | "arrivee" | "historique";
+
+/** Id of the field of the journal: « Écrire dans le journal » leads to it. */
+export const JOURNAL_FIELD_ID = "commentaire";
 
 const PLACES: Record<PersonPlace, string> = {
   apercu: "?onglet=apercu",
@@ -17,6 +20,7 @@ const PLACES: Record<PersonPlace, string> = {
   fonctions: "?onglet=formations#fonctions",
   suivi: "?onglet=activite#suivi",
   documents: "?onglet=dossier#documents",
+  journal: `?onglet=dossier#${JOURNAL_FIELD_ID}`,
   arrivee: "?onglet=dossier&voir=arrivee#arrivee",
   historique: "?onglet=dossier&voir=historique#historique",
 };

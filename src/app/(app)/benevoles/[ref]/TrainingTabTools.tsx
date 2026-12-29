@@ -16,6 +16,7 @@ import {
   createAppointmentAction,
   endAppointmentAction,
 } from "./appointmentActions";
+import { useDialogState, type DialogControl } from "./dialogControl";
 
 const get = (form: FormData, key: string) => {
   const v = form.get(key);
@@ -37,12 +38,14 @@ export function AddTrainingDialog({
   personId,
   trainings,
   today,
+  control,
 }: {
   personId: string;
   trainings: TrainingOption[];
   today: string;
+  control?: DialogControl;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useDialogState(control);
   const entry = useGroupEntry(recordForPersonAction);
   const [values, setValues] = useState({
     referenceId: trainings[0]?.id ?? "",
@@ -58,12 +61,14 @@ export function AddTrainingDialog({
         if (!next) entry.reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button className="self-start" leftIcon={<GraduationCap aria-hidden="true" />}>
-          Ajouter une formation
-        </Button>
-      </DialogTrigger>
-      <DialogContent title="Ajouter une formation">
+      {!control && (
+        <DialogTrigger asChild>
+          <Button className="self-start" leftIcon={<GraduationCap aria-hidden="true" />}>
+            Ajouter une formation
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent onCloseAutoFocus={control?.onCloseAutoFocus} title="Ajouter une formation">
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -156,11 +161,13 @@ export function AddTrainingDialog({
 export function AddWishDialog({
   personId,
   trainings,
+  control,
 }: {
   personId: string;
   trainings: TrainingOption[];
+  control?: DialogControl;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useDialogState(control);
   const { pending, feedback, errorOf, run, reset } = useFormAction<{ id: string }>();
   return (
     <Dialog
@@ -170,12 +177,17 @@ export function AddWishDialog({
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" className="self-start" leftIcon={<Heart aria-hidden="true" />}>
-          Ajouter une demande
-        </Button>
-      </DialogTrigger>
-      <DialogContent title="Ajouter une demande de formation">
+      {!control && (
+        <DialogTrigger asChild>
+          <Button variant="outline" className="self-start" leftIcon={<Heart aria-hidden="true" />}>
+            Ajouter une demande
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent
+        onCloseAutoFocus={control?.onCloseAutoFocus}
+        title="Ajouter une demande de formation"
+      >
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -231,12 +243,14 @@ export function AppointDialog({
   personId,
   functions,
   today,
+  control,
 }: {
   personId: string;
   functions: TrainingOption[];
   today: string;
+  control?: DialogControl;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useDialogState(control);
   const { pending, feedback, errorOf, run, reset } = useFormAction<AppointmentResult>();
   const [warnings, setWarnings] = useState<{ list: Warning[]; key: string } | null>(null);
   const submit = (form: HTMLFormElement) => {
@@ -273,12 +287,14 @@ export function AppointDialog({
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button className="self-start" leftIcon={<BadgePlus aria-hidden="true" />}>
-          Nommer
-        </Button>
-      </DialogTrigger>
-      <DialogContent title="Nommer à une fonction">
+      {!control && (
+        <DialogTrigger asChild>
+          <Button className="self-start" leftIcon={<BadgePlus aria-hidden="true" />}>
+            Nommer
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent onCloseAutoFocus={control?.onCloseAutoFocus} title="Nommer à une fonction">
         <form
           noValidate
           className="flex flex-col gap-4"

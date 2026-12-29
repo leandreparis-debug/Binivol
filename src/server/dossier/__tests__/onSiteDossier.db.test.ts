@@ -34,7 +34,7 @@ const CLOSED = {
   ok: false,
   code: "DOSSIER_SESSION_EXPIRED",
   error:
-    "Le mode sur place n'est plus ouvert pour cette personne. Rouvre-le depuis l'onglet Intégration.",
+    "Le mode sur place n'est plus ouvert pour cette personne. Rouvre-le depuis « Arrivée », dans l'onglet Dossier.",
 };
 const db = getTestDb();
 let diamant: Actor;

@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
+import { personHref } from "@/lib/personTabs";
 import { removeWishAction } from "./actions";
 import { ignoreEnter, Message, peopleError, peopleText, refusal, useReload } from "./formTools";
 import { useGroupEntry, WarningsBox } from "./TrainingForms";
@@ -311,7 +312,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
               </div>
               <div className="flex flex-wrap items-center gap-2 max-sm:pl-9">
                 <Link
-                  href={`/benevoles/${person.ref}?onglet=formations`}
+                  href={personHref(person.ref, "formations")}
                   aria-label={`Voir la fiche de ${person.name}`}
                   className="inline-flex min-h-11 items-center rounded-control px-2 text-small text-ink underline underline-offset-4 focus-ring"
                 >

@@ -7,6 +7,7 @@ import { SignaturePad, type SignatureValue } from "@/components/signature/Signat
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Field";
+import { personHref } from "@/lib/personTabs";
 import { countersignAction } from "../../dossierActions";
 
 /**
@@ -126,7 +127,7 @@ export function CountersignDone({
         </h2>
         <p className="text-body text-ink-2">
           La charte est contresignée. Les trois documents et la preuve de signature sont rangés dans
-          l&apos;onglet Documents (copie UL), et la candidature passe à l&apos;étape Gaia.
+          l&apos;onglet Dossier de la fiche (copie UL), et la candidature passe à l&apos;étape Gaia.
         </p>
         <p
           role={mailSent ? "status" : "alert"}
@@ -155,10 +156,10 @@ export function CountersignDone({
         </ul>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link href={`/benevoles/${personRef}?onglet=documents`}>Voir les documents</Link>
+            <Link href={personHref(personRef, "documents")}>Voir les documents</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href={`/benevoles/${personRef}?onglet=integration`}>Retour à la fiche</Link>
+            <Link href={personHref(personRef, "arrivee")}>Retour à la fiche</Link>
           </Button>
         </div>
       </CardContent>

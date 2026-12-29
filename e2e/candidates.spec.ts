@@ -33,7 +33,7 @@ async function createCandidate(page: Page, who: ReturnType<typeof fictitious>) {
   await dialog.locator("#nc-last").fill(who.lastName);
   await dialog.locator("#nc-email").fill(who.email);
   await dialog.getByRole("button", { name: "Enregistrer le candidat" }).click();
-  await page.waitForURL(/\/benevoles\/P-\d+\?onglet=integration/);
+  await page.waitForURL(/\/benevoles\/P-\d+\?onglet=dossier&voir=arrivee/);
 }
 
 async function move(page: Page, button: string, note?: string) {
@@ -188,7 +188,7 @@ test.describe("Candidats (bureau)", () => {
     ).toBeVisible();
     await expectNoSeriousViolation(page);
     await duplicates.getByRole("button", { name: "Créer quand même" }).click();
-    await page.waitForURL(/onglet=integration/);
+    await page.waitForURL(/voir=arrivee/);
   });
 
   test("une personne partie est réengagée depuis la détection des doublons", async ({ page }) => {
@@ -213,7 +213,7 @@ test.describe("Candidats (bureau)", () => {
       await expect(page.getByRole("dialog", { name: "Personnes déjà connues" })).toBeVisible();
       if ((await button.count()) === 0) continue;
       await button.first().click();
-      await page.waitForURL(/onglet=integration/);
+      await page.waitForURL(/voir=arrivee/);
       await expect(page.getByText("Parti(e)").first()).toBeVisible();
       await expect(page.getByText("Candidature en cours")).toBeVisible();
       reengaged = true;
@@ -245,7 +245,7 @@ test.describe("Candidats (bureau)", () => {
     await expect(page.getByText("Abandon → Rencontre")).toBeVisible();
   });
 
-  test("axe : /candidats, l'onglet Intégration et ses boîtes de dialogue", async ({ page }) => {
+  test("axe : /candidats, « Arrivée » et ses boîtes de dialogue", async ({ page }) => {
     await loginAs(page, "diamant");
     await page.goto("/candidats?responsable=tous");
     await expectNoSeriousViolation(page);
@@ -254,7 +254,7 @@ test.describe("Candidats (bureau)", () => {
     await page.keyboard.press("Escape");
     const card = page.getByRole("region", { name: "Création Gaia" }).locator("a").first();
     await card.click();
-    await page.waitForURL(/onglet=integration/);
+    await page.waitForURL(/voir=arrivee/);
     await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: "Finaliser l'intégration" }).click();
     await expectNoSeriousViolation(page);

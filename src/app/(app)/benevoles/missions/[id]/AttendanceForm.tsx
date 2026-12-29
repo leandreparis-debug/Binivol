@@ -27,6 +27,7 @@ import {
 } from "../AttendanceDrafts";
 import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
+import { personHref } from "@/lib/personTabs";
 
 /** A line as shown: the choices over the values of the page. */
 interface Row {
@@ -439,7 +440,7 @@ function AttendanceRow({
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <div className="flex min-w-0 flex-1 basis-32 flex-col">
           <Link
-            href={`/benevoles/${line.ref}`}
+            href={personHref(line.ref)}
             className="inline-flex min-h-11 w-fit items-center rounded-inner font-semibold break-words text-ink underline-offset-4 focus-ring hover:underline"
           >
             {line.name}

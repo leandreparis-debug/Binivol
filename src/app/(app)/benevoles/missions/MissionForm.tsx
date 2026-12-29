@@ -29,10 +29,13 @@ const NO_NAME_HINT = "Ne mets pas de nom de personne ici.";
 export function MissionForm({
   mission,
   people,
+  initialPersonIds,
   today,
 }: {
   mission?: MissionRow;
   people?: MissionCandidate[];
+  /** People chosen at the start, among `people`. */
+  initialPersonIds?: readonly string[];
   /** Paris day, `AAAA-MM-JJ`: the date a new mission starts with. */
   today: string;
 }) {
@@ -42,7 +45,7 @@ export function MissionForm({
   const [saved, setSaved] = useState(false);
   const busy = pending || saved;
   const formRef = useRefusalFocus(feedback, !busy);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initialPersonIds));
   const [fields, setFields] = useState({
     type: mission?.type ?? MissionType.POSTE,
     name: mission?.name ?? "",

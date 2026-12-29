@@ -1,0 +1,255 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ActionsMenu, type ActionsMenuProps } from "../ActionsMenu";
+import { JournalCard } from "../JournalCard";
+
+const m = vi.hoisted(() => ({
+  push: vi.fn(),
+  planFollowUpAction: vi.fn(),
+  changeStatusAction: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: m.push }),
+  unstable_rethrow: vi.fn(),
+}));
+vi.mock("../actions", () => ({
+  changeStatusAction: m.changeStatusAction,
+  correctNivolAction: vi.fn(),
+  returnFormerAction: vi.fn(),
+  updateIdentityAction: vi.fn(),
+}));
+vi.mock("../appointmentActions", () => ({
+  cancelAppointmentAction: vi.fn(),
+  createAppointmentAction: vi.fn(),
+  endAppointmentAction: vi.fn(),
+}));
+vi.mock("../journalActions", () => ({ addCommentAction: vi.fn(), archiveCommentAction: vi.fn() }));
+vi.mock("../followUpActions", () => ({
+  planFollowUpAction: m.planFollowUpAction,
+  completeFollowUpAction: vi.fn(),
+  recordB3Action: vi.fn(),
+}));
+vi.mock("../../../formations/actions", () => ({
+  addWishAction: vi.fn(),
+  cancelRecordAction: vi.fn(),
+  recordForPersonAction: vi.fn(),
+}));
+
+const ALL = {
+  addTraining: true,
+  addWish: true,
+  joinMission: true,
+  planFollowUp: true,
+  writeJournal: true,
+  update: true,
+  changeStatus: true,
+  returnFormer: false,
+  recordB3: true,
+  correctNivol: true,
+  gdprExport: true,
+};
+const props = (patch: Partial<ActionsMenuProps> = {}): ActionsMenuProps => ({
+  person: {
+    id: "p1",
+    ref: "P-00001",
+    name: "Anne Exemple",
+    status: "ACTIVE",
+    nivol: "00001234567A",
+    legacyImport: false,
+    identity: {
+      civility: "MME",
+      firstName: "Anne",
+      lastName: "Exemple",
+      birthName: null,
+      usageName: null,
+      email: null,
+      phone: null,
+      proEmail: null,
+      proPhone: null,
+      profession: null,
+      sector: null,
+      company: null,
+      notes: null,
+      greetingOptOut: false,
+    },
+  },
+  today: "2026-12-29",
+  trainings: [{ id: "r1", code: "PSC", label: "Premiers secours" }],
+  functions: [{ id: "f1", code: "CI", label: "Chef d'intervention" }],
+  openFollowUp: null,
+  can: ALL,
+  ...patch,
+});
+
+const trigger = () => screen.getByRole("button", { name: "Toutes les actions" });
+async function menu() {
+  await userEvent.click(trigger());
+  return within(screen.getByRole("dialog", { name: "Anne Exemple" }));
+}
+type Menu = Awaited<ReturnType<typeof menu>>;
+const rows = (list: Menu) => list.getAllByRole("listitem").map((row) => row.textContent.trim());
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+it("one row per action, in order", async () => {
+  render(<ActionsMenu {...props()} />);
+  expect(rows(await menu())).toEqual([
+    "Ajouter une formation",
+    "Ajouter une demande de formation",
+    "Ajouter une mission",
+    "Nommer à une fonction",
+    "Planifier un suivi",
+    "Créer une tâche",
+    "Écrire dans le journal",
+    "Modifier la fiche",
+    "Changer le statut Pause, départ, retour",
+    "Corriger le NIVOL",
+    "Enregistrer la vérification du B3",
+    "Exporter les données (RGPD)",
+  ]);
+});
+
+it("what is not allowed is not shown", async () => {
+  const none = Object.fromEntries(Object.keys(ALL).map((key) => [key, false])) as typeof ALL;
+  render(<ActionsMenu {...props({ can: none, functions: [] })} />);
+  expect(rows(await menu())).toEqual(["Créer une tâche"]);
+});
+
+it("« Retour d'un ancien » takes the place of the change of status", async () => {
+  render(<ActionsMenu {...props({ can: { ...ALL, changeStatus: false, returnFormer: true } })} />);
+  const list = await menu();
+  expect(list.queryByRole("button", { name: /Changer le statut/ })).toBeNull();
+  await userEvent.click(list.getByRole("button", { name: "Retour d'un ancien" }));
+  expect(await screen.findByRole("dialog", { name: "Retour d'un ancien bénévole" })).toBeVisible();
+});
+
+describe("forms", () => {
+  it.each([
+    ["Ajouter une formation", "Ajouter une formation"],
+    ["Ajouter une demande de formation", "Ajouter une demande de formation"],
+    ["Nommer à une fonction", "Nommer à une fonction"],
+    ["Planifier un suivi", "Planifier un suivi"],
+    ["Modifier la fiche", "Modifier l'identité et les coordonnées"],
+    ["Changer le statut Pause, départ, retour", "Changer le statut"],
+    ["Corriger le NIVOL", "Corriger le NIVOL"],
+    ["Enregistrer la vérification du B3", "Vérification du B3"],
+  ])("%s: the menu closes, the form opens, the focus comes back", async (row, title) => {
+    render(<ActionsMenu {...props()} />);
+    await userEvent.click((await menu()).getByRole("button", { name: row }));
+    const form = await screen.findByRole("dialog", { name: title });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await waitFor(() => {
+      expect(form).toContainElement(document.activeElement as HTMLElement);
+    });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(trigger()).toHaveFocus();
+    });
+  });
+
+  it("closing the menu gives the focus back to its button", async () => {
+    render(<ActionsMenu {...props()} />);
+    await menu();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(trigger()).toHaveFocus();
+    });
+  });
+
+  it("the departure no longer speaks of mentorships", async () => {
+    m.changeStatusAction.mockResolvedValue({ ok: true, data: null });
+    render(<ActionsMenu {...props()} />);
+    await userEvent.click((await menu()).getByRole("button", { name: /Changer le statut/ }));
+    await userEvent.selectOptions(await screen.findByLabelText(/Nouveau statut/), "LEFT");
+    expect(screen.queryByText(/parrainage/i)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer le statut" }));
+    expect(m.changeStatusAction).toHaveBeenCalledWith(
+      expect.not.objectContaining({ endMentorships: expect.anything() as unknown }),
+    );
+  });
+});
+
+describe("« Planifier un suivi »", () => {
+  const openForm = async (openFollowUp: ActionsMenuProps["openFollowUp"]) => {
+    render(<ActionsMenu {...props({ openFollowUp })} />);
+    await userEvent.click((await menu()).getByRole("button", { name: "Planifier un suivi" }));
+    return within(await screen.findByRole("dialog", { name: "Planifier un suivi" }));
+  };
+
+  it("creates a point when none is open", async () => {
+    m.planFollowUpAction.mockResolvedValue({ ok: true, data: {} });
+    const form = await openForm(null);
+    expect(form.queryByText(/sera déplacé/)).toBeNull();
+    await userEvent.type(form.getByLabelText(/Date/), "2027-01-12");
+    await userEvent.click(form.getByRole("button", { name: "Planifier" }));
+    expect(m.planFollowUpAction).toHaveBeenCalledWith({
+      personId: "p1",
+      date: "2027-01-12",
+      seenDate: "",
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("says that the open point moves, and sends the day seen", async () => {
+    m.planFollowUpAction.mockResolvedValue({
+      ok: false,
+      error: "Le point a changé. Recharge la page.",
+    });
+    const form = await openForm({ date: "2027-01-05" });
+    expect(form.getByText("Le point prévu le 05/01/2027 sera déplacé.")).toBeVisible();
+    await userEvent.type(form.getByLabelText(/Date/), "2027-02-01");
+    await userEvent.click(form.getByRole("button", { name: "Planifier" }));
+    expect(m.planFollowUpAction).toHaveBeenCalledWith({
+      personId: "p1",
+      date: "2027-02-01",
+      seenDate: "2027-01-05",
+    });
+    expect(await form.findByRole("alert")).toHaveTextContent("Le point a changé.");
+  });
+});
+
+describe("rows that lead elsewhere", () => {
+  it("mission, task and export are links", async () => {
+    render(<ActionsMenu {...props()} />);
+    const list = await menu();
+    expect(list.getByRole("link", { name: "Ajouter une mission" })).toHaveAttribute(
+      "href",
+      "/benevoles/missions/nouvelle?personne=P-00001",
+    );
+    expect(list.getByRole("link", { name: "Créer une tâche" })).toHaveAttribute(
+      "href",
+      "/a-faire?personne=P-00001",
+    );
+    const file = list.getByRole("link", { name: "Exporter les données (RGPD)" });
+    expect(file).toHaveAttribute("href", "/api/rgpd/P-00001");
+    expect(file).toHaveAttribute("download");
+  });
+
+  it("« Écrire dans le journal » opens Dossier on the field", async () => {
+    render(<ActionsMenu {...props()} />);
+    await userEvent.click((await menu()).getByRole("button", { name: "Écrire dans le journal" }));
+    await waitFor(() => {
+      expect(m.push).toHaveBeenCalledWith("/benevoles/P-00001?onglet=dossier#commentaire");
+    });
+  });
+
+  it("« Écrire dans le journal », already on Dossier, goes to the field", async () => {
+    render(
+      <>
+        <ActionsMenu {...props()} />
+        <JournalCard personId="p1" note={null} entries={[]} total={0} />
+      </>,
+    );
+    await userEvent.click((await menu()).getByRole("button", { name: "Écrire dans le journal" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Ajouter un commentaire/)).toHaveFocus();
+    });
+    expect(m.push).not.toHaveBeenCalled();
+  });
+});

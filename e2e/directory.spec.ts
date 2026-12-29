@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_ACCOUNTS, expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
+import {
+  DEMO_ACCOUNTS,
+  expectNoHorizontalScroll,
+  isMobileProject,
+  loginAs,
+  openAction,
+} from "./helpers";
 
 const ALL_STATUSES = "statut=ACTIVE,PAUSED,SUSPENDED,INACTIVE,LEFT,CANDIDATE";
 
@@ -96,18 +102,22 @@ test.describe("Annuaire et fiche (bureau)", () => {
     const tabs = page.getByRole("navigation", { name: "Sections de la fiche" });
     await expect(tabs.getByRole("link")).toHaveText([
       "Aperçu",
-      "Intégration",
       "Formations",
-      "Fonctions",
-      "Suivi",
-      "Documents",
-      "Historique",
+      "Activité",
+      "Dossier",
     ]);
     await expect(page.getByText(/Fiche réduite/)).toHaveCount(0);
-    for (const shown of ["Modifier", "Changer le statut", "Afficher les données sensibles"]) {
-      await expect(page.getByRole("button", { name: shown, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Toutes les actions" }).click();
+    const menu = page.getByRole("dialog");
+    for (const shown of ["Modifier la fiche", "Changer le statut"]) {
+      await expect(menu.getByRole("button", { name: shown })).toBeVisible();
     }
+    await expectNoSeriousViolation(page);
     await page.goto(`${first ?? ""}?onglet=documents`);
+    await expect(page).toHaveURL(/onglet=dossier#documents$/);
+    await expect(
+      page.getByRole("button", { name: "Afficher les données sensibles" }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Documents", exact: true })).toBeVisible();
     await expectNoSeriousViolation(page);
   });
@@ -142,7 +152,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
     const [inactive] = await directoryLinks(page, "statut=INACTIVE");
     expect(inactive).toBeTruthy();
     await page.goto(inactive ?? "/");
-    await page.getByRole("button", { name: "Changer le statut" }).click();
+    await openAction(page, "Changer le statut");
     const dialog = page.getByRole("dialog", { name: "Changer le statut" });
     await expectNoSeriousViolation(page);
     await dialog.getByLabel("Nouveau statut").selectOption("LEFT");
@@ -164,7 +174,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
     const links = await directoryLinks(page, "statut=ACTIVE");
     expect(links.length).toBeGreaterThan(0);
     await page.goto(links[0] ?? "/");
-    await page.getByRole("button", { name: "Modifier", exact: true }).click();
+    await openAction(page, "Modifier la fiche");
     const dialog = page.getByRole("dialog", { name: "Modifier l'identité et les coordonnées" });
     await expectNoSeriousViolation(page);
     await dialog.getByLabel("Téléphone", { exact: true }).fill("abc");
@@ -173,7 +183,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await dialog.getByLabel("Téléphone", { exact: true }).fill("+33 6 39 98 77 01");
     await dialog.getByRole("button", { name: "Enregistrer" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("link", { name: "06 39 98 77 01" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "06 39 98 77 01" })).toBeVisible();
   });
 
   test("les données sensibles s'affichent à la demande, avec la mention de journalisation", async ({
@@ -181,7 +191,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
   }) => {
     await loginAs(page, "topaze");
     const [first] = await directoryLinks(page, "statut=ACTIVE");
-    await page.goto(first ?? "/");
+    await page.goto(`${first ?? ""}?onglet=dossier`);
     // Nothing sensitive in the page as rendered by the server.
     expect(await page.content()).not.toContain("Lieu de naissance");
     await page.getByRole("button", { name: "Afficher les données sensibles" }).click();
@@ -233,7 +243,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await page.goto("/benevoles");
     await expectNoSeriousViolation(page);
     const [first] = await directoryLinks(page, "statut=ACTIVE");
-    for (const tab of ["", "formations", "fonctions", "suivi", "documents", "historique"]) {
+    for (const tab of ["", "formations", "activite", "dossier", "integration", "historique"]) {
       await page.goto(tab ? `${first ?? ""}?onglet=${tab}` : (first ?? "/"));
       await expectNoSeriousViolation(page);
     }
@@ -256,8 +266,10 @@ test.describe("Annuaire et fiche (mobile 390 px)", () => {
     await page.waitForURL(/\/benevoles\/P-\d+/);
     const tabs = page.getByRole("navigation", { name: "Sections de la fiche" });
     await expect(tabs).toBeVisible();
-    await tabs.getByRole("link", { name: "Historique" }).click();
-    await page.waitForURL(/onglet=historique/);
+    await tabs.getByRole("link", { name: "Dossier" }).click();
+    await page.waitForURL(/onglet=dossier/);
+    await page.getByRole("link", { name: "Voir l'historique" }).click();
+    await page.waitForURL(/voir=historique/);
     await expect(page.getByRole("heading", { name: "Historique" })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expectNoSeriousViolation(page);
@@ -272,7 +284,7 @@ test.describe("Annuaire et fiche (mobile 390 px)", () => {
     const tabs = page.getByRole("navigation", { name: "Sections de la fiche" }).getByRole("link");
     await expect(tabs.first()).toBeVisible();
     const hrefs = await tabs.evaluateAll((all) => all.map((a) => a.getAttribute("href") ?? ""));
-    expect(hrefs.length).toBeGreaterThan(4);
+    expect(hrefs).toHaveLength(4);
     for (const href of hrefs) {
       await page.goto(href);
       await expect(page.locator("main h1")).toBeVisible();

@@ -188,13 +188,14 @@ test.describe("Formations (bureau)", () => {
     expect(copied.split(";").length).toBe(await team.locator('a[href^="mailto:"]').count());
   });
 
-  test("LASER nomme un CI depuis l'onglet Fonctions", async ({ page }) => {
+  test("LASER nomme un CI depuis la fiche", async ({ page }) => {
     await loginAs(page, "laser");
     await page.goto("/benevoles?perimetre=LASER&statut=ACTIVE");
     const href = await page.locator('a[href^="/benevoles/P-"]').first().getAttribute("href");
     expect(href).toMatch(/^\/benevoles\/P-\d+/);
     await page.goto(`${(href ?? "").split("?")[0] ?? ""}?onglet=fonctions`);
     await page.getByRole("button", { name: "Nommer" }).click();
+    await expect(page).toHaveURL(/onglet=formations#fonctions$/);
     const dialog = page.getByRole("dialog", { name: "Nommer à une fonction" });
     await dialog
       .getByLabel("Fonction")

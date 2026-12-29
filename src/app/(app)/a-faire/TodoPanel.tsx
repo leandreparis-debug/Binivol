@@ -11,6 +11,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { formatDateTime } from "@/lib/dates";
 import { longDay, TODO_COMMENT_MAX, TODO_NOTE_MAX, TODO_TITLE_MAX } from "@/lib/todos";
 import type { TodoDetail } from "@/server/services/todos";
+import { personHref } from "@/lib/personTabs";
 import {
   archiveTodoAction,
   commentTodoAction,
@@ -267,7 +268,7 @@ function PanelBody({
                 "Personne non accessible"
               ) : todo.person.canOpen ? (
                 <Link
-                  href={`/benevoles/${todo.person.ref}`}
+                  href={personHref(todo.person.ref)}
                   className="underline underline-offset-4 focus-ring"
                 >
                   {todo.person.name}

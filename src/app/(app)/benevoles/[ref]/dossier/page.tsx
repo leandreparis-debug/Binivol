@@ -8,6 +8,7 @@ import { getDb } from "@/server/db";
 import { requireDossierPage } from "@/server/dossier/page";
 import { dossierStatus } from "@/server/dossier/store";
 import { dossierPerson } from "@/server/services/dossiers";
+import { personHref } from "@/lib/personTabs";
 import { DossierReview } from "./DossierReview";
 
 export const metadata: Metadata = { title: "Dossier envoyé" };
@@ -28,7 +29,7 @@ export default async function DossierReviewPage({ params }: { params: Promise<{ 
   return (
     <div className="flex flex-col gap-6">
       <Link
-        href={`/benevoles/${person.ref}?onglet=integration`}
+        href={personHref(person.ref, "arrivee")}
         className="inline-flex min-h-11 w-max items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
       >
         <ArrowLeft aria-hidden="true" className="size-4" /> Retour à la fiche

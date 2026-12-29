@@ -44,6 +44,6 @@ it.each(["SIGNED", "COMPLETE"] as const)(
     expect(container).not.toHaveTextContent("Il reste une étape");
     expect(
       screen.getAllByRole("link", { name: "Rendre l'appareil au responsable" })[0],
-    ).toHaveAttribute("href", "/benevoles/P-0001?onglet=integration");
+    ).toHaveAttribute("href", "/benevoles/P-0001?onglet=dossier&voir=arrivee#arrivee");
   },
 );
