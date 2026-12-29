@@ -4,6 +4,8 @@ import Link from "next/link";
 import { createContext, useContext, useRef, useState } from "react";
 import { UserMinus } from "lucide-react";
 import { useFormAction } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
+import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -13,18 +15,7 @@ import { formatDate } from "@/lib/dates";
 import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
 import { removeWishAction } from "./actions";
-import {
-  aboveBar,
-  guarded,
-  ignoreEnter,
-  Message,
-  peopleError,
-  peopleText,
-  refusal,
-  StickyBar,
-  useMessageFocus,
-  useReload,
-} from "./formTools";
+import { ignoreEnter, Message, peopleError, peopleText, refusal, useReload } from "./formTools";
 import { useGroupEntry, WarningsBox } from "./TrainingForms";
 
 /** A date to come of this training; no `sessionId` for one known from its lines only. */
@@ -169,7 +160,7 @@ function RemoveWishDialog({
             <Button
               loading={pending}
               onClick={() => {
-                run(() => guarded(() => removeWishAction({ id: wishId })), {
+                run(() => removeWishAction({ id: wishId }), {
                   onSuccess: () => {
                     removed.current = true;
                     board.announce(`La demande de ${name} pour ${code} est retirée.`);
@@ -224,7 +215,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
     board.focus();
     return text;
   });
-  const form = useMessageFocus(entry.message, !entry.pending);
+  const form = useRefusalFocus(entry.message, !entry.pending);
   const { reload, reloading } = useReload(() => {
     entry.reset();
     board.announce("La liste est à jour.");
@@ -284,7 +275,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
     <form
       ref={form}
       noValidate
-      className={cn("flex flex-col gap-4", aboveBar)}
+      className={cn("flex flex-col gap-4", aboveStickyBar(true))}
       onSubmit={(event) => {
         event.preventDefault();
       }}

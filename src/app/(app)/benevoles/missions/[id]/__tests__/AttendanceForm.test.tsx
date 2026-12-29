@@ -157,7 +157,9 @@ describe("from the day of the mission", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "La liste a changé. Vérifie : Basile Démo.",
     );
-    expect(screen.getByRole("alert")).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveFocus();
+    });
     await confirm();
     expect(sent()).toEqual([change("1", "ABSENT"), change("3", "PRESENT", { minutes: "2 h" })]);
   });
@@ -400,7 +402,9 @@ describe("from the day of the mission", () => {
     );
     expect(screen.getByLabelText("Heures")).toHaveValue("");
     expect(confirmButton()).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveFocus();
+    });
 
     await choose("Basile Démo", "Présent");
     await choose("Chloé Démo", "Absent");
@@ -550,7 +554,9 @@ describe("from the day of the mission", () => {
     await confirm();
     const hours = screen.getByLabelText("Heures");
     expect(hours).toHaveAccessibleDescription(/Durée invalide/);
-    expect(hours).toHaveFocus();
+    await waitFor(() => {
+      expect(hours).toHaveFocus();
+    });
     expect(screen.getByRole("group", { name: "Heures ou rôle, Basile Démo" })).toContainElement(
       hours,
     );

@@ -529,7 +529,6 @@ async function TrainingsTab({
                     {canWrite && !line.cancelled && (
                       <CancelDialog
                         id={line.id}
-                        what="record"
                         label={`${line.code}${line.date ? ` du ${formatDate(line.date)}` : ""}`}
                       />
                     )}

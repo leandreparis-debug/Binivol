@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import type { FormFeedback } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { chosenMark } from "@/components/ui/Chosen";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -19,7 +20,6 @@ import {
   refusal,
   useFieldsAction,
   useFocusAfter,
-  useMessageFocus,
   useReload,
 } from "./formTools";
 
@@ -94,7 +94,7 @@ function ValidateForm({
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
   const [note, setNote] = useState<FormFeedback | null>(null);
   const message = feedback ?? note;
-  const form = useMessageFocus(message, !pending);
+  const form = useRefusalFocus(message, !pending);
   // Nothing chosen in advance: a result is never saved by a hasty click.
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // What the user saw when choosing: the server refuses if the line moved since.

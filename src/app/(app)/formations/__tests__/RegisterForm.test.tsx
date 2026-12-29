@@ -158,7 +158,7 @@ describe("register from « À inscrire »", () => {
   });
 
   it("never saves on Enter, and keeps the ticks when the connection is lost", async () => {
-    actions.recordGroupAction.mockRejectedValue(new Error("réseau"));
+    actions.recordGroupAction.mockRejectedValue(new TypeError("Failed to fetch"));
     render(<RegisterForm group={group} dates={[]} />);
     await userEvent.click(box("Alice"));
     await userEvent.type(screen.getByLabelText(/Jour/), "2027-02-03{Enter}");

@@ -9,9 +9,6 @@ const actions = vi.hoisted(() => ({
   setResultsAction: vi.fn(),
   recordGroupAction: vi.fn(),
   cancelRecordAction: vi.fn(),
-  cancelSessionAction: vi.fn(),
-  createSessionAction: vi.fn(),
-  scheduleWishAction: vi.fn(),
 }));
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
@@ -218,8 +215,8 @@ describe("results in bulk, on a page that is not up to date", () => {
 });
 
 it("« Annuler la ligne » keeps the reason when the connection is lost", async () => {
-  actions.cancelRecordAction.mockRejectedValue(new Error("network"));
-  render(<CancelDialog id="r1" what="record" label="PSE d'Anne" />);
+  actions.cancelRecordAction.mockRejectedValue(new TypeError("Failed to fetch"));
+  render(<CancelDialog id="r1" label="PSE d'Anne" />);
   await userEvent.click(screen.getByRole("button"));
   await userEvent.type(screen.getByLabelText(/Motif/), "Erreur de saisie");
   await userEvent.click(screen.getByRole("button", { name: "Annuler la ligne" }));
@@ -230,8 +227,7 @@ it("« Annuler la ligne » keeps the reason when the connection is lost", async 
 describe("« Inscrire des personnes » on a date", () => {
   const form = (date: React.ComponentProps<typeof GroupEntryForm>["date"]) => (
     <GroupEntryForm
-      trainings={[]}
-      fixedTraining={{ id: "t2", code: "PSE", label: "Premiers secours en équipe" }}
+      referenceId="t2"
       sessionId="s1"
       date={date}
       people={[

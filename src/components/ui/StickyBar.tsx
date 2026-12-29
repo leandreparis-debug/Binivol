@@ -31,4 +31,6 @@ export function StickyBar({
  * the bar also holds a message, and possibly a second button.
  */
 export const aboveStickyBar = (tall: boolean) =>
-  tall ? "[&_:is(a,button,input)]:scroll-mb-56" : "[&_:is(a,button,input)]:scroll-mb-24";
+  tall
+    ? "[&_:is(a,button,input,select,textarea)]:scroll-mb-56"
+    : "[&_:is(a,button,input,select,textarea)]:scroll-mb-24";

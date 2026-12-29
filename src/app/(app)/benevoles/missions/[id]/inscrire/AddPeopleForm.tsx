@@ -8,8 +8,8 @@ import { cn } from "@/lib/cn";
 import type { MissionCandidate } from "@/server/services/missions";
 import { registerPeopleAction } from "../../actions";
 import { PeopleField } from "../../PeoplePicker";
-import { aboveStickyBar, StickyBar } from "../../StickyBar";
-import { useRefusalFocus } from "../../useRefusalFocus";
+import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 
 /** Puts people on the list of a mission, then goes back to it. */
 export function AddPeopleForm({

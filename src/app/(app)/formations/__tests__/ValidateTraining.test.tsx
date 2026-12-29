@@ -213,7 +213,7 @@ it("« Changer la date » asks for the new day and moves the registration", asyn
 
 it.each([
   ["a refusal", () => Promise.resolve({ ok: false, error: "Ce résultat est déjà saisi." }), /déjà/],
-  ["a lost connection", () => Promise.reject(new Error("network")), /Connexion perdue/],
+  ["a lost connection", () => Promise.reject(new TypeError("Failed to fetch")), /Connexion perdue/],
 ])("keeps the choice after %s and goes to the message", async (_, answer, text) => {
   validateTrainingAction.mockImplementation(answer);
   await open();

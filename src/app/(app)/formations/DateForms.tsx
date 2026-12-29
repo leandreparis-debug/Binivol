@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CalendarPlus, CalendarX, FolderOpen, Pencil } from "lucide-react";
 import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
@@ -17,7 +18,6 @@ import {
 import {
   DialogBar,
   type EntryPerson,
-  guarded,
   ignoreEnter,
   Message,
   PeopleChoice,
@@ -26,7 +26,6 @@ import {
   refusal,
   useFieldsAction,
   useFocusAfter,
-  useMessageFocus,
   useReload,
 } from "./formTools";
 import { type TrainingOption, useGroupEntry, WarningsBox } from "./TrainingForms";
@@ -152,7 +151,7 @@ function AddDateForm({
   const [wrongPeople, setWrongPeople] = useState<string | null>(null);
   const busy = adding.pending || entry.pending;
   const feedback = added ? entry.message : adding.feedback;
-  const form = useMessageFocus(feedback, !busy);
+  const form = useRefusalFocus(feedback, !busy);
   const training = trainings.find((t) => t.id === referenceId);
 
   const register = (sessionId: string) => {
@@ -355,7 +354,7 @@ function EditDateForm({
   const [typed, setTyped] = useState<Partial<DateValues>>({});
   const [note, setNote] = useState<FormFeedback | null>(null);
   const message = feedback ?? note;
-  const form = useMessageFocus(message, !pending);
+  const form = useRefusalFocus(message, !pending);
   // What is typed is kept, the rest takes the values now recorded.
   const { reload, reloading } = useReload(() => {
     reset();
@@ -510,7 +509,7 @@ function CancelDateForm({
 }) {
   const { pending, feedback, errorOf, corrected, run } = useFieldsAction<{ people: number }>();
   const [typed, setTyped] = useState("");
-  const form = useMessageFocus(feedback, !pending);
+  const form = useRefusalFocus(feedback, !pending);
   const known = knownReason !== null && knownReason.trim().length >= 3;
   const reason = known ? knownReason : typed;
   const save = () => {
@@ -544,9 +543,7 @@ function CancelDateForm({
           />
         </Field>
       )}
-      <div data-message="">
-        <FormMessage feedback={feedback} />
-      </div>
+      <FormMessage feedback={feedback} />
       <DialogBar>
         <CloseButton />
         <Button loading={pending} onClick={save}>
@@ -581,17 +578,11 @@ export function OpenDateButton({
         loading={pending}
         leftIcon={<FolderOpen className="size-4" aria-hidden="true" />}
         onClick={() => {
-          run(
-            () =>
-              guarded(() =>
-                addTrainingDateAction({ referenceId, startDate: day, place: place ?? "" }),
-              ),
-            {
-              onSuccess: ({ id }) => {
-                router.push(`/formations/sessions/${id}`);
-              },
+          run(() => addTrainingDateAction({ referenceId, startDate: day, place: place ?? "" }), {
+            onSuccess: ({ id }) => {
+              router.push(`/formations/sessions/${id}`);
             },
-          );
+          });
         }}
       >
         Ouvrir cette date

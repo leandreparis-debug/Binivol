@@ -1,12 +1,11 @@
 "use client";
 
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { FormMessage, type FormFeedback, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { fieldErrorClasses, SearchInput } from "@/components/ui/Field";
-import { cn } from "@/lib/cn";
 import { PERSON_STATUS_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
 
@@ -23,44 +22,9 @@ export function refusal(fieldErrors: Record<string, string | null>): ActionResul
     : { ok: false, error: "Rien n'est enregistré.", fieldErrors: Object.fromEntries(wrong) };
 }
 
-/** When the call itself fails (network), the form stays as it is, with a message. */
-export async function guarded<T>(call: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-  try {
-    return await call();
-  } catch (error) {
-    // A redirect or a 404 asked by the action: Next handles them.
-    unstable_rethrow(error);
-    return {
-      ok: false,
-      error: "Connexion perdue. On ne sait pas si c'est enregistré. Vérifie avant de recommencer.",
-    };
-  }
-}
-
-/**
- * After a refusal, the focus goes to the first wrong field of the form, or to
- * its message (inside `data-message`). After a success, to the message when
- * the button used is gone. `ready`: false while the form is sending.
- */
-export function useMessageFocus(feedback: FormFeedback | null, ready: boolean) {
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (!feedback || !ready) return;
-    const message = form.current?.querySelector<HTMLElement>("[data-message] > *");
-    message?.setAttribute("tabindex", "-1");
-    if (feedback.tone === "danger") {
-      const wrong = form.current?.querySelector<HTMLElement>(
-        ":is(input, select, textarea)[aria-invalid=true], [data-wrong=true]",
-      );
-      (wrong ?? message)?.focus();
-    } else if (document.activeElement === document.body) message?.focus();
-  }, [feedback, ready]);
-  return form;
-}
-
 /**
  * `useFormAction` for a form with fields: the error of a field goes away as
- * soon as it is corrected (`corrected`), and a lost connection keeps the form.
+ * soon as it is corrected (`corrected`).
  */
 export function useFieldsAction<T>() {
   const { run, errorOf, ...action } = useFormAction<T>();
@@ -73,7 +37,7 @@ export function useFieldsAction<T>() {
     },
     run: (call: () => Promise<ActionResult<T>>, options?: Parameters<typeof run>[1]) => {
       run(async () => {
-        const result = await guarded(call);
+        const result = await call();
         setRight(new Set());
         return result;
       }, options);
@@ -118,9 +82,7 @@ export function Message({
 }) {
   return (
     <>
-      <div data-message="">
-        <FormMessage feedback={feedback} />
-      </div>
+      <FormMessage feedback={feedback} />
       {feedback?.tone === "danger" && feedback.text.includes("Recharge la page") && (
         <Button variant="outline" className="self-start" loading={reloading} onClick={reload}>
           Recharger
@@ -156,34 +118,6 @@ export function useFocusAfter() {
 export const ignoreEnter = (event: React.KeyboardEvent) => {
   if (event.key === "Enter") event.preventDefault();
 };
-
-/**
- * The button that saves a long form of a page, always in view: above the
- * floating menu, until the end of the form is reached. On a very low screen
- * (zoom at 400 %) it stays at the end of the form.
- */
-export function StickyBar({
-  floating,
-  children,
-}: {
-  floating: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className={cn(
-        "z-30 mx-auto flex w-full max-w-md flex-col gap-2 rounded-panel bg-surface",
-        floating &&
-          "sticky bottom-[calc(84px+env(safe-area-inset-bottom))] p-2 shadow-pop lg:bottom-6 [@media(max-height:320px)]:static",
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** For the form around a bar: the focused control is never behind it. */
-export const aboveBar = "[&_:is(a,button,input,select,textarea)]:scroll-mb-40";
 
 /**
  * The buttons of a dialog, always in view at its bottom. It covers the

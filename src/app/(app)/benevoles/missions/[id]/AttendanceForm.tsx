@@ -25,8 +25,8 @@ import {
   type AttendanceDraft,
   type KeptChoices,
 } from "../AttendanceDrafts";
-import { aboveStickyBar, StickyBar } from "../StickyBar";
-import { useRefusalFocus } from "../useRefusalFocus";
+import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 
 /** A line as shown: the choices over the values of the page. */
 interface Row {

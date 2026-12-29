@@ -171,7 +171,7 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
                           comesBack={l.comesBackAfterMiss}
                         />
                       )}
-                      <CancelDialog id={l.id} what="record" label={`${date.code} de ${l.name}`} />
+                      <CancelDialog id={l.id} label={`${date.code} de ${l.name}`} />
                     </span>
                   )}
                 </li>
@@ -203,8 +203,7 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
           </CardHeader>
           <CardContent>
             <GroupEntryForm
-              trainings={[]}
-              fixedTraining={{ id: date.referenceId, code: date.code, label: date.label }}
+              referenceId={date.referenceId}
               limitReached={candidates.limitReached}
               people={candidates.people.filter((p) => !present.has(p.ref))}
               sessionId={date.id}

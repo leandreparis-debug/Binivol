@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/
 import { Field, Textarea } from "@/components/ui/Field";
 import { MISSION_REASON_MAX } from "@/lib/missions";
 import { cancelMissionAction } from "../actions";
-import { useRefusalFocus } from "../useRefusalFocus";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 
 /** Cancels a mission, with a reason. It cannot be undone, and the list is kept. */
 export function CancelMission({ missionId }: { missionId: string }) {

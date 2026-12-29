@@ -20,8 +20,8 @@ import { isoDay } from "@/lib/todos";
 import type { MissionCandidate, MissionRow } from "@/server/services/missions";
 import { createMissionAction, updateMissionAction } from "./actions";
 import { PeopleField } from "./PeoplePicker";
-import { aboveStickyBar, StickyBar } from "./StickyBar";
-import { useRefusalFocus } from "./useRefusalFocus";
+import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 
 const NO_NAME_HINT = "Ne mets pas de nom de personne ici.";
 

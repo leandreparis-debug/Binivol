@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { AlertTriangle, CalendarPlus, Save, XCircle } from "lucide-react";
-import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { AlertTriangle, Save, XCircle } from "lucide-react";
+import { type FormFeedback, FormMessage, guarded } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
+import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -15,30 +17,19 @@ import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
 import type { GroupEntryResult } from "@/server/services/trainings";
 import type { Warning } from "@/server/warnings";
-import {
-  cancelRecordAction,
-  cancelSessionAction,
-  createSessionAction,
-  recordGroupAction,
-  scheduleWishAction,
-  setResultsAction,
-} from "./actions";
+import { cancelRecordAction, recordGroupAction, setResultsAction } from "./actions";
 import { isPending, resultText } from "./dateText";
 import {
-  aboveBar,
   type EntryPerson,
   get,
-  guarded,
   ignoreEnter,
   Message,
   PeopleChoice,
   peopleError,
   peopleText,
   refusal,
-  StickyBar,
   useFieldsAction,
   useFocusAfter,
-  useMessageFocus,
   useReload,
 } from "./formTools";
 
@@ -137,102 +128,13 @@ export function useGroupEntry(
   };
 }
 
-/** New session. */
-export function NewSessionDialog({ trainings }: { trainings: TrainingOption[] }) {
-  const [open, setOpen] = useState(false);
-  const { pending, feedback, errorOf, run, reset } = useFormAction<{ id: string }>();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) reset();
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button className="self-start" leftIcon={<CalendarPlus aria-hidden="true" />}>
-          Nouvelle session
-        </Button>
-      </DialogTrigger>
-      <DialogContent title="Nouvelle session">
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const f = new FormData(event.currentTarget);
-            run(
-              () =>
-                createSessionAction({
-                  referenceId: get(f, "referenceId"),
-                  startDate: get(f, "startDate"),
-                  endDate: get(f, "endDate"),
-                  place: get(f, "place"),
-                  pegassUrl: get(f, "pegassUrl"),
-                }),
-              {
-                onSuccess: () => {
-                  setOpen(false);
-                },
-              },
-            );
-          }}
-        >
-          <Field label="Formation" htmlFor="ns-ref" error={errorOf("referenceId")} required>
-            <Select id="ns-ref" name="referenceId">
-              {trainings.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.code} — {t.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Début" htmlFor="ns-start" error={errorOf("startDate")} required>
-              <Input id="ns-start" name="startDate" type="date" />
-            </Field>
-            <Field label="Fin" htmlFor="ns-end" error={errorOf("endDate")}>
-              <Input id="ns-end" name="endDate" type="date" />
-            </Field>
-          </div>
-          <Field label="Lieu" htmlFor="ns-place" error={errorOf("place")}>
-            <Input id="ns-place" name="place" maxLength={120} />
-          </Field>
-          <Field label="Lien Pegass" htmlFor="ns-pegass" error={errorOf("pegassUrl")}>
-            <Input id="ns-pegass" name="pegassUrl" type="url" />
-          </Field>
-          <FormMessage feedback={feedback} />
-          <div className="flex flex-wrap justify-end gap-2">
-            <DialogClose asChild>
-              <Button type="button" variant="ghost">
-                Fermer
-              </Button>
-            </DialogClose>
-            <Button type="submit" loading={pending}>
-              Créer la session
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Cancel with a reason (session or line): never deleted, traced. */
-export function CancelDialog({
-  id,
-  what,
-  label,
-}: {
-  id: string;
-  what: "session" | "record";
-  label: string;
-}) {
+/** « Annuler la ligne », with a reason: never deleted, traced. */
+export function CancelDialog({ id, label }: { id: string; label: string }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
-  const form = useMessageFocus(feedback, !pending);
+  const form = useRefusalFocus(feedback, !pending);
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
-  const title = what === "session" ? "Annuler la session" : "Annuler la ligne";
+  const title = "Annuler la ligne";
   return (
     <Dialog
       open={open}
@@ -259,8 +161,7 @@ export function CancelDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const reason = get(new FormData(event.currentTarget), "reason");
-            const call = what === "session" ? cancelSessionAction : cancelRecordAction;
-            run(() => call({ id, reason }), {
+            run(() => cancelRecordAction({ id, reason }), {
               onSuccess: () => {
                 markSaved();
                 setOpen(false);
@@ -279,9 +180,7 @@ export function CancelDialog({
               }}
             />
           </Field>
-          <div data-message="">
-            <FormMessage feedback={feedback} />
-          </div>
+          <FormMessage feedback={feedback} />
           <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
@@ -312,83 +211,70 @@ const obtentionError = (date: string, today: string) =>
       : null;
 
 /**
- * One training, a result, then the people (search, boxes). With `date`: on
- * the page of a date, where people are registered; another result only once
- * the day has come. Without: « Saisie de groupe ».
+ * On the page of a date: the people to register (search, boxes). Another
+ * result than « inscrit » is offered only once the day has come.
  */
 export function GroupEntryForm({
-  trainings,
+  referenceId,
   people,
   sessionId,
-  fixedTraining,
   date,
   limitReached = false,
 }: {
-  trainings: TrainingOption[];
+  referenceId: string;
   people: EntryPerson[];
   /** The server cut the list of people. */
   limitReached?: boolean;
-  sessionId?: string;
-  fixedTraining?: TrainingOption;
+  sessionId: string;
   /** First and last day of the date, and Paris day (`AAAA-MM-JJ`). */
-  date?: { start: string; last: string; today: string; dayCame: boolean };
+  date: { start: string; last: string; today: string; dayCame: boolean };
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   /** Null: the day proposed, which follows the page. */
   const [typedDate, setTypedDate] = useState<string | null>(null);
-  const [fields, setFields] = useState({
-    referenceId: fixedTraining?.id ?? trainings[0]?.id ?? "",
-    result: date ? "REGISTERED" : "PASSED",
-  });
-  const obtained = typedDate ?? (date ? obtentionDay(date.last, date.today) : "");
-  const registering = date !== undefined && fields.result === "REGISTERED";
-  const onDay = date ? ` le ${formatDate(date.start)}` : "";
+  const [result, setResult] = useState("REGISTERED");
+  const obtained = typedDate ?? obtentionDay(date.last, date.today);
+  const registering = result === "REGISTERED";
+  const day = formatDate(date.start);
   const entry = useGroupEntry(
     recordGroupAction,
     registering
-      ? (n) => `${peopleText(n)} inscrite${n > 1 ? "s" : ""}${onDay}.`
-      : date &&
-          ((n) => `${resultsText(n)} enregistré${n > 1 ? "s" : ""}, date du${onDay.slice(3)}.`),
+      ? (n) => `${peopleText(n)} inscrite${n > 1 ? "s" : ""} le ${day}.`
+      : (n) => `${resultsText(n)} enregistré${n > 1 ? "s" : ""}, date du ${day}.`,
   );
   const [wrong, setWrong] = useState<Record<string, string[]>>({});
   const [note, setNote] = useState<FormFeedback | null>(null);
   const message = entry.message ?? note;
-  const form = useMessageFocus(message, !entry.pending);
+  const form = useRefusalFocus(message, !entry.pending);
   const { reload, reloading } = useReload(() => {
     entry.reset();
     setNote({
       tone: "ok",
-      text: date
-        ? `La date est maintenant le ${formatDate(date.start)}. Vérifie avant d'enregistrer.`
-        : "La page est à jour. Vérifie avant d'enregistrer.",
+      text: `La date est maintenant le ${day}. Vérifie avant d'enregistrer.`,
     });
   });
-  // On a date, the server takes its day: only an obtention may have another one.
-  const showDate = !date || fields.result === "PASSED";
+  // The server takes the day of the date: only an obtention may have another one.
+  const showDate = result === "PASSED";
   // Somebody else may have registered them meanwhile: only the people offered count.
   const chosen = people.filter((p) => selected.has(p.id)).map((p) => p.id);
   const input = () => ({
-    referenceId: fields.referenceId,
+    referenceId,
     date: showDate ? obtained : "",
-    result: fields.result,
+    result,
     personIds: chosen,
-    sessionId: sessionId ?? null,
-    seenDate: sessionId && date ? date.start : null,
+    sessionId,
+    seenDate: date.start,
   });
   const edited = () => {
     setWrong({});
     setNote(null);
     entry.reset();
   };
-  const change = (patch: Partial<typeof fields>) => {
-    setFields((f) => ({ ...f, ...patch }));
-    edited();
-  };
   const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
   const save = () => {
     if (entry.pending) return;
     const refused = refusal({
-      date: date && showDate ? obtentionError(obtained, date.today) : null,
+      date: showDate ? obtentionError(obtained, date.today) : null,
       personIds: peopleError(chosen.length),
     });
     if (refused && !refused.ok) {
@@ -406,42 +292,19 @@ export function GroupEntryForm({
     <form
       ref={form}
       noValidate
-      className={cn("flex flex-col gap-5", aboveBar)}
+      className={cn("flex flex-col gap-5", aboveStickyBar(true))}
       onSubmit={(event) => {
         event.preventDefault();
       }}
     >
-      {(!date || date.dayCame) && (
+      {date.dayCame && (
         <div className="grid gap-3 sm:grid-cols-3">
-          {!fixedTraining && (
-            <Field label="Formation" htmlFor="ge-ref" error={errorOf("referenceId")} required>
-              <Select
-                id="ge-ref"
-                value={fields.referenceId}
-                onChange={(e) => {
-                  change({ referenceId: e.target.value });
-                }}
-              >
-                {trainings.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.code} — {t.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
           {showDate && (
-            <Field
-              label={date ? "Date d'obtention" : "Date"}
-              htmlFor="ge-date"
-              hint={date ? undefined : "Date de réussite, ou de la formation"}
-              error={errorOf("date")}
-              required={date !== undefined}
-            >
+            <Field label="Date d'obtention" htmlFor="ge-date" error={errorOf("date")} required>
               <Input
                 id="ge-date"
                 type="date"
-                max={date?.today}
+                max={date.today}
                 value={obtained}
                 onKeyDown={ignoreEnter}
                 onChange={(e) => {
@@ -454,15 +317,13 @@ export function GroupEntryForm({
           <Field label="Résultat" htmlFor="ge-result" error={errorOf("result")} required>
             <Select
               id="ge-result"
-              value={fields.result}
+              value={result}
               onChange={(e) => {
-                change({ result: e.target.value });
+                setResult(e.target.value);
+                edited();
               }}
             >
-              {(date
-                ? (["REGISTERED", "PASSED", "FAILED", "ABSENT", "TO_CONFIRM"] as const)
-                : (["PASSED", "REGISTERED", "FAILED", "ABSENT", "TO_CONFIRM"] as const)
-              ).map((r) => (
+              {(["REGISTERED", "PASSED", "FAILED", "ABSENT", "TO_CONFIRM"] as const).map((r) => (
                 <option key={r} value={r}>
                   {TRAINING_RESULT_LABELS[r]}
                 </option>
@@ -498,7 +359,7 @@ export function GroupEntryForm({
               ? "Vérifier et enregistrer"
               : chosen.length === 0
                 ? "Inscrire"
-                : `Inscrire ${peopleText(chosen.length)}${onDay}`}
+                : `Inscrire ${peopleText(chosen.length)} le ${day}`}
           </Button>
         )}
       </StickyBar>
@@ -537,7 +398,7 @@ export function ResultsForm({
     updated: number;
   }>();
   const message = note ?? feedback;
-  const form = useMessageFocus(message, !pending);
+  const form = useRefusalFocus(message, !pending);
   const errorId = useId();
   const { reload, reloading } = useReload(() => {
     reset();
@@ -610,7 +471,7 @@ export function ResultsForm({
     <form
       ref={form}
       noValidate
-      className={cn("flex flex-col gap-4", aboveBar)}
+      className={cn("flex flex-col gap-4", aboveStickyBar(true))}
       onSubmit={(event) => {
         event.preventDefault();
       }}
@@ -700,50 +561,5 @@ export function ResultsForm({
         </Button>
       </StickyBar>
     </form>
-  );
-}
-
-/** « Inscrire à une session » from a waiting list. */
-export function ScheduleWish({
-  wishId,
-  name,
-  sessions,
-}: {
-  wishId: string;
-  name: string;
-  sessions: { id: string; label: string }[];
-}) {
-  const { pending, feedback, run } = useFormAction<{ id: string }>();
-  const [sessionId, setSessionId] = useState(sessions[0]?.id ?? "");
-  if (sessions.length === 0)
-    return <span className="text-small text-muted">Aucune session à venir</span>;
-  return (
-    <div className="flex flex-wrap items-end gap-2">
-      <Field label={`Session pour ${name}`} htmlFor={`sw-${wishId}`} className="min-w-48">
-        <Select
-          id={`sw-${wishId}`}
-          value={sessionId}
-          onChange={(e) => {
-            setSessionId(e.target.value);
-          }}
-        >
-          {sessions.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Button
-        variant="outline"
-        loading={pending}
-        onClick={() => {
-          run(() => scheduleWishAction({ wishId, sessionId }), { success: "Inscription faite." });
-        }}
-      >
-        Inscrire
-      </Button>
-      <FormMessage feedback={feedback} />
-    </div>
   );
 }

@@ -22,11 +22,26 @@ const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError || (error instanceof Error && error.message === "Connection closed.");
 
 /**
+ * Calls a Server Action. When the call itself fails (network, server), the
+ * answer is a refusal like another: the form stays as it is, with a message.
+ */
+export async function guarded<T>(
+  call: () => Promise<ActionResult<T>>,
+  lost = LOST_MESSAGE,
+): Promise<ActionResult<T>> {
+  try {
+    return await call();
+  } catch (error) {
+    // A redirect or a 404 asked by the action: Next handles them.
+    unstable_rethrow(error);
+    return { ok: false, error: isNetworkFailure(error) ? lost : FAILED_MESSAGE };
+  }
+}
+
+/**
  * Runs a Server Action from a form: pending state, field-by-field errors
  * (from the Zod schema, keyed by field name), a global message, and a
- * refresh of the page on success. When the call itself fails (network, server),
- * the form stays as it is, with a message (`lost` words the lost network for
- * one form).
+ * refresh of the page on success. `lost` words the lost network for one form.
  */
 export function useFormAction<T>() {
   const router = useRouter();
@@ -39,17 +54,7 @@ export function useFormAction<T>() {
     options: { success?: string; lost?: string; onSuccess?: (data: T) => void } = {},
   ) => {
     startTransition(async () => {
-      let result: ActionResult<T>;
-      try {
-        result = await call();
-      } catch (error) {
-        // A redirect or a 404 asked by the action: Next handles them.
-        unstable_rethrow(error);
-        result = {
-          ok: false,
-          error: isNetworkFailure(error) ? (options.lost ?? LOST_MESSAGE) : FAILED_MESSAGE,
-        };
-      }
+      const result = await guarded(call, options.lost);
       if (result.ok) {
         setFieldErrors({});
         setFeedback(options.success ? { tone: "ok", text: options.success } : null);

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ClipboardCopy, Pencil, Plus } from "lucide-react";
 import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -10,7 +11,7 @@ import { Field, Input, Select } from "@/components/ui/Field";
 import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import type { ReferenceOption } from "@/server/services/trainings";
 import { createReferenceAction, updateReferenceAction } from "./actions";
-import { guarded, Message, useMessageFocus, useReload } from "./formTools";
+import { Message, useReload } from "./formTools";
 
 /** « Copier les e-mails » of a Trouver result, separated by `;`. */
 export function CopyEmails({ emails }: { emails: string[] }) {
@@ -192,15 +193,11 @@ export function AddTrainingDialog({ all }: { all: ReferenceOption[] }) {
           onSubmit={(event) => {
             event.preventDefault();
             const f = new FormData(event.currentTarget);
-            run(
-              () =>
-                guarded(() => createReferenceAction({ code: text(f, "code"), ...sharedInput(f) })),
-              {
-                onSuccess: () => {
-                  setOpen(false);
-                },
+            run(() => createReferenceAction({ code: text(f, "code"), ...sharedInput(f) }), {
+              onSuccess: () => {
+                setOpen(false);
               },
-            );
+            });
           }}
         >
           <Field
@@ -306,7 +303,7 @@ function ReferenceForm({
   const typed = useRef<ReferenceValues>(seen);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   const message = feedback ?? note;
-  const form = useMessageFocus(message, !pending);
+  const form = useRefusalFocus(message, !pending);
   const { id, kind } = item;
   const { values } = shown;
   const trainings = all.filter((r) => r.kind === "TRAINING" && r.id !== id);
@@ -349,15 +346,13 @@ function ReferenceForm({
         setNote(null);
         run(
           () =>
-            guarded(() =>
-              updateReferenceAction({
-                id,
-                ...sharedInput(f),
-                seen,
-                managedBy: kind === "FUNCTION" ? f.getAll("managedBy").map(String) : [],
-                active: f.get("active") === "on",
-              }),
-            ),
+            updateReferenceAction({
+              id,
+              ...sharedInput(f),
+              seen,
+              managedBy: kind === "FUNCTION" ? f.getAll("managedBy").map(String) : [],
+              active: f.get("active") === "on",
+            }),
           { onSuccess: onDone },
         );
       }}
