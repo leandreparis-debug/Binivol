@@ -16,6 +16,8 @@ export interface SectionPage {
   access: SectionAccess;
   /** The tab is current on this URL only, not on its sub-routes. */
   exact?: boolean;
+  /** Other addresses, with their sub-routes, where this tab is current. */
+  also?: readonly string[];
 }
 
 export interface Section {
@@ -30,7 +32,7 @@ export interface AllowedSection {
   key: SectionKey;
   label: string;
   href: string;
-  pages: { href: string; label: string; exact?: boolean }[];
+  pages: { href: string; label: string; exact?: boolean; also?: readonly string[] }[];
 }
 
 export const SECTIONS: readonly Section[] = [
@@ -66,9 +68,15 @@ export const SECTIONS: readonly Section[] = [
     key: "formations",
     label: "Formations",
     pages: [
-      { href: "/formations/sessions", label: "Inscriptions", access: "trainingSession.manage" },
-      { href: "/formations/saisie", label: "Saisie de groupe", access: "trainingSession.manage" },
-      { href: "/formations/attente", label: "À inscrire", access: "trainingSession.manage" },
+      {
+        href: "/formations",
+        label: "Inscriptions",
+        access: "trainingSession.manage",
+        exact: true,
+        // The page of a date.
+        also: ["/formations/sessions"],
+      },
+      { href: "/formations/a-inscrire", label: "À inscrire", access: "trainingSession.manage" },
       { href: "/formations/referentiel", label: "Référentiel", access: "reference.manage" },
     ],
     prefixes: ["/formations"],
@@ -87,7 +95,12 @@ export function allowedSections(
   return SECTIONS.flatMap(({ key, label, pages }) => {
     const allowed = pages
       .filter((page) => page.access === null || allows(page.access))
-      .map(({ href, label, exact }) => ({ href, label, ...(exact && { exact }) }));
+      .map(({ href, label, exact, also }) => ({
+        href,
+        label,
+        ...(exact && { exact }),
+        ...(also && { also }),
+      }));
     const [first] = allowed;
     return first ? [{ key, label, href: first.href, pages: allowed }] : [];
   });

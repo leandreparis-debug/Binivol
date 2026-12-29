@@ -4,7 +4,6 @@ import type {
   ReferenceCategory,
   ReferenceKind,
   TrainingResult,
-  TrainingWishStatus,
 } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { withAudit, type Actor as AuditActor } from "../audit";
@@ -33,12 +32,10 @@ import { directoryTerms, termSql } from "./directory";
 import type { Returns } from "../trainingNeeds";
 import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from "../warnings";
 import {
-  addTrainingDate,
   assertCanRegister,
   assertMissPossible,
   attachLines,
   attachOrphans,
-  cancelTrainingDate,
   closeWish,
   covers,
   DATE_CANCELLED,
@@ -337,11 +334,12 @@ export async function updateReferenceItem(
 }
 
 // ---------------------------------------------------------------------------
-// Sessions
+// The page of a date
 // ---------------------------------------------------------------------------
 
-export interface SessionRow {
+export interface SessionDetail {
   id: string;
+  referenceId: string;
   code: string;
   label: string;
   startDate: Date;
@@ -351,58 +349,6 @@ export interface SessionRow {
   registered: number;
   cancelledAt: Date | null;
   cancelReason: string | null;
-}
-
-export async function listSessions(
-  db: DbOrTx,
-  actor: Actor,
-  when: "upcoming" | "past",
-  day: Date = toParisDay(),
-): Promise<SessionRow[]> {
-  authorize(actor, "trainingSession.manage");
-  const rows = await db.trainingSession.findMany({
-    where: when === "upcoming" ? { startDate: { gte: day } } : { startDate: { lt: day } },
-    orderBy: { startDate: when === "upcoming" ? "asc" : "desc" },
-    take: 100,
-    include: {
-      reference: { select: { code: true, label: true } },
-      _count: { select: { records: { where: { cancelledAt: null } } } },
-    },
-  });
-  return rows.map((r) => ({
-    id: r.id,
-    code: r.reference.code,
-    label: r.reference.label,
-    startDate: r.startDate,
-    endDate: r.endDate,
-    place: r.place,
-    pegassUrl: r.pegassUrl,
-    registered: r._count.records,
-    cancelledAt: r.cancelledAt,
-    cancelReason: r.cancelReason,
-  }));
-}
-
-/** « Nouvelle session » of the old screen, until « Ajouter une date » replaces it. */
-export async function createSession(
-  db: Db,
-  actor: Actor,
-  input: Parameters<typeof addTrainingDate>[2],
-): Promise<string> {
-  return (await addTrainingDate(db, actor, input)).id;
-}
-
-/** « Annuler la session » of the old screen, until « Cette date est annulée » replaces it. */
-export async function cancelSession(
-  db: Db,
-  actor: Actor,
-  input: { sessionId: string; reason: string },
-): Promise<void> {
-  await cancelTrainingDate(db, actor, input);
-}
-
-export interface SessionDetail extends SessionRow {
-  referenceId: string;
   /** Also the lines of this day without a session: they join the date at its next write. */
   lines: ({
     id: string;
@@ -415,7 +361,6 @@ export interface SessionDetail extends SessionRow {
     cancelledAt: Date | null;
     archived: boolean;
   } & Returns)[];
-  waiting: WishRow[];
 }
 
 export async function sessionDetail(
@@ -459,9 +404,6 @@ export async function sessionDetail(
     lines.map((r) => ({ ...r, date: { ...s, sessionId: s.id } })),
     day,
   );
-  const waiting = (await waitingLists(db, actor, { referenceId: s.referenceId })).flatMap(
-    (g) => g.wishes,
-  );
   return {
     id: s.id,
     referenceId: s.referenceId,
@@ -488,7 +430,6 @@ export async function sessionDetail(
       comesBackAfterMiss: false,
       ...returns.get(r.id),
     })),
-    waiting: waiting.filter((w) => w.status !== "SCHEDULED"),
   };
 }
 
@@ -952,85 +893,8 @@ export async function cancelTrainingRecord(
 }
 
 // ---------------------------------------------------------------------------
-// Waiting lists (training wishes)
+// Requests (training wishes)
 // ---------------------------------------------------------------------------
-
-export interface WishRow {
-  id: string;
-  personId: string;
-  ref: string;
-  firstName: string;
-  lastName: string;
-  status: TrainingWishStatus;
-  priority: number;
-  comment: string | null;
-  createdAt: Date;
-}
-
-export interface WaitingList {
-  referenceId: string;
-  code: string;
-  label: string;
-  wishes: WishRow[];
-}
-
-/** Pure order of a waiting list: priority (high first), then seniority. */
-export function sortWishes<T extends { priority: number; createdAt: Date }>(
-  wishes: readonly T[],
-): T[] {
-  return [...wishes].sort(
-    (a, b) => b.priority - a.priority || a.createdAt.getTime() - b.createdAt.getTime(),
-  );
-}
-
-export async function waitingLists(
-  db: DbOrTx,
-  actor: Actor,
-  filter: { referenceId?: string } = {},
-  day: Date = toParisDay(),
-): Promise<WaitingList[]> {
-  authorize(actor, "trainingSession.manage");
-  const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  const visible = await db.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM persons p
-    WHERE ${visibleSql(actor, "trainingWish.manage", ctx)} AND p.archived_at IS NULL`;
-  const rows = await db.trainingWish.findMany({
-    where: {
-      status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] },
-      personId: { in: visible.map((v) => v.id) },
-      ...(filter.referenceId ? { referenceId: filter.referenceId } : {}),
-    },
-    include: {
-      person: { select: { ref: true, firstName: true, lastName: true } },
-      reference: { select: { code: true, label: true, sortOrder: true } },
-    },
-  });
-  const groups = new Map<string, WaitingList & { sortOrder: number }>();
-  for (const w of rows) {
-    const g = groups.get(w.referenceId) ?? {
-      referenceId: w.referenceId,
-      code: w.reference.code,
-      label: w.reference.label,
-      sortOrder: w.reference.sortOrder,
-      wishes: [],
-    };
-    g.wishes.push({
-      id: w.id,
-      personId: w.personId,
-      ref: w.person.ref,
-      firstName: w.person.firstName,
-      lastName: w.person.lastName,
-      status: w.status,
-      priority: w.priority,
-      comment: w.comment,
-      createdAt: w.createdAt,
-    });
-    groups.set(w.referenceId, g);
-  }
-  return [...groups.values()]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code))
-    .map(({ sortOrder: _s, ...g }) => ({ ...g, wishes: sortWishes(g.wishes) }));
-}
 
 export async function addTrainingWish(
   db: Db,
@@ -1118,50 +982,6 @@ export async function cancelTrainingWish(
     });
     audit.updated("TrainingWish", before.id, before, after);
   });
-}
-
-/**
- * « Inscrire à une session » of the old screen (removed with it): the person
- * of the request joins the date, through the same write as a group entry.
- */
-export async function scheduleWish(
-  db: Db,
-  actor: Actor,
-  input: { wishId: string; sessionId: string },
-  today: Date = toParisDay(),
-): Promise<string> {
-  authorize(actor, "trainingSession.manage");
-  const [wish, session] = await Promise.all([
-    db.trainingWish.findUnique({ where: { id: input.wishId } }),
-    db.trainingSession.findUnique({ where: { id: input.sessionId } }),
-  ]);
-  if (!wish || session?.referenceId !== wish.referenceId) {
-    throw new DomainError("INVALID_DATA", "Date introuvable pour cette demande.");
-  }
-  if (session.cancelledAt) throw new DomainError("INVALID_DATA", DATE_CANCELLED);
-  if (wish.status !== "OPEN" && wish.status !== "WAITLISTED") {
-    throw new DomainError("INVALID_DATA", "Cette demande n'est plus en attente.");
-  }
-  const entry = {
-    referenceId: wish.referenceId,
-    date: null,
-    result: "REGISTERED" as const,
-    personIds: [wish.personId],
-    sessionId: session.id,
-  };
-  // This screen has no place for warnings: they are accepted, and audited.
-  const first = await recordTrainingGroup(db, actor, entry, today);
-  const saved = first.saved
-    ? first
-    : await recordTrainingGroup(
-        db,
-        actor,
-        { ...entry, acceptedWarnings: first.warningsKey },
-        today,
-      );
-  const recordId = saved.saved ? saved.recordIds[0] : undefined;
-  if (!recordId) throw new DomainError("INVALID_DATA", "La fiche a changé. Recharge la page.");
-  return recordId;
 }
 
 // ---------------------------------------------------------------------------

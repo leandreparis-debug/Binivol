@@ -44,6 +44,53 @@ const texts = collectUiTexts([
   ...uiSourceFiles("docs/guides"),
 ]).filter((t) => !(t.file.endsWith(".md") && t.text.startsWith("![")));
 
+/*
+ * A date of a training has no number of places, hence no waiting list: it is
+ * never « complète » (ADR-075). « Session » is the word of the database; the
+ * users read « date ».
+ */
+const DATES: readonly RegExp[] = [
+  /(?<!\p{L})places(?!\p{L})/iu,
+  /listes? d.attente/iu,
+  /(date|session|formation)s? (est |sont )?complète/iu,
+  // Not in an address nor in a code (« /formations/sessions/… », « DUPLICATE_SESSION »).
+  /(?<![\p{L}_/])sessions?(?![\p{L}_/])/iu,
+];
+const DATE_FILES = [
+  "src/app/(app)/formations/",
+  "src/server/warnings.ts",
+  "src/lib/labels.ts",
+  "src/lib/status.ts",
+  "src/server/services/dashboard.ts",
+];
+const SIGNED_IN = { file: "src/lib/labels.ts", text: "Session du responsable" };
+
+describe("texts shown to the users: dates without places", () => {
+  const wrong = texts.filter(
+    (t) =>
+      DATE_FILES.some((start) => t.file.startsWith(start)) &&
+      DATES.some((pattern) => pattern.test(t.text)),
+  );
+  const isSignedIn = (t: UiText) => t.file === SIGNED_IN.file && t.text === SIGNED_IN.text;
+
+  it("no screen speaks of places, of a waiting list, nor of a session", () => {
+    expect(
+      wrong.filter((t) => !isSignedIn(t)).map((t) => `${t.file}:${String(t.line)} ${t.text}`),
+    ).toEqual([]);
+  });
+
+  it("a new text is caught", () => {
+    const caught = ["Nouvelle session", "3 places", "En liste d'attente", "La date est complète"];
+    const free = ["Sur place", "/formations/sessions/…", "DUPLICATE_SESSION", "La liste complète"];
+    const isWrong = (text: string) => DATES.some((pattern) => pattern.test(text));
+    expect([caught.every(isWrong), free.some(isWrong)]).toEqual([true, false]);
+  });
+
+  it("the exception, about a signature made while signed in, is still in use", () => {
+    expect(wrong.filter(isSignedIn)).toHaveLength(1);
+  });
+});
+
 describe("texts shown to the users: functions, never profiles", () => {
   it("no screen says « profil », « réservé à TOPAZE » nor « ton périmètre »", () => {
     expect(

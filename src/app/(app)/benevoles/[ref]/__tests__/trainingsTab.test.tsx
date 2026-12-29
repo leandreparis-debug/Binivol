@@ -57,11 +57,8 @@ vi.mock("../../../formations/actions", () => ({
   moveRegistrationAction: vi.fn(),
   addWishAction: vi.fn(),
   cancelRecordAction: vi.fn(),
-  cancelSessionAction: vi.fn(),
-  createSessionAction: vi.fn(),
   recordForPersonAction: vi.fn(),
   recordGroupAction: vi.fn(),
-  scheduleWishAction: vi.fn(),
   setResultsAction: vi.fn(),
 }));
 

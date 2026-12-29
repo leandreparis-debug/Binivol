@@ -63,6 +63,17 @@ it("shows five sections to TOPAZE, in order", () => {
   ]);
 });
 
+it("files three pages under Formations", () => {
+  const formations = allowedSections(() => true).find((s) => s.key === "formations");
+
+  expect(formations?.pages.map((p) => p.label)).toEqual([
+    "Inscriptions",
+    "À inscrire",
+    "Référentiel",
+  ]);
+  expect(formations?.href).toBe("/formations");
+});
+
 it("puts Missions last among the pages of Bénévoles", () => {
   const benevoles = allowedSections(() => true).find((s) => s.key === "benevoles");
 
@@ -94,9 +105,8 @@ it("asks for each page the access that the page itself checks", () => {
     "/formations/trouver": "training.read",
     "/benevoles/missions": "mission.manage",
     "/candidats": "candidacy.manage",
-    "/formations/sessions": "trainingSession.manage",
-    "/formations/saisie": "trainingSession.manage",
-    "/formations/attente": "trainingSession.manage",
+    "/formations": "trainingSession.manage",
+    "/formations/a-inscrire": "trainingSession.manage",
     "/formations/referentiel": "reference.manage",
     "/chiffres": null,
   });

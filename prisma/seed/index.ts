@@ -568,7 +568,6 @@ export async function seedDemo(
           startDate: addDays(today, 21),
           endDate: addDays(today, 24),
           place: "Locaux de l'unité locale, Versailles",
-          capacity: 10,
         },
         {
           id: "seed_session_fcpse",
@@ -576,7 +575,6 @@ export async function seedDemo(
           startDate: addDays(today, 14),
           endDate: addDays(today, 14),
           place: "Locaux de l'unité locale, Versailles",
-          capacity: 12,
         },
         {
           id: "seed_session_tcau",
@@ -584,7 +582,6 @@ export async function seedDemo(
           startDate: addDays(today, 45),
           endDate: addDays(today, 46),
           place: "Délégation territoriale des Yvelines",
-          capacity: 8,
         },
         {
           id: "seed_session_psc",
@@ -592,7 +589,6 @@ export async function seedDemo(
           startDate: addDays(today, -30),
           endDate: addDays(today, -30),
           place: "Locaux de l'unité locale, Versailles",
-          capacity: 10,
         },
         {
           id: "seed_session_fpse",
@@ -600,7 +596,6 @@ export async function seedDemo(
           startDate: addDays(today, 60),
           endDate: addDays(today, 64),
           place: "Délégation territoriale des Yvelines",
-          capacity: 6,
           cancelledAt: addDays(today, -3),
           cancelledById: userId("format"),
           cancelReason: "Formateur indisponible (fictif).",
@@ -1065,7 +1060,7 @@ export async function seedDemo(
       pseless.slice(0, 3).forEach((p) =>
         wish(p, "PSE", "WAITLISTED", {
           sessionId: "seed_session_pse",
-          comment: "Session complète, en liste d'attente.",
+          comment: "De préférence le week-end (fictif).",
         }),
       );
       people
@@ -2056,7 +2051,6 @@ async function seedDashboardCases(
       startDate: addDays(today, 30),
       endDate: addDays(today, 34),
       place: "Délégation territoriale des Yvelines",
-      capacity: 8,
       pegassUrl: "https://pegass.exemple.test/sessions/seed-dash-fpsc",
       ...audit,
     },

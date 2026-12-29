@@ -59,7 +59,7 @@ describe("figures by function", () => {
    * block counted what its profile could see. A block still counts the people
    * its function follows, not everybody.
    */
-  const FORMAT = { "Sessions à venir": 4, "Résultats à reporter": 1, "En liste d'attente": 5 };
+  const FORMAT = { "Dates à venir": 4, "Résultats à reporter": 1, "Demandes enregistrées": 5 };
   const DIAMANT = {
     "Relances échues": 1,
     "Dossiers à contresigner": 1,

@@ -42,13 +42,10 @@ vi.mock("../(inscriptions)/UrgenceSummary", () => ({ UrgenceSummary: () => null 
 vi.mock("../actions", () => ({
   addTrainingDateAction: vi.fn(),
   cancelRecordAction: vi.fn(),
-  cancelSessionAction: vi.fn(),
   cancelTrainingDateAction: vi.fn(),
-  createSessionAction: vi.fn(),
   editTrainingDateAction: vi.fn(),
   moveRegistrationAction: vi.fn(),
   recordGroupAction: vi.fn(),
-  scheduleWishAction: vi.fn(),
   setResultsAction: vi.fn(),
   validateTrainingAction: vi.fn(),
 }));

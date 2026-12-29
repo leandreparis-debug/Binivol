@@ -13,7 +13,6 @@ import {
   referenceSchema,
   removeWishSchema,
   resultsSchema,
-  scheduleSchema,
   sessionSchema,
   validateTrainingSchema,
   wishSchema,
@@ -34,13 +33,10 @@ import { sendUrgenceSummary } from "@/server/services/urgence";
 import { loadPersonFacts } from "@/server/policy/facts";
 import {
   addTrainingWish,
-  cancelSession,
   cancelTrainingRecord,
   cancelTrainingWish,
   createReferenceItem,
-  createSession,
   recordTrainingGroup,
-  scheduleWish,
   setTrainingResults,
   trainingRecordPersonFacts,
   trainingWishPersonFacts,
@@ -56,26 +52,6 @@ const refresh = () => {
   revalidatePath("/formations", "layout");
   revalidatePath("/benevoles/[ref]", "page");
 };
-
-export const createSessionAction = defineAction({
-  action: "trainingSession.manage",
-  input: sessionSchema,
-  handler: async ({ input, actor }) => {
-    const id = await createSession(getDb(), actor, input);
-    refresh();
-    return { id };
-  },
-});
-
-export const cancelSessionAction = defineAction({
-  action: "trainingSession.manage",
-  input: cancelSchema,
-  handler: async ({ input, actor }) => {
-    await cancelSession(getDb(), actor, { sessionId: input.id, reason: input.reason });
-    refresh();
-    return null;
-  },
-});
 
 /** « Ajouter une date »: `existed` when the day was already known. */
 export const addTrainingDateAction = defineAction({
@@ -243,16 +219,6 @@ export const addWishAction = defineAction({
   },
   handler: async ({ input, actor }) => {
     const id = await addTrainingWish(getDb(), actor, input);
-    refresh();
-    return { id };
-  },
-});
-
-export const scheduleWishAction = defineAction({
-  action: "trainingSession.manage",
-  input: scheduleSchema,
-  handler: async ({ input, actor }) => {
-    const id = await scheduleWish(getDb(), actor, input);
     refresh();
     return { id };
   },

@@ -146,8 +146,6 @@ export const wishSchema = z.object({
   comment: text(500),
 });
 
-export const scheduleSchema = z.object({ wishId: id, sessionId: id });
-
 export const referenceSchema = z.object({
   id,
   label: z.string().trim().min(2, "Le libellé est obligatoire.").max(120),

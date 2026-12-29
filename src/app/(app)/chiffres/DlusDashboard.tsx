@@ -201,7 +201,7 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                         Inscrit le <span className="font-mono">{formatDate(e.at)}</span>
                         {e.sessionDate && (
                           <>
-                            {" · session du "}
+                            {", pour le "}
                             <span className="font-mono">{formatDate(e.sessionDate)}</span>
                           </>
                         )}
@@ -211,7 +211,7 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                 </ul>
               )}
               <Link
-                href="/formations/sessions?inscriptions=recentes"
+                href="/formations?inscriptions=recentes"
                 className="inline-flex min-h-11 items-center gap-2 self-start text-small font-medium text-ink underline-offset-4 focus-ring hover:underline"
               >
                 Tout voir <ArrowRight aria-hidden="true" className="size-4" />

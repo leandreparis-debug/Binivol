@@ -11,6 +11,8 @@ export interface SectionTabItem {
   label: string;
   /** Active on this exact path only (a section's first tab, whose sub-routes are other tabs). */
   exact?: boolean;
+  /** Other addresses, with their sub-routes, where this tab is current. */
+  also?: readonly string[];
 }
 
 export interface SectionTabsProps extends React.HTMLAttributes<HTMLElement> {
@@ -29,7 +31,11 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
   const pathname = usePathname();
   // One tab only: of those matching the path, the longest href (/benevoles/missions over /benevoles).
   const [current] = items
-    .filter((i) => (i.exact ? pathname === i.href : isActivePath(pathname, i.href)))
+    .filter(
+      (i) =>
+        (i.exact ? pathname === i.href : isActivePath(pathname, i.href)) ||
+        i.also?.some((address) => isActivePath(pathname, address)),
+    )
     .sort((a, b) => b.href.length - a.href.length);
   return (
     <nav

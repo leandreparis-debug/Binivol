@@ -76,14 +76,18 @@ describe("one current tab", () => {
     ["/benevoles/missions/x", "Missions"],
     ["/benevoles/missions/x/modifier", "Missions"],
     ["/benevoles/missions-x", "Annuaire"],
+    ["/formations", "Inscriptions"],
     ["/formations/sessions/7", "Inscriptions"],
+    ["/formations/a-inscrire", "À inscrire"],
+    ["/formations/referentiel", "Référentiel"],
   ])("on %s, only « %s »", (path, label) => {
     expect(currentTabs(path)).toEqual([label]);
   });
 
-  // /formations only redirects: it never shows its rail.
+  // The old addresses only redirect: they never show their rail.
+  const REDIRECTS = ["/formations/saisie", "/formations/attente"];
   const addresses = appRoutes()
-    .filter((route) => route !== "/formations")
+    .filter((route) => !REDIRECTS.includes(route))
     .map((route) => route.replace(/\[\w+\]/g, "x"));
 
   it.each(SECTIONS.map((s) => [s.label, s.key] as const))(

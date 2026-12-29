@@ -42,10 +42,10 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Enregistrer le retour d'un ancien bénévole (`person.return`) | une personne | Tout compte actif : oui |
 | Enregistrer la vérification du B3 et en voir l'issue (`b3.manage`) | une personne | Tout compte actif : oui |
 | Corriger le NIVOL (motif obligatoire) (`person.nivol.correct`) | une personne | Tout compte actif : oui |
-| Consulter les formations suivies et les souhaits (`training.read`) | une personne | Tout compte actif : oui |
+| Consulter les formations suivies et les demandes (`training.read`) | une personne | Tout compte actif : oui |
 | Saisir et modifier les formations suivies (`training.write`) | une personne | Tout compte actif : oui |
-| Gérer les sessions de formation (`trainingSession.manage`) | — | Tout compte actif : oui |
-| Gérer les souhaits de formation (`trainingWish.manage`) | une personne | Tout compte actif : oui |
+| Gérer les dates de formation (`trainingSession.manage`) | — | Tout compte actif : oui |
+| Gérer les demandes de formation (`trainingWish.manage`) | une personne | Tout compte actif : oui |
 | Gérer les missions et les présences (`mission.manage`) | — | Tout compte actif : oui |
 | Consulter les nominations (`appointment.read`) | une personne | Tout compte actif : oui |
 | Nommer à une fonction ou annuler une nomination (`appointment.write`) | une personne et une nomination | Tout compte actif : oui |

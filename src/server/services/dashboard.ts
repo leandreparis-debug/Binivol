@@ -354,28 +354,28 @@ async function formatBlock(
     profile: "FORMAT",
     title: BLOCK_TITLES.FORMAT,
     stats: [
-      { label: "Sessions à venir", value: sessions.length, href: "/formations/sessions" },
+      { label: "Dates à venir", value: sessions.length, href: "/formations" },
       {
         label: "Résultats à reporter",
         value: pending,
         href: "/alertes?pour=moi&regle=RESULT_PENDING",
       },
       {
-        label: "En liste d'attente",
+        label: "Demandes enregistrées",
         value: waiting.reduce((n, w) => n + w.count, 0),
-        href: "/formations/attente",
+        href: "/formations/a-inscrire",
       },
     ],
-    todoTitle: "Prochaines sessions",
+    todoTitle: "Prochaines dates",
     todo: sessions.slice(0, 5).map((s) => ({
       label: s.reference.code,
       detail: `le ${formatDate(s.startDate)}`,
       href: `/formations/sessions/${s.id}`,
     })),
-    todoHref: "/formations/sessions",
+    todoHref: "/formations",
     charts: [
       {
-        title: "Listes d'attente par formation",
+        title: "Demandes par formation",
         primaryLabel: "personnes",
         data: waiting.slice(0, 8).map((w) => ({ label: w.code, primary: w.count })),
       },

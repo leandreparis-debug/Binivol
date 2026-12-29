@@ -377,7 +377,7 @@ export async function previewIndicators(
 }
 
 /**
- * « Tout voir » of the latest enrolments (`/formations/sessions?inscriptions=recentes`):
+ * « Tout voir » of the latest enrolments (`/formations?inscriptions=recentes`):
  * the same list, longer. People the actor sees only (`training.read`).
  */
 export async function listRecentEnrolments(

@@ -23,7 +23,6 @@ import {
   cancelTrainingRecord,
   recordTrainingGroup,
   entryCandidates,
-  scheduleWish,
   sessionDetail,
   setTrainingResults as setSeen,
 } from "@/server/services/trainings";
@@ -266,7 +265,7 @@ describe("registering", () => {
     expect(!r.saved && r.warnings.map((w) => w.code)).toEqual(["NOT_PRESENT"]);
   });
 
-  it("scheduling a request twice, or on a cancelled date, is refused", async () => {
+  it("joining a date twice, or a cancelled date, is refused", async () => {
     const reference = await makeReference(db);
     const p = await person();
     const wish = await db.trainingWish.create({
@@ -277,14 +276,24 @@ describe("registering", () => {
       referenceId: reference.id,
       startDate: d("2026-12-12"),
     });
-    await scheduleWish(db, actor, { wishId: wish.id, sessionId }, today);
-    await expect(scheduleWish(db, actor, { wishId: wish.id, sessionId }, today)).rejects.toThrow(
-      /plus en attente/,
-    );
+    const join = () =>
+      recordTrainingGroup(
+        db,
+        actor,
+        {
+          referenceId: reference.id,
+          sessionId,
+          date: null,
+          result: "REGISTERED",
+          personIds: [p.id],
+        },
+        today,
+      );
+    expect(await join()).toMatchObject({ saved: true });
+    expect(await wishOf(p.id)).toMatchObject({ id: wish.id, status: "SCHEDULED", sessionId });
+    await expect(join()).rejects.toThrow("Ces personnes sont déjà inscrites à cette date.");
     await cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" });
-    await expect(scheduleWish(db, actor, { wishId: wish.id, sessionId }, today)).rejects.toThrow(
-      "Cette date est annulée.",
-    );
+    await expect(join()).rejects.toThrow("Cette date est annulée.");
   });
 });
 

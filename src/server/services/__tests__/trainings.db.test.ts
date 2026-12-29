@@ -10,19 +10,16 @@ import {
   addTrainingWish,
   appointableFunctions,
   cancelAppointment,
-  cancelSession,
   cancelTrainingRecord,
   createAppointment,
-  createSession,
   endAppointment,
   findTeam,
   recordTrainingGroup,
-  scheduleWish,
   sessionDetail,
   setTrainingResults,
   updateReferenceItem,
-  waitingLists,
 } from "@/server/services/trainings";
+import { addTrainingDate, cancelTrainingDate } from "@/server/services/trainingDates";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -146,67 +143,55 @@ describe("group entry", () => {
   });
 });
 
-describe("sessions and waiting lists", () => {
-  it("creates, schedules a wish into it, sorts waiting lists, cancels with a reason", async () => {
+describe("dates and requests", () => {
+  it("a request joins a date, one at a time per training; the date is cancelled with a reason", async () => {
     const pse = await ref("PSE");
-    const sessionId = await createSession(db, who("format"), {
+    const { id: sessionId } = await addTrainingDate(db, who("format"), {
       referenceId: pse.id,
       startDate: new Date("2026-12-12T00:00:00.000Z"),
       endDate: new Date("2026-12-13T00:00:00.000Z"),
       place: "Versailles (fictif)",
       pegassUrl: null,
     });
-    const people = await activePeople(2, 30);
-    const [a, b] = people;
-    if (!a || !b) throw new Error("people");
+    const [person] = await activePeople(1, 30);
+    if (!person) throw new Error("people");
     await db.trainingWish.updateMany({
-      where: { personId: { in: [a.id, b.id] }, referenceId: pse.id },
+      where: { personId: person.id, referenceId: pse.id },
       data: { status: "CANCELLED" },
     });
-    await addTrainingWish(
-      db,
-      who("format"),
-      { personId: a.id, referenceId: pse.id, priority: 0, comment: null },
-      day,
-    );
-    const urgent = await addTrainingWish(
-      db,
-      who("format"),
-      { personId: b.id, referenceId: pse.id, priority: 5, comment: "Urgent (fictif)" },
-      day,
-    );
-    await expect(
-      addTrainingWish(
+    const wish = { personId: person.id, referenceId: pse.id, priority: 5, comment: "Fictif" };
+    const wishId = await addTrainingWish(db, who("format"), wish, day);
+    await expect(addTrainingWish(db, who("format"), wish, day)).rejects.toThrow(/déjà ouvert/);
+
+    const entry = {
+      referenceId: pse.id,
+      sessionId,
+      date: null,
+      result: "REGISTERED" as const,
+      personIds: [person.id],
+    };
+    const first = await recordTrainingGroup(db, who("format"), entry, day);
+    if (!first.saved)
+      await recordTrainingGroup(
         db,
         who("format"),
-        { personId: b.id, referenceId: pse.id, priority: 0, comment: null },
+        { ...entry, acceptedWarnings: first.warningsKey },
         day,
-      ),
-    ).rejects.toThrow(/déjà ouvert/);
-    const list = (await waitingLists(db, who("format"), { referenceId: pse.id }, day))[0];
-    expect(list?.wishes[0]?.id).toBe(urgent);
-    // An archived person waits for nothing.
-    await db.person.update({ where: { id: b.id }, data: { archivedAt: new Date() } });
-    const left = (await waitingLists(db, who("format"), { referenceId: pse.id }, day))[0];
-    expect(left?.wishes).toEqual(list?.wishes.filter((w) => w.personId !== b.id));
-    await db.person.update({ where: { id: b.id }, data: { archivedAt: null } });
-    await scheduleWish(db, who("format"), { wishId: urgent, sessionId }, day);
+      );
+    const status = async () =>
+      (await db.trainingWish.findUniqueOrThrow({ where: { id: wishId } })).status;
+    expect(await status()).toBe("SCHEDULED");
     const detail = await sessionDetail(db, who("format"), sessionId);
-    expect(detail?.lines.map((l) => [l.personId, l.result])).toEqual([[b.id, "REGISTERED"]]);
-    expect(detail?.waiting.some((w) => w.id === urgent)).toBe(false);
-    await cancelSession(db, who("format"), { sessionId, reason: "Formateur absent (fictif)" });
+    expect(detail?.lines.map((l) => [l.personId, l.result])).toEqual([[person.id, "REGISTERED"]]);
+    // ACTION cancels a date like FORMAT.
+    await cancelTrainingDate(db, who("action"), {
+      sessionId,
+      reason: "Formateur absent (fictif)",
+    });
     expect(
       (await db.trainingSession.findUniqueOrThrow({ where: { id: sessionId } })).cancelReason,
     ).toBe("Formateur absent (fictif)");
-    // ACTION creates a session like FORMAT.
-    const other = await createSession(db, who("action"), {
-      referenceId: pse.id,
-      startDate: day,
-      endDate: null,
-      place: null,
-      pegassUrl: null,
-    });
-    await cancelSession(db, who("action"), { sessionId: other, reason: "Essai (fictif)" });
+    expect(await status()).toBe("OPEN");
   });
 });
 
