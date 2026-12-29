@@ -61,6 +61,8 @@ export interface FormAttachment {
 }
 
 export interface DossierFormView {
+  /** Sent back with every write: the page may show another dossier than the cookie's. */
+  submissionId: string;
   mode: DossierSessionContext["mode"];
   data: DossierDraft;
   warnings: string[];
@@ -82,6 +84,7 @@ export async function dossierFormView(
 ): Promise<DossierFormView> {
   const { ulName, rgpdNotice, diplomaCatalog } = await dossierSettings(db);
   return {
+    submissionId: context.draft.submissionId,
     mode: context.mode,
     data: context.draft.data,
     warnings: context.draft.warnings,
@@ -142,7 +145,7 @@ export async function removeDossierFormAttachment(
 }
 
 export type DossierSubmitResult =
-  { submitted: true } | { submitted: false; issues: DossierIssue[] };
+  { submitted: true } | { submitted: false; issues: DossierIssue[]; savedAt: string };
 
 /** Saves what is on the screen, then submits (complete rules, on today's date in Paris). */
 export async function submitDossierForm(
@@ -151,12 +154,14 @@ export async function submitDossierForm(
   data: DossierDraft,
   actor: AuditActor,
 ): Promise<DossierSubmitResult> {
-  await saveDraft(db, context.draft.submissionId, data, actor);
+  const savedAt = await saveDraft(db, context.draft.submissionId, data, actor);
   const { ulName } = await dossierSettings(db);
   const outcome = await submitDraft(
     db,
-    { submissionId: context.draft.submissionId, day: toParisDay(), structure: ulName },
+    { submissionId: context.draft.submissionId, now: new Date(), structure: ulName },
     actor,
   );
-  return outcome.ok ? { submitted: true } : { submitted: false, issues: outcome.issues };
+  return outcome.ok
+    ? { submitted: true }
+    : { submitted: false, issues: outcome.issues, savedAt: savedAt.toISOString() };
 }

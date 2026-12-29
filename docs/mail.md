@@ -21,19 +21,23 @@ des comptes (`templates.ts`), et les e-mails automatiques (plus bas).
 - Chaque message devient une ligne `outbound_mails` : destinataire, objet, date, auteur, et le
   corps chiffré en AES-256-GCM (`sealed.ts`, clé dérivée d'`AUTH_SECRET`). Un lien de dossier
   n'est donc jamais stocké en clair, même dans ce journal.
-- Tout responsable lit ces messages dans le menu du compte, **Administration**, **E-mails envoyés**
+- Tout responsable lit ces messages dans le menu du compte, **Administration**, **E-mails**
   (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage. Chaque
   ouverture écrit une ligne dans `access_logs` (contexte `courriels:<n> messages`).
 - **Les liens personnels sont masqués** (« lien masqué ») : un lien de dossier, d'invitation ou de
   nouveau mot de passe porte un jeton, qui permettrait d'agir au nom de quelqu'un d'autre. Pour
   transmettre un lien, copie-le au moment où tu le crées. En mode démonstration
   (`AUTH_DEMO_LOGIN`), ils restent affichés et cliquables : les tests e2e s'en servent.
+- **Aucun écran ne dit « envoyé »** pour un message seulement consigné : pas de bouton « Envoyer par
+  e-mail » pour le lien du dossier, « E-mail non envoyé » pour les documents signés, et « Aucun
+  e-mail n'est parti » pour le récapitulatif Urgence.
 - Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et la ligne de l'administration disparaît.
 - Si `AUTH_SECRET` change, les messages déjà consignés ne se déchiffrent plus (« contenu
   illisible »).
-- **Un message consigné compte comme envoyé.** L'étape « e-mail » d'un dossier signé est cochée alors
-  que le candidat n'a rien reçu. Remets-lui ses documents toi-même. Les pièces jointes ne sont pas
-  gardées ici, seulement leur nom : les fichiers sont dans la fiche.
+- **Un message consigné ne compte pas comme envoyé.** Remets toi-même ses documents au bénévole. Les
+  pièces jointes ne sont pas gardées ici, seulement leur nom et leur taille : les documents signés sont
+  dans la fiche, le règlement et le code de conduite s'ouvrent depuis la page de fin de la
+  contresignature.
 - Les liens d'accès des comptes ne sont pas consignés : ils s'affichent une seule fois, à la création
   (`docs/auth.md`).
 
@@ -56,8 +60,8 @@ Pour passer en envoi réel :
 3. redémarre l'application (`docs/deploy.md`, « Variables de production ») et envoie-toi un essai.
 
 Le relais choisi devient un sous-traitant : ajoute-le au registre (`docs/rgpd.md`). Ce qui a été
-consigné avant ne repart pas tout seul. Pour des documents signés, télécharge
-les PDF dans l'onglet Documents et transmets-les.
+consigné avant ne repart pas tout seul. Pour des documents signés, « Renvoyer l'e-mail » est alors
+proposé dans le bloc « Dossier » de chaque dossier complet.
 
 ## Erreurs
 
@@ -74,7 +78,10 @@ Tous passent par `MailService` ; textes dans `src/server/mail/automatedTexts.ts`
 (tutoiement, **jamais l'âge**, pas de tiret cadratin, aucune donnée sensible). Chacun porte une
 clé de dédoublonnage (`automated_messages`) : jamais envoyé deux fois ; un échec est conservé
 (type, date, erreur générique) et visible dans `/admin/reglages`, et ne défait jamais ce qui a
-été enregistré avant.
+été enregistré avant. Un message seulement consigné (`log`) ou sans destinataire est noté `SKIPPED`,
+jamais `SENT`, et la tâche quotidienne ne le compte pas. Il n'est pas renvoyé au passage à `smtp` :
+personne ne reçoit de vieux messages. Les lignes `SENT` écrites avant le lot 10 avec `log` restent
+telles quelles, aucun écran ne les montre.
 
 | E-mail                       | Quand                                                                                                                                                                                | Destinataires                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |

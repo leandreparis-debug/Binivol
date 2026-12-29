@@ -10,6 +10,7 @@ import {
   requireSigningCandidate,
   setDossierCookie,
 } from "@/server/dossier/current";
+import { refuseOtherDossier } from "@/server/dossier/sameDossier";
 import {
   addDossierFormAttachment,
   formActor,
@@ -25,7 +26,9 @@ import { getStorage } from "@/server/storage";
 /*
  * The candidate's actions (no responsible session). Each one resolves the
  * dossier cookie (`requireCandidate`: link still active, cookie renewed);
- * the person and the draft come from the link, never from the input.
+ * the person and the draft come from the link, never from the input. The
+ * input only says which dossier the page shows, to refuse a write meant for
+ * another one (`refuseOtherDossier`).
  */
 
 /**
@@ -48,6 +51,7 @@ export const saveDossierAction = definePublicAction({
   input: saveDossierInput,
   handler: async ({ input }) => {
     await enforceRateLimit(getDb(), "dossierWrite");
+    await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireCandidate(getDb());
     return saveDossierForm(getDb(), context, input.data, formActor(context));
   },
@@ -57,6 +61,7 @@ export const addDossierAttachmentAction = definePublicAction({
   input: attachmentFormInput,
   handler: async ({ input }) => {
     await enforceRateLimit(getDb(), "dossierWrite");
+    await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireCandidate(getDb());
     return addDossierFormAttachment(getDb(), getStorage(), context, input, formActor(context));
   },
@@ -65,6 +70,7 @@ export const addDossierAttachmentAction = definePublicAction({
 export const removeDossierAttachmentAction = definePublicAction({
   input: removeAttachmentInput,
   handler: async ({ input }) => {
+    await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireCandidate(getDb());
     return removeDossierFormAttachment(getDb(), context, input.attachmentId, formActor(context));
   },
@@ -74,6 +80,7 @@ export const submitDossierAction = definePublicAction({
   input: saveDossierInput,
   handler: async ({ input }) => {
     await enforceRateLimit(getDb(), "dossierWrite");
+    await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireCandidate(getDb());
     return submitDossierForm(getDb(), context, input.data, formActor(context));
   },
@@ -87,6 +94,7 @@ export const signDossierAction = definePublicAction({
   input: signFormInput,
   handler: async ({ input }) => {
     await enforceRateLimit(getDb(), "dossierWrite");
+    await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireSigningCandidate(getDb());
     return submitSignature(getDb(), context.submissionId, input);
   },

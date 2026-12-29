@@ -27,7 +27,8 @@ demande un nouveau lien à un autre responsable.
 6. **Matrice** : **Bénévoles**, onglet **Compétences**. Clique une case pour corriger une formation,
    ou « Exporter la vue (CSV) ».
 7. **Récapitulatif TCAU** : bouton en haut de **Formations**. Il part par e-mail au pôle Urgence quand
-   l'envoi est activé. Sinon, préviens le pôle toi-même.
+   l'envoi est activé. Si la page dit qu'aucun e-mail n'est parti, copie-le depuis **Administration**,
+   **E-mails**, et transmets-le.
 
 ## Qui contacter
 

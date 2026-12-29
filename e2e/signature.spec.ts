@@ -1,12 +1,19 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
-  createAndSendLink,
+  addAuthorisation,
+  bornYearsAgo,
+  createLink,
   createCandidate,
+  drawSignature,
   expectNoSeriousViolation,
   fictitious,
   fillAdultSteps,
+  fillMinorSteps,
   next,
   phone,
+  sendDossier,
+  sign,
+  signingTitle,
 } from "./dossierFlow";
 import { isMobileProject, loginAs } from "./helpers";
 
@@ -15,24 +22,6 @@ import { isMobileProject, loginAs } from "./helpers";
  * dossier link, without a code (ADR-072), the guardian of a minor signs in
  * turn, a responsible countersigns and downloads the charte.
  */
-
-const signingTitle = (page: Page) => page.getByTestId("signing-title");
-
-async function drawSignature(page: Page) {
-  const canvas = page.getByTestId("signature-canvas");
-  await canvas.scrollIntoViewIfNeeded();
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("canvas");
-  await page.mouse.move(box.x + 20, box.y + box.height / 2);
-  await page.mouse.down();
-  for (let i = 0; i <= 40; i += 1) {
-    await page.mouse.move(
-      box.x + 20 + (i * (box.width - 40)) / 40,
-      box.y + box.height / 2 + Math.sin(i / 3) * (box.height / 5),
-    );
-  }
-  await page.mouse.up();
-}
 
 /** A candidate fills and sends the dossier on a phone; returns the phone page. */
 async function sentDossier(
@@ -43,62 +32,23 @@ async function sentDossier(
 ) {
   await loginAs(page, "diamant");
   const ref = await createCandidate(page, who);
-  const url = await createAndSendLink(page);
+  const url = await createLink(page);
   const candidate = await phone(browser);
   await candidate.page.goto(url);
-  let birth = "1995-04-12";
   if (minor) {
-    const fifteen = new Date();
-    fifteen.setUTCFullYear(fifteen.getUTCFullYear() - 15);
-    fifteen.setUTCDate(fifteen.getUTCDate() - 30);
-    birth = fifteen.toISOString().slice(0, 10);
-  }
-  await fillAdultSteps(candidate.page, birth);
-  if (minor) {
-    await next(candidate.page, "Représentant légal");
-    await candidate.page.locator("#dossier-guardian-lastName").fill(who.lastName);
-    await candidate.page.locator("#dossier-guardian-firstName").fill("Dominique");
-    await candidate.page.locator("#dossier-guardian-quality").selectOption("Mère");
-    await candidate.page.locator("#dossier-guardian-phone").fill("06 39 98 00 03");
-    await candidate.page.locator("#dossier-guardian-email").fill(`parent.${who.email}`);
-    await next(candidate.page, "Pièces jointes");
-    await candidate.page.locator("#dossier-file-PARENTAL_AUTH").setInputFiles({
-      name: "autorisation-fictive.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\n% Fictif\n%%EOF\n"),
+    await fillMinorSteps(candidate.page, bornYearsAgo(15), {
+      lastName: who.lastName,
+      email: `parent.${who.email}`,
     });
-    await expect(candidate.page.getByText("autorisation-fictive.pdf")).toBeVisible();
+    await addAuthorisation(candidate.page);
+    await next(candidate.page, "Ton profil");
   } else {
-    await next(candidate.page, "Pièces jointes");
+    await fillAdultSteps(candidate.page, "1995-04-12");
   }
-  await next(candidate.page, "Relecture et envoi");
-  await candidate.page.getByText(/J'ai lu l'information/).click();
-  await candidate.page.getByRole("button", { name: "Envoyer mon dossier" }).click();
+  await next(candidate.page, "Relis ton dossier");
   // Sent: the link now opens the signature screens only.
-  await expect(signingTitle(candidate.page)).toHaveText("Signature de ton dossier");
+  await sendDossier(candidate.page);
   return { ref, candidate };
-}
-
-/** One signer: trace (or typed name), confirmation, « Signer ». No code. */
-async function sign(page: Page, options: { typedName?: string } = {}) {
-  await page
-    .getByRole("button", {
-      name: /^(Commencer la signature|Signer en tant que représentant légal)$/,
-    })
-    .click();
-  await expect(signingTitle(page)).toHaveText(/signature/i);
-  await expectNoSeriousViolation(page);
-  if (options.typedName) {
-    await page.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
-    await page.locator("#signature-typed").fill(options.typedName);
-  } else {
-    await drawSignature(page);
-  }
-  await page.getByTestId("signature-validate").click();
-  await expect(signingTitle(page)).toHaveText("Confirmation");
-  await expect(page.locator("#signing-code")).toHaveCount(0);
-  await expectNoSeriousViolation(page);
-  await page.getByRole("button", { name: "Signer", exact: true }).click();
 }
 
 test.describe("Signature électronique (mobile 390 px)", () => {
@@ -113,7 +63,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
   }) => {
     const who = fictitious("Signe");
     const { ref, candidate } = await sentDossier(browser, page, who);
-    await expect(signingTitle(candidate.page)).toHaveText("Signature de ton dossier");
+    await expect(signingTitle(candidate.page)).toHaveText("Signe tes trois documents");
     // Preview of each document before signature, generated on the fly.
     const preview = await candidate.page.request.get("/dossier/apercu/charte");
     expect(preview.headers()["content-type"]).toBe("application/pdf");
@@ -127,6 +77,9 @@ test.describe("Signature électronique (mobile 390 px)", () => {
       "Le dossier est signé",
     );
     await expectNoSeriousViolation(candidate.page);
+    // The règlement still opens for the candidate, the documents of the dossier do not.
+    expect((await candidate.page.request.get("/dossier/apercu/reglement")).status()).toBe(200);
+    expect((await candidate.page.request.get("/dossier/apercu/charte")).status()).toBe(403);
     await candidate.context.close();
 
     // The responsible countersigns (desktop).
@@ -143,7 +96,9 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     await drawSignature(responsible);
     await responsible.getByTestId("signature-validate").click();
     await expect(responsible.getByTestId("countersign-done")).toBeVisible({ timeout: 60_000 });
-    await expect(responsible.getByText(/L'e-mail avec les documents/)).toBeVisible();
+    await expect(responsible.getByText(/Aucun e-mail n'est parti/)).toBeVisible();
+    const rules = await responsible.request.get(`/benevoles/${ref}/dossier/apercu/reglement`);
+    expect((await rules.body()).subarray(0, 5).toString()).toBe("%PDF-");
     await expectNoSeriousViolation(responsible);
 
     // The charte in the Documents tab: download with the official name (filename*).
@@ -157,7 +112,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     );
     expect((await file.body()).subarray(0, 5).toString()).toBe("%PDF-");
 
-    // The final e-mail: 5 attachments listed by name and size.
+    // The final e-mail, logged: 5 attachments listed by name and size.
     const admin = await browser.newContext();
     const adminPage = await admin.newPage();
     await loginAs(adminPage, "topaze");
@@ -180,14 +135,14 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     await desk.close();
   });
 
-  test("un mineur : le représentant légal signe à son tour, au clavier", async ({
+  test("un mineur : son parent ou tuteur signe à son tour, au clavier", async ({
     page,
     browser,
   }) => {
     const who = fictitious("Mineur8");
     const { candidate } = await sentDossier(browser, page, who, true);
     await sign(candidate.page);
-    await expect(signingTitle(candidate.page)).toHaveText("Au tour du représentant légal");
+    await expect(signingTitle(candidate.page)).toHaveText("Au tour du parent ou tuteur");
     await expect(
       candidate.page.getByText("La signature du bénévole est enregistrée."),
     ).toBeVisible();
@@ -209,7 +164,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     const who = fictitious("Clavier");
     const { candidate } = await sentDossier(browser, page, who);
     await candidate.page.getByRole("button", { name: "Commencer la signature" }).click();
-    await candidate.page.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
+    await candidate.page.getByRole("button", { name: "Écrire mon nom à la place" }).click();
     await expectNoSeriousViolation(candidate.page);
     await candidate.page.locator("#signature-typed").fill(`Quelqu'un ${who.lastName}`);
     await candidate.page.getByTestId("signature-validate").click();
@@ -217,7 +172,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     // Refused by the server: back to the signature, with the expected name.
     await expect(candidate.page.getByText(/Saisis exactement ton nom complet/)).toBeVisible();
     await expect(signingTitle(candidate.page)).toHaveText("Ta signature");
-    await candidate.page.getByRole("button", { name: "Signer en saisissant mon nom" }).click();
+    await candidate.page.getByRole("button", { name: "Écrire mon nom à la place" }).click();
     await candidate.page.locator("#signature-typed").fill(`${who.firstName} ${who.lastName}`);
     await candidate.page.getByTestId("signature-validate").click();
     await candidate.page.getByRole("button", { name: "Signer", exact: true }).click();

@@ -216,7 +216,7 @@ les pages existantes sous chaque rubrique.
 | ----------------- | -------------------------------------------------------------------- |
 | Accès et réglages | Comptes ; Alertes, rappels et e-mails ; Paramètres de l'unité locale |
 | Données           | Importer le classeur ; Exporter vers Excel ; Purge RGPD              |
-| Contrôle          | Journaux ; E-mails envoyés (seulement avec `MAIL_DRIVER=log`)        |
+| Contrôle          | Journaux ; E-mails (seulement avec `MAIL_DRIVER=log`)                |
 
 - **Pages sans menu** (connexion, lien d'accès, dossier du candidat) : bandeau avec le logo,
   puis la feuille blanche.

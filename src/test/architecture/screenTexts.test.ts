@@ -21,7 +21,7 @@ const FORBIDDEN: readonly RegExp[] = [
  * (profession, skills, languages): its title, its key, its guide. Nothing else.
  */
 const DOSSIER_STEP: readonly { file: string; text: string }[] = [
-  { file: "src/lib/dossierSchema.ts", text: "Profil" },
+  { file: "src/lib/dossierSchema.ts", text: "Ton profil" },
   { file: "src/lib/dossierSchema.ts", text: "profil" },
   { file: "src/components/dossier/DossierForm.tsx", text: "profil" },
   { file: "src/components/dossier/steps.tsx", text: "profil" },
@@ -29,7 +29,7 @@ const DOSSIER_STEP: readonly { file: string; text: string }[] = [
   { file: "src/server/dossier/compare.ts", text: "Profil" },
   {
     file: "docs/guides/candidat.md",
-    text: "profil, pièces jointes, puis relecture. L'enregistrement est automatique et il peut revenir plus",
+    text: "et « Ton profil » (facultatif), puis une relecture.",
   },
 ];
 

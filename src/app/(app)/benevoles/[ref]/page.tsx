@@ -366,8 +366,8 @@ async function OverviewTab({
               entries={overview.skills.map((s) => ({
                 id: s.id,
                 title: s.label,
-                detail: SKILL_LEVEL_LABELS[s.level],
-                values: { label: s.label, level: s.level },
+                detail: s.level && SKILL_LEVEL_LABELS[s.level],
+                values: { label: s.label, level: s.level ?? "" },
               }))}
             />
           </section>
@@ -380,8 +380,8 @@ async function OverviewTab({
               entries={overview.languages.map((l) => ({
                 id: l.id,
                 title: l.label,
-                detail: LANGUAGE_LEVEL_LABELS[l.level],
-                values: { label: l.label, level: l.level },
+                detail: l.level && LANGUAGE_LEVEL_LABELS[l.level],
+                values: { label: l.label, level: l.level ?? "" },
               }))}
             />
           </section>

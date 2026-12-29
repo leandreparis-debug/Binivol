@@ -12,6 +12,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { dotToneClasses, StatusDot } from "@/components/ui/StatusDot";
 import { cn } from "@/lib/cn";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { LINK_NOT_SENT, MAIL_NOT_SENT } from "@/lib/mailTexts";
 import type { SignatureStatus } from "@/server/dossier/signing";
 import type { DossierBlock as DossierBlockData } from "@/server/services/dossiers";
 import {
@@ -21,6 +22,8 @@ import {
   revokeDossierLinkAction,
   sendDossierLinkAction,
 } from "./dossierActions";
+
+type MailDriver = DossierBlockData["mailDriver"];
 
 interface Created {
   linkId: string;
@@ -34,11 +37,13 @@ function CreateLinkDialog({
   personId,
   linkDays,
   hasEmail,
+  mailDriver,
   replaces,
 }: {
   personId: string;
   linkDays: number;
   hasEmail: boolean;
+  mailDriver: MailDriver;
   replaces: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,7 +76,7 @@ function CreateLinkDialog({
         title={created ? "Lien créé" : "Créer un lien de dossier"}
         description={
           created
-            ? "Ce lien ne sera plus affiché : copie-le ou envoie-le maintenant."
+            ? `Ce lien ne sera plus affiché : copie-le${mailDriver === "smtp" ? " ou envoie-le" : ""} maintenant.`
             : "Le candidat remplit son dossier sur son téléphone, sans compte. Le lien reste utilisable jusqu'à l'envoi du dossier."
         }
       >
@@ -105,25 +110,28 @@ function CreateLinkDialog({
               >
                 {copied ? "Lien copié" : "Copier le lien"}
               </Button>
-              <Button
-                leftIcon={<Mail aria-hidden="true" />}
-                loading={send.pending}
-                disabled={!hasEmail || sent !== null}
-                onClick={() => {
-                  send.run(
-                    () => sendDossierLinkAction({ linkId: created.linkId, token: created.token }),
-                    {
-                      onSuccess: (data) => {
-                        setSent(data.to);
+              {mailDriver === "smtp" && (
+                <Button
+                  leftIcon={<Mail aria-hidden="true" />}
+                  loading={send.pending}
+                  disabled={!hasEmail || sent !== null}
+                  onClick={() => {
+                    send.run(
+                      () => sendDossierLinkAction({ linkId: created.linkId, token: created.token }),
+                      {
+                        onSuccess: (data) => {
+                          setSent(data.to);
+                        },
                       },
-                    },
-                  );
-                }}
-              >
-                Envoyer par e-mail
-              </Button>
+                    );
+                  }}
+                >
+                  Envoyer par e-mail
+                </Button>
+              )}
             </div>
-            {!hasEmail && (
+            {mailDriver === "log" && <p className="text-small text-muted">{LINK_NOT_SENT}</p>}
+            {mailDriver === "smtp" && !hasEmail && (
               <p className="text-small text-muted">
                 Aucun e-mail sur la fiche : copie le lien pour le transmettre.
               </p>
@@ -251,7 +259,16 @@ function Step({ done, label, date }: { done: boolean; label: string; date: Date 
 }
 
 /** States of the signature: volunteer, guardian, countersignature, e-mail. */
-function SignatureSteps({ signature }: { signature: SignatureStatus }) {
+function SignatureSteps({
+  signature,
+  mailDriver,
+}: {
+  signature: SignatureStatus;
+  mailDriver: MailDriver;
+}) {
+  // The error names « Renvoyer l'e-mail », offered with SMTP only.
+  const mailError = mailDriver === "smtp" ? signature.finalMailError : null;
+  const mailSent = signature.finalMailSentAt !== null;
   return (
     <section aria-labelledby="dossier-signature-title" className="flex flex-col gap-2">
       <h3 id="dossier-signature-title" className="text-small font-medium text-muted">
@@ -261,7 +278,9 @@ function SignatureSteps({ signature }: { signature: SignatureStatus }) {
         {signature.status === "SIGNED" && <StatusDot status="dossier-to-countersign" />}
         {signature.status === "COMPLETE" && <StatusDot status="dossier-complete" />}
         {signature.status === "COMPLETE" && (
-          <StatusDot status={signature.finalMailError ? "mail-failed" : "mail-sent"} />
+          <StatusDot
+            status={mailError ? "mail-failed" : mailSent ? "mail-sent" : "mail-not-sent"}
+          />
         )}
       </div>
       <ul className="flex flex-col gap-1">
@@ -290,10 +309,13 @@ function SignatureSteps({ signature }: { signature: SignatureStatus }) {
           />
         )}
       </ul>
-      {signature.finalMailError && (
+      {mailError && (
         <p role="alert" className="text-small font-medium text-danger-ink">
-          {signature.finalMailError}
+          {mailError}
         </p>
+      )}
+      {signature.status === "COMPLETE" && mailDriver === "log" && !mailSent && (
+        <p className="text-small text-muted">{MAIL_NOT_SENT}</p>
       )}
     </section>
   );
@@ -311,7 +333,12 @@ function ResendMail({ personId }: { personId: string }) {
         leftIcon={<Mail aria-hidden="true" />}
         loading={pending}
         onClick={() => {
-          run(() => resendFinalMailAction({ personId }), { success: "E-mail renvoyé." });
+          run(() => resendFinalMailAction({ personId }), {
+            success: ({ mailSent, mailError }) =>
+              mailSent
+                ? { tone: "ok", text: "E-mail renvoyé." }
+                : { tone: "danger", text: mailError ?? "L'e-mail n'est pas parti." },
+          });
         }}
       >
         Renvoyer l&apos;e-mail
@@ -383,11 +410,12 @@ export function DossierBlock({
                     personId={personId}
                     linkDays={block.linkDays}
                     hasEmail={block.hasEmail}
+                    mailDriver={block.mailDriver}
                     replaces={hasActive}
                   />
                 </>
               )}
-              {sig?.status === "COMPLETE" && sig.finalMailError && (
+              {sig?.status === "COMPLETE" && block.mailDriver === "smtp" && (
                 <ResendMail personId={personId} />
               )}
             </>
@@ -397,6 +425,7 @@ export function DossierBlock({
                 personId={personId}
                 linkDays={block.linkDays}
                 hasEmail={block.hasEmail}
+                mailDriver={block.mailDriver}
                 replaces={hasActive}
               />
               <Button
@@ -417,7 +446,7 @@ export function DossierBlock({
             </>
           )}
         </div>
-        {sig && <SignatureSteps signature={sig} />}
+        {sig && <SignatureSteps signature={sig} mailDriver={block.mailDriver} />}
         {onSiteError && (
           <p role="alert" className="text-small font-medium text-danger-ink">
             {onSiteError}
@@ -457,8 +486,8 @@ export function DossierBlock({
         )}
         {block.mailDriver === "log" && (
           <p className="text-small text-muted">
-            Les e-mails ne partent pas : ils sont consignés dans Administration, page E-mails
-            envoyés.
+            Les e-mails ne partent pas encore : ils sont consignés dans Administration, page
+            E-mails.
           </p>
         )}
       </CardContent>

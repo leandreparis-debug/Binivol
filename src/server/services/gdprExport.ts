@@ -11,6 +11,7 @@ import {
   PERSON_STATUS_LABELS,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
+import { declaredLevel } from "./personProfile";
 import type { DbOrTx } from "../db";
 import { dossiersForGdprExport } from "../dossier/store";
 import { DomainError } from "../errors";
@@ -185,8 +186,8 @@ export async function gdprExport(
       ...sensitive,
     },
     competences_declarees: {
-      competences: person.skills.map((s) => ({ libelle: s.label, niveau: s.level })),
-      langues: person.languages.map((l) => ({ langue: l.label, niveau: l.level })),
+      competences: person.skills.map((s) => ({ libelle: s.label, niveau: declaredLevel(s) })),
+      langues: person.languages.map((l) => ({ langue: l.label, niveau: declaredLevel(l) })),
       permis: person.licenses.map((l) => l.category),
       diplomes: person.declaredDiplomas.map((d) => d.label),
       activites_souhaitees: person.wishedActivities.map((a) => a.label),

@@ -59,7 +59,7 @@ export async function setDossierCookie(linkId: string): Promise<void> {
 }
 
 export const SESSION_EXPIRED_MESSAGE =
-  "Ta session a expiré ou ce lien n'est plus valable. Rouvre le lien reçu par e-mail, ou contacte l'unité locale.";
+  "Ta session a expiré ou ce lien n'est plus valable. Rouvre le lien de ton dossier, ou contacte l'unité locale.";
 
 /**
  * The active candidate of a Server Action, with the cookie renewed. Throws a
@@ -68,7 +68,7 @@ export const SESSION_EXPIRED_MESSAGE =
 export async function requireCandidate(db: Db): Promise<DossierSessionContext> {
   const session = await candidateSession(db);
   if (session.state === "submitted" || session.state === "signing") {
-    throw new DomainError("INVALID_DATA", "Ton dossier a déjà été envoyé : il ne se modifie plus.");
+    throw new DomainError("DOSSIER_SENT", "Ton dossier a déjà été envoyé : il ne se modifie plus.");
   }
   if (session.state === "none") {
     throw new DomainError("DOSSIER_SESSION_EXPIRED", SESSION_EXPIRED_MESSAGE);

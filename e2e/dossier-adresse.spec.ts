@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
-  createAndSendLink,
+  createLink,
   createCandidate,
   expectNoSeriousViolation,
   fictitious,
+  fillIdentity,
   next,
   phone,
   title,
@@ -35,7 +36,7 @@ test.describe("Adresses proposées (téléphone 390 px)", () => {
     const who = fictitious("Adresse");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    const url = await createAndSendLink(page);
+    const url = await createLink(page);
 
     const candidate = await phone(browser);
     const requests: string[] = [];
@@ -43,14 +44,10 @@ test.describe("Adresses proposées (téléphone 390 px)", () => {
       requests.push(r.url());
     });
     await candidate.page.goto(url);
-    await expect(title(candidate.page)).toHaveText("Accueil");
-    await next(candidate.page, "Identité");
-    await candidate.page.getByText("Madame", { exact: true }).click();
-    await candidate.page.locator("#dossier-identity-birthDate").fill("1990-05-04");
-    await candidate.page.locator("#dossier-identity-birthCity").fill("Versailles");
-    await candidate.page.locator("#dossier-identity-birthCountry").fill("France");
-    await candidate.page.locator("#dossier-identity-birthDepartment").fill("78");
-    await next(candidate.page, "Coordonnées");
+    await expect(title(candidate.page)).toHaveText(`Bonjour ${who.firstName}`);
+    await next(candidate.page, "Ton identité");
+    await fillIdentity(candidate.page, "1990-05-04");
+    await next(candidate.page, "Te joindre");
 
     const street = candidate.page.locator("#dossier-contact-street");
     await expect(street).toHaveAttribute("role", "combobox");

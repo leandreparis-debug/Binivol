@@ -82,6 +82,29 @@ describe("GDPR export of a person", () => {
     }
   });
 
+  it("the export says null for a level that nobody declared", async () => {
+    const { topaze } = actors;
+    if (!topaze) throw new Error("topaze");
+    const { id: personId } = await makePerson(db);
+    await db.personSkill.create({
+      data: { personId, label: "Cuisine", level: "BEGINNER", levelDeclared: false },
+    });
+    await db.personSkill.create({ data: { personId, label: "Dessin", level: "EXPERT" } });
+    await db.personLanguage.create({
+      data: { personId, label: "Anglais", level: "NOTIONS", levelDeclared: false },
+    });
+    const files = names((await gdprExport(db, null, topaze, personId)).zip);
+    const json = JSON.parse(files.get("donnees.json")?.toString("utf8") ?? "{}") as {
+      competences_declarees: { competences: { libelle: string }[]; langues: unknown[] };
+    };
+    const { competences, langues } = json.competences_declarees;
+    expect(competences.sort((a, b) => a.libelle.localeCompare(b.libelle))).toEqual([
+      { libelle: "Cuisine", niveau: null },
+      { libelle: "Dessin", niveau: "EXPERT" },
+    ]);
+    expect(langues).toEqual([{ langue: "Anglais", niveau: null }]);
+  });
+
   const PRIVATE_TASKS_NOTICE =
     "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne. Personne ne voit celles d'un compte désactivé : pour les vérifier, il faut d'abord réactiver ce compte.";
 

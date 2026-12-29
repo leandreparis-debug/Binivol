@@ -94,8 +94,8 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
       const links = await dossierLinksUnsigned(db, day, offset);
       return links.map((l) => ({
         personId: l.person.id,
-        title: `${name(l.person)} : dossier envoyé, non signé`,
-        body: `Lien envoyé le ${formatDate(l.createdAt)}.`,
+        title: `${name(l.person)} : dossier non signé`,
+        body: `Lien créé le ${formatDate(l.createdAt)}.`,
         href: `/benevoles/${l.person.ref}?onglet=integration`,
         dedupeKey: `${rule.key}:${l.id}`,
         topic: "integration" as const,

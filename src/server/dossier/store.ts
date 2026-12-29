@@ -1,8 +1,9 @@
 import type { DocumentKind, SubmissionStatus } from "@/generated/prisma/enums";
-import { formatDate } from "@/lib/dates";
+import { formatDate, toParisDay } from "@/lib/dates";
 import {
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
+  modernizeDraft,
   normalizeSubmission,
   submissionIssues,
   type DossierDraft,
@@ -18,6 +19,7 @@ import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { newStorageKey, StorageUnavailableError, type StorageService } from "../storage";
 import {
+  activitiesToday,
   buildComparison,
   EMERGENCY_KEYS,
   LIST_KEYS,
@@ -88,7 +90,7 @@ export async function loadDraft(db: DbOrTx, personId: string): Promise<DraftView
   return {
     submissionId: row.id,
     status: row.status,
-    data,
+    data: modernizeDraft(data),
     warnings,
     updatedAt: row.updatedAt,
     submittedAt: row.submittedAt,
@@ -133,6 +135,16 @@ export async function ensureDraft(
   return created.id;
 }
 
+/** The person's current dossier, whatever its state: the last one started. */
+export async function latestDossierId(db: DbOrTx, personId: string): Promise<string | null> {
+  const row = await db.dossierSubmission.findFirst({
+    where: { personId, status: { not: "VOID" } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  return row?.id ?? null;
+}
+
 /** The dossier sent and waiting for its signatures, for a person (null otherwise). */
 export async function submissionToSign(
   db: DbOrTx,
@@ -156,7 +168,7 @@ export async function saveDraft(
   return withAudit(db, actor, async (tx, audit) => {
     const before = await tx.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
     if (before.status !== "DRAFT") {
-      throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
+      throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
     }
     const after = await tx.dossierSubmission.update({
       where: { id: submissionId },
@@ -186,7 +198,7 @@ export async function addAttachment(
     select: { status: true },
   });
   if (draft?.status !== "DRAFT")
-    throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
+    throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
   // Even called without the form: only the kinds still accepted (no diploma copy, ADR-049).
   if (!(ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError("INVALID_DATA", "Ce type de pièce n'est plus accepté.");
@@ -259,14 +271,14 @@ export async function removeAttachment(
 export type SubmitOutcome = { ok: true; submittedAt: Date } | { ok: false; issues: DossierIssue[] };
 
 /**
- * Submits a draft: complete rules (minors on the submission day), normalised
- * data stored with its `schemaVersion`, attachments turned into documents of
- * the person, link marked used. All in one transaction; nothing written when
- * the dossier is incomplete.
+ * Submits a draft: old activity labels renamed, complete rules (minors on the
+ * submission day, in Paris), normalised data stored with its `schemaVersion`,
+ * attachments turned into documents of the person. All in one transaction;
+ * nothing written when the dossier is incomplete.
  */
 export async function submitDraft(
   db: DbOrTx,
-  input: { submissionId: string; day: Date; structure: string },
+  input: { submissionId: string; now: Date; structure: string },
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<SubmitOutcome> {
   return withAudit(db, actor, async (tx, audit) => {
@@ -275,17 +287,20 @@ export async function submitDraft(
       include: { attachments: { where: { archivedAt: null } } },
     });
     if (before.status !== "DRAFT") {
-      throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
+      throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
     }
-    const { data } = migrateDossierData(before.data, before.schemaVersion);
+    // Whatever the stored version: after a rollback, an old label can come back.
+    const data = modernizeDraft(migrateDossierData(before.data, before.schemaVersion).data);
+    // One instant for both: sent at midnight, the age is the one of the recorded day.
+    const submittedAt = input.now;
+    const day = toParisDay(submittedAt);
     const issues = submissionIssues(data, {
-      day: input.day,
+      day,
       attachmentKinds: before.attachments.map((a) => a.kind),
     });
     if (issues.length > 0) return { ok: false as const, issues };
 
-    const normalized = { ...normalizeSubmission(data), structure: input.structure };
-    const submittedAt = new Date();
+    const normalized = { ...normalizeSubmission(data, day), structure: input.structure };
     const after = await tx.dossierSubmission.update({
       where: { id: before.id },
       data: {
@@ -497,8 +512,9 @@ function isoToDay(value: string | undefined): Date | null {
  * Writes the chosen fields of the submitted dossier into the person's page,
  * in **one audited transaction**: identity and contact (`persons`), birth and
  * address (`person_sensitive`), the first person to notify, and the lists
- * (new items added, nothing removed). The declared NIVOL and CRF e-mail are
- * never written (step 9). The caller authorised `dossier.manage`.
+ * (new items added, a missing level completed, nothing removed). The declared
+ * NIVOL and CRF e-mail are never written (step 9). The caller authorised
+ * `dossier.manage`.
  */
 export async function applyDossier(
   db: DbOrTx,
@@ -647,10 +663,30 @@ export async function applyDossier(
         where: { personId: input.personId, archivedAt: null },
       });
       for (const s of p.skills ?? []) {
-        if (existing.some((x) => same(x.label, s.label))) continue;
+        const known = existing.filter((x) => same(x.label, s.label));
+        const [undeclared] = known;
+        // A level is completed, never replaced.
+        if (s.level && undeclared && known.every((x) => !x.levelDeclared)) {
+          const after = await tx.personSkill.update({
+            where: { id: undeclared.id },
+            data: { level: s.level, levelDeclared: true, updatedById: actor.userId },
+          });
+          audit.updated("PersonSkill", undeclared.id, undeclared, after);
+          existing.push(after);
+          written += 1;
+        }
+        if (known.length > 0) continue;
         const row = await tx.personSkill.create({
-          data: { personId: input.personId, label: s.label, level: s.level ?? "BEGINNER", ...who },
+          data: {
+            personId: input.personId,
+            label: s.label,
+            // The column is compulsory: a default is stored, marked as not declared.
+            level: s.level ?? "BEGINNER",
+            levelDeclared: s.level !== undefined,
+            ...who,
+          },
         });
+        existing.push(row);
         audit.created("PersonSkill", row.id, row);
         written += 1;
       }
@@ -660,10 +696,29 @@ export async function applyDossier(
         where: { personId: input.personId, archivedAt: null },
       });
       for (const l of p.languages ?? []) {
-        if (existing.some((x) => same(x.label, l.label))) continue;
+        const known = existing.filter((x) => same(x.label, l.label));
+        const [undeclared] = known;
+        // A level is completed, never replaced.
+        if (l.level && undeclared && known.every((x) => !x.levelDeclared)) {
+          const after = await tx.personLanguage.update({
+            where: { id: undeclared.id },
+            data: { level: l.level, levelDeclared: true, updatedById: actor.userId },
+          });
+          audit.updated("PersonLanguage", undeclared.id, undeclared, after);
+          existing.push(after);
+          written += 1;
+        }
+        if (known.length > 0) continue;
         const row = await tx.personLanguage.create({
-          data: { personId: input.personId, label: l.label, level: l.level ?? "NOTIONS", ...who },
+          data: {
+            personId: input.personId,
+            label: l.label,
+            level: l.level ?? "NOTIONS",
+            levelDeclared: l.level !== undefined,
+            ...who,
+          },
         });
+        existing.push(row);
         audit.created("PersonLanguage", row.id, row);
         written += 1;
       }
@@ -718,10 +773,12 @@ export async function applyDossier(
         where: { personId: input.personId },
       });
       for (const label of data.crf?.activities ?? []) {
-        if (existing.some((x) => same(x.label, label))) continue;
+        const [today = label] = activitiesToday([label]);
+        if (activitiesToday(existing.map((x) => x.label)).some((x) => same(x, today))) continue;
         const row = await tx.personWishedActivity.create({
           data: { personId: input.personId, label, ...who },
         });
+        existing.push(row);
         audit.created("PersonWishedActivity", row.id, row);
         written += 1;
       }

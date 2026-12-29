@@ -1,10 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Browser, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, loginAs } from "./helpers";
+import { expectNoHorizontalScroll } from "./helpers";
 
 /*
- * Shared steps of the online dossier tests (steps 7 and 8): candidate,
- * link, e-mail read in /admin/courriels, the phone, the form.
+ * Shared steps of the online dossier tests: candidate, link, the phone, the form, the signature.
  */
 
 export async function expectNoSeriousViolation(page: Page) {
@@ -46,29 +45,17 @@ export async function createCandidate(
   return /\/benevoles\/(P-\d+)/.exec(page.url())?.[1] ?? "";
 }
 
-/** Creates a link from the Intégration tab, e-mails it, returns the link shown once. */
-export async function createAndSendLink(page: Page): Promise<string> {
+/** Creates a link from the Intégration tab, returns it: shown once, and copied (no e-mail leaves here). */
+export async function createLink(page: Page): Promise<string> {
   await page.getByRole("button", { name: /Créer un (nouveau )?lien/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Créer le lien" }).click();
   const url = await dialog.locator("#dossier-link-url").inputValue();
   expect(url).toMatch(/\/dossier\/ouvrir#[A-Za-z0-9_-]{43}$/);
-  await dialog.getByRole("button", { name: "Envoyer par e-mail" }).click();
-  await expect(dialog.getByText(/Lien envoyé à/)).toBeVisible();
+  await expect(dialog.getByText(/copie le lien et transmets-le/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Envoyer par e-mail" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   return url;
-}
-
-/** TOPAZE reads the link of the latest e-mail sent to `email` (log driver). */
-export async function linkFromMailLog(browser: Browser, email: string): Promise<string> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await loginAs(page, "topaze");
-  await page.goto("/admin/courriels");
-  const mail = page.getByRole("listitem").filter({ hasText: email }).first();
-  const href = await mail.getByTestId("mail-link").getAttribute("href");
-  await context.close();
-  return href ?? "";
 }
 
 export async function phone(browser: Browser) {
@@ -84,55 +71,186 @@ export async function phone(browser: Browser) {
 
 export const title = (page: Page) => page.getByTestId("dossier-step-title");
 
-/** Picks a pill radio (the input is visually hidden: its label is clicked). */
+/** Picks a pill (the input is visually hidden: its label is clicked). */
 export async function choose(page: Page, id: string) {
   await page.locator(`label:has(#${id})`).click();
 }
 
-export async function next(page: Page, expected: string) {
-  await page.getByRole("button", { name: /^(Commencer|Continuer|Reprendre)$/ }).click();
-  await expect(title(page)).toHaveText(expected);
-  await expectNoSeriousViolation(page);
+/** Birth date (AAAA-MM-JJ) of someone who turned `years` a month ago. */
+export function bornYearsAgo(years: number): string {
+  const day = new Date();
+  day.setUTCFullYear(day.getUTCFullYear() - years);
+  day.setUTCDate(day.getUTCDate() - 30);
+  return day.toISOString().slice(0, 10);
 }
 
-export async function fillAdultSteps(page: Page, birthDate: string) {
-  await next(page, "Identité");
-  // Fields at 16 px at least (no zoom on iOS), no horizontal scroll.
-  const controls = page.locator("main input:not([type=radio]), main select");
-  for (let i = 0; i < (await controls.count()); i += 1) {
-    const size = await controls.nth(i).evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-    expect(size).toBeGreaterThanOrEqual(16);
-  }
+const FORWARD = /^(Commencer|Continuer|Reprendre|Relire|Relire et envoyer)$/;
+
+/** Checks shared by every screen of the form: axe, 16 px fields (no zoom on iOS), no sideways scroll. */
+async function expectCleanStep(page: Page) {
+  await expectNoSeriousViolation(page);
+  const sizes = await page
+    .locator("main input:not([type=radio], [type=checkbox], [type=file]), main select")
+    .evaluateAll((all) => all.map((e) => parseFloat(getComputedStyle(e).fontSize)));
+  expect(sizes.filter((size) => size < 16)).toEqual([]);
   await expectNoHorizontalScroll(page);
+}
+
+/** Leaves a complete step. */
+export async function next(page: Page, expected: string) {
+  await page.getByRole("button", { name: FORWARD }).click();
+  await expect(title(page)).toHaveText(expected);
+  await expectCleanStep(page);
+}
+
+/** Leaves an incomplete step: a first press shows what is missing, the second moves on. */
+export async function continueAnyway(page: Page, expected: string) {
+  const left = (await title(page).textContent()) ?? "";
+  await page.getByRole("button", { name: FORWARD }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Tu pourras y revenir." })).toBeVisible();
+  await expect(title(page)).toHaveText(left);
+  await expectCleanStep(page);
+  await page.getByRole("button", { name: "Continuer quand même" }).click();
+  await expect(title(page)).toHaveText(expected);
+  await expectCleanStep(page);
+}
+
+export async function expectSaved(page: Page) {
+  await expect(page.getByTestId("dossier-save-status")).toContainText("Enregistré à", {
+    timeout: 15_000,
+  });
+}
+
+export async function fillIdentity(page: Page, birthDate: string) {
   await page.getByText("Madame", { exact: true }).click();
   await page.locator("#dossier-identity-birthDate").fill(birthDate);
   await page.locator("#dossier-identity-birthCity").fill("Versailles");
   await page.locator("#dossier-identity-birthCountry").fill("France");
   await page.locator("#dossier-identity-birthDepartment").fill("78");
-  await next(page, "Coordonnées");
+}
+
+export async function fillContact(page: Page) {
   await page.locator("#dossier-contact-street").fill("1 rue des Exemples");
   await page.locator("#dossier-contact-postalCode").fill("78000");
   await page.locator("#dossier-contact-city").fill("Versailles");
   await page.locator("#dossier-contact-country").fill("France");
   await page.locator("#dossier-contact-phone").fill("06 39 98 00 01");
-  await next(page, "Croix-Rouge");
-  await choose(page, "dossier-crf-alreadyVolunteer-1");
-  await choose(page, "dossier-crf-hasNivol");
-  await page.locator("#dossier-crf-nivol").fill("00012345678A");
-  await choose(page, "dossier-crf-hasCrfEmail-1");
-  await page.getByText("Formation grand public").click();
-  await next(page, "Personne à prévenir");
+}
+
+export async function fillEmergency(page: Page) {
   await page.locator("#dossier-emergency-lastName").fill("Exemple");
   await page.locator("#dossier-emergency-firstName").fill("Dominique");
   await page.locator("#dossier-emergency-relationship").fill("Sœur");
   await page.locator("#dossier-emergency-phone1").fill("06 39 98 00 02");
-  await next(page, "Profil");
+}
+
+/** From the home to « Personne à prévenir », filled. */
+async function fillFirstSteps(page: Page, birthDate: string) {
+  await next(page, "Ton identité");
+  await fillIdentity(page, birthDate);
+  await next(page, "Te joindre");
+  await fillContact(page);
+  await next(page, "Personne à prévenir");
+  await fillEmergency(page);
+}
+
+export async function fillProfile(page: Page) {
+  await page.getByText("Formation du public", { exact: true }).click();
+  await choose(page, "dossier-crf-alreadyVolunteer");
+  await page.locator("#dossier-crf-nivol").fill("00012345678A");
   await page.locator("#dossier-profile-profession").fill("Comptable");
   await page.getByRole("button", { name: "Ajouter une compétence" }).click();
   await page.locator("#dossier-skill-0").fill("Informatique");
-  await page.locator("#dossier-skill-0-level").selectOption("CONFIRMED");
-  await page.getByText("Permis B", { exact: true }).click();
-  await expect(page.getByTestId("dossier-save-status")).toContainText("Enregistré", {
-    timeout: 15_000,
+  await page.getByText("B", { exact: true }).click();
+  await expectSaved(page);
+}
+
+/** The four steps of an adult: ends on « Ton profil », filled. */
+export async function fillAdultSteps(page: Page, birthDate: string) {
+  await fillFirstSteps(page, birthDate);
+  await next(page, "Ton profil");
+  await fillProfile(page);
+}
+
+/** The five steps of a minor, without the authorisation: ends on « Ton parent ou tuteur », filled. */
+export async function fillMinorSteps(
+  page: Page,
+  birthDate: string,
+  parent: { lastName: string; email: string },
+) {
+  await fillFirstSteps(page, birthDate);
+  await next(page, "Ton parent ou tuteur");
+  await expect(page.getByText("Étape 4 sur 5").first()).toBeVisible();
+  await page.getByText("Mère", { exact: true }).click();
+  await page.locator("#dossier-guardian-firstName").fill("Dominique");
+  await page.locator("#dossier-guardian-lastName").fill(parent.lastName);
+  await page.locator("#dossier-guardian-phone").fill("06 39 98 00 03");
+  await page.locator("#dossier-guardian-email").fill(parent.email);
+}
+
+export async function addAuthorisation(page: Page) {
+  await page.locator("#dossier-file-PARENTAL_AUTH").setInputFiles({
+    name: "autorisation-fictive.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n% Fictif\n%%EOF\n"),
   });
+  await expect(
+    page.getByRole("button", { name: "Retirer autorisation-fictive.pdf" }),
+  ).toBeVisible();
+}
+
+/** From the review: the information read, the dossier sent, the signature screens open. */
+export async function sendDossier(page: Page) {
+  await page.getByText(/J'ai lu l'information/).click();
+  await page.getByRole("button", { name: "Envoyer mon dossier" }).click();
+  await expect(signingTitle(page)).toHaveText("Signe tes trois documents");
+}
+
+export const signingTitle = (page: Page) => page.getByTestId("signing-title");
+
+export async function drawSignature(page: Page) {
+  const canvas = page.getByTestId("signature-canvas");
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("canvas");
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 0; i <= 40; i += 1) {
+    await page.mouse.move(
+      box.x + 20 + (i * (box.width - 40)) / 40,
+      box.y + box.height / 2 + Math.sin(i / 3) * (box.height / 5),
+    );
+  }
+  await page.mouse.up();
+}
+
+/**
+ * One signer: trace (or typed name), confirmation, « Signer ». No code. On
+ * site, « Signer » waits for the identity checked by the responsible.
+ */
+export async function sign(page: Page, options: { typedName?: string; onSite?: boolean } = {}) {
+  await page
+    .getByRole("button", {
+      name: /^(Commencer la signature|Signer en tant que parent ou tuteur)$/,
+    })
+    .click();
+  await expect(signingTitle(page)).toHaveText(/signature/i);
+  await expectNoSeriousViolation(page);
+  if (options.typedName) {
+    await page.getByRole("button", { name: "Écrire mon nom à la place" }).click();
+    await page.locator("#signature-typed").fill(options.typedName);
+  } else {
+    await drawSignature(page);
+  }
+  await page.getByTestId("signature-validate").click();
+  await expect(signingTitle(page)).toHaveText(options.onSite ? "Vérification" : "Confirmation");
+  await expect(page.locator("#signing-code")).toHaveCount(0);
+  const button = page.getByRole("button", { name: "Signer", exact: true });
+  if (options.onSite) {
+    await expect(page.locator("#signing-confirmed")).not.toBeChecked();
+    await expect(button).toBeDisabled();
+    await page.getByText(/J'ai vérifié l'identité de la personne/).click();
+  }
+  await expectNoSeriousViolation(page);
+  await button.click();
 }

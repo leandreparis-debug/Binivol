@@ -15,13 +15,14 @@ demande un nouveau lien à un autre responsable.
 2. **Faire avancer** : ouvre la fiche (clique sur son nom), onglet Intégration, et change d'étape
    (rencontre, engagement confirmé…). Une date de relance est proposée ; si elle est passée, la fiche affiche « En retard ».
 3. **Envoyer le dossier** : ouvre la fiche, onglet Intégration, « Créer un lien de dossier », puis
-   « Copier le lien » et transmets-le toi-même : il ne sera plus affiché. « Envoyer par e-mail » ne
-   marche que quand l'envoi d'e-mails est activé : si le bloc « Dossier » dit « Les e-mails ne partent
-   pas », rien n'arrive au candidat, même si l'écran affiche « Lien envoyé ». Le candidat remplit le
-   dossier sur son téléphone et le signe depuis le même lien (sans code).
-4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier. Si les
-   e-mails ne partent pas, télécharge les documents signés dans l'onglet Documents et transmets-les,
-   avec le règlement du bénévolat et le code de conduite (demande-les à la DLUS).
+   « Copier le lien » et transmets-le toi-même : il ne sera plus affiché. Le bouton « Envoyer par
+   e-mail » n'est là que quand l'envoi d'e-mails est activé. Le candidat remplit le dossier sur son
+   téléphone et le signe depuis le même lien (sans code).
+4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier. Si
+   la page dit qu'aucun e-mail n'est parti, télécharge les documents et remets-les au bénévole : les
+   documents signés dans l'onglet Documents, le règlement du bénévolat et le code de conduite sur la
+   page de fin. Le bloc « Dossier » affiche alors « E-mail non envoyé ». Quand l'envoi est activé,
+   « Renvoyer l'e-mail » envoie les documents de tout dossier complet.
 5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son point à
    3 mois est planifié.
 6. **Points de suivi** : **Bénévoles**, onglet **Suivi**. Clique sur la personne, puis « Compléter

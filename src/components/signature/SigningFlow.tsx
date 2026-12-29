@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
-import { CircleCheck, FileText, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { CircleCheck, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { ActionResult } from "@/server/actions/defineAction";
 import type { SigningState } from "@/server/dossier/signing";
+import { DocumentLink, EnclosureLinks } from "./DocumentLink";
 import { SignaturePad, type SignatureValue } from "./SignaturePad";
 
 export interface SigningActions {
@@ -18,7 +20,7 @@ export interface SigningActions {
 export interface SigningFlowProps {
   initial: SigningState;
   actions: SigningActions;
-  /** Base address of the previews: `<base><dossier|charte|aptitude>`. */
+  /** Base address of the documents: `<base><dossier|charte|aptitude|reglement|conduite>`. */
   previewBase: string;
   /** On-site mode: the person, the responsible who may check the identity, the way back. */
   onSite?: { personId: string; responsibleName: string; exitHref: string };
@@ -27,6 +29,8 @@ export interface SigningFlowProps {
 type Step = "overview" | "trace" | "confirm" | "done";
 const STEPS: Step[] = ["overview", "trace", "confirm", "done"];
 
+const LOST = "On ne sait pas si ta signature est enregistrée. Vérifie ta connexion et réessaie.";
+
 /**
  * Signature of the dossier after its submission: the documents (previews),
  * the trace, the confirmation (on site, the identity checked in person),
@@ -34,6 +38,7 @@ const STEPS: Step[] = ["overview", "trace", "confirm", "done"];
  * (ADR-072): the personal dossier link stands as the verification.
  */
 export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFlowProps) {
+  const router = useRouter();
   const [state, setState] = useState<SigningState>(initial);
   const [step, setStep] = useState<Step>(initial.next ? "overview" : "done");
   const [signature, setSignature] = useState<SignatureValue | null>(null);
@@ -52,6 +57,17 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     });
   };
 
+  // The page made again after « déjà enregistrée »: the answer was lost, not the signature.
+  const outdated = useRef(false);
+  useEffect(() => {
+    if (!outdated.current || initial.next === state.next) return;
+    outdated.current = false;
+    setState(initial);
+    setSignature(null);
+    setConfirmed(false);
+    go(initial.next ? "overview" : "done");
+  }, [initial, state.next]);
+
   const role = state.next;
   const parentTurn = role === "PARENT";
   const signer = state.nextSigner;
@@ -60,6 +76,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     if (!role || !signature) return;
     const form = new FormData();
     if (onSite) form.set("personId", onSite.personId);
+    form.set("submissionId", state.submissionId);
     form.set("role", role);
     form.set("confirmed", confirmed ? "1" : "0");
     form.set("kind", signature.kind);
@@ -67,11 +84,19 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     else form.set("typedName", signature.name);
     setMessage(null);
     start(async () => {
-      const result = await actions.sign(form);
+      const result = await actions.sign(form).catch(() => null);
+      if (!result) {
+        setMessage({ tone: "danger", text: LOST });
+        return;
+      }
       if (!result.ok) {
         // Back to the signature first: `go` clears the message.
         if (result.code === "SIGNATURE_INVALID") go("trace");
         setMessage({ tone: "danger", text: result.error });
+        if (result.code === "SIGNATURE_STATE") {
+          outdated.current = true;
+          router.refresh();
+        }
         return;
       }
       setState(result.data);
@@ -84,11 +109,16 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     });
   };
 
+  // The guardian's signature is placed on the charte only.
+  const accepted = parentTurn
+    ? `la ${state.documents.find((d) => d.key === "charte")?.label ?? "charte"}`
+    : `tes trois documents : ${new Intl.ListFormat("fr").format(state.documents.map((d) => d.label))}`;
+
   const titles: Record<Step, string> = {
-    overview: parentTurn ? "Au tour du représentant légal" : "Signature de ton dossier",
-    trace: parentTurn ? "Signature du représentant légal" : "Ta signature",
+    overview: parentTurn ? "Au tour du parent ou tuteur" : "Signe tes trois documents",
+    trace: parentTurn ? "Signature du parent ou tuteur" : "Ta signature",
     confirm: onSite ? "Vérification" : "Confirmation",
-    done: "C'est signé !",
+    done: "C'est signé, merci",
   };
 
   return (
@@ -122,36 +152,35 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
               )}
               <p className="text-body text-ink-2">
                 {parentTurn
-                  ? `${signer?.fullName ?? "Le représentant légal"} signe à son tour la charte${onSite ? ", après une vérification en présence" : ""}.`
-                  : "Ton dossier est envoyé. Il reste à le signer : tu traces ta signature, puis tu confirmes."}
+                  ? `${signer?.fullName ?? "Le parent ou tuteur"} lit les documents, puis signe la charte sur ${onSite ? "cet appareil, après la vérification de son identité" : "ce téléphone"}.`
+                  : "Ton dossier est envoyé. Une seule signature suffit pour les trois."}
               </p>
+              {!parentTurn && state.required.includes("PARENT") && (
+                <p className="text-body text-ink-2">
+                  Ton parent ou tuteur signera ensuite la charte.
+                </p>
+              )}
               <section aria-labelledby="signing-docs" className="flex flex-col gap-2">
                 <h3 id="signing-docs" className="text-body font-semibold text-ink">
-                  Les documents signés
+                  Les documents à signer
                 </h3>
                 <ul className="flex flex-col gap-2">
                   {state.documents.map((d) => (
                     <li key={d.key}>
-                      <a
+                      <DocumentLink
                         href={`${previewBase}${d.key}`}
-                        target="_blank"
-                        rel="noopener"
-                        className="flex min-h-11 items-center gap-2 rounded-inner bg-veil px-3 py-2 text-body text-ink focus-ring hover:bg-line"
-                      >
-                        <FileText className="size-5 shrink-0" aria-hidden="true" />
-                        <span className="flex flex-col">
-                          <span>{d.label}</span>
-                          <span className="text-small text-muted">Voir l&apos;aperçu (PDF)</span>
-                        </span>
-                      </a>
+                        label={d.label}
+                        hint="Voir l'aperçu (PDF)"
+                      />
                     </li>
                   ))}
                 </ul>
                 <p className="text-small text-muted">
-                  L&apos;aperçu montre les documents tels qu&apos;ils seront signés. Les versions
-                  finales seront envoyées par e-mail, avec le règlement et le code de conduite.
+                  L&apos;aperçu montre les documents tels qu&apos;ils seront signés. L&apos;unité
+                  locale te remettra les versions finales.
                 </p>
               </section>
+              <EnclosureLinks base={previewBase} />
               <Button
                 type="button"
                 size="lg"
@@ -160,7 +189,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
                   go("trace");
                 }}
               >
-                {parentTurn ? "Signer en tant que représentant légal" : "Commencer la signature"}
+                {parentTurn ? "Signer en tant que parent ou tuteur" : "Commencer la signature"}
               </Button>
             </>
           )}
@@ -209,8 +238,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
               ) : (
                 <p className="text-body text-ink-2">
                   En signant, tu confirmes être{" "}
-                  <strong className="text-ink">{signer.fullName}</strong> et accepter les documents
-                  ci-dessus.
+                  <strong className="text-ink">{signer.fullName}</strong> et accepter {accepted}.
                 </p>
               )}
               {message && (
@@ -251,10 +279,9 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
             <div className="flex flex-col items-start gap-4">
               <CircleCheck className="size-10 text-ink" aria-hidden="true" />
               <p className="text-body text-ink-2">
-                Merci ! Le dossier est signé. L&apos;unité locale va contresigner la charte, puis
-                les documents seront envoyés par e-mail, avec le règlement du bénévolat et le code
-                de conduite.
+                L&apos;unité locale relit et signe à son tour, puis te remet les documents signés.
               </p>
+              <EnclosureLinks base={previewBase} />
               {onSite && (
                 <Button asChild size="lg">
                   <Link href={onSite.exitHref}>Rendre l&apos;appareil au responsable</Link>

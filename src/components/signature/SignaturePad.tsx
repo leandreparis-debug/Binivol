@@ -135,7 +135,7 @@ export function SignaturePad({
       {mode === "draw" ? (
         <>
           <p id={hintId} className="text-small text-muted">
-            Trace ta signature dans le cadre, avec le doigt, un stylet ou la souris.
+            Signe dans le cadre avec le doigt, un stylet ou la souris.
           </p>
           <canvas
             ref={canvasRef}
@@ -195,7 +195,7 @@ export function SignaturePad({
                 setError(null);
               }}
             >
-              Signer en saisissant mon nom
+              Écrire mon nom à la place
             </Button>
           </div>
         </>
@@ -232,7 +232,7 @@ export function SignaturePad({
               setError(null);
             }}
           >
-            Tracer ma signature
+            Dessiner ma signature
           </Button>
         </>
       )}

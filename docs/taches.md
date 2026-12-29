@@ -46,8 +46,8 @@ La première exécution rattrape d'un coup ce qui est déjà dû. Regarde ces po
   après un import, TOPAZE peut en recevoir beaucoup. Pour l'éviter, désactive la règle dans
   **Administration**, **Alertes, rappels et e-mails**. En janvier s'ajoute un rappel de B3 par
   encadrant de mineurs non vérifié dans l'année.
-- **Les e-mails.** Avec `MAIL_DRIVER=log`, rien ne part, mais les relances et récapitulatifs sont notés
-  comme envoyés. Le jour où les e-mails partiront vraiment, **ces relances ne repartiront pas**. Si tu
+- **Les e-mails.** Avec `MAIL_DRIVER=log`, rien ne part : les relances et récapitulatifs sont consignés et
+  notés « Non envoyé ». Le jour où les e-mails partiront vraiment, **ces relances ne repartiront pas**. Si tu
   comptes passer bientôt en `smtp` (`docs/mail.md`), fais-le avant.
 - **La date.** Le 1er du mois, elle écrit aussi un récapitulatif par responsable.
 

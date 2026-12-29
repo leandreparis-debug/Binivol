@@ -10,7 +10,7 @@ import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { listOutboundMails } from "@/server/services/outboundMails";
 
-export const metadata: Metadata = { title: "E-mails envoyés" };
+export const metadata: Metadata = { title: "E-mails" };
 export const dynamic = "force-dynamic";
 
 /** Text with its http(s) links clickable. */
@@ -44,7 +44,7 @@ export default async function OutboundMailsPage() {
     <>
       <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
-        title="E-mails envoyés"
+        title="E-mails"
         subtitle="Les e-mails que Binivole aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."
       />
       {env.MAIL_DRIVER !== "log" ? (
@@ -57,7 +57,7 @@ export default async function OutboundMailsPage() {
         <EmptyState
           icon={<Mail />}
           title="Aucun e-mail"
-          description="Rien n'a encore été envoyé."
+          description="Rien n'est consigné pour le moment."
         />
       ) : (
         <ul className="flex flex-col gap-4">

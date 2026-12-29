@@ -181,8 +181,9 @@ export async function personReducedHeader(
 // ---------------------------------------------------------------------------
 
 export interface PersonOverview {
-  skills: { id: string; label: string; level: SkillLevel }[];
-  languages: { id: string; label: string; level: LanguageLevel }[];
+  /** `level` is null when nobody declared it, here and in `languages`. */
+  skills: { id: string; label: string; level: SkillLevel | null }[];
+  languages: { id: string; label: string; level: LanguageLevel | null }[];
   licenses: { id: string; category: string }[];
   annexes: {
     id: string;
@@ -193,6 +194,11 @@ export interface PersonOverview {
   }[];
   declaredDiplomas: string[];
   wishedActivities: string[];
+}
+
+/** The level of a skill or a language, or null when the stored one is only a default. */
+export function declaredLevel<L>(row: { level: L; levelDeclared: boolean }): L | null {
+  return row.levelDeclared ? row.level : null;
 }
 
 export async function personOverview(
@@ -209,12 +215,12 @@ export async function personOverview(
     db.personSkill.findMany({
       where: live,
       orderBy: { label: "asc" },
-      select: { id: true, label: true, level: true },
+      select: { id: true, label: true, level: true, levelDeclared: true },
     }),
     db.personLanguage.findMany({
       where: live,
       orderBy: { label: "asc" },
-      select: { id: true, label: true, level: true },
+      select: { id: true, label: true, level: true, levelDeclared: true },
     }),
     db.personLicense.findMany({
       where: live,
@@ -238,8 +244,8 @@ export async function personOverview(
     }),
   ]);
   return {
-    skills,
-    languages,
+    skills: skills.map((s) => ({ id: s.id, label: s.label, level: declaredLevel(s) })),
+    languages: languages.map((l) => ({ id: l.id, label: l.label, level: declaredLevel(l) })),
     licenses,
     annexes: annexes.map((a) => ({
       ...a,

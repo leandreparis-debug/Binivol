@@ -271,10 +271,122 @@ Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes et ne montrent aucune
   mission.
 
+## Passage au lot 10
+
+Pour une base déjà passée au lot 4. Le dossier du candidat passe à quatre étapes (ADR-077).
+
+Le lot 10 contient **une migration**, `20261230110000_undeclared_levels`. Elle ajoute une colonne à deux
+tables, avec une valeur par défaut. Elle ne réécrit aucune ligne et ne convertit aucun brouillon. Le script
+de déploiement l'applique pendant que l'ancienne version sert encore : celle-ci continue de fonctionner.
+
+Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres. Ouvre `psql` comme
+pour le lot 2.
+
+### Avant
+
+Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
+
+1. **Heure calme** (Léandre), tard le soir ou tôt le matin : un candidat peut être en train de remplir son
+   dossier. Préviens les responsables.
+2. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+   `binivol-app:avant-lot10`, pris sur le conteneur en service. Sans la copie de la base, celle des
+   documents et cette image, ne déploie pas.
+3. **Brouillons et liens actifs** (Léandre) :
+
+   ```sql
+   SELECT 'dossiers ' || status AS quoi, count(*) AS nombre
+     FROM dossier_submissions WHERE status IN ('DRAFT', 'SUBMITTED', 'SIGNED') GROUP BY status
+   UNION ALL
+   SELECT 'liens actifs ' || mode, count(*)
+     FROM dossier_links
+    WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > now() GROUP BY mode
+   UNION ALL
+   SELECT 'brouillons modifiés depuis une heure', count(*)
+     FROM dossier_submissions WHERE status = 'DRAFT' AND updated_at > now() - interval '1 hour';
+   ```
+
+   Si un brouillon a été modifié depuis une heure, attends. Note les nombres.
+
+4. **Écritures longues** (Léandre), au dernier moment : la requête du point 6 du lot 4. Le résultat attendu
+   est **0**. Sinon, attends.
+
+### Juste après le démarrage
+
+5. **Migration passée** (Léandre). Le résultat attendu est **1**. Sinon, ne corrige rien à la main dans la
+   base : suis « Si le script s'arrête en route » dans `docs/deploy.md`.
+
+   ```sql
+   SELECT count(*) AS migration_lot10_passee FROM _prisma_migrations
+   WHERE migration_name = '20261230110000_undeclared_levels'
+     AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+6. **Recompter** (Léandre), avec la requête du point 3. Les nombres sont les mêmes, sauf activité entre les
+   deux.
+7. **Pages déjà ouvertes** (tous). Une page de dossier ouverte pendant la mise en ligne n'enregistre plus :
+   **il faut la recharger**, ou rouvrir le lien. Le candidat retrouve son dernier enregistrement. Après trois
+   essais ratés, le formulaire lui conseille de copier ses dernières réponses et de recharger. Préviens
+   ceux qui sont en train de remplir leur dossier.
+8. **Un tour dans l'application** (DLUS). Ouvre la fiche d'une personne dont le dossier est complet, onglet
+   Intégration : le bloc « Dossier » s'affiche. N'invente pas de candidat d'essai : une fiche se purge, elle
+   ne s'efface pas d'un clic.
+9. **Dates d'envoi des documents** (Léandre), avec l'accord du DLUS et la sauvegarde du point 2. Seulement si
+   des dossiers ont été contresignés avec `MAIL_DRIVER=log` : leur date d'envoi correspond alors à un e-mail
+   consigné, pas envoyé. La commande se lance dans le service `migrate`. Sans option, elle **n'écrit rien**
+   et ne donne aucun nom :
+
+   ```bash
+   docker compose run --rm migrate pnpm dossier:mail-dates
+   ```
+
+   Lis les nombres, puis relance avec `--write` pour vider les dates :
+
+   ```bash
+   docker compose run --rm migrate pnpm dossier:mail-dates --write
+   ```
+
+   - Elle vide une date seulement si la base prouve qu'aucun e-mail du dossier n'est parti : autant
+     d'e-mails consignés, avec les mêmes fichiers signés (noms et tailles), que d'envois demandés.
+     « Sans preuve » : elle ne touche pas au dossier, qui affiche toujours « E-mail envoyé ». Elle donne
+     son identifiant interne, jamais de nom. Pour trouver la fiche, cette requête donne sa référence
+     (`P-…`), à ouvrir dans l'application :
+
+     ```sql
+     SELECT p.ref FROM dossier_submissions d JOIN persons p ON p.id = d.person_id
+     WHERE d.id = 'IDENTIFIANT';
+     ```
+
+   - Chaque date vidée est écrite dans le journal (auteur « CLI »), sans nom. La relancer ne change
+     plus rien.
+   - Ces dossiers affichent ensuite « E-mail non envoyé ». Tant que les e-mails ne partent pas,
+     remets les documents à la main. Une fois l'envoi activé, « Renvoyer l'e-mail » est proposé.
+
+À savoir :
+
+- **Dossier commencé avant** : il s'ouvre dans les nouvelles étapes, sans rien perdre. Les niveaux,
+  années et organismes déjà saisis ne sont plus affichés ni envoyés.
+- **Dossier envoyé ou signé avant** : inchangé. Ses PDF montrent ce qui a été signé.
+- **Retour en arrière** : remets l'image `binivol-app:avant-lot10` (`docs/deploy.md`, « Revenir en
+  arrière »), sans toucher à la base : les deux colonnes restent. Les pages de dossier ouvertes sont à
+  recharger, comme au point 7. Tant qu'il dure :
+  - un brouillon de la version 4 s'ouvre avec toutes ses réponses et l'avertissement « Une partie de
+    tes réponses précédentes… » ; l'ancien formulaire redemande les niveaux et les trois
+    « oui ou non » ;
+  - un dossier déjà envoyé peut toujours être signé et contresigné ;
+  - **ne pas utiliser « Reporter dans la fiche »** sur un dossier envoyé en version 4 : l'ancienne
+    version inventerait un niveau « Débutant » ou « Notions », et le noterait comme déclaré ;
+  - une compétence déjà reportée sans niveau s'affiche « Débutant » ou « Notions » jusqu'au retour
+    de la nouvelle version. Un niveau choisi pendant ce temps sur une telle ligne reste masqué
+    ensuite, jusqu'à ce que la ligne soit modifiée de nouveau.
+  - une contresignature faite avec `MAIL_DRIVER=log` note de nouveau une date d'envoi : refais le point 9
+    après le retour de la nouvelle version.
+- **Redéployer ensuite** : la migration ne repasse pas.
+- **Binitenue** ne change pas.
+
 ## Passage au lot 3
 
-Pour une base déjà passée au lot 4, qui reçoit les dates sans places et « À inscrire » (ADR-075). Le
-lot 3 vient après le lot 4, malgré son numéro.
+Pour une base déjà passée au lot 10, qui reçoit les dates sans places et « À inscrire » (ADR-075). Le
+lot 3 vient après les lots 4 et 10, malgré son numéro.
 
 Le lot 3 ne contient **aucune migration** et ne modifie aucune donnée au démarrage. « À inscrire » est
 calculé à l'affichage. Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres.
@@ -343,12 +455,14 @@ Ouvre `psql` comme pour le lot 2.
 
 À savoir :
 
-- **Retour en arrière** : remets l'image `binivol-app:avant-lot3` (`docs/deploy.md`, « Revenir en arrière »).
+- **Retour en arrière** : remets l'image `binivol-app:avant-lot3`, celle du lot 10 (`docs/deploy.md`, « Revenir en arrière »).
   Les données restent lisibles. L'ancienne version écrit de nouveau des textes dans le journal : au retour
   du lot 3, refais les points 4 et 5.
 - **Pendant un retour en arrière, des personnes ne sont dans aucune liste d'attente** : celles qui, avec le
   lot 3, ont échoué, étaient absentes ou ont eu leur date annulée, et qui n'ont pas de demande. Rien n'est
   perdu : elles reviennent dans « À inscrire » avec le lot 3.
-- **Revenir plus loin que le lot 4** : aucune purge et aucun export RGPD, comme l'explique « Passage au
+- **Revenir à une version d'avant le lot 10** : ne pas utiliser « Reporter dans la fiche » sur un dossier envoyé en
+  version 4, et lis « Retour en arrière » dans « Passage au lot 10 ».
+- **Revenir à une version d'avant le lot 4** : aucune purge et aucun export RGPD, comme l'explique « Passage au
   lot 4 ».
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes.

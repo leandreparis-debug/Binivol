@@ -1293,6 +1293,32 @@ qui était là, depuis un téléphone (spec, § 3 et § 8).
 pas : l'écran demande de n'y mettre aucun nom. Pas encore de statistiques, d'import de l'historique ni
 d'export CSV. `binivol_share` ne lit pas ces tables.
 
+## ADR-077 — Dossier en quatre étapes
+
+**Contexte.** Le dossier en ligne avait neuf étapes et bloquait à chacune. Il demandait des
+informations que l'UL n'utilise pas : niveaux, année et organisme des diplômes, trois questions sur
+le NIVOL et l'e-mail Croix-Rouge. Un candidat peut être en train de remplir le sien au moment du changement.
+
+**Décision.**
+
+- **Quatre étapes, cinq avant 18 ans**, les obligatoires d'abord. Rien ne bloque avant l'envoi, que
+  le serveur refuse tant qu'il manque une réponse obligatoire.
+- **Version 4 du JSON, même forme** : aucune clé ajoutée, renommée ni changée de type. La version
+  précédente de l'application peut la relire, donc un retour en arrière ne perd aucune section.
+- **Un dossier envoyé n'est jamais converti.** Ses PDF sont produits après la signature : changer
+  un libellé ou un niveau modifierait un document signé. Seuls les brouillons sont modernisés.
+- **Aucune règle sur un champ invisible.** Un ancien brouillon peut contenir une année fausse que
+  plus aucun écran ne montre : elle ne bloque pas, et n'est pas envoyée.
+- **Aucun niveau inventé.** `person_skills.level` et `person_languages.level` restent obligatoires,
+  car la version précédente ne sait pas lire une valeur vide. Une colonne `level_declared` (vrai
+  par défaut) dit si le niveau a été donné ; sinon, la fiche et l'export n'en montrent pas.
+- **À 16 et 17 ans**, l'autorisation parentale est proposée, pas exigée. Le parent ou tuteur de
+  tout mineur signe la charte.
+
+**Conséquences.** Dans le PDF « Dossier-Bénévole », les 21 cases de niveau restent vides, et
+jusqu'à 8 champs sur le NIVOL et l'e-mail (`docs/dossier.md`). La mise en ligne et le retour en
+arrière sont décrits dans `docs/mise-en-service.md`.
+
 ## ADR-078 — Production sur un VPS en Allemagne
 
 Remplace l'ADR-037 (Paris) et la phase de test de l'ADR-002. Les ADR-035, 036 et 042 ne concernent plus

@@ -17,6 +17,7 @@ import { accessLinkMail, dossierLinkMail } from "@/server/mail/templates";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { createCandidate } from "@/server/services/candidacies";
+import { personOverview } from "@/server/services/personProfile";
 import {
   createDossierLink,
   linkState,
@@ -256,7 +257,7 @@ describe("draft, submission and review", () => {
     await saveDraft(db, draft.submissionId, { identity: { firstName: "Lilou" } });
     const refused = await submitDraft(db, {
       submissionId: draft.submissionId,
-      day,
+      now: day,
       structure: "Unité locale de Versailles",
     });
     expect(refused.ok).toBe(false);
@@ -264,12 +265,12 @@ describe("draft, submission and review", () => {
     await saveDraft(db, draft.submissionId, completeDossier());
     const ok = await submitDraft(db, {
       submissionId: draft.submissionId,
-      day,
+      now: day,
       structure: "Unité locale de Versailles",
     });
     expect(ok.ok).toBe(true);
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
-    expect(row).toMatchObject({ status: "SUBMITTED", schemaVersion: 3 });
+    expect(row).toMatchObject({ status: "SUBMITTED", schemaVersion: 4 });
     expect(row.data).toMatchObject({
       crf: { nivol: "00099881111A" },
       contact: { phone: "0639981234" },
@@ -290,6 +291,95 @@ describe("draft, submission and review", () => {
     expect(JSON.stringify(audit)).not.toContain("Lilou");
   });
 
+  it("drops levels, year and issuer at sending, not before", async () => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const first = await loadDraft(db, c.personId);
+    if (!first) throw new Error("draft");
+    const profile = {
+      skills: [{ label: "Logistique", level: "EXPERT" }],
+      languages: [{ label: "Anglais", level: "FLUENT" }],
+      diplomas: [{ code: "PSC", label: "PSC", year: "21", issuer: "OTHER" }],
+    };
+    // As the previous version of the application left it.
+    await db.dossierSubmission.update({
+      where: { id: first.submissionId },
+      data: {
+        schemaVersion: 3,
+        data: {
+          ...completeDossier(),
+          crf: { activities: ["Formation grand public", "Formation du public", "Ancien choix"] },
+          profile,
+        },
+      },
+    });
+    const draft = await loadDraft(db, c.personId);
+    expect(draft?.warnings).toEqual([]);
+    expect(draft?.data.profile).toEqual(profile);
+    expect(draft?.data.crf?.activities).toEqual(["Formation du public", "Ancien choix"]);
+
+    const sent = await submitDraft(db, {
+      submissionId: first.submissionId,
+      now: day,
+      structure: "UL",
+    });
+    expect(sent.ok).toBe(true);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: first.submissionId } });
+    expect(row.schemaVersion).toBe(4);
+    expect(row.data).toMatchObject({
+      crf: { activities: ["Formation du public", "Ancien choix"] },
+      profile: {
+        skills: [{ label: "Logistique" }],
+        languages: [{ label: "Anglais" }],
+        diplomas: [{ code: "PSC", label: "PSC" }],
+      },
+    });
+    expect(JSON.stringify(row.data)).not.toMatch(/"(level|year|issuer|hasNivol|hasCrfEmail)"/);
+  });
+
+  it("converts an old label at sending whatever the stored version (after a rollback)", async () => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const draft = await loadDraft(db, c.personId);
+    if (!draft) throw new Error("draft");
+    await saveDraft(db, draft.submissionId, {
+      ...completeDossier(),
+      crf: { activities: ["Secourisme (postes de secours)"] },
+    });
+    await submitDraft(db, { submissionId: draft.submissionId, now: day, structure: "UL" });
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
+    expect(row.data).toMatchObject({ crf: { activities: ["Secourisme"] } });
+  });
+
+  it.each([
+    ["an adult", "1995-04-12", false],
+    ["a candidate who turns 18 on the day", "2008-11-06", false],
+    ["a minor", "2008-11-07", true],
+  ])("%s: the parent's details stay in the draft, sent only for a minor", async (_, born, kept) => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const draft = await loadDraft(db, c.personId);
+    if (!draft) throw new Error("draft");
+    const guardian = {
+      lastName: "Fictif",
+      firstName: "Dominique",
+      quality: "Mère",
+      phone: "0639980003",
+      email: "dominique.fictif@exemple.test",
+    };
+    await saveDraft(db, draft.submissionId, { ...completeDossier(born), guardian });
+    expect((await loadDraft(db, c.personId))?.data.guardian).toEqual(guardian);
+    const sent = await submitDraft(db, {
+      submissionId: draft.submissionId,
+      now: day,
+      structure: "UL",
+    });
+    expect(sent.ok).toBe(true);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
+    expect("guardian" in (row.data as object)).toBe(kept);
+    expect(JSON.stringify(row.data).includes("dominique.fictif")).toBe(kept);
+  });
+
   it("requires a parental authorisation before 16, and a legal guardian before 18", async () => {
     const c = await confirmedCandidate();
     await createDossierLink(db, who("diamant"), { personId: c.personId });
@@ -298,14 +388,14 @@ describe("draft, submission and review", () => {
     await saveDraft(db, draft.submissionId, completeDossier("2011-02-01")); // 15 years old
     const refused = await submitDraft(db, {
       submissionId: draft.submissionId,
-      day,
+      now: day,
       structure: "UL",
     });
     expect(refused.ok).toBe(false);
     if (!refused.ok) {
       expect(refused.issues.map((i) => `${i.step}:${i.field}`).sort()).toEqual(
         [
-          "pieces:PARENTAL_AUTH",
+          "representant:PARENTAL_AUTH",
           "representant:email",
           "representant:firstName",
           "representant:lastName",
@@ -331,11 +421,31 @@ describe("draft, submission and review", () => {
       fileName: "autorisation.pdf",
       bytes: PDF,
     });
-    const ok = await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    const ok = await submitDraft(db, {
+      submissionId: draft.submissionId,
+      now: day,
+      structure: "UL",
+    });
     expect(ok.ok).toBe(true);
     const docs = await db.document.findMany({ where: { personId: c.personId } });
     expect(docs.map((d) => d.kind)).toEqual(["PARENTAL_AUTH"]);
     expect(storage.files.size).toBe(1);
+  });
+
+  it("age and sending date come from one instant, around midnight in Paris", async () => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const draft = await loadDraft(db, c.personId);
+    if (!draft) throw new Error("draft");
+    // 18 years old on 6 November 2026, which starts at 23:00 UTC the day before.
+    await saveDraft(db, draft.submissionId, completeDossier("2008-11-06"));
+    const send = (now: string) =>
+      submitDraft(db, { submissionId: draft.submissionId, now: new Date(now), structure: "UL" });
+    expect(await send("2026-11-05T22:59:59.999Z")).toMatchObject({ ok: false });
+    const midnight = "2026-11-05T23:00:00.000Z";
+    expect(await send(midnight)).toEqual({ ok: true, submittedAt: new Date(midnight) });
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
+    expect(row.submittedAt).toEqual(new Date(midnight));
   });
 
   it("refuses a diploma copy, even called without the form (ADR-049)", async () => {
@@ -380,7 +490,7 @@ describe("draft, submission and review", () => {
     const draft = await loadDraft(db, c.personId);
     if (!draft) throw new Error("draft");
     await saveDraft(db, draft.submissionId, completeDossier());
-    await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    await submitDraft(db, { submissionId: draft.submissionId, now: day, structure: "UL" });
     const facts = await loadPersonFacts(db, c.personId);
     if (!facts) throw new Error("facts");
     const logs = await db.accessLog.count({ where: { personId: c.personId, context: "dossier" } });
@@ -446,6 +556,161 @@ describe("draft, submission and review", () => {
       where: { entity: { in: ["PersonSensitive", "EmergencyContact"] } },
     });
     expect(JSON.stringify(audit)).not.toContain("1 rue Fictive");
+  });
+
+  /** A dossier already sent, stored as is, then reported to the person's page. */
+  async function report(
+    personId: string,
+    schemaVersion: number,
+    parts: Pick<DossierDraft, "crf" | "profile">,
+    keys: Parameters<typeof applyDossier>[2]["keys"],
+  ) {
+    await createDossierLink(db, who("diamant"), { personId });
+    const draft = await loadDraft(db, personId);
+    if (!draft) throw new Error("draft");
+    const { submissionId } = draft;
+    const data = { ...completeDossier(), ...parts };
+    await db.dossierSubmission.update({
+      where: { id: submissionId },
+      data: { status: "SUBMITTED", submittedAt: day, schemaVersion, data },
+    });
+    const written = await applyDossier(db, who("diamant"), { personId, submissionId, keys });
+    // What the candidate sent is never rewritten.
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
+    expect(row).toMatchObject({ schemaVersion, data });
+    return written;
+  }
+
+  async function overviewOf(personId: string) {
+    const facts = await loadPersonFacts(db, personId);
+    if (!facts) throw new Error("facts");
+    return personOverview(db, who("diamant"), personId, facts, 60, day);
+  }
+
+  it("reports a skill without inventing a level", async () => {
+    const { personId } = await confirmedCandidate();
+    const profile = { skills: [{ label: "Cuisine" }], languages: [{ label: "Anglais" }] };
+    expect(await report(personId, 4, { profile }, ["skills", "languages"])).toBe(2);
+    expect(await db.personSkill.findFirstOrThrow({ where: { personId } })).toMatchObject({
+      label: "Cuisine",
+      levelDeclared: false,
+    });
+    const overview = await overviewOf(personId);
+    expect(overview.skills).toMatchObject([{ label: "Cuisine", level: null }]);
+    expect(overview.languages).toMatchObject([{ label: "Anglais", level: null }]);
+  });
+
+  it("keeps the level of an older dossier", async () => {
+    const { personId } = await confirmedCandidate();
+    const profile: DossierDraft["profile"] = {
+      skills: [{ label: "Cuisine", level: "BEGINNER" }, { label: "Dessin" }],
+      languages: [{ label: "Anglais", level: "NOTIONS" }],
+    };
+    expect(await report(personId, 3, { profile }, ["skills", "languages"])).toBe(3);
+    const overview = await overviewOf(personId);
+    expect(overview.skills).toMatchObject([
+      { label: "Cuisine", level: "BEGINNER" },
+      { label: "Dessin", level: null },
+    ]);
+    expect(overview.languages).toMatchObject([{ label: "Anglais", level: "NOTIONS" }]);
+  });
+
+  it("gives its level to an undeclared item, never over a declared one", async () => {
+    const { personId } = await confirmedCandidate();
+    const held = { personId, updatedById: null };
+    const skill = await db.personSkill.create({
+      data: { ...held, label: "Cuisine", level: "BEGINNER", levelDeclared: false },
+    });
+    await db.personSkill.create({ data: { ...held, label: "Dessin", level: "CONFIRMED" } });
+    const language = await db.personLanguage.create({
+      data: { ...held, label: "Anglais", level: "NOTIONS", levelDeclared: false },
+    });
+    await db.personLanguage.create({ data: { ...held, label: "Arabe", level: "BILINGUAL" } });
+    const profile: DossierDraft["profile"] = {
+      skills: [
+        { label: "cuisine", level: "EXPERT" },
+        { label: "Dessin", level: "BEGINNER" },
+      ],
+      languages: [
+        { label: "Anglais", level: "NOTIONS" },
+        { label: "Arabe", level: "FLUENT" },
+      ],
+    };
+    expect(await report(personId, 3, { profile }, ["skills", "languages"])).toBe(2);
+    const overview = await overviewOf(personId);
+    expect(overview.skills).toEqual([
+      { id: skill.id, label: "Cuisine", level: "EXPERT" },
+      expect.objectContaining({ label: "Dessin", level: "CONFIRMED" }),
+    ]);
+    expect(overview.languages).toEqual([
+      { id: language.id, label: "Anglais", level: "NOTIONS" },
+      expect.objectContaining({ label: "Arabe", level: "BILINGUAL" }),
+    ]);
+    const audit = await db.auditLog.findMany({
+      where: { entityId: { in: [skill.id, language.id] }, field: "levelDeclared" },
+    });
+    expect(audit.map((a) => [a.entity, a.oldValue, a.newValue]).sort()).toEqual([
+      ["PersonLanguage", false, true],
+      ["PersonSkill", false, true],
+    ]);
+  });
+
+  it("reported twice, an item without a level is written once and stays undeclared", async () => {
+    const { personId } = await confirmedCandidate();
+    const profile = { skills: [{ label: "Cuisine" }], languages: [{ label: "Anglais" }] };
+    expect(await report(personId, 4, { profile }, ["skills", "languages"])).toBe(2);
+    const { id: submissionId } = await db.dossierSubmission.findFirstOrThrow({
+      where: { personId },
+    });
+    expect(
+      await applyDossier(db, who("diamant"), {
+        personId,
+        submissionId,
+        keys: ["skills", "languages"],
+      }),
+    ).toBe(0);
+    const where = { personId };
+    expect(await db.personSkill.findMany({ where })).toMatchObject([{ levelDeclared: false }]);
+    expect(await db.personLanguage.findMany({ where })).toMatchObject([{ levelDeclared: false }]);
+  });
+
+  it("an item typed twice in the dossier is written once", async () => {
+    const { personId } = await confirmedCandidate();
+    const profile = {
+      skills: [{ label: "Cuisine" }, { label: " cuisine" }],
+      languages: [{ label: "Anglais" }, { label: "Anglais" }],
+    };
+    expect(await report(personId, 4, { profile }, ["skills", "languages"])).toBe(2);
+    expect(await db.personSkill.count({ where: { personId } })).toBe(1);
+    expect(await db.personLanguage.count({ where: { personId } })).toBe(1);
+  });
+
+  it.each([
+    ["Secourisme (postes de secours)", "Secourisme"],
+    ["Urgence et réponse aux crises", "Urgence et crises"],
+    ["Formation grand public", "Formation du public"],
+    ["Communication et vie associative", "Communication"],
+  ])("« %s » and « %s » are one activity: the page keeps the one it has", async (old, current) => {
+    for (const [held, sent] of [
+      [old, current],
+      [current, old],
+    ] as const) {
+      const { personId } = await confirmedCandidate();
+      const kept = await db.personWishedActivity.create({ data: { personId, label: held } });
+      const crf = { activities: [sent, "Logistique"] };
+      expect(await report(personId, 3, { crf }, ["activities"])).toBe(1);
+      const rows = await db.personWishedActivity.findMany({ where: { personId } });
+      expect(rows.map((r) => r.label).sort()).toEqual([held, "Logistique"].sort());
+      expect(rows).toContainEqual(kept);
+    }
+  });
+
+  it("adds an activity once when the dossier holds both labels, as it was sent", async () => {
+    const { personId } = await confirmedCandidate();
+    const crf = { activities: ["Formation grand public", "Formation du public"] };
+    expect(await report(personId, 3, { crf }, ["activities"])).toBe(1);
+    const rows = await db.personWishedActivity.findMany({ where: { personId } });
+    expect(rows.map((r) => r.label)).toEqual(["Formation grand public"]);
   });
 
   it("on-site mode uses an ON_SITE link that can never be opened remotely", async () => {

@@ -38,6 +38,8 @@ export interface FieldProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "
   hint?: string;
   /** Error message; when set the control gets `aria-invalid` and is described by it. */
   error?: string;
+  /** The error is only described, not announced: the form announces a summary. */
+  quietError?: boolean;
   required?: boolean;
   /** Id of the control; generated when omitted. */
   htmlFor?: string;
@@ -52,6 +54,7 @@ export function Field({
   label,
   hint,
   error,
+  quietError = false,
   required = false,
   htmlFor,
   className,
@@ -78,7 +81,7 @@ export function Field({
           </p>
         )}
         {error && (
-          <p id={errorId} className={fieldErrorClasses} role="alert">
+          <p id={errorId} className={fieldErrorClasses} role={quietError ? undefined : "alert"}>
             {error}
           </p>
         )}

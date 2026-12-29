@@ -6,13 +6,16 @@ import { dossierDraftSchema } from "./dossierSchema";
  * fixed choices of the form. Client-safe.
  */
 
-/** « Activités souhaitées » of the Fiche de renseignements (4 at most). To confirm with the UL. */
+/**
+ * « Activités souhaitées » of the Fiche de renseignements (4 at most). A label
+ * renamed here is also mapped in `modernizeDraft`.
+ */
 export const ACTIVITY_OPTIONS = [
-  "Secourisme (postes de secours)",
-  "Urgence et réponse aux crises",
-  "Formation grand public",
+  "Secourisme",
+  "Urgence et crises",
+  "Formation du public",
   "Logistique",
-  "Communication et vie associative",
+  "Communication",
 ] as const;
 
 /** Driving licence categories (the licence itself is never asked). */
@@ -49,8 +52,11 @@ export type DossierAttachmentKind = (typeof DOSSIER_ATTACHMENT_KINDS)[number];
 
 const id = z.string().min(1).max(40);
 
-/** On-site actions name the person; public actions take it from the cookie. */
-const scope = { personId: id.optional() };
+/**
+ * On-site actions name the person; public actions take it from the cookie.
+ * Both name the dossier shown: a write never lands in another one.
+ */
+const scope = { personId: id.optional(), submissionId: id };
 
 export const saveDossierInput = z.object({ ...scope, data: dossierDraftSchema });
 export const removeAttachmentInput = z.object({ ...scope, attachmentId: id });
@@ -66,6 +72,7 @@ export const attachmentFormInput = z.instanceof(FormData).transform((form, ctx) 
   const personId = form.get("personId");
   const parsed = attachmentFields.safeParse({
     personId: typeof personId === "string" && personId !== "" ? personId : undefined,
+    submissionId: form.get("submissionId"),
     kind: form.get("kind"),
     file: form.get("file"),
   });

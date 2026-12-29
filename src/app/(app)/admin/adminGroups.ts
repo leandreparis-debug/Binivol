@@ -93,7 +93,7 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = [
       },
       {
         href: "/admin/courriels",
-        label: "E-mails envoyés",
+        label: "E-mails",
         icon: Mail,
         access: "mail.log.read",
         logDriverOnly: true,

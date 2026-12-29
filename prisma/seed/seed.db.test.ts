@@ -271,10 +271,10 @@ describe("seed", () => {
       include: { attachments: true, person: { select: { status: true } } },
     });
     expect(subs.map((s) => [s.id, s.status, s.schemaVersion])).toEqual([
-      ["seed_sub_adult", "SIGNED", 3],
-      ["seed_sub_draft", "DRAFT", 3],
-      ["seed_sub_minor", "SUBMITTED", 3],
-      ["seed_sub_signed", "COMPLETE", 3],
+      ["seed_sub_adult", "SIGNED", 4],
+      ["seed_sub_draft", "DRAFT", 4],
+      ["seed_sub_minor", "SUBMITTED", 4],
+      ["seed_sub_signed", "COMPLETE", 4],
     ]);
     for (const s of subs.filter((x) => x.status !== "DRAFT")) {
       const data = migrateDossierData(s.data, s.schemaVersion).data;

@@ -28,6 +28,7 @@ import {
   updatePersonIdentity,
 } from "@/server/services/personWrites";
 import { timelineOf } from "@/server/timeline";
+import { makePerson } from "@/test/db/factories";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -484,6 +485,36 @@ describe("identity, NIVOL and lists", () => {
     await expect(
       archivePersonListItem(db, who("topaze"), { personId: person.id, list: "skill", id: "nope" }),
     ).rejects.toThrow(/introuvable/);
+  });
+
+  it("editing the item declares its level", async () => {
+    const { id: personId } = await makePerson(db);
+    const undeclared = { personId, levelDeclared: false };
+    const skill = await db.personSkill.create({
+      data: { ...undeclared, label: "Cuisine", level: "BEGINNER" },
+    });
+    const language = await db.personLanguage.create({
+      data: { ...undeclared, label: "Anglais", level: "NOTIONS" },
+    });
+    const levels = async () => {
+      const o = await personOverview(db, who("topaze"), personId, await facts(personId), 60, day);
+      return [...o.skills, ...o.languages].map((x) => x.level);
+    };
+    expect(await levels()).toEqual([null, null]);
+
+    // The very level stored by default: chosen this time, so it is shown.
+    for (const input of [
+      { list: "skill", personId, id: skill.id, label: "Cuisine", level: "BEGINNER" },
+      { list: "language", personId, id: language.id, label: "Anglais", level: "NOTIONS" },
+    ]) {
+      await savePersonListItem(db, who("topaze"), personListItemSchema.parse(input));
+    }
+    expect(await levels()).toEqual(["BEGINNER", "NOTIONS"]);
+    expect(
+      await db.auditLog.count({
+        where: { entityId: { in: [skill.id, language.id] }, field: "levelDeclared" },
+      }),
+    ).toBe(2);
   });
 });
 

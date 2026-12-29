@@ -59,7 +59,7 @@ Les rappels du matin et les e-mails ne partent que si le serveur est réglé pou
   encore exécutée », aucun rappel n'arrive dans la cloche. Sinon, regarde la date de la dernière
   exécution : si elle n'est pas d'aujourd'hui ou d'hier, les rappels se sont arrêtés. Sers-toi alors de **Alertes**
   (dans **Aujourd'hui**) et de **Suivi** (dans **Bénévoles**), qui sont toujours à jour.
-- **Les e-mails** : si la ligne « E-mails envoyés » existe dans **Administration**, aucun e-mail ne
+- **Les e-mails** : si la ligne « E-mails » existe dans **Administration**, aucun e-mail ne
   part. Les messages y sont seulement gardés. Transmets toi-même les liens et les documents.
 
 ## Qui contacter

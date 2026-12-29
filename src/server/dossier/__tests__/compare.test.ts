@@ -67,6 +67,26 @@ describe("dossier review table", () => {
     expect(row("languages")).toMatchObject({ current: "Anglais", proposed: "Anglais (Courant)" });
   });
 
+  it("the old and the new label of an activity are not a difference", () => {
+    const activities = (held: string[], sent: string[]) => {
+      const now = current();
+      now.lists.activities = held;
+      return buildComparison({ crf: { activities: sent } }, now).find(
+        (r) => r.key === "activities",
+      );
+    };
+    // Each side is still shown as it was written.
+    expect(activities(["Formation grand public"], ["Formation du public"])).toMatchObject({
+      current: "Formation grand public",
+      proposed: "Formation du public",
+      differs: false,
+    });
+    expect(activities(["Secourisme"], ["Secourisme (postes de secours)"])?.differs).toBe(false);
+    expect(
+      activities(["Formation grand public"], ["Formation du public", "Logistique"])?.differs,
+    ).toBe(true);
+  });
+
   it("does not offer a field the dossier leaves empty", () => {
     expect(row("street")).toMatchObject({ proposed: null, reportable: false, differs: false });
   });

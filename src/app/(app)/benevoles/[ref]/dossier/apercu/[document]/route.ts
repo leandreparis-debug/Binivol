@@ -1,22 +1,30 @@
 import { getActor } from "@/server/auth/actor";
 import { getDb } from "@/server/db";
-import { previewDocument, signatureStatus } from "@/server/dossier/signing";
+import {
+  enclosureDocument,
+  isEnclosureKey,
+  isTemplateKey,
+  previewDocument,
+  signatureStatus,
+} from "@/server/dossier/signing";
 import { DomainError } from "@/server/errors";
-import { TEMPLATES, type TemplateKey } from "@/server/pdf/templates";
 import { can } from "@/server/policy/can";
 import { lookupPerson } from "@/server/services/personProfile";
 
 /**
  * Preview of a document of the person's sent dossier (`dossier.manage`):
  * generated on the fly, marked « Aperçu », never stored. Used on site and
- * before the countersignature.
+ * before the countersignature. Also the règlement and the code de conduite,
+ * as they are.
  */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ ref: string; document: string }> },
 ): Promise<Response> {
   const { ref, document } = await params;
-  if (!(document in TEMPLATES)) return new Response("Document inconnu.", { status: 404 });
+  const enclosure = isEnclosureKey(document);
+  if (!enclosure && !isTemplateKey(document))
+    return new Response("Document inconnu.", { status: 404 });
   const actor = await getActor();
   if (!actor) return new Response("Session expirée.", { status: 401 });
   const lookup = await lookupPerson(getDb(), actor, ref);
@@ -30,7 +38,9 @@ export async function GET(
   const status = await signatureStatus(getDb(), lookup.personId);
   if (!status) return new Response("Aucun dossier envoyé.", { status: 404 });
   try {
-    const preview = await previewDocument(getDb(), status.submissionId, document as TemplateKey);
+    const preview = enclosure
+      ? await enclosureDocument(document)
+      : await previewDocument(getDb(), status.submissionId, document);
     return new Response(Buffer.from(preview.bytes), {
       headers: {
         "Content-Type": "application/pdf",

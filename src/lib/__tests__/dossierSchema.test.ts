@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { ACTIVITY_OPTIONS } from "@/lib/dossierForms";
 import {
+  declaredCrf,
   dossierAge,
   dossierDraftSchema,
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
+  modernizeDraft,
   normalizeSubmission,
+  numberedSteps,
+  stepState,
   submissionIssues,
   visibleSteps,
   type DossierDraft,
@@ -154,14 +160,58 @@ describe("submission rules", () => {
     ).toContain("crf.crfEmail");
   });
 
-  it("requires a level for each skill and language", () => {
+  it("sends without the Croix-Rouge answers", () => {
+    expect(fields(complete({ crf: {} }))).toEqual([]);
+    expect(fields(complete({ crf: undefined }))).toEqual([]);
+    // What is typed must be valid, even without the yes/no answer.
+    expect(fields(complete({ crf: { nivol: "123" } }))).toEqual(["crf.nivol"]);
+    expect(fields(complete({ crf: { crfEmail: "a@gmail.com" } }))).toEqual(["crf.crfEmail"]);
+    const blankNumber = complete({ crf: { hasNivol: true, nivol: " ", hasCrfEmail: true } });
+    expect(fields(blankNumber)).toEqual([]);
+    const crf = normalizeSubmission(blankNumber, day).crf;
+    expect(crf?.hasNivol).toBeUndefined();
+    expect(crf?.nivol).toBeUndefined();
+    expect(crf?.hasCrfEmail).toBeUndefined();
+  });
+
+  it("no hidden field blocks an old draft", () => {
+    const old = complete({
+      crf: { hasNivol: false, nivol: "123", hasCrfEmail: false, crfEmail: "a@gmail.com" },
+      profile: {
+        skills: [{ label: "Informatique" }],
+        languages: [{ label: "Anglais" }],
+        diplomas: [
+          { label: "BAFA", year: "21" },
+          { code: "PSC", label: "PSC", year: "2030" },
+        ],
+      },
+    });
+    expect(fields(old)).toEqual([]);
+  });
+
+  it("names the parent or guardian in the messages", () => {
+    const minor = complete({ identity: { ...complete().identity, birthDate: "2009-06-01" } });
+    const messages = (draft: DossierDraft) =>
+      submissionIssues(draft, { day, attachmentKinds: [] }).map((i) => i.message);
+    expect(messages(minor)).toEqual([
+      "Le nom de ton parent ou tuteur est obligatoire.",
+      "Le prénom de ton parent ou tuteur est obligatoire.",
+      "Le lien avec ton parent ou tuteur est obligatoire.",
+      "Le téléphone est obligatoire.",
+      "L'e-mail est obligatoire.",
+    ]);
     expect(
-      fields(
-        complete({
-          profile: { skills: [{ label: "Informatique" }], languages: [{ label: "Anglais" }] },
-        }),
-      ),
-    ).toEqual(["profile.skills.0.level", "profile.languages.0.level"]);
+      messages({
+        ...minor,
+        guardian: {
+          lastName: "Exemple",
+          firstName: "Dominique",
+          quality: "Mère",
+          phone: "0639980003",
+          email: "camille.exemple@exemple.test",
+        },
+      }),
+    ).toEqual(["Indique son e-mail, pas le tien."]);
   });
 
   it("asks a legal guardian under 18, and the parental authorisation under 16", () => {
@@ -184,6 +234,9 @@ describe("submission rules", () => {
     const fifteen = complete({ identity: { ...id, birthDate: "2011-09-01" }, guardian });
     expect(fields(fifteen)).toEqual(["attachments.PARENTAL_AUTH"]);
     expect(fields(fifteen, ["PARENTAL_AUTH"])).toEqual([]);
+    // From 16, the authorisation is an option, never compulsory.
+    const sixteen = complete({ identity: { ...id, birthDate: "2010-11-05" }, guardian });
+    expect(fields(sixteen)).toEqual([]);
   });
 });
 
@@ -194,9 +247,73 @@ describe("age and steps", () => {
     expect(dossierAge({}, day)).toBeNull();
   });
 
-  it("shows the « Représentant légal » step to minors only", () => {
+  it("shows the parent step to minors only", () => {
     expect(visibleSteps({}, day)).not.toContain("representant");
     expect(visibleSteps({ identity: { birthDate: "2011-01-01" } }, day)).toContain("representant");
+  });
+
+  it("numbers four steps for an adult, five under 18, four without a birth date", () => {
+    const four = ["identite", "coordonnees", "urgence", "profil"];
+    expect(numberedSteps({ identity: { birthDate: "1995-04-12" } }, day)).toEqual(four);
+    expect(numberedSteps({}, day)).toEqual(four);
+    expect(numberedSteps({ identity: { birthDate: "2008-11-06" } }, day)).toEqual([
+      "identite",
+      "coordonnees",
+      "urgence",
+      "representant",
+      "profil",
+    ]);
+  });
+
+  it("parental authorisation is asked in the parent step", () => {
+    const born = (birthDate: string) =>
+      submissionIssues({ identity: { birthDate } }, { day, attachmentKinds: [] }).filter(
+        (i) => i.section === "attachments",
+      );
+    expect(born("2011-11-04")).toEqual([
+      expect.objectContaining({
+        step: "representant",
+        message: "L'autorisation parentale est obligatoire avant 16 ans.",
+      }),
+    ]);
+    expect(born("2010-11-05")).toEqual([]);
+  });
+
+  it("says where each step stands", () => {
+    const at = (step: Parameters<typeof stepState>[0], draft: DossierDraft) =>
+      stepState(step, draft, submissionIssues(draft, { day, attachmentKinds: [] }));
+    expect(at("urgence", {}).state).toBe("empty");
+    expect(at("urgence", { emergency: { firstName: " " } }).state).toBe("empty");
+    expect(at("urgence", { emergency: { firstName: "Dominique", lastName: "Exemple" } })).toEqual({
+      state: "missing",
+      missing: 2,
+    });
+    expect(at("urgence", complete())).toEqual({ state: "done", missing: 0 });
+    // Optional step: an untouched row is not an answer, « Non » is one.
+    expect(at("profil", { profile: { skills: [{ label: "", level: "EXPERT" }] } })).toEqual({
+      state: "empty",
+      missing: 0,
+    });
+    expect(at("profil", { crf: { alreadyVolunteer: false } }).state).toBe("done");
+    expect(at("profil", { crf: { nivol: "123" } })).toEqual({ state: "missing", missing: 1 });
+  });
+});
+
+describe("the parent of a dossier sent", () => {
+  const parent = { lastName: "Exemple", firstName: "Dominique", email: "D@Exemple.test" };
+  const sent = (birthDate: string) =>
+    normalizeSubmission({ identity: { birthDate }, guardian: parent }, day);
+
+  it("is left out for an adult, from the day of the 18th birthday", () => {
+    expect(sent("1995-04-12")).not.toHaveProperty("guardian");
+    expect(sent("2008-11-05")).not.toHaveProperty("guardian");
+  });
+
+  it("is kept for a minor", () => {
+    expect(sent("2008-11-06").guardian).toMatchObject({
+      firstName: "Dominique",
+      email: "d@exemple.test",
+    });
   });
 });
 
@@ -251,7 +368,312 @@ describe("schema versions", () => {
   });
 });
 
+describe("modernizeDraft", () => {
+  const activities = (list: string[]) =>
+    modernizeDraft({ crf: { activities: list } }).crf?.activities;
+
+  it("maps the old activity labels to the ones offered today", () => {
+    const mapped = activities([
+      "Secourisme (postes de secours)",
+      "Urgence et réponse aux crises",
+      "Formation grand public",
+      "Communication et vie associative",
+    ]);
+    expect(mapped).toEqual([
+      "Secourisme",
+      "Urgence et crises",
+      "Formation du public",
+      "Communication",
+    ]);
+    for (const label of mapped ?? []) expect(ACTIVITY_OPTIONS).toContain(label);
+  });
+
+  it("merges an old label with its new one, and keeps an unknown label", () => {
+    expect(
+      activities(["Formation grand public", "Ancien choix", "Formation du public", "Logistique"]),
+    ).toEqual(["Formation du public", "Ancien choix", "Logistique"]);
+  });
+
+  it("changes nothing else, and gives the same result twice", () => {
+    const draft = complete({
+      crf: { hasNivol: false, nivol: "123", activities: ["Formation grand public"] },
+      profile: {
+        skills: [{ label: "Informatique", level: "EXPERT" }],
+        diplomas: [{ label: "BAFA", year: "2019", issuer: "OTHER" }],
+      },
+    });
+    const once = modernizeDraft(draft);
+    expect(once).toEqual({
+      ...draft,
+      crf: { hasNivol: false, nivol: "123", activities: ["Formation du public"] },
+    });
+    expect(modernizeDraft(once)).toEqual(once);
+    expect(draft.crf?.activities).toEqual(["Formation grand public"]);
+    expect(modernizeDraft({})).toEqual({});
+    expect(modernizeDraft({ crf: {} })).toEqual({ crf: {} });
+  });
+
+  it("is not part of reading: a sent dossier keeps its labels, levels and years", () => {
+    const sent = {
+      crf: { activities: ["Formation grand public"] },
+      profile: {
+        skills: [{ label: "Informatique", level: "EXPERT" }],
+        diplomas: [{ label: "BAFA", year: "2019", issuer: "OTHER" }],
+      },
+    };
+    for (const version of [3, DOSSIER_SCHEMA_VERSION]) {
+      expect(migrateDossierData(sent, version)).toEqual({ data: sent, warnings: [] });
+    }
+  });
+});
+
+describe("declaredCrf", () => {
+  it("gives what is typed, unless the answer is « Non »", () => {
+    expect(declaredCrf({})).toEqual({ nivol: "", crfEmail: "" });
+    expect(declaredCrf({ crf: { nivol: " 123 ", crfEmail: " A@croix-rouge.fr " } })).toEqual({
+      nivol: "123",
+      crfEmail: "A@croix-rouge.fr",
+    });
+    expect(
+      declaredCrf({
+        crf: { hasNivol: false, nivol: "123", hasCrfEmail: false, crfEmail: "a@croix-rouge.fr" },
+      }),
+    ).toEqual({ nivol: "", crfEmail: "" });
+  });
+});
+
+/**
+ * Frozen copy of the version 3 draft schema, strict: the previous version of
+ * the application must still read what this one writes (rollback). Never
+ * update it with the current schema.
+ */
+const v3Text = (max: number) => z.string().max(max);
+const v3Opt = (max: number) => v3Text(max).optional();
+const v3Civility = z.enum(["MME", "M"]).optional();
+const v3Diploma = z.strictObject({
+  code: z
+    .string()
+    .regex(/^[A-Z0-9_]{1,20}$/)
+    .optional(),
+  label: v3Text(60),
+  year: z.string().max(4).optional(),
+  issuer: z.enum(["CRF", "CIVIL_PROTECTION", "SDIS", "EMPLOYER", "OTHER"]).optional(),
+});
+const VERSION_3_SCHEMA = z.strictObject({
+  identity: z
+    .strictObject({
+      civility: v3Civility,
+      lastName: v3Opt(50),
+      birthName: v3Opt(50),
+      usageName: v3Opt(50),
+      firstName: v3Opt(50),
+      secondFirstName: v3Opt(50),
+      birthDate: v3Opt(10),
+      birthCity: v3Opt(60),
+      birthDepartment: v3Opt(60),
+      birthCountry: v3Opt(60),
+    })
+    .optional(),
+  contact: z
+    .strictObject({
+      street: v3Opt(100),
+      addressComplement: v3Opt(100),
+      postalCode: v3Opt(10),
+      city: v3Opt(60),
+      country: v3Opt(60),
+      phone: v3Opt(20),
+      email: v3Opt(120),
+      proPhone: v3Opt(20),
+      proEmail: v3Opt(120),
+    })
+    .optional(),
+  crf: z
+    .strictObject({
+      alreadyVolunteer: z.boolean().optional(),
+      hasNivol: z.boolean().optional(),
+      nivol: v3Opt(20),
+      hasCrfEmail: z.boolean().optional(),
+      crfEmail: v3Opt(120),
+      activities: z.array(v3Text(60)).max(4).optional(),
+    })
+    .optional(),
+  emergency: z
+    .strictObject({
+      civility: v3Civility,
+      lastName: v3Opt(50),
+      firstName: v3Opt(50),
+      relationship: v3Opt(40),
+      address: v3Opt(100),
+      postalCode: v3Opt(10),
+      city: v3Opt(60),
+      country: v3Opt(60),
+      phone1: v3Opt(20),
+      phone2: v3Opt(20),
+      email: v3Opt(120),
+    })
+    .optional(),
+  profile: z
+    .strictObject({
+      skills: z
+        .array(
+          z.strictObject({
+            label: v3Text(60),
+            level: z.enum(["BEGINNER", "CONFIRMED", "EXPERT"]).optional(),
+          }),
+        )
+        .max(4)
+        .optional(),
+      profession: v3Opt(60),
+      sector: v3Opt(60),
+      company: v3Opt(60),
+      languages: z
+        .array(
+          z.strictObject({
+            label: v3Text(60),
+            level: z.enum(["NOTIONS", "FLUENT", "BILINGUAL"]).optional(),
+          }),
+        )
+        .max(3)
+        .optional(),
+      diplomas: z.array(v3Diploma).max(5).optional(),
+      licenses: z.array(v3Text(10)).max(4).optional(),
+    })
+    .optional(),
+  guardian: z
+    .strictObject({
+      lastName: v3Opt(50),
+      firstName: v3Opt(50),
+      quality: v3Opt(40),
+      phone: v3Opt(20),
+      email: v3Opt(120),
+    })
+    .optional(),
+  consent: z.strictObject({ rgpd: z.boolean().optional() }).optional(),
+  structure: z.string().max(100).optional(),
+});
+
+describe("version 4 is readable by version 3", () => {
+  /** What the database gives back: JSON, so no key holding `undefined`. */
+  const stored = (draft: DossierDraft) => JSON.parse(JSON.stringify(draft)) as unknown;
+  const full = complete({
+    identity: {
+      ...complete().identity,
+      birthName: "Fictif",
+      usageName: "Exemple",
+      secondFirstName: "Lou",
+    },
+    contact: {
+      ...complete().contact,
+      addressComplement: "Bâtiment B",
+      proPhone: "0639980004",
+      proEmail: "pro@exemple.test",
+    },
+    crf: {
+      alreadyVolunteer: true,
+      hasNivol: true,
+      nivol: "00012345678A",
+      hasCrfEmail: true,
+      crfEmail: "camille@croix-rouge.fr",
+      activities: [...ACTIVITY_OPTIONS].slice(0, 4),
+    },
+    emergency: {
+      ...complete().emergency,
+      civility: "M",
+      address: "2 rue des Exemples",
+      postalCode: "78000",
+      city: "Versailles",
+      country: "France",
+      phone2: "0639980005",
+      email: "dominique@exemple.test",
+    },
+    profile: {
+      skills: [{ label: "Informatique" }, { label: "Cuisine" }],
+      languages: [{ label: "Anglais" }],
+      diplomas: [{ code: "PSC", label: "PSC" }, { label: "BAFA" }],
+      licenses: ["B"],
+      profession: "Comptable",
+      sector: "Services",
+      company: "Exemple SA",
+    },
+    guardian: {
+      lastName: "Exemple",
+      firstName: "Dominique",
+      quality: "Mère",
+      phone: "0639980003",
+      email: "parent@exemple.test",
+    },
+  });
+
+  it("is version 4", () => {
+    expect(DOSSIER_SCHEMA_VERSION).toBe(4);
+  });
+
+  it.each([
+    [
+      "a sent dossier of a minor",
+      normalizeSubmission(
+        { ...full, identity: { ...full.identity, birthDate: "2011-01-01" } },
+        day,
+      ),
+    ],
+    ["a sent dossier", { ...normalizeSubmission(full, day), structure: "UL" }],
+    [
+      "a sent dossier without the optional answers",
+      normalizeSubmission(complete({ crf: {} }), day),
+    ],
+    ["a draft", modernizeDraft(full)],
+    ["a draft just started", modernizeDraft({ identity: { firstName: "Camille" } })],
+  ])("%s", (_name, draft) => {
+    const json = stored(draft);
+    expect(VERSION_3_SCHEMA.parse(json)).toEqual(json);
+  });
+});
+
 describe("normalisation at submission", () => {
+  it("keeps labels and codes only: no level, year or issuer", () => {
+    const { profile } = normalizeSubmission(
+      complete({
+        profile: {
+          skills: [{ label: " Informatique ", level: "EXPERT" }, { label: " " }],
+          languages: [{ label: "Anglais", level: "FLUENT" }],
+          diplomas: [
+            { code: "PSC", label: "PSC", year: "2019", issuer: "OTHER" },
+            { label: "BAFA", year: "21" },
+          ],
+        },
+      }),
+      day,
+    );
+    expect(profile?.skills).toEqual([{ label: "Informatique" }]);
+    expect(profile?.languages).toEqual([{ label: "Anglais" }]);
+    expect(profile?.diplomas).toEqual([{ code: "PSC", label: "PSC" }, { label: "BAFA" }]);
+  });
+
+  it("answers « Oui » only with a declared NIVOL or e-mail, and keeps « Non »", () => {
+    const crf = (value: DossierDraft["crf"]) =>
+      normalizeSubmission(complete({ crf: value }), day).crf;
+    expect(crf({ nivol: "000 1234 5678 a", crfEmail: "A@Croix-Rouge.fr" })).toMatchObject({
+      hasNivol: true,
+      nivol: "00012345678A",
+      hasCrfEmail: true,
+      crfEmail: "a@croix-rouge.fr",
+    });
+    const no = crf({
+      hasNivol: false,
+      nivol: "00012345678A",
+      hasCrfEmail: false,
+      crfEmail: "a@croix-rouge.fr",
+    });
+    expect(no).toMatchObject({ hasNivol: false, hasCrfEmail: false });
+    expect(no?.nivol).toBeUndefined();
+    expect(no?.crfEmail).toBeUndefined();
+    // « Non » to « Déjà bénévole » says nothing about the two others.
+    expect(JSON.parse(JSON.stringify(crf({ alreadyVolunteer: false })))).toEqual({
+      alreadyVolunteer: false,
+      activities: [],
+    });
+  });
+
   it("normalises phones, e-mails, NIVOL and licences", () => {
     const n = normalizeSubmission(
       complete({
@@ -259,6 +681,7 @@ describe("normalisation at submission", () => {
         crf: { hasNivol: true, nivol: "000 1234 5678 a" },
         profile: { licenses: ["b"] },
       }),
+      day,
     );
     expect(n.contact?.phone).toBe("0639980001");
     expect(n.contact?.email).toBe("camille.exemple@exemple.test");

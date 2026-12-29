@@ -28,13 +28,16 @@ export default async function DossierPage() {
   const db = getDb();
   const session = await candidateSession(db);
   if (session.state === "none") return <InvalidLink />;
-  if (session.state === "submitted") return <DossierSubmitted signed />;
+  if (session.state === "submitted") {
+    return <DossierSubmitted signed previewBase="/dossier/apercu/" />;
+  }
   if (session.state === "signing") {
     const state = await signingState(db, session.context.submissionId);
     return (
       <div className="flex flex-col gap-4">
         <h1 className="text-title text-ink">Dossier de bénévole</h1>
         <SigningFlow
+          key={state.submissionId}
           initial={state}
           actions={{ sign: signDossierAction }}
           previewBase="/dossier/apercu/"
@@ -45,8 +48,9 @@ export default async function DossierPage() {
   const view = await dossierFormView(db, session.context);
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-title text-ink">Ton dossier de bénévole</h1>
+      <h1 className="text-small font-semibold text-ink">Ton dossier de bénévole</h1>
       <DossierForm
+        key={view.submissionId}
         view={view}
         actions={{
           save: saveDossierAction,

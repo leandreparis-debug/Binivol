@@ -3,14 +3,15 @@
 Après l'envoi du dossier en ligne (`docs/dossier.md`), le candidat signe les trois documents
 officiels depuis son téléphone ; pour un mineur, son représentant légal signe aussi ; un
 responsable contresigne la charte pour la Croix-Rouge française. Binivole remplit les PDF,
-les aplatit, les range et les envoie. **Aucun service de signature externe** n'est utilisé.
+les aplatit et les range, puis les envoie si les e-mails partent (`docs/mail.md`). **Aucun service de
+signature externe** n'est utilisé.
 
 ## Parcours
 
 1. **Envoi.** Le dossier passe à `SUBMITTED`. Le lien ne rouvre plus le formulaire : seulement
    les écrans de signature (ADR-044).
 2. **Signature du bénévole** (`/dossier`, sur son téléphone) :
-   1. « Signature de ton dossier » : les trois documents, avec un **aperçu PDF** de chacun,
+   1. « Signe tes trois documents » (une seule signature suffit pour les trois) : les trois documents, avec un **aperçu PDF** de chacun,
       généré à la volée, marqué « Aperçu, non signé », **jamais stocké** ;
    2. le **tracé** (doigt, stylet ou souris ; « Effacer », « Valider »), ou, au clavier et pour
       les lecteurs d'écran, **le nom complet saisi**, affiché dans une police manuscrite
@@ -20,7 +21,7 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
 
    **Pas de code** (ADR-072) : la vérification est le lien personnel du dossier lui-même.
 
-3. **Mineur** : « Au tour du représentant légal ». Il signe à son tour, sur le même lien.
+3. **Mineur** : « Au tour du parent ou tuteur ». Il signe à son tour la charte, sur le même lien.
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans l'onglet Intégration, le bloc « Dossier » affiche « À contresigner ».
 5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de
@@ -31,18 +32,27 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
    2. rangement dans le stockage (copie UL) ;
    3. en **une transaction** : preuve, `Document`, signature du représentant, dossier
       `COMPLETE`, candidature `FILE` → `GAIA` (machine de passage) ;
-   4. e-mail au bénévole (et au représentant légal pour un mineur) : les 3 PDF, le règlement
-      du bénévolat et le code de conduite.
+   4. avec `MAIL_DRIVER=smtp`, e-mail au bénévole (et au représentant légal pour un mineur) : les
+      3 PDF, le règlement du bénévolat et le code de conduite. Avec `log`, rien ne part : le
+      responsable télécharge les documents et les remet au bénévole.
 
-   Avec `MAIL_DRIVER=log` (`docs/mail.md`), **aucun e-mail ne part**,
-   alors que l'écran annonce l'envoi : le responsable télécharge les PDF dans l'onglet Documents et
-   les transmet lui-même.
+   L'écran de fin dit lequel des deux s'est passé (`docs/mail.md`), et ouvre dans tous les cas le
+   règlement et le code de conduite.
 
    Une contresignature en cours est « réservée » (`countersignStartedAt`) : un second
    responsable qui contresigne en même temps est refusé. **Stockage indisponible** : la réserve
    est levée, rien n'est marqué signé côté UL, les fichiers déjà écrits sont effacés, le message
    est clair. **E-mail en échec** : les documents sont rangés, le bloc affiche « E-mail en échec »
-   et le bouton « Renvoyer l'e-mail », qui renvoie la copie UL stockée (jamais régénérée).
+   et l'erreur.
+
+**L'e-mail des documents** : `finalMailSentAt` n'est rempli que si l'e-mail est vraiment parti. Sinon,
+le bloc affiche « E-mail non envoyé ». Avec `smtp`, « Renvoyer l'e-mail » est proposé pour **tout
+dossier complet**, y compris ceux complétés avant : il envoie la copie UL stockée (jamais régénérée).
+
+**Règlement du bénévolat et code de conduite** : les deux adresses d'aperçu les servent tels quels
+(`apercu/reglement` et `apercu/conduite`), avec les mêmes contrôles d'accès que les trois documents.
+Le candidat les ouvre encore une fois le dossier signé, tant que son cookie est valable ; les trois
+documents de son dossier, non.
 
 Le **mode sur place** (`/benevoles/[ref]/dossier/sur-place`) propose le même parcours sur
 l'appareil du responsable ; à l'étape « Vérification », la case « J'ai vérifié l'identité de
@@ -157,7 +167,7 @@ signé côté unité locale ».
 
 | Écran                                                                               | Fichier                                                                                                     |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Au tour du représentant légal (390)                                                 | `docs/captures/signature-parent-390.png`                                                                    |
+| Au tour du parent ou tuteur, sur place (390)                                        | `docs/captures/signature-parent-390.png`                                                                    |
 | Signature au clavier, nom en police manuscrite (390)                                | `docs/captures/signature-clavier-390.png`                                                                   |
 | Confirmation avant « Signer » (390)                                                 | `docs/captures/signature-confirmation-390.png`                                                              |
 | Dossier signé (390)                                                                 | `docs/captures/signature-signe-390.png`                                                                     |

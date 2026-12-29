@@ -1,23 +1,30 @@
 # Dossier bénévole en ligne (étape 7)
 
-Le candidat remplit son dossier sur son téléphone, sans compte, depuis un lien sécurisé. DIAMANT
+Le candidat remplit son dossier sur son téléphone, sans compte, depuis un lien sécurisé. Un responsable
 le relit, puis reporte dans la fiche les champs choisis. La signature (étape 8) et Gaia (étape 9)
 ne sont pas traitées ici.
 
 ## Parcours
 
-1. **Lien.** Depuis l'onglet Intégration de la fiche (bloc « Dossier »), DIAMANT crée un lien
+1. **Lien.** Depuis l'onglet Intégration de la fiche (bloc « Dossier »), un responsable crée un lien
    (7 jours par défaut, paramètre `DOSSIER_LINK_DAYS`, de 1 à 30). Le lien s'affiche **une
-   seule fois** : « Copier le lien » ou « Envoyer par e-mail » (`MailService`, `docs/mail.md`).
+   seule fois** : « Copier le lien », ou « Envoyer par e-mail » avec `MAIL_DRIVER=smtp` seulement
+   (`docs/mail.md`). Avec `log`, rien ne part : le lien se copie et se transmet.
    Une candidature à l'étape « Engagement confirmé » passe à « Dossier » par la machine
    (`changeStage`, `CandidacyEvent` dans la même transaction).
 2. **Saisie.** Le candidat ouvre le lien et remplit les étapes. Chaque modification est
    enregistrée une seconde après la frappe, et à chaque changement d'étape. Il peut s'arrêter et
-   reprendre avec le même lien : « Reprendre » mène à la première étape incomplète.
+   reprendre avec le même lien : « Reprendre » mène à la première étape incomplète. Une page
+   rechargée juste après la frappe relit le serveur, et montre la dernière réponse enregistrée.
+   Partir par un lien de la page enregistre aussi. Sans réseau, le formulaire réessaie toutes les
+   dix secondes tant qu'une réponse n'est pas enregistrée. Après trois échecs avec du réseau (page
+   ouverte pendant une mise en ligne, par exemple), il conseille de copier les dernières réponses et
+   de recharger. Un envoi ou une signature reçu, mais dont la réponse s'est perdue : au nouvel essai,
+   la page passe d'elle-même à la suite.
 3. **Envoi.** À la relecture, le candidat coche la case d'information sur ses données
    (`RGPD_NOTICE`) et envoie. Le dossier passe à `SUBMITTED` ; les pièces jointes deviennent des
    `Document` de la personne ; le lien est marqué utilisé (`usedAt`).
-4. **Revue et report.** DIAMANT ouvre « Voir le dossier » (`/benevoles/[ref]/dossier`), affiche
+4. **Revue et report.** Le responsable ouvre « Voir le dossier » (`/benevoles/[ref]/dossier`), affiche
    la comparaison à la demande (consultation journalisée), coche les champs et clique
    « Reporter dans la fiche ».
 
@@ -30,37 +37,47 @@ responsable suivi de « (sur place) ».
 
 ## Étapes du formulaire
 
-| #   | Étape                     | Contenu                                                                                          |
-| --- | ------------------------- | ------------------------------------------------------------------------------------------------ |
-| 1   | Accueil                   | Présentation, durée, pièces à préparer                                                           |
-| 2   | Identité                  | Civilité, nom, nom de naissance, nom d'usage, prénom, second prénom, naissance                   |
-| 3   | Coordonnées               | Adresse, pays, téléphones et e-mails personnels et professionnels                                |
-| 4   | Croix-Rouge               | Déjà bénévole, NIVOL déclaré, e-mail Croix-Rouge déclaré, activités souhaitées (4 au plus)       |
-| 5   | Personne à prévenir       | Une personne : civilité, nom, prénom, lien, adresse, téléphones, e-mail                          |
-| 6   | Profil                    | Profession, secteur, entreprise ; 4 compétences, 3 langues (avec niveaux), 5 diplômes, 4 permis  |
-| 7   | Représentant légal        | **Mineurs seulement** : nom, prénom, qualité, téléphone                                          |
-| 8   | Pièces jointes            | Autorisation parentale (mineurs), demande d'adhésion ; pas de copie de diplôme (Pegass, ADR-049) |
-| 9   | Relecture et consentement | Résumé par étape (« Modifier »), points à compléter, information RGPD, envoi                     |
-| —   | Confirmation              | « Ton dossier a bien été envoyé »                                                                |
+Quatre étapes, cinq avant 18 ans (ADR-077). L'accueil et la relecture n'ont pas de numéro.
 
-Le B3 et le permis de conduire ne sont **jamais** demandés : le profil ne demande que les
-catégories de permis, et l'étape Pièces jointes le rappelle.
+| Étape                   | Contenu                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accueil                 | « Bonjour <prénom> », la liste des étapes avec leur état (« À remplir », « 2 à compléter », « Complet », « Facultatif »)                                                |
+| 1. Ton identité         | Civilité, prénom, nom, naissance ; repliés : nom de naissance, nom d'usage, second prénom                                                                               |
+| 2. Te joindre           | Téléphone, e-mail, adresse, pays ; repliés : complément, contacts professionnels                                                                                        |
+| 3. Personne à prévenir  | Prénom, nom, lien, téléphone ; repliés : civilité, autre téléphone, e-mail, adresse                                                                                     |
+| 4. Ton parent ou tuteur | **Avant 18 ans seulement** : qualité, prénom, nom, téléphone, e-mail, autorisation parentale                                                                            |
+| 4 ou 5. Ton profil      | **Tout est facultatif** : 4 activités, déjà bénévole (puis NIVOL et e-mail Croix-Rouge), 5 diplômes, 4 permis, profession, 3 langues, 4 compétences, demande d'adhésion |
+| Relis ton dossier       | Points à compléter par étape, résumé (« Modifier »), information RGPD, envoi                                                                                            |
+
+- **Rien ne bloque avant l'envoi.** Dans une étape incomplète, le premier « Continuer » montre les
+  réponses manquantes ; le bouton devient « Continuer quand même ». Seul l'envoi est refusé, avec la
+  liste des points et leur étape.
+- **Champs repliés** : affichés d'office s'ils ont déjà une valeur.
+- **NIVOL et e-mail Croix-Rouge** : affichés après « Oui », ou si le brouillon en contient un.
+- **Plus demandés** : niveaux des compétences et des langues, année et organisme des diplômes, « As-tu
+  un NIVOL ? », « As-tu un e-mail Croix-Rouge ? ». « Structure de rattachement » n'est plus affichée,
+  mais reste remplie dans le PDF.
+- Le B3 et le permis de conduire ne sont **jamais** demandés : seulement les catégories de permis.
+  Les deux champs de fichier le rappellent.
 
 ## Données et validation
 
 - `src/lib/dossierSchema.ts` (partagé client et serveur) :
   - `dossierDraftSchema` : brouillon, tout facultatif, seulement les types et les longueurs ;
   - `submissionIssues()` : règles de l'envoi, chaque problème avec son étape ;
-  - `DOSSIER_SCHEMA_VERSION` (1), enregistrée avec les données ; `migrateDossierData()` relit
+  - `DOSSIER_SCHEMA_VERSION` (4), enregistrée avec les données ; `migrateDossierData()` relit
     une ancienne version (la version 0 à champs plats est convertie ; une section illisible est
     ignorée avec un avertissement, sans casser le formulaire) ;
+  - `modernizeDraft()` : **brouillons seulement**, à la lecture et à l'envoi ; les anciens libellés
+    d'activité deviennent les nouveaux ;
   - `normalizeSubmission()` : téléphones en chiffres, e-mails en minuscules, NIVOL normalisé,
-    permis en majuscules.
+    permis en majuscules. Les niveaux, années et organismes d'un ancien brouillon ne sont pas
+    envoyés, ni les coordonnées du parent d'un candidat devenu majeur : aucun écran ne les montre.
 - Règles de l'envoi : champs obligatoires ; téléphone (10 chiffres ou international) ; e-mail ;
   code postal à 5 chiffres en France ; département de naissance si né en France ; date de
-  naissance ni future, ni au-delà de 100 ans ; NIVOL déclaré au format (11 chiffres et une
-  lettre) ; e-mail Croix-Rouge en `@croix-rouge.fr` ; un niveau par compétence et par langue ;
-  case RGPD cochée.
+  naissance ni future, ni au-delà de 100 ans ; case RGPD cochée. Le NIVOL (11 chiffres et une
+  lettre) et l'e-mail Croix-Rouge (`@croix-rouge.fr`) sont facultatifs, mais vérifiés s'ils sont
+  donnés. Aucune règle ne porte sur un champ que le candidat ne voit plus.
 - Accès : les tables `dossier_submissions` et `dossier_attachments` ne sont lues et écrites que
   par `src/server/dossier/store.ts`, le second module sensible autorisé (avec
   `src/server/sensitive.ts`) par le test d'architecture.
@@ -69,12 +86,17 @@ catégories de permis, et l'étape Pièces jointes le rappelle.
 
 L'âge se calcule à la date d'envoi (Europe/Paris) :
 
-- **moins de 18 ans** : l'étape « Représentant légal » apparaît ; nom, prénom, qualité,
+- **moins de 18 ans** : l'étape « Ton parent ou tuteur » apparaît ; nom, prénom, qualité,
   téléphone et **e-mail** sont obligatoires. L'e-mail doit être le sien (différent de celui du
-  candidat) : il y reçoit le code qui lui permet de signer la charte (étape 8) ;
-- **moins de 16 ans** : une pièce « Autorisation parentale » est aussi obligatoire.
+  candidat) : il y reçoit les documents signés. Le parent ou tuteur signe la charte, juste après
+  le candidat ;
+- **moins de 16 ans** : une pièce « Autorisation parentale » est aussi obligatoire. À 16 et 17 ans,
+  elle est proposée sans être exigée.
 
-Un envoi incomplet est refusé, avec le message à l'étape concernée.
+Un envoi incomplet est refusé, avec le message à l'étape concernée. **Date de naissance
+corrigée** : les réponses déjà données restent dans le brouillon. Si le candidat est majeur, une
+autorisation déjà ajoutée se retrouve dans « Ton profil », où il peut la retirer ; s'il la laisse,
+elle est envoyée avec le dossier.
 
 ## Sécurité du lien
 
@@ -103,6 +125,17 @@ Un envoi incomplet est refusé, avec le message à l'étape concernée.
   formulaire ne se modifie plus) ; `usedAt` le ferme à la **signature complète** (le bénévole, et
   le représentant légal pour un mineur). Un nouveau lien révoque les précédents ; le dossier en
   cours (brouillon ou envoyé non signé) est **rattaché au nouveau lien**.
+- **Un seul dossier par téléphone** : le cookie désigne un dossier, mais un parent peut en ouvrir
+  deux (deux enfants, deux onglets). La page envoie donc l'identifiant du dossier qu'elle montre
+  avec chaque écriture et chaque signature ; s'il n'est pas celui du cookie, l'action refuse
+  (`refuseOtherDossier`) : « Un autre dossier est ouvert sur ce téléphone. Rouvre ton lien. » Ce
+  qui est à l'écran reste affiché.
+- **Même dossier dans deux onglets** : un ancien onglet qui revient à l'écran relit le serveur et
+  montre les dernières réponses, s'il n'a rien à enregistrer. Une page plus ancienne que le dernier
+  enregistrement ne remplace jamais les réponses. Limite : si deux écrans sont utilisés en même
+  temps, ou si l'ancien onglet a une réponse non enregistrée, le dernier enregistrement l'emporte.
+- **Ouverture sans réseau, ou trop de tentatives** : la page le dit et propose « Réessayer » avec le
+  même jeton, gardé en mémoire seulement. Seul un refus du lien mène à « Ce lien n'est plus valable ».
 - **Session expirée** : les actions répondent « Ta session a expiré… » ; ce qui est à l'écran
   reste affiché, et rouvrir le lien (s'il est valable) relance la session.
 - **Actions publiques** : `src/app/(public)/dossier/actions.ts`, cinq actions par
@@ -113,8 +146,11 @@ Un envoi incomplet est refusé, avec le message à l'étape concernée.
 
 ## Pièces jointes
 
-**Aucune copie de diplôme** n'est demandée ni acceptée (ADR-049) : « Tes diplômes seront vérifiés
-dans Pegass, tu n'as pas à les envoyer. » Le type `DIPLOMA_COPY` reste dans l'énumération (des
+L'autorisation parentale s'ajoute dans « Ton parent ou tuteur », la demande d'adhésion dans « Ton
+profil ». Un fichier part dès qu'il est choisi. S'il échoue, le message reste affiché dans l'étape
+et à la relecture ; il n'empêche d'envoyer le dossier que si la pièce est obligatoire.
+
+**Aucune copie de diplôme** n'est demandée ni acceptée (ADR-049). Le type `DIPLOMA_COPY` reste dans l'énumération (des
 lignes anciennes peuvent exister et restent consultables), mais tout nouveau dépôt de ce type est
 refusé, dans le dossier comme dans l'onglet Documents.
 
@@ -131,6 +167,11 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
 - « Reporter dans la fiche » écrit, **en une transaction auditée** : `Person`,
   `PersonSensitive`, la première `EmergencyContact`, et les listes (compétences, langues,
   permis, diplômes déclarés, activités souhaitées : ajouts seulement, rien n'est retiré).
+- Une compétence ou une langue **sans niveau** est ajoutée avec `level_declared` à faux : la fiche
+  montre le libellé seul et l'export RGPD donne `niveau: null`. Dans l'audit, un `level` avec
+  `levelDeclared: false` veut dire « non déclaré ». Modifier la ligne dans la fiche demande un
+  niveau, qui est alors déclaré.
+- Une activité sous son ancien et son nouveau libellé compte pour la même.
 - Le **NIVOL** et l'**e-mail Croix-Rouge** déclarés ne sont **jamais** reportés : ils sont
   affichés « Pour information » (étape 9). Un NIVOL déclaré déjà présent dans Binivol est
   signalé (« Ce NIVOL est déjà attribué à… »).
@@ -139,7 +180,7 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
 
 ## Adresses proposées pendant la saisie (étape 16, ADR-068)
 
-- Champs concernés : « Numéro et voie », « Code postal », « Ville » des Coordonnées, et
+- Champs concernés : « Numéro et voie », « Code postal », « Ville » de « Te joindre », et
   « Adresse », « Code postal », « Ville » de la personne à prévenir. Après 3 caractères et
   250 ms, une liste propose jusqu'à 5 adresses ; en choisir une **préremplit** voie, code
   postal, ville et pays (France). Tout reste modifiable ; « Je ne trouve pas mon adresse »
@@ -178,14 +219,14 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
   TCAU) ; PSE1 et PSE2 renvoient à l'item `PSE` du référentiel (qui ne distingue pas les
   niveaux) ; IPS, SST, AFGSU, BNSSA, SSA, CE, CP, formateur SST, formateur de formateurs n'y
   sont pas : ils restent déclaratifs. CEAT n'existe pas dans le référentiel : non proposé.
-- Pour chaque diplôme : année (facultative, AAAA, entre 1950 et l'année en cours) et organisme
-  (Croix-Rouge, Protection civile, SDIS, employeur, autre). Version 3 du JSON du dossier ; un
-  diplôme en texte d'une version antérieure se relit `{ label }`.
+- L'année et l'organisme ne sont plus demandés depuis la version 4 ; un dossier envoyé avant les
+  garde. Un diplôme en texte d'une version antérieure à la 3 se relit `{ label }`.
 - Report dans la fiche : `person_declared_diplomas.code`, `year`, `issuer` (migration
   `20261114090000_declared_diploma_details`, CHECK sur l'année).
 - Onglet Formations de la fiche : « Déclarés dans le dossier » **propose** (jamais
   automatiquement), à qui a `training.write`, d'ouvrir la qualification « à vérifier dans
-  Pegass » (résultat `TO_CONFIRM`, datée du 1er janvier de l'année déclarée). Toujours aucune
+  Pegass » (résultat `TO_CONFIRM`, datée du 1er janvier de l'année déclarée, sans date si
+  l'année manque). Toujours aucune
   copie de diplôme demandée (ADR-049).
 - PDF : les cases `Diplome 1` à `Diplome 5` reçoivent le libellé, suivi de l'année entre
   parenthèses quand elle est connue.
@@ -251,6 +292,19 @@ correspondent bien à leur libellé (vérifié sur l'image).
 | `Langue 1` à `3`, et `- Notions` / `- Courant` / `- Bilingue`     | `profile.languages[i].label` et `.level`                         |
 | `Diplome 1` à `Diplome 5`                                         | `profile.diplomas`                                               |
 | `Permis 1` à `Permis 4`                                           | `profile.licenses` (« Permis B »…)                               |
+
+**Cases vides d'un dossier envoyé en version 4** (ce modèle seulement) :
+
+- toujours, les 21 cases de niveau : `Compétence 1` à `4` et `Langue 1` à `3`. Les libellés restent
+  remplis ;
+- sans réponse du candidat, jusqu'à 8 champs : `Déjà bénévole - OUI` / `- NON`, `NIVOL - Oui` /
+  `- Non`, `NIVOL`, `Mail CRf - OUI` / `- NON`, `Mail CRf`. Répondre « Non » à « Déjà bénévole »
+  ne coche pas les deux autres « Non » ;
+- `Diplome 1` à `5` sont remplis, sans l'année.
+
+**Un dossier déjà envoyé n'est jamais converti** : les PDF définitifs sont produits à la
+contresignature, après la signature du candidat. Ils gardent ses anciens libellés, ses niveaux et
+ses années.
 
 ### Charte-du-Bénévolat (18 champs : 15 remplis, 3 signatures)
 
@@ -330,10 +384,10 @@ au hasard et jetés : aucun n'est connu. Les tests créent leurs liens par le se
 | Écran                                    | Fichier                                                         |
 | ---------------------------------------- | --------------------------------------------------------------- |
 | Accueil du formulaire (390)              | `docs/captures/dossier-accueil-390.png`                         |
-| Identité (390)                           | `docs/captures/dossier-identite-390.png`                        |
-| Identité, champs à compléter (390)       | `docs/captures/dossier-identite-erreurs-390.png`                |
-| Profil (390)                             | `docs/captures/dossier-profil-390.png`                          |
-| Relecture et consentement (390)          | `docs/captures/dossier-relecture-390.png`                       |
+| Ton identité (390)                       | `docs/captures/dossier-identite-390.png`                        |
+| Ton identité, réponses manquantes (390)  | `docs/captures/dossier-identite-erreurs-390.png`                |
+| Ton profil (390)                         | `docs/captures/dossier-profil-390.png`                          |
+| Relis ton dossier (390)                  | `docs/captures/dossier-relecture-390.png`                       |
 | Page neutre (390)                        | `docs/captures/dossier-lien-invalide-390.png`                   |
 | Lien créé, affiché une fois (1440)       | `docs/captures/dossier-lien-1440.png`                           |
 | Bloc « Dossier » de l'onglet Intégration | `docs/captures/dossier-bloc-1440.png`                           |

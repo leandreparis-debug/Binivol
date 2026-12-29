@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ageOn } from "./age";
 import { DIPLOMA_ISSUERS } from "./diplomas";
+import type { ACTIVITY_OPTIONS } from "./dossierForms";
 import { normalizeNivol } from "./nivol";
 import { parsePhone } from "./phone";
 
@@ -15,44 +16,41 @@ import { parsePhone } from "./phone";
  * Version of the stored JSON. 1: step 7. 2: e-mail of the legal guardian
  * (step 8, she signs with her own code). 3: declared diplomas are objects
  * (catalogue code, label, year, issuer; step 16) — a plain text of an older
- * version is read as `{ label }`.
+ * version is read as `{ label }`. 4: same shape, readable by version 3; new
+ * activity labels, and a sent dossier holds no level, year or issuer.
  */
-export const DOSSIER_SCHEMA_VERSION = 3;
+export const DOSSIER_SCHEMA_VERSION = 4;
 
 export const DOSSIER_STEPS = [
   "accueil",
   "identite",
   "coordonnees",
-  "croix-rouge",
   "urgence",
-  "profil",
   "representant",
-  "pieces",
+  "profil",
   "relecture",
 ] as const;
 export type DossierStep = (typeof DOSSIER_STEPS)[number];
 
 export const DOSSIER_STEP_LABELS: Record<DossierStep, string> = {
-  accueil: "Accueil",
-  identite: "Identité",
-  coordonnees: "Coordonnées",
-  "croix-rouge": "Croix-Rouge",
+  accueil: "Ton dossier",
+  identite: "Ton identité",
+  coordonnees: "Te joindre",
   urgence: "Personne à prévenir",
-  profil: "Profil",
-  representant: "Représentant légal",
-  pieces: "Pièces jointes",
-  relecture: "Relecture",
+  representant: "Ton parent ou tuteur",
+  profil: "Ton profil",
+  relecture: "Relis ton dossier",
 };
 
 /** Section of the data → step of the form (where its errors are shown). */
 export const SECTION_STEP = {
   identity: "identite",
   contact: "coordonnees",
-  crf: "croix-rouge",
+  crf: "profil",
   emergency: "urgence",
   profile: "profil",
   guardian: "representant",
-  attachments: "pieces",
+  attachments: "representant",
   consent: "relecture",
 } as const satisfies Record<string, DossierStep>;
 export type DossierSection = keyof typeof SECTION_STEP;
@@ -189,7 +187,7 @@ export type DossierDraft = z.infer<typeof dossierDraftSchema>;
 export interface DossierIssue {
   section: DossierSection;
   step: DossierStep;
-  /** Field path inside the section (« birthDate », « skills.1.level »…). */
+  /** Field path inside the section (« birthDate », « nivol »…). */
   field: string;
   message: string;
 }
@@ -223,6 +221,15 @@ function parseIsoDay(value: string | undefined): Date | null {
 /** Age on the submission day, or null when the birth date is missing or invalid. */
 export function dossierAge(draft: DossierDraft, day: Date): number | null {
   return ageOn(parseIsoDay(draft.identity?.birthDate), day);
+}
+
+/** What the candidate declares: "" when blank or when `hasNivol` / `hasCrfEmail` is false. */
+export function declaredCrf(draft: DossierDraft): { nivol: string; crfEmail: string } {
+  const crf = draft.crf ?? {};
+  return {
+    nivol: crf.hasNivol === false ? "" : (crf.nivol ?? "").trim(),
+    crfEmail: crf.hasCrfEmail === false ? "" : (crf.crfEmail ?? "").trim(),
+  };
 }
 
 /**
@@ -304,7 +311,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   }
 
   const c = draft.contact ?? {};
-  required("contact", "street", c.street, "Le numéro et la voie");
+  required("contact", "street", c.street, "L'adresse");
   postal("contact", "postalCode", c.postalCode, c.country);
   required("contact", "city", c.city, "La ville");
   required("contact", "country", c.country, "Le pays de résidence");
@@ -313,19 +320,13 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   phone("contact", "proPhone", c.proPhone, false);
   email("contact", "proEmail", c.proEmail, false);
 
-  const crf = draft.crf ?? {};
-  if (crf.alreadyVolunteer === undefined) {
-    add("crf", "alreadyVolunteer", "Indique si tu es déjà bénévole.");
-  }
-  if (crf.hasNivol === undefined) add("crf", "hasNivol", "Indique si tu as déjà un NIVOL.");
-  if (crf.hasNivol === true && !normalizeNivol(crf.nivol)) {
+  // Optional answers: only what is declared is checked.
+  const declared = declaredCrf(draft);
+  if (declared.nivol !== "" && !normalizeNivol(declared.nivol)) {
     add("crf", "nivol", "NIVOL invalide : 11 chiffres suivis d'une lettre (ex. 00012345678A).");
   }
-  if (crf.hasCrfEmail === undefined) {
-    add("crf", "hasCrfEmail", "Indique si tu as déjà un e-mail Croix-Rouge.");
-  }
-  if (crf.hasCrfEmail === true) {
-    const value = (crf.crfEmail ?? "").trim().toLowerCase();
+  if (declared.crfEmail !== "") {
+    const value = declared.crfEmail.toLowerCase();
     if (!EMAIL.test(value) || !value.endsWith("@croix-rouge.fr")) {
       add("crf", "crfEmail", "L'e-mail Croix-Rouge doit se terminer par @croix-rouge.fr.");
     }
@@ -339,54 +340,23 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   phone("emergency", "phone2", e.phone2, false);
   email("emergency", "email", e.email, false);
 
-  for (const [i, skill] of (draft.profile?.skills ?? []).entries()) {
-    if (!blank(skill.label) && !skill.level) {
-      add("profile", `skills.${String(i)}.level`, "Choisis le niveau de cette compétence.");
-    }
-  }
-  const thisYear = ctx.day.getUTCFullYear();
-  for (const [i, d] of (draft.profile?.diplomas ?? []).entries()) {
-    if (blank(d.year)) continue;
-    const year = Number(d.year);
-    if (!/^\d{4}$/.test(d.year ?? "") || year < 1950 || year > thisYear) {
-      add(
-        "profile",
-        `diplomas.${String(i)}.year`,
-        `Année d'obtention : quatre chiffres, entre 1950 et ${String(thisYear)}.`,
-      );
-    }
-  }
-  for (const [i, language] of (draft.profile?.languages ?? []).entries()) {
-    if (!blank(language.label) && !language.level) {
-      add("profile", `languages.${String(i)}.level`, "Choisis le niveau de cette langue.");
-    }
-  }
-
   const age = birth ? ageOn(birth, ctx.day) : null;
   if (age !== null && age < 18) {
     const g = draft.guardian ?? {};
-    required("guardian", "lastName", g.lastName, "Le nom du représentant légal");
-    required("guardian", "firstName", g.firstName, "Le prénom du représentant légal");
-    required("guardian", "quality", g.quality, "La qualité du représentant légal");
+    required("guardian", "lastName", g.lastName, "Le nom de ton parent ou tuteur");
+    required("guardian", "firstName", g.firstName, "Le prénom de ton parent ou tuteur");
+    required("guardian", "quality", g.quality, "Le lien avec ton parent ou tuteur");
     phone("guardian", "phone", g.phone, true);
     email("guardian", "email", g.email, true);
     if (
       !blank(g.email) &&
       (g.email ?? "").trim().toLowerCase() === (draft.contact?.email ?? "").trim().toLowerCase()
     ) {
-      add(
-        "guardian",
-        "email",
-        "L'e-mail du représentant légal doit être le sien, différent de celui du candidat.",
-      );
+      add("guardian", "email", "Indique son e-mail, pas le tien.");
     }
   }
   if (age !== null && age < 16 && !ctx.attachmentKinds.includes("PARENTAL_AUTH")) {
-    add(
-      "attachments",
-      "PARENTAL_AUTH",
-      "L'autorisation parentale est obligatoire avant 16 ans : ajoute-la en pièce jointe.",
-    );
+    add("attachments", "PARENTAL_AUTH", "L'autorisation parentale est obligatoire avant 16 ans.");
   }
 
   if (draft.consent?.rgpd !== true) {
@@ -399,10 +369,48 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   return issues;
 }
 
-/** Steps shown for this draft: « Représentant légal » only for a minor. */
+/** Steps shown for this draft: « Ton parent ou tuteur » only for a minor. */
 export function visibleSteps(draft: DossierDraft, day: Date): DossierStep[] {
   const age = dossierAge(draft, day);
   return DOSSIER_STEPS.filter((s) => s !== "representant" || (age !== null && age < 18));
+}
+
+/** The steps with a number (« Étape 2 sur 4 »): four, or five under 18. */
+export function numberedSteps(draft: DossierDraft, day: Date): DossierStep[] {
+  return visibleSteps(draft, day).filter((s) => s !== "accueil" && s !== "relecture");
+}
+
+/** An answer: a text, a choice, a « Non ». A row of a list counts by its label. */
+function answered(value: unknown): boolean {
+  if (typeof value === "string") return !blank(value);
+  if (typeof value === "boolean") return true;
+  if (Array.isArray(value)) return value.some(answered);
+  if (value === null || typeof value !== "object") return false;
+  return "label" in value ? answered(value.label) : Object.values(value).some(answered);
+}
+
+/**
+ * Where a step stands. `missing` counts the answers to give or to correct;
+ * `empty` is a step without any answer, which is fine for an optional one.
+ */
+export function stepState(
+  step: DossierStep,
+  draft: DossierDraft,
+  issues: readonly DossierIssue[],
+): { state: "empty" | "missing" | "done"; missing: number } {
+  const missing = issues.filter((i) => i.step === step).length;
+  const sections = Object.entries(SECTION_STEP).filter(([, s]) => s === step);
+  if (!sections.some(([name]) => answered(draft[name as keyof DossierDraft]))) {
+    return { state: "empty", missing };
+  }
+  return { state: missing > 0 ? "missing" : "done", missing };
+}
+
+/** An issue on something not given at all, rather than on a wrong answer. */
+export function isUnanswered(draft: DossierDraft, issue: DossierIssue): boolean {
+  if (issue.section === "attachments") return true;
+  const section = draft[issue.section] as Record<string, unknown> | undefined;
+  return !answered(section?.[issue.field]);
 }
 
 export interface MigratedDraft {
@@ -462,8 +470,35 @@ export function migrateDossierData(raw: unknown, version: number): MigratedDraft
   return { data: data, warnings };
 }
 
-/** Normalises a submitted draft (trimmed texts, phones, e-mails, NIVOL), ready to store. */
-export function normalizeSubmission(draft: DossierDraft): DossierDraft {
+/** Activity labels offered before version 4 → the ones offered today. */
+const RENAMED_ACTIVITIES: ReadonlyMap<string, (typeof ACTIVITY_OPTIONS)[number]> = new Map([
+  ["Secourisme (postes de secours)", "Secourisme"],
+  ["Urgence et réponse aux crises", "Urgence et crises"],
+  ["Formation grand public", "Formation du public"],
+  ["Communication et vie associative", "Communication"],
+]);
+
+/**
+ * Draft only, any version, idempotent: old activity labels become the new
+ * ones, without duplicates. **Never on a dossier already sent**: its PDFs are
+ * generated after the signature and must show what was signed, which is why
+ * `migrateDossierData` does not call it.
+ */
+export function modernizeDraft(draft: DossierDraft): DossierDraft {
+  const activities = draft.crf?.activities;
+  if (!activities) return draft;
+  const renamed = activities.map((label) => RENAMED_ACTIVITIES.get(label) ?? label);
+  return { ...draft, crf: { ...draft.crf, activities: [...new Set(renamed)] } };
+}
+
+/**
+ * Normalises a submitted draft (trimmed texts, phones, e-mails, NIVOL), ready
+ * to store. Levels, years and issuers of an older draft are left out: no
+ * screen shows them any more, so the candidate would sign them unseen. Same
+ * for the parent's details once the candidate is an adult on `day`, the day of
+ * submission.
+ */
+export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraft {
   const t = (v: string | undefined) => {
     const s = (v ?? "").trim();
     return s === "" ? undefined : s;
@@ -479,9 +514,16 @@ export function normalizeSubmission(draft: DossierDraft): DossierDraft {
   const id = draft.identity ?? {};
   const c = draft.contact ?? {};
   const crf = draft.crf ?? {};
+  const declared = declaredCrf(draft);
+  const nivol = normalizeNivol(declared.nivol) ?? undefined;
+  const crfEmail = m(declared.crfEmail);
+  /** « Oui » with a value, « Non » when answered, otherwise no answer. */
+  const answer = (value: string | undefined, said: boolean | undefined) =>
+    value !== undefined ? true : said === false ? false : undefined;
   const e = draft.emergency ?? {};
   const pr = draft.profile ?? {};
   const g = draft.guardian ?? {};
+  const age = dossierAge(draft, day);
   return {
     identity: {
       civility: id.civility,
@@ -508,10 +550,10 @@ export function normalizeSubmission(draft: DossierDraft): DossierDraft {
     },
     crf: {
       alreadyVolunteer: crf.alreadyVolunteer,
-      hasNivol: crf.hasNivol,
-      nivol: crf.hasNivol ? (normalizeNivol(crf.nivol) ?? undefined) : undefined,
-      hasCrfEmail: crf.hasCrfEmail,
-      crfEmail: crf.hasCrfEmail ? m(crf.crfEmail) : undefined,
+      hasNivol: answer(nivol, crf.hasNivol),
+      nivol,
+      hasCrfEmail: answer(crfEmail, crf.hasCrfEmail),
+      crfEmail,
       activities: list(crf.activities),
     },
     emergency: {
@@ -530,30 +572,32 @@ export function normalizeSubmission(draft: DossierDraft): DossierDraft {
     profile: {
       skills: (pr.skills ?? [])
         .filter((s) => !blank(s.label))
-        .map((s) => ({ ...s, label: s.label.trim() })),
+        .map((s) => ({ label: s.label.trim() })),
       profession: t(pr.profession),
       sector: t(pr.sector),
       company: t(pr.company),
       languages: (pr.languages ?? [])
         .filter((l) => !blank(l.label))
-        .map((l) => ({ ...l, label: l.label.trim() })),
+        .map((l) => ({ label: l.label.trim() })),
       diplomas: (pr.diplomas ?? [])
         .filter((d) => !blank(d.label))
         .map((d) => ({
           label: d.label.trim(),
           ...(d.code ? { code: d.code } : {}),
-          ...(t(d.year) ? { year: t(d.year) } : {}),
-          ...(d.issuer ? { issuer: d.issuer } : {}),
         })),
       licenses: list(pr.licenses).map((l) => l.toUpperCase()),
     },
-    guardian: {
-      lastName: t(g.lastName),
-      firstName: t(g.firstName),
-      quality: t(g.quality),
-      phone: p(g.phone),
-      email: m(g.email),
-    },
+    ...(age !== null && age >= 18
+      ? {}
+      : {
+          guardian: {
+            lastName: t(g.lastName),
+            firstName: t(g.firstName),
+            quality: t(g.quality),
+            phone: p(g.phone),
+            email: m(g.email),
+          },
+        }),
     consent: { rgpd: draft.consent?.rgpd === true },
   };
 }

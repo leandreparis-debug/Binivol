@@ -89,6 +89,8 @@ describe("docs/mise-en-service.md, « Passage au lot 4 »", () => {
     expect(await value(db, "droits_par_defaut")).toBe(0);
     expect(await value(db, "purge_automatique")).toBe(0);
     expect(await value(db, "migration_passee")).toBe(1);
+    // « Passage au lot 10 »
+    expect(await value(db, "migration_lot10_passee")).toBe(1);
     expect(await value(db, "roles_en_trop")).toBe(0);
   });
 

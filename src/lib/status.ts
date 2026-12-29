@@ -24,6 +24,7 @@ export type DossierStatusKey =
   | "dossier-to-countersign"
   | "dossier-complete"
   | "mail-sent"
+  | "mail-not-sent"
   | "mail-failed";
 
 /** State of a competence for a person (step 10, `src/server/qualification.ts`). */
@@ -96,6 +97,7 @@ export const DOSSIER_STATUSES: Record<DossierStatusKey, StatusMeta> = {
   "dossier-to-countersign": { label: "À contresigner", tone: "warn" },
   "dossier-complete": { label: "Complet", tone: "ok" },
   "mail-sent": { label: "E-mail envoyé", tone: "ok" },
+  "mail-not-sent": { label: "E-mail non envoyé", tone: "neutral" },
   "mail-failed": { label: "E-mail en échec", tone: "danger" },
 };
 

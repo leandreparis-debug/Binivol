@@ -134,7 +134,7 @@ déploiement repart de cette branche.
 
 Lis aussi la partie du lot concerné dans `docs/mise-en-service.md` : après le lot 2, un retour en
 arrière rend leurs anciens droits aux fonctions ; après le lot 4, il interdit les purges et les exports
-RGPD tant qu'il dure.
+RGPD tant qu'il dure ; après le lot 10, il interdit « Reporter dans la fiche ».
 
 Restaurer la base est un autre geste, bien plus lourd : tout ce qui a été saisi depuis la sauvegarde
 est perdu (`docs/sauvegarde.md`). Ne le fais que si les données sont abîmées.

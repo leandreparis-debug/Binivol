@@ -97,9 +97,7 @@ export function Countersign({
           )}
           <SignaturePad
             signerName={actorName}
-            submitLabel={
-              pending ? "Contresignature en cours…" : "Contresigner et envoyer les documents"
-            }
+            submitLabel={pending ? "Contresignature en cours…" : "Contresigner"}
             disabled={pending}
             onValidate={submit}
           />
@@ -138,6 +136,23 @@ export function CountersignDone({
             ? "L'e-mail avec les documents, le règlement et le code de conduite est parti."
             : (mailError ?? "L'e-mail n'est pas parti : utilise « Renvoyer l'e-mail ».")}
         </p>
+        <ul className="flex flex-col">
+          {[
+            { key: "reglement", label: "Règlement du bénévolat" },
+            { key: "conduite", label: "Code de conduite" },
+          ].map((d) => (
+            <li key={d.key}>
+              <a
+                href={`/benevoles/${personRef}/dossier/apercu/${d.key}`}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex min-h-11 items-center rounded-control text-body text-ink underline focus-ring"
+              >
+                {d.label}
+              </a>
+            </li>
+          ))}
+        </ul>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
             <Link href={`/benevoles/${personRef}?onglet=documents`}>Voir les documents</Link>

@@ -9,7 +9,12 @@ import { appBaseUrl } from "@/server/baseUrl";
 import { REPORT_KEYS, type ReportKey } from "@/server/dossier/compare";
 import { countersignInput, signFormInput } from "@/lib/signatureForms";
 import { countersign, resendFinalMail, signatureStatus } from "@/server/dossier/signing";
-import { applyDossier, readDossierForReview, submissionToSign } from "@/server/dossier/store";
+import {
+  applyDossier,
+  dossierStatus,
+  readDossierForReview,
+  submissionToSign,
+} from "@/server/dossier/store";
 import { getMail } from "@/server/mail";
 import { submitSignature } from "@/server/services/signatureForm";
 import { dossierLinkUrl } from "@/server/dossier/token";
@@ -139,9 +144,20 @@ export const applyDossierAction = defineAction({
 
 // --- On-site mode: the form's actions, on the responsible's session ----------
 
-async function onSite(personId: string | undefined, actor: Actor) {
+async function onSite(
+  { personId, submissionId }: { personId?: string; submissionId?: string },
+  actor: Actor,
+) {
   const context = personId ? await onSiteContext(getDb(), personId) : null;
-  if (!context) {
+  if (!context && personId && submissionId) {
+    const { state, submissionId: latest } = await dossierStatus(getDb(), personId);
+    // Sent, but the page still shows the form: the answer was lost.
+    if (state === "submitted" && latest === submissionId) {
+      throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
+    }
+  }
+  // An old page never writes in a dossier started since.
+  if (!context || (submissionId && submissionId !== context.draft.submissionId)) {
     throw new DomainError(
       "DOSSIER_SESSION_EXPIRED",
       "Le mode sur place n'est plus ouvert pour cette personne. Rouvre-le depuis l'onglet Intégration.",
@@ -156,7 +172,7 @@ export const suggestOnSiteAddressAction = defineAction({
   input: addressQuerySchema.extend({ personId: z.string().min(1).max(40) }),
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    const { context } = await onSite(input.personId, actor);
+    const { context } = await onSite(input, actor);
     return suggestForDossier(getDb(), context.linkId, { kind: input.kind, q: input.q });
   },
 });
@@ -166,7 +182,7 @@ export const saveOnSiteDossierAction = defineAction({
   input: saveDossierInput,
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    const { context, audit } = await onSite(input.personId, actor);
+    const { context, audit } = await onSite(input, actor);
     return saveDossierForm(getDb(), context, input.data, audit);
   },
 });
@@ -176,7 +192,7 @@ export const addOnSiteAttachmentAction = defineAction({
   input: attachmentFormInput,
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    const { context, audit } = await onSite(input.personId, actor);
+    const { context, audit } = await onSite(input, actor);
     return addDossierFormAttachment(getDb(), getStorage(), context, input, audit);
   },
 });
@@ -186,7 +202,7 @@ export const removeOnSiteAttachmentAction = defineAction({
   input: removeAttachmentInput,
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    const { context, audit } = await onSite(input.personId, actor);
+    const { context, audit } = await onSite(input, actor);
     return removeDossierFormAttachment(getDb(), context, input.attachmentId, audit);
   },
 });
@@ -196,7 +212,7 @@ export const submitOnSiteDossierAction = defineAction({
   input: saveDossierInput,
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    const { context, audit } = await onSite(input.personId, actor);
+    const { context, audit } = await onSite(input, actor);
     const result = await submitDossierForm(getDb(), context, input.data, audit);
     refresh();
     return result;
@@ -205,12 +221,12 @@ export const submitOnSiteDossierAction = defineAction({
 
 // --- Signature (step 8) ---------------------------------------------------
 
-async function toSign(personId: string | undefined): Promise<string> {
+async function toSign(personId: string | undefined, submissionId: string): Promise<string> {
   const found = personId ? await submissionToSign(getDb(), personId) : null;
-  if (!found) {
+  if (found?.submissionId !== submissionId) {
     throw new DomainError("SIGNATURE_STATE", "Aucun dossier à signer pour cette personne.");
   }
-  return found.submissionId;
+  return submissionId;
 }
 
 /** On site: signature, with the identity checked in person by the responsible. */
@@ -219,7 +235,8 @@ export const signOnSiteAction = defineAction({
   input: signFormInput,
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    const state = await submitSignature(getDb(), await toSign(input.personId), input, actor);
+    const submissionId = await toSign(input.personId, input.submissionId);
+    const state = await submitSignature(getDb(), submissionId, input, actor);
     refresh();
     return state;
   },

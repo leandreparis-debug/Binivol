@@ -2,13 +2,15 @@ import { PDFDocument } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { newCandidateSchema, stageChangeSchema } from "@/lib/candidacyForms";
-import type { DossierDraft } from "@/lib/dossierSchema";
+import { migrateDossierData, type DossierDraft } from "@/lib/dossierSchema";
+import { MAIL_NOT_SENT } from "@/lib/mailTexts";
 import { loadActor } from "@/server/auth/loadActor";
-import { loadDraft, saveDraft, submitDraft } from "@/server/dossier/store";
+import { loadDraft, readDossierForReview, saveDraft, submitDraft } from "@/server/dossier/store";
 import { DomainError } from "@/server/errors";
 import { logMail } from "@/server/mail";
 import type { MailMessage, MailService } from "@/server/mail/types";
 import { MailUnavailableError } from "@/server/mail/types";
+import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { changeStage, createCandidate } from "@/server/services/candidacies";
 import { createDossierLink, openDossierLink, openOnSite } from "@/server/services/dossiers";
@@ -16,6 +18,7 @@ import { memoryStorage } from "@/server/storage/memory";
 import { getTestDb } from "@/test/db/testDatabase";
 import { pdfText } from "@/test/pdfText";
 import { fakeSignature } from "@/test/png";
+import { MAPPINGS } from "../../pdf/mappings";
 import { sha256 } from "../../pdf/templates";
 import {
   countersign,
@@ -37,11 +40,11 @@ function who(key: string): Actor {
   return a;
 }
 
-/** Collects the e-mails instead of sending them. */
+/** An SMTP relay that collects the e-mails instead of sending them. */
 function inbox(options: { fail?: boolean } = {}): MailService & { sent: MailMessage[] } {
   const sent: MailMessage[] = [];
   return {
-    driver: "log",
+    driver: "smtp",
     sent,
     send(message) {
       if (options.fail) return Promise.reject(new MailUnavailableError());
@@ -129,7 +132,7 @@ async function submitted(options: { minor?: boolean } = {}) {
   await saveDraft(db, draft.submissionId, data);
   const result = await submitDraft(db, {
     submissionId: draft.submissionId,
-    day,
+    now: day,
     structure: "Unité locale de Versailles",
   });
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
@@ -236,9 +239,19 @@ describe("signature, countersignature and final documents", () => {
       signature: { kind: "drawn", png },
       quality: "Responsable de l'intégration",
     });
-    expect(result.mailSent).toBe(true);
+    // Only logged: nothing left, and nothing says it did.
+    expect(result).toMatchObject({ mailSent: false, mailError: MAIL_NOT_SENT });
     const sub = await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } });
-    expect(sub).toMatchObject({ status: "COMPLETE", countersignStartedAt: null });
+    expect(sub).toMatchObject({
+      status: "COMPLETE",
+      countersignStartedAt: null,
+      finalMailSentAt: null,
+      finalMailError: null,
+    });
+    const event = await db.candidacyEvent.findFirstOrThrow({
+      where: { candidacyId: s.candidacyId, toStage: "GAIA" },
+    });
+    expect(event.note).toBe("Dossier signé et contresigné.");
     expect((await db.candidacy.findUniqueOrThrow({ where: { id: s.candidacyId } })).stage).toBe(
       "GAIA",
     );
@@ -288,6 +301,58 @@ describe("signature, countersignature and final documents", () => {
       "Code de conduite (déc. 2024).pdf",
     ]);
     expect(attachments.every((a) => a.size > 1000)).toBe(true);
+  }, 60_000);
+
+  it("a dossier signed before the update keeps its content", async () => {
+    const s = await submitted();
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } });
+    // As sent with version 3: old activity label, level and year.
+    const data = {
+      ...(row.data as Record<string, unknown>),
+      crf: { hasNivol: false, activities: ["Formation grand public"] },
+      profile: {
+        skills: [{ label: "Informatique", level: "CONFIRMED" }],
+        languages: [{ label: "Anglais", level: "FLUENT" }],
+        diplomas: [{ code: "PSC", label: "PSC fictif", year: "2019", issuer: "OTHER" }],
+      },
+    };
+    await db.dossierSubmission.update({
+      where: { id: s.submissionId },
+      data: { data, schemaVersion: 3 },
+    });
+    const storage = memoryStorage();
+    expect((await signVolunteer(s.submissionId, storage)).status).toBe("SIGNED");
+
+    const facts = await loadPersonFacts(db, s.personId);
+    if (!facts) throw new Error("facts");
+    const review = await readDossierForReview(db, who("diamant"), s.personId, facts);
+    expect(JSON.stringify(review?.rows)).toContain("Formation grand public");
+    await countersign(db, storage, inbox(), who("diamant"), {
+      submissionId: s.submissionId,
+      signature: { kind: "drawn", png },
+      quality: "",
+    });
+
+    const after = await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } });
+    expect(after).toMatchObject({ status: "COMPLETE", schemaVersion: 3 });
+    expect(after.data).toEqual(data);
+    const document = await db.document.findFirstOrThrow({
+      where: { submissionId: s.submissionId, kind: "DOSSIER" },
+    });
+    const text = await pdfText(new Uint8Array(storage.files.get(document.storageKey) ?? []));
+    expect(text).toContain("Formation grand public");
+    expect(text).toContain("PSC fictif (2019)");
+    const { fields } = MAPPINGS.dossier({
+      data: migrateDossierData(after.data, after.schemaVersion).data,
+      ulName: "UL",
+      ulCity: "Versailles",
+      signedAt: after.signedAt,
+      crf: null,
+      minor: false,
+    });
+    expect(fields["Compétence 1 - Confirmé"]).toBe(true);
+    expect(fields["Langue 1 - Courant"]).toBe(true);
+    expect(fields["NIVOL - Non"]).toBe(true);
   }, 60_000);
 
   it("minor: the guardian signs with her own code; no countersignature before", async () => {
@@ -384,6 +449,35 @@ describe("signature, countersignature and final documents", () => {
       (await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } }))
         .finalMailError,
     ).toBeNull();
+  }, 60_000);
+
+  it("completed while nothing leaves: sent for real once SMTP is on, and a later log changes nothing", async () => {
+    const s = await submitted();
+    const storage = memoryStorage();
+    await signVolunteer(s.submissionId, storage);
+    await countersign(db, storage, logMail(db), who("diamant"), {
+      submissionId: s.submissionId,
+      signature: { kind: "drawn", png },
+      quality: "",
+    });
+    const relay = inbox();
+    const at = new Date();
+    expect(await resendFinalMail(db, storage, relay, who("diamant"), s.submissionId, at)).toEqual({
+      mailSent: true,
+      mailError: null,
+    });
+    expect(relay.sent).toHaveLength(1);
+    expect((await signatureStatus(db, s.personId))?.finalMailSentAt).toEqual(at);
+
+    expect(await resendFinalMail(db, storage, logMail(db), who("diamant"), s.submissionId)).toEqual(
+      { mailSent: false, mailError: MAIL_NOT_SENT },
+    );
+    expect((await signatureStatus(db, s.personId))?.finalMailSentAt).toEqual(at);
+    const trail = await db.auditLog.findMany({
+      where: { entityId: s.submissionId, field: "finalMail" },
+      orderBy: { at: "asc" },
+    });
+    expect(trail.map((e) => e.newValue)).toEqual(["renvoyé", "consigné"]);
   }, 60_000);
 
   it("two responsibles countersigning at once: the second is refused", async () => {

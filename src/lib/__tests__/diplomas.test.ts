@@ -60,15 +60,15 @@ describe("declared diplomas in the dossier", () => {
     expect(parsed.profile?.diplomas).toEqual([{ label: "BAFA" }]);
   });
 
-  it("refuses a malformed or future year at submission", () => {
+  it("never blocks the sending on a year, which no screen asks any more", () => {
     const day = new Date("2026-11-06T00:00:00Z");
     const issues = (year: string) =>
       submissionIssues(
         { profile: { diplomas: [{ code: "PSE1", label: "PSE1", year }] } },
         { day, attachmentKinds: [] },
-      ).filter((i) => i.field === "diplomas.0.year");
+      ).filter((i) => i.field.startsWith("diplomas"));
     expect(issues("2021")).toEqual([]);
-    expect(issues("21")).toHaveLength(1);
-    expect(issues("2030")).toHaveLength(1);
+    expect(issues("21")).toEqual([]);
+    expect(issues("2030")).toEqual([]);
   });
 });

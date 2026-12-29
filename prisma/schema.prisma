@@ -499,16 +499,18 @@ model EmergencyContact {
 }
 
 model PersonSkill {
-  id          String     @id @default(cuid(2))
-  personId    String     @map("person_id")
-  label       String
-  level       SkillLevel
+  id            String     @id @default(cuid(2))
+  personId      String     @map("person_id")
+  label         String
+  level         SkillLevel
+  /// False when the dossier gave no level: `level` then holds a default, never shown (lot 10).
+  levelDeclared Boolean    @default(true) @map("level_declared")
   /// Removed from the person page: archived, never deleted (step 5).
-  archivedAt  DateTime?  @map("archived_at") @db.Timestamptz(3)
-  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdById String?    @map("created_by_id")
-  updatedById String?    @map("updated_by_id")
+  archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById   String?    @map("created_by_id")
+  updatedById   String?    @map("updated_by_id")
 
   person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 
@@ -517,16 +519,18 @@ model PersonSkill {
 }
 
 model PersonLanguage {
-  id          String        @id @default(cuid(2))
-  personId    String        @map("person_id")
-  label       String
-  level       LanguageLevel
+  id            String        @id @default(cuid(2))
+  personId      String        @map("person_id")
+  label         String
+  level         LanguageLevel
+  /// False when the dossier gave no level: `level` then holds a default, never shown (lot 10).
+  levelDeclared Boolean       @default(true) @map("level_declared")
   /// Removed from the person page: archived, never deleted (step 5).
-  archivedAt  DateTime?     @map("archived_at") @db.Timestamptz(3)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdById String?       @map("created_by_id")
-  updatedById String?       @map("updated_by_id")
+  archivedAt    DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById   String?       @map("created_by_id")
+  updatedById   String?       @map("updated_by_id")
 
   person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 

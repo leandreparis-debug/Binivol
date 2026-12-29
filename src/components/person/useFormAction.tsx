@@ -42,6 +42,8 @@ export async function guarded<T>(
  * Runs a Server Action from a form: pending state, field-by-field errors
  * (from the Zod schema, keyed by field name), a global message, and a
  * refresh of the page on success. `lost` words the lost network for one form.
+ * `success` may depend on the answer, when « ok » is not enough to know what
+ * happened (an e-mail that did not leave).
  */
 export function useFormAction<T>() {
   const router = useRouter();
@@ -51,13 +53,24 @@ export function useFormAction<T>() {
 
   const run = (
     call: () => Promise<ActionResult<T>>,
-    options: { success?: string; lost?: string; onSuccess?: (data: T) => void } = {},
+    options: {
+      success?: string | ((data: T) => FormFeedback);
+      lost?: string;
+      onSuccess?: (data: T) => void;
+    } = {},
   ) => {
     startTransition(async () => {
       const result = await guarded(call, options.lost);
       if (result.ok) {
         setFieldErrors({});
-        setFeedback(options.success ? { tone: "ok", text: options.success } : null);
+        const { success } = options;
+        setFeedback(
+          typeof success === "function"
+            ? success(result.data)
+            : success
+              ? { tone: "ok", text: success }
+              : null,
+        );
         options.onSuccess?.(result.data);
         router.refresh();
         return;
