@@ -3,6 +3,7 @@ import { addCommentAction, archiveCommentAction } from "@/app/(app)/benevoles/[r
 import { SENSITIVE_MASK } from "@/server/audit";
 import { loadActor } from "@/server/auth/loadActor";
 import type * as DbModule from "@/server/db";
+import type { Db } from "@/server/db";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import {
@@ -11,6 +12,8 @@ import {
   commentPerson,
   personJournal,
 } from "@/server/services/journal";
+import { purgePeople } from "@/server/services/purge";
+import type { StorageService } from "@/server/storage/types";
 import { makeComment, makePerson, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
@@ -207,13 +210,30 @@ describe("archiveComment", () => {
     const { id } = await addComment(db, actor, { personId: person.id, body: BODY });
     expect(await commentPerson(db, id)).toBe(person.id);
     expect(await commentPerson(db, "inconnu")).toBeNull();
-    await expect(archiveComment(db, actor, { commentId: "inconnu" })).rejects.toThrow(
-      "Personne introuvable.",
-    );
+    const message = "Commentaire introuvable. Recharge la page.";
+    await expect(archiveComment(db, actor, { commentId: "inconnu" })).rejects.toThrow(message);
+    expect(await archiveCommentAction({ commentId: "inconnu" })).toMatchObject({
+      ok: false,
+      error: message,
+    });
   });
 });
 
 describe("a purge at the same moment", () => {
+  async function blocked() {
+    const [row] = await db.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+    return row?.n ?? 0;
+  }
+  const waitForOneBlocked = () =>
+    vi.waitFor(
+      async () => {
+        expect(await blocked()).toBe(1);
+      },
+      { timeout: 4_000 },
+    );
+
   /** Runs `write` while the person is being deleted by another transaction. */
   async function duringDeletion(personId: string, write: () => Promise<unknown>) {
     let outcome: Promise<unknown> | undefined;
@@ -223,15 +243,7 @@ describe("a purge at the same moment", () => {
         () => "written",
         (error: unknown) => (error instanceof Error ? error.message : error),
       );
-      await vi.waitFor(
-        async () => {
-          const [row] = await db.$queryRaw<{ n: number }[]>`
-            SELECT count(*)::int AS n FROM pg_stat_activity
-            WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
-          expect(row?.n).toBe(1);
-        },
-        { timeout: 4_000 },
-      );
+      await waitForOneBlocked();
       await tx.person.delete({ where: { id: personId } });
     });
     return outcome;
@@ -251,6 +263,47 @@ describe("a purge at the same moment", () => {
     ).toBe("Personne introuvable.");
     expect(await db.auditLog.count()).toBe(0);
   });
+
+  const storage: StorageService = {
+    driver: "memory",
+    put: () => Promise.resolve(),
+    get: () => Promise.reject(new Error("absent")),
+    delete: () => Promise.resolve(),
+  };
+
+  it.each(["added", "taken off"])(
+    "the purge waits for a comment being %s, then anonymises its entries too",
+    async (change) => {
+      const { id: personId } = await makePerson(db, {
+        status: "LEFT",
+        leftAt: at("2021-01-15"),
+        purgeEligibleAt: at("2026-01-15"),
+      });
+      const existing = await makeComment(db, { personId, authorId: actor.userId });
+      let commentId = existing.id;
+      let purge: ReturnType<typeof purgePeople> | undefined;
+      await db.$transaction(async (tx) => {
+        // The real service, in a transaction that stays open after the write.
+        const open = tx as unknown as Db;
+        if (change === "added")
+          commentId = (await addComment(open, actor, { personId, body: BODY })).id;
+        else await archiveComment(open, actor, { commentId });
+        purge = purgePeople(db, storage, actor, { personIds: [personId] }, at("2026-11-06"));
+        await waitForOneBlocked();
+      });
+      expect(await purge).toEqual({ purged: 1, orphans: 0 });
+
+      expect(await db.personComment.count()).toBe(0);
+      const action = change === "added" ? "CREATE" : "ARCHIVE";
+      const entries = await db.auditLog.findMany({ where: { entity: "PersonComment" } });
+      expect(entries.map((e) => [e.action, e.newValue])).toEqual([[action, null]]);
+      const naming = await db.$queryRaw<{ id: string }[]>`
+        SELECT id FROM audit_logs
+        WHERE strpos(audit_logs::text, ${commentId}) > 0
+          OR strpos(audit_logs::text, ${personId}) > 0`;
+      expect(naming).toEqual([]);
+    },
+  );
 });
 
 describe("rights", () => {

@@ -16,6 +16,8 @@ import { lockPersons } from "./trainingDates";
 
 const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name });
 const unknownPerson = () => new DomainError("INVALID_DATA", "Personne introuvable.");
+export const unknownComment = () =>
+  new DomainError("INVALID_DATA", "Commentaire introuvable. Recharge la page.");
 
 export interface JournalEntry {
   id: string;
@@ -88,7 +90,7 @@ export async function archiveComment(
   input: { commentId: string },
 ): Promise<void> {
   const personId = await commentPerson(db, input.commentId);
-  if (!personId) throw unknownPerson();
+  if (!personId) throw unknownComment();
   await authorizeWriting(db, actor, personId);
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     await lockPerson(tx, personId);

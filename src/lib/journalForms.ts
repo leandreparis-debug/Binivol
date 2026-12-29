@@ -15,7 +15,13 @@ export const commentBodySchema = z
       .replace(/[^\P{Cc}\n\t]/gu, "")
       .trim(),
   )
-  .pipe(z.string().min(1, "Écris un commentaire.").max(COMMENT_MAX, "2 000 caractères au plus."));
+  .pipe(
+    z
+      .string()
+      // Invisible characters alone are not a text; they stay in a real one (emoji joiners).
+      .refine((v) => /[^\p{Cf}\s]/u.test(v), "Écris un commentaire.")
+      .max(COMMENT_MAX, "2 000 caractères au plus."),
+  );
 
 export const addCommentSchema = z.object({ personId: id, body: commentBodySchema });
 
