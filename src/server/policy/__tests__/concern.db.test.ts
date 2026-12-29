@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Profile } from "@/generated/prisma/enums";
+import { personHref } from "@/lib/personTabs";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import { alertCounts, alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
@@ -403,6 +404,38 @@ describe("reminders", () => {
     expect(after.every((n) => n.readAt !== null)).toBe(true);
     const keys = after.map((n) => `${n.userId}|${n.title}|${n.href ?? ""}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("each reminder opens the place of the person page where she is looked after", async () => {
+    await db.notification.deleteMany();
+    for (const on of ["2026-11-06", "2026-12-01", "2027-01-05"]) await runReminders(db, d(on));
+    const rows = await db.notification.findMany({
+      where: { personId: { not: null } },
+      select: {
+        href: true,
+        person: { select: { ref: true } },
+        rule: { select: { trigger: true } },
+      },
+    });
+    const places = {
+      CANDIDACY_IDLE: "arrivee",
+      DOSSIER_UNSIGNED: "arrivee",
+      TRAINING_EXPIRING: "formations",
+      FOLLOWUP_DUE: "suivi",
+      B3_ANNUAL: "suivi",
+      PERSON_INACTIVE: undefined,
+      PAUSE_RETURN: undefined,
+      GREETINGS_REVIEW: undefined,
+    } as const;
+    const seen = new Set<string>();
+    for (const { href, person, rule } of rows) {
+      if (!person || !rule) throw new Error("notification without person or rule");
+      seen.add(rule.trigger);
+      expect(href, rule.trigger).toBe(personHref(person.ref, places[rule.trigger]));
+    }
+    expect([...seen]).toEqual(
+      expect.arrayContaining(["CANDIDACY_IDLE", "TRAINING_EXPIRING", "FOLLOWUP_DUE", "B3_ANNUAL"]),
+    );
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { personHref, type PersonPlace } from "@/lib/personTabs";
 import {
   ALERT_CODES,
   ALERT_RULES,
@@ -265,8 +266,74 @@ describe("alert rules", () => {
 
   it("an alert links to the right tab, no alert for a person who left without purge date", () => {
     const [alert] = personAlerts(clean({ plannedFollowUps: [d("2026-10-01")] }), REFS, config());
-    expect(alert?.href).toBe("/benevoles/P-00001?onglet=suivi");
+    expect(alert?.href).toBe("/benevoles/P-00001?onglet=activite#suivi");
     expect(codes(clean({ status: "LEFT", nivol: null, email: null }))).toEqual([]);
+  });
+
+  it("every rule leads to a place of the person page", () => {
+    const places: Record<PersonPlace, true> = {
+      apercu: true,
+      formations: true,
+      activite: true,
+      dossier: true,
+      fonctions: true,
+      suivi: true,
+      documents: true,
+      arrivee: true,
+      historique: true,
+    };
+    for (const code of ALERT_CODES) expect(places, code).toHaveProperty(ALERT_RULES[code].place);
+    const [late] = personAlerts(
+      clean({ status: "CANDIDATE", records: [], candidacyFollowUpAt: d("2026-10-01") }),
+      REFS,
+      config(),
+    );
+    expect(late).toMatchObject({
+      code: "CANDIDACY_FOLLOW_UP_LATE",
+      href: personHref("P-00001", "arrivee"),
+    });
+  });
+
+  it("an alert names the training or function to act on, null when there is not exactly one", () => {
+    const about = (extra: Partial<AlertPerson>) =>
+      Object.fromEntries(
+        personAlerts(clean(extra), REFS, config()).map((a) => [a.code, a.referenceId]),
+      );
+    expect(about({ records: [...CORE_OK, passed("PSC", "2020-01-01", "2025-12-31")] })).toEqual({
+      TRAINING_EXPIRED: "r_PSC",
+    });
+    expect(about({ records: [...CORE_OK, passed("PSC", "2024-01-01", "2026-12-01")] })).toEqual({
+      TRAINING_EXPIRING: "r_PSC",
+    });
+    // The training that is missing, not the one that needs it.
+    const pse = passed("PSE", "2026-01-01", "2027-12-31");
+    expect(about({ records: [...CORE_OK, pse] })).toEqual({
+      PREREQUISITE_MISSING: "r_PSC",
+      COMPANION_MISSING: null,
+    });
+    const psc = passed("PSC", "2026-01-01", "2027-12-31");
+    const opr = passed("OPR", "2026-01-01", "2027-12-31");
+    expect(about({ records: [...CORE_OK, pse, psc, opr] })).toEqual({ COMPANION_MISSING: "r_ECG" });
+    expect(
+      about({
+        records: [
+          ...CORE_OK,
+          { ...passed("PSC", null, null), result: "REGISTERED", sessionStart: d("2026-10-01") },
+          { ...passed("OLD", null, null), result: "REGISTERED", sessionStart: d("2026-12-01") },
+        ],
+      }),
+    ).toEqual({ RESULT_PENDING: "r_PSC", INACTIVE_REFERENCE: "r_OLD" });
+    expect(
+      about({
+        age: 16,
+        parentalAuthorization: true,
+        appointments: [{ referenceId: "r_CHEF", startDate: null, endDate: null }],
+      }),
+    ).toEqual({ MINOR_FORBIDDEN_FUNCTION: "r_CHEF" });
+    expect(about({ records: [], nivol: null })).toEqual({
+      NIVOL_INVALID: null,
+      CORE_INCOMPLETE: null,
+    });
   });
 
   it("reference alert: a training without validity nor 31/12 rule (INFO)", () => {
@@ -278,8 +345,8 @@ describe("alert rules", () => {
       ],
       { disabled: new Set() },
     );
-    expect(alerts.map((a) => [a.code, a.priority, a.subject])).toEqual([
-      ["REFERENCE_NO_VALIDITY", "INFO", "A : A"],
+    expect(alerts.map((a) => [a.code, a.priority, a.subject, a.referenceId])).toEqual([
+      ["REFERENCE_NO_VALIDITY", "INFO", "A : A", "r_A"],
     ]);
   });
 
