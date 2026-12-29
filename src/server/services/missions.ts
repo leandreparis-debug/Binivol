@@ -1,0 +1,549 @@
+import { Prisma } from "@/generated/prisma/client";
+import type {
+  MissionAttendanceState,
+  MissionRole,
+  MissionType,
+  PersonStatus,
+} from "@/generated/prisma/enums";
+import { toParisDay } from "@/lib/dates";
+import {
+  canJoinMission,
+  defaultAttendanceState,
+  missionStatus,
+  type MissionStatus,
+} from "@/lib/missions";
+import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
+import type { Db, DbOrTx, Tx } from "../db";
+import { DomainError } from "../errors";
+import { authorize } from "../policy/can";
+import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
+import type { Actor } from "../policy/types";
+import { visibleSql } from "../policy/visibility";
+
+/**
+ * Missions and attendance (/benevoles/missions). The rules are pure, in
+ * `src/lib/missions.ts`. Every write on an existing mission first locks its
+ * row, so two responsibles never write over each other. Nothing is deleted: a
+ * mission is cancelled, a person is taken off the list (`removedAt`).
+ *
+ * Audit: what concerns a person is written under her line (entity
+ * `MissionAttendance`), never under the mission, so that the GDPR purge finds it.
+ */
+
+const auditActor = (actor: Actor): AuditActor => ({ userId: actor.userId, label: actor.name });
+
+export interface MissionInput {
+  type: MissionType;
+  name: string;
+  date: Date;
+  /** « HH:MM », Paris time. */
+  startTime: string | null;
+  durationMinutes: number;
+  place: string | null;
+}
+
+/** The counts ignore the removed lines, and are 0 for a cancelled mission. */
+export interface MissionRow extends MissionInput {
+  id: string;
+  status: MissionStatus;
+  registered: number;
+  present: number;
+  absent: number;
+  cancelReason: string | null;
+}
+
+export interface AttendanceLine {
+  id: string;
+  /** Readable number of the person (P-00001), for the link to her page. */
+  ref: string;
+  name: string;
+  personStatus: PersonStatus;
+  archived: boolean;
+  state: MissionAttendanceState;
+  role: MissionRole;
+  /** Own duration; null = the duration of the mission. */
+  minutes: number | null;
+}
+
+export interface MissionDetail extends MissionRow {
+  /** Live lines, by last name (kept for a cancelled mission). */
+  lines: AttendanceLine[];
+}
+
+export interface MissionCandidate {
+  id: string;
+  ref: string;
+  firstName: string;
+  /** Usage name when she has one. */
+  lastName: string;
+  status: PersonStatus;
+  leftAt: Date | null;
+}
+
+export interface AttendanceChange {
+  attendanceId: string;
+  /** The state loaded with the page. */
+  from: MissionAttendanceState;
+  state: MissionAttendanceState;
+  role: MissionRole;
+  minutes: number | null;
+}
+
+const staleList = () => new DomainError("INVALID_DATA", "La liste a changé. Recharge la page.");
+
+// ---------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------
+
+const missionSelect = {
+  id: true,
+  type: true,
+  name: true,
+  date: true,
+  startTime: true,
+  durationMinutes: true,
+  place: true,
+  cancelledAt: true,
+  cancelReason: true,
+} satisfies Prisma.MissionSelect;
+
+type MissionRecord = Prisma.MissionGetPayload<{ select: typeof missionSelect }>;
+
+function toRow(
+  { cancelledAt, ...mission }: MissionRecord,
+  countOf: (state: MissionAttendanceState) => number,
+  today: Date,
+): MissionRow {
+  const count = (state: MissionAttendanceState) => (cancelledAt ? 0 : countOf(state));
+  const counts = {
+    registered: count("REGISTERED"),
+    present: count("PRESENT"),
+    absent: count("ABSENT"),
+  };
+  return {
+    ...mission,
+    ...counts,
+    status: missionStatus({ date: mission.date, cancelledAt, ...counts }, today),
+  };
+}
+
+/**
+ * The three sections of the list. The conditions mirror `missionStatus()`; a
+ * cancelled mission goes with the past or upcoming ones, by its date. Only the
+ * past is limited: no mission to confirm is ever hidden.
+ */
+export async function listMissions(
+  db: DbOrTx,
+  actor: Actor,
+  q: { type: MissionType | null; pastLimit: number },
+  today: Date = toParisDay(),
+): Promise<{
+  toConfirm: MissionRow[];
+  upcoming: MissionRow[];
+  past: MissionRow[];
+  morePast: boolean;
+}> {
+  authorize(actor, "mission.manage");
+  const type = q.type ? { type: q.type } : {};
+  const live = { removedAt: null };
+  const toConfirmWhere: Prisma.MissionWhereInput = {
+    cancelledAt: null,
+    date: { lte: today },
+    attendances: { some: { ...live, state: "REGISTERED" } },
+  };
+  const upcomingWhere: Prisma.MissionWhereInput = {
+    OR: [
+      { date: { gt: today } },
+      { date: today, cancelledAt: { not: null } },
+      { date: today, attendances: { none: live } },
+    ],
+  };
+  const latestFirst: Prisma.MissionOrderByWithRelationInput[] = [
+    { date: "desc" },
+    { startTime: { sort: "desc", nulls: "last" } },
+    { id: "asc" },
+  ];
+  const [toConfirm, upcoming, latest] = await Promise.all([
+    db.mission.findMany({
+      where: { ...type, ...toConfirmWhere },
+      orderBy: latestFirst,
+      select: missionSelect,
+    }),
+    db.mission.findMany({
+      where: { ...type, ...upcomingWhere },
+      orderBy: [{ date: "asc" }, { startTime: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+      select: missionSelect,
+    }),
+    db.mission.findMany({
+      where: { ...type, NOT: [toConfirmWhere, upcomingWhere] },
+      orderBy: latestFirst,
+      take: q.pastLimit + 1,
+      select: missionSelect,
+    }),
+  ]);
+  const past = latest.slice(0, q.pastLimit);
+  const groups = await db.missionAttendance.groupBy({
+    by: ["missionId", "state"],
+    where: { ...live, missionId: { in: [...toConfirm, ...upcoming, ...past].map((m) => m.id) } },
+    _count: { _all: true },
+  });
+  const counts = new Map(groups.map((g) => [`${g.missionId}|${g.state}`, g._count._all]));
+  const rows = (missions: MissionRecord[]) =>
+    missions.map((m) => toRow(m, (state) => counts.get(`${m.id}|${state}`) ?? 0, today));
+  return {
+    toConfirm: rows(toConfirm),
+    upcoming: rows(upcoming),
+    past: rows(past),
+    morePast: latest.length > past.length,
+  };
+}
+
+/** One mission and the people on its list, or null when it does not exist. */
+export async function missionDetail(
+  db: DbOrTx,
+  actor: Actor,
+  missionId: string,
+  today: Date = toParisDay(),
+): Promise<MissionDetail | null> {
+  authorize(actor, "mission.manage");
+  const found = await db.mission.findUnique({
+    where: { id: missionId },
+    select: {
+      ...missionSelect,
+      attendances: {
+        where: { removedAt: null },
+        select: {
+          id: true,
+          state: true,
+          role: true,
+          minutes: true,
+          person: {
+            select: {
+              ref: true,
+              firstName: true,
+              lastName: true,
+              usageName: true,
+              status: true,
+              archivedAt: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!found) return null;
+  const { attendances, ...mission } = found;
+  const lines = attendances
+    .map(({ person, ...line }) => ({ line, person, lastName: person.usageName ?? person.lastName }))
+    .sort(
+      (a, b) =>
+        a.lastName.localeCompare(b.lastName, "fr") ||
+        a.person.firstName.localeCompare(b.person.firstName, "fr") ||
+        a.person.ref.localeCompare(b.person.ref),
+    )
+    .map(({ line, person, lastName }) => ({
+      id: line.id,
+      ref: person.ref,
+      name: `${person.firstName} ${lastName}`,
+      personStatus: person.status,
+      archived: person.archivedAt !== null,
+      state: line.state,
+      role: line.role,
+      minutes: line.minutes,
+    }));
+  const countOf = (state: MissionAttendanceState) => lines.filter((l) => l.state === state).length;
+  return { ...toRow(mission, countOf, today), lines };
+}
+
+/**
+ * People who can be put on a mission, directory fields only, by last name.
+ * With a mission: those who can join it on its date and are not on its list.
+ * Without: also those who left, the date decides (`canJoinMission`).
+ */
+export async function missionCandidates(
+  db: DbOrTx,
+  actor: Actor,
+  q: { missionId?: string },
+): Promise<MissionCandidate[]> {
+  authorize(actor, "mission.manage");
+  const ctx = { day: toParisDay(), newVolunteerMonths: await newVolunteerMonths(db) };
+  const free =
+    q.missionId === undefined
+      ? Prisma.sql`TRUE`
+      : Prisma.sql`EXISTS (
+          SELECT 1 FROM missions m
+          WHERE m.id = ${q.missionId}
+            AND (p.status <> 'LEFT'::"PersonStatus" OR p.left_at >= m.date)
+            AND NOT EXISTS (
+              SELECT 1 FROM mission_attendances ma
+              WHERE ma.mission_id = m.id AND ma.person_id = p.id AND ma.removed_at IS NULL
+            )
+        )`;
+  return db.$queryRaw<MissionCandidate[]>`
+    SELECT p.id, p.ref, p.first_name AS "firstName",
+      COALESCE(p.usage_name, p.last_name) AS "lastName",
+      p.status::text AS status, p.left_at AS "leftAt"
+    FROM persons p
+    WHERE ${visibleSql(actor, "person.directory.read", ctx)}
+      AND p.archived_at IS NULL
+      AND p.status <> 'CANDIDATE'::"PersonStatus"
+      AND ${free}
+    ORDER BY binivol_normalize(COALESCE(p.usage_name, p.last_name)),
+      binivol_normalize(p.first_name), p.id`;
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+/** Locks the mission until the end of the transaction, then reads it. Refuses a cancelled one. */
+async function lockMission(tx: Tx, missionId: string) {
+  await tx.$queryRaw`SELECT id FROM missions WHERE id = ${missionId} FOR UPDATE`;
+  const mission = await tx.mission.findUnique({ where: { id: missionId } });
+  if (!mission) throw new DomainError("NOT_FOUND", "Mission introuvable.");
+  if (mission.cancelledAt) throw new DomainError("INVALID_DATA", "Cette mission est annulée.");
+  return mission;
+}
+
+/**
+ * Puts people on the list: a new line, or the removed one again with the
+ * default values. Those already there are left as they are. One person who
+ * cannot join refuses them all. Returns how many were added.
+ */
+async function addPeople(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  mission: { id: string; date: Date },
+  personIds: readonly string[],
+  today: Date,
+): Promise<number> {
+  const wanted = [...new Set(personIds)];
+  const existing = new Map(
+    (
+      await tx.missionAttendance.findMany({
+        where: { missionId: mission.id, personId: { in: wanted } },
+      })
+    ).map((l) => [l.personId, l]),
+  );
+  const ids = wanted.filter((id) => existing.get(id)?.removedAt !== null);
+  if (ids.length === 0) return 0;
+
+  // Her status, her departure and the GDPR purge wait until she is on the list, or come first.
+  await tx.$queryRaw`
+    SELECT id FROM persons WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
+  const [facts, persons] = await Promise.all([
+    loadPersonFactsMany(tx, ids, today),
+    tx.person.findMany({ where: { id: { in: ids } }, select: { id: true, leftAt: true } }),
+  ]);
+  const leftAt = new Map(persons.map((p) => [p.id, p.leftAt]));
+  for (const id of ids) {
+    const person = facts.get(id);
+    if (person) authorize(actor, "person.directory.read", { person });
+    if (!person || !canJoinMission({ ...person, leftAt: leftAt.get(id) ?? null }, mission.date)) {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Cette personne ne peut pas être ajoutée à cette mission.",
+      );
+    }
+  }
+
+  const defaults = {
+    state: defaultAttendanceState(mission.date, today),
+    role: "VOLUNTEER",
+    minutes: null,
+    updatedById: actor.userId,
+  } as const;
+  const created = await tx.missionAttendance.createManyAndReturn({
+    data: ids
+      .filter((id) => !existing.has(id))
+      .map((personId) => ({
+        ...defaults,
+        missionId: mission.id,
+        personId,
+        createdById: actor.userId,
+      })),
+  });
+  for (const line of created) audit.created("MissionAttendance", line.id, line);
+  for (const id of ids) {
+    const before = existing.get(id);
+    if (!before) continue;
+    const data = { ...defaults, removedAt: null, removedById: null };
+    await tx.missionAttendance.update({ where: { id: before.id }, data });
+    audit.updated("MissionAttendance", before.id, before, data);
+  }
+  return ids.length;
+}
+
+/** The fields of a mission, without anything else the caller's object may hold. */
+const missionData = (input: MissionInput): MissionInput => ({
+  type: input.type,
+  name: input.name,
+  date: input.date,
+  startTime: input.startTime,
+  durationMinutes: input.durationMinutes,
+  place: input.place,
+});
+
+/** Creates a mission with its people (possibly nobody) and returns its id. */
+export async function createMission(
+  db: Db,
+  actor: Actor,
+  input: MissionInput & { personIds: string[] },
+  today: Date = toParisDay(),
+): Promise<string> {
+  authorize(actor, "mission.manage");
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    const mission = await tx.mission.create({
+      data: { ...missionData(input), createdById: actor.userId, updatedById: actor.userId },
+    });
+    audit.created("Mission", mission.id, mission);
+    await addPeople(tx, audit, actor, mission, input.personIds, today);
+    return mission.id;
+  });
+}
+
+/**
+ * Changes a mission. Its lines stay as they are, own hours included. A mission
+ * with confirmed people does not move to the future: they would have been
+ * present before the day.
+ */
+export async function updateMission(
+  db: Db,
+  actor: Actor,
+  input: MissionInput & { missionId: string },
+  today: Date = toParisDay(),
+): Promise<void> {
+  authorize(actor, "mission.manage");
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const before = await lockMission(tx, input.missionId);
+    if (input.date > today) {
+      const confirmed = await tx.missionAttendance.count({
+        where: { missionId: before.id, removedAt: null, state: { not: "REGISTERED" } },
+      });
+      if (confirmed > 0) {
+        throw new DomainError(
+          "INVALID_DATA",
+          "Des présences sont déjà confirmées. Choisis une date passée ou aujourd'hui.",
+        );
+      }
+    }
+    const data = missionData(input);
+    if (audit.updated("Mission", before.id, { ...before }, { ...data }) === 0) return;
+    await tx.mission.update({
+      where: { id: before.id },
+      data: { ...data, updatedById: actor.userId },
+    });
+  });
+}
+
+/** Cancels a mission for good. Its lines are kept and count nowhere. */
+export async function cancelMission(
+  db: Db,
+  actor: Actor,
+  input: { missionId: string; reason: string },
+): Promise<void> {
+  authorize(actor, "mission.manage");
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const { id } = await lockMission(tx, input.missionId);
+    await tx.mission.update({
+      where: { id },
+      data: {
+        cancelledAt: new Date(),
+        cancelledById: actor.userId,
+        cancelReason: input.reason,
+        updatedById: actor.userId,
+      },
+    });
+    audit.cancelled("Mission", id, input.reason);
+  });
+}
+
+/** Adds people to a mission. Returns how many were not on the list yet. */
+export async function registerPeople(
+  db: Db,
+  actor: Actor,
+  input: { missionId: string; personIds: string[] },
+  today: Date = toParisDay(),
+): Promise<number> {
+  authorize(actor, "mission.manage");
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    const mission = await lockMission(tx, input.missionId);
+    return addPeople(tx, audit, actor, mission, input.personIds, today);
+  });
+}
+
+/**
+ * Saves the states, roles and own hours of a list, all or nothing. Returns how
+ * many lines changed.
+ *
+ * Refused when a line is no longer what the page showed: removed, or in
+ * another state than `from`. One exception, the same save sent twice: the line
+ * is already exactly as wanted.
+ */
+export async function saveAttendance(
+  db: Db,
+  actor: Actor,
+  input: { missionId: string; lines: AttendanceChange[] },
+  today: Date = toParisDay(),
+): Promise<number> {
+  authorize(actor, "mission.manage");
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    const mission = await lockMission(tx, input.missionId);
+    if (mission.date > today && input.lines.some((l) => l.state !== "REGISTERED")) {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Tu pourras confirmer les présences le jour de la mission.",
+      );
+    }
+    const ids = new Set(input.lines.map((l) => l.attendanceId));
+    const current = new Map(
+      (
+        await tx.missionAttendance.findMany({
+          where: { missionId: mission.id, removedAt: null, id: { in: [...ids] } },
+        })
+      ).map((l) => [l.id, l]),
+    );
+    // Unknown, removed, of another mission, or sent twice.
+    if (current.size !== input.lines.length) throw staleList();
+
+    let saved = 0;
+    for (const line of input.lines) {
+      const before = current.get(line.attendanceId);
+      if (!before) throw staleList();
+      const own = line.state === "PRESENT" && line.minutes !== mission.durationMinutes;
+      const data = { state: line.state, role: line.role, minutes: own ? line.minutes : null };
+      if (audit.updated("MissionAttendance", before.id, before, data) === 0) continue;
+      if (before.state !== line.from) throw staleList();
+      await tx.missionAttendance.update({
+        where: { id: before.id },
+        data: { ...data, updatedById: actor.userId },
+      });
+      saved += 1;
+    }
+    return saved;
+  });
+}
+
+/** Takes a person off the list. The line is kept; already removed, nothing happens. */
+export async function removeFromMission(
+  db: Db,
+  actor: Actor,
+  input: { missionId: string; attendanceId: string },
+): Promise<void> {
+  authorize(actor, "mission.manage");
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const mission = await lockMission(tx, input.missionId);
+    const before = await tx.missionAttendance.findFirst({
+      where: { id: input.attendanceId, missionId: mission.id },
+    });
+    if (!before) throw staleList();
+    if (before.removedAt) return;
+    const data = { removedAt: new Date(), removedById: actor.userId };
+    await tx.missionAttendance.update({
+      where: { id: before.id },
+      data: { ...data, updatedById: actor.userId },
+    });
+    audit.updated("MissionAttendance", before.id, before, data);
+  });
+}
