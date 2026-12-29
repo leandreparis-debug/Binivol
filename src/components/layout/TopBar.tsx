@@ -22,7 +22,7 @@ function RoundMark() {
  */
 export function TopBar({ user, sections, badges, unreadNotifications, canSearch }: ShellProps) {
   return (
-    <header className="mx-auto flex w-full max-w-app flex-wrap items-center justify-between gap-x-1.5 gap-y-3.5 px-page py-5 lg:gap-x-3">
+    <header className="mx-auto flex w-full max-w-app flex-wrap items-center justify-between gap-x-1.5 gap-y-3.5 px-page py-5 lg:gap-x-2">
       <Link
         href="/"
         aria-label="Binivole, accueil"
