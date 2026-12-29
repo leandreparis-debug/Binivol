@@ -7,6 +7,7 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_GAIA_CHECKLIST } from "@/lib/gaia";
 import { NIVOL_PATTERN } from "@/lib/nivol";
+import { canBePresent } from "@/lib/missions";
 import { dossierAge, migrateDossierData, submissionIssues } from "@/lib/dossierSchema";
 import { linkState } from "@/server/services/dossiers";
 import { FINAL_MAIL_DEFAULT } from "@/server/settings";
@@ -382,12 +383,16 @@ describe("seed: missions", () => {
   const load = () =>
     db.mission.findMany({
       orderBy: [{ date: "asc" }, { id: "asc" }],
-      include: { attendances: { include: { person: { select: { status: true } } } } },
+      include: {
+        attendances: {
+          include: { person: { select: { status: true, entryDate: true, leftAt: true } } },
+        },
+      },
     });
 
-  it("covers every case: upcoming, to confirm, one past of each type, cancelled", async () => {
+  it("covers every case: upcoming, to confirm, past of each type over 10 months, cancelled", async () => {
     const missions = await load();
-    expect(missions).toHaveLength(8);
+    expect(missions).toHaveLength(18);
     expect(missions.every((m) => m.id.startsWith("seed_ms_"))).toBe(true);
     const live = missions.filter((m) => m.cancelledAt === null);
     const states = (m: (typeof missions)[number]) => new Set(m.attendances.map((a) => a.state));
@@ -400,17 +405,27 @@ describe("seed: missions", () => {
     // Dates stay close to today, whatever the day of the seed.
     expect(today.getTime() - (toConfirm[0]?.date.getTime() ?? 0)).toBeLessThanOrEqual(7 * DAY);
     const done = past.filter((m) => !states(m).has("REGISTERED"));
-    expect(done.map((m) => m.type).sort()).toEqual(["AUTRE", "POSTE", "RESEAU", "URGENCE"]);
+    expect(new Set(done.map((m) => m.type))).toEqual(
+      new Set(["AUTRE", "POSTE", "RESEAU", "URGENCE"]),
+    );
+    const oldest = Math.max(...done.map((m) => today.getTime() - m.date.getTime()));
+    expect(oldest).toBeGreaterThanOrEqual(300 * DAY);
+    // Entered over the months, so that the demo has counted for more than 6 months.
+    for (const m of missions) expect(m.createdAt.getTime(), m.id).toBeLessThan(m.date.getTime());
     for (const m of done) expect(states(m).has("PRESENT")).toBe(true);
     expect(missions.filter((m) => m.cancelledAt !== null)).toHaveLength(1);
   });
 
-  it("has a trainee on a « poste », a line with its own hours, and only active people", async () => {
+  it("has a trainee on a « poste », a line with its own hours, and people who could be there", async () => {
     const missions = await load();
     const lines = missions.flatMap((m) => m.attendances.map((a) => ({ ...a, mission: m })));
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.every((l) => l.id.startsWith("seed_ma_"))).toBe(true);
-    expect(new Set(lines.map((l) => l.person.status))).toEqual(new Set(["ACTIVE"]));
+    expect(new Set(lines.map((l) => l.person.status))).toEqual(new Set(["ACTIVE", "LEFT"]));
+    for (const l of lines) {
+      if (l.state === "PRESENT") expect(canBePresent(l.person, l.mission.date), l.id).toBe(true);
+      expect((l.person.entryDate?.getTime() ?? 0) <= l.mission.date.getTime(), l.id).toBe(true);
+    }
     const trainees = lines.filter((l) => l.role === "TRAINEE");
     expect(trainees.map((l) => [l.mission.type, l.state])).toEqual([["POSTE", "PRESENT"]]);
     const own = lines.filter((l) => l.minutes !== null);
@@ -418,9 +433,31 @@ describe("seed: missions", () => {
     expect(own[0]?.minutes).not.toBe(own[0]?.mission.durationMinutes);
   });
 
+  it("has one person idle for 7 months, and one who left after her mission", async () => {
+    const present = (await load()).flatMap((m) =>
+      m.cancelledAt
+        ? []
+        : m.attendances.filter((a) => a.state === "PRESENT").map((a) => [a, m] as const),
+    );
+    const last = new Map<string, Date>();
+    for (const [a, m] of present) last.set(a.personId, m.date); // oldest first
+    const idle = [...last].filter(
+      ([id, date]) =>
+        today.getTime() - date.getTime() >= 210 * DAY &&
+        present.some(([a]) => a.personId === id && a.person.status === "ACTIVE"),
+    );
+    expect(idle).toHaveLength(1);
+    const gone = present.filter(([a]) => a.person.status === "LEFT");
+    expect(gone).toHaveLength(1);
+    // Within the last 12 months, so that she is in the figures.
+    expect(gone[0]?.[1].date.getTime()).toBeGreaterThanOrEqual(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 11, 1),
+    );
+  });
+
   it("counts them in the report, the same after a second run", () => {
     // `firstCounts` is compared with a second run by the idempotence test above.
-    expect(firstCounts.missions).toBe(8);
+    expect(firstCounts.missions).toBe(18);
     expect(firstCounts.mission_attendances).toBeGreaterThan(8);
   });
 });

@@ -1619,6 +1619,7 @@ export async function seedDemo(
         personIds: people
           .filter((p) => p.status === "ACTIVE" && !p.recentlyIntegrated)
           .map((p) => p.id),
+        leaverId: required(shortStays[0], "bénévole parti dans l'année").id,
       });
 
       // -- Reminder rules and notifications ---------------------------------------------

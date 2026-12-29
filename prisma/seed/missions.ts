@@ -7,24 +7,24 @@ import type { Prisma, PrismaClient } from "../../src/generated/prisma/client";
 
 type SeedTx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 type Line = Pick<Prisma.MissionAttendanceUncheckedCreateInput, "state" | "role" | "minutes"> & {
-  /** Position in `personIds`. */
-  person: number;
+  /** Position in `personIds`, or the person who left since. */
+  person: number | "leaver";
 };
 type Plan = Pick<
   Prisma.MissionUncheckedCreateInput,
   "type" | "name" | "startTime" | "durationMinutes" | "place"
 > & {
   key: string;
-  /** Days from today. */
-  days: number;
+  /** Days from today, or the day the leaver left. */
+  days: number | "leaver";
   cancelReason?: string;
   lines: Line[];
 };
 
 const DAY = 86_400_000;
-const registered = (person: number): Line => ({ person, state: "REGISTERED" });
-const present = (person: number): Line => ({ person, state: "PRESENT" });
-const absent = (person: number): Line => ({ person, state: "ABSENT" });
+const registered = (person: Line["person"]): Line => ({ person, state: "REGISTERED" });
+const present = (person: Line["person"]): Line => ({ person, state: "PRESENT" });
+const absent = (person: Line["person"]): Line => ({ person, state: "ABSENT" });
 
 const PLANS: Plan[] = [
   // Upcoming
@@ -105,6 +105,107 @@ const PLANS: Plan[] = [
     place: null,
     lines: [present(0), present(8)],
   },
+  // The months before. Person 9 has done nothing for 7 months.
+  {
+    key: "history_1",
+    days: -75,
+    type: "RESEAU",
+    name: "Réseau de secours du vendredi",
+    startTime: "19:00",
+    durationMinutes: 720,
+    place: "Local de l'unité (fictif)",
+    lines: [0, 3, 4].map(present),
+  },
+  {
+    key: "history_2",
+    days: -100,
+    type: "POSTE",
+    name: "Poste de secours du cross des écoles",
+    startTime: "08:30",
+    durationMinutes: 300,
+    place: "Stade (fictif)",
+    lines: [1, 2, 6, 7].map(present),
+  },
+  {
+    key: "history_3",
+    days: -130,
+    type: "POSTE",
+    name: "Poste de secours du bal de quartier",
+    startTime: "20:00",
+    durationMinutes: 360,
+    place: "Place de la mairie (fictif)",
+    lines: [0, 1, 5].map(present),
+  },
+  {
+    key: "history_4",
+    days: -160,
+    type: "URGENCE",
+    name: "Hébergement après un incendie",
+    startTime: null,
+    durationMinutes: 540,
+    place: "Gymnase (fictif)",
+    lines: [2, 3].map(present),
+  },
+  {
+    key: "history_5",
+    days: -190,
+    type: "RESEAU",
+    name: "Réseau de secours du matin",
+    startTime: "07:30",
+    durationMinutes: 720,
+    place: "Local de l'unité (fictif)",
+    lines: [4, 6, 8].map(present),
+  },
+  {
+    key: "history_idle",
+    days: -215,
+    type: "POSTE",
+    name: "Poste de secours de la brocante",
+    startTime: "07:00",
+    durationMinutes: 600,
+    place: "Centre-ville (fictif)",
+    lines: [0, 7, 9].map(present),
+  },
+  {
+    key: "history_6",
+    days: -245,
+    type: "AUTRE",
+    name: "Inventaire du matériel",
+    startTime: "10:00",
+    durationMinutes: 180,
+    place: "Local de l'unité (fictif)",
+    lines: [5, 8, 9].map(present),
+  },
+  {
+    key: "history_7",
+    days: -270,
+    type: "RESEAU",
+    name: "Réseau de secours du jeudi",
+    startTime: "19:00",
+    durationMinutes: 720,
+    place: "Local de l'unité (fictif)",
+    lines: [1, 3, 6].map(present),
+  },
+  {
+    key: "history_8",
+    days: -300,
+    type: "POSTE",
+    name: "Poste de secours du concert de chorales",
+    startTime: "18:30",
+    durationMinutes: 270,
+    place: "Salle des fêtes (fictif)",
+    lines: [0, 2, 4, 5].map(present),
+  },
+  {
+    key: "history_leaver",
+    days: "leaver",
+    type: "POSTE",
+    name: "Poste de secours de la patinoire",
+    startTime: "13:00",
+    durationMinutes: 330,
+    place: "Patinoire (fictif)",
+    lines: [present(0), present("leaver")],
+  },
   {
     key: "cancelled",
     days: 8,
@@ -118,24 +219,35 @@ const PLANS: Plan[] = [
   },
 ];
 
-/** `personIds`: active volunteers only, at least nine. */
+/**
+ * `personIds`: active volunteers only, at least ten. `leaverId`: somebody who
+ * left within the last 12 months.
+ */
 export async function seedMissions(
   tx: SeedTx,
-  { today, personIds }: { today: Date; personIds: readonly string[] },
+  { today, personIds, leaverId }: { today: Date; personIds: readonly string[]; leaverId: string },
 ): Promise<void> {
   const at = (days: number) => new Date(today.getTime() + days * DAY);
+  const leaver = await tx.person.findUniqueOrThrow({
+    where: { id: leaverId },
+    select: { leftAt: true },
+  });
+  if (!leaver.leftAt) throw new Error("La personne partie du seed n'a pas de date de départ.");
   for (const { key, days, cancelReason, lines, ...fields } of PLANS) {
     const id = `seed_ms_${key}`;
+    const date = days === "leaver" ? leaver.leftAt : at(days);
     const mission = {
       ...fields,
-      date: at(days),
+      date,
+      // Entered a week before, or a week ago: the demo has counted for almost a year.
+      createdAt: new Date(Math.min(date.getTime(), today.getTime()) - 7 * DAY),
       cancelledAt: cancelReason ? at(-2) : null,
       cancelledById: cancelReason ? "seed_user_topaze" : null,
       cancelReason: cancelReason ?? null,
     };
     await tx.mission.upsert({ where: { id }, create: { id, ...mission }, update: mission });
     for (const [i, { person, ...line }] of lines.entries()) {
-      const personId = personIds[person];
+      const personId = person === "leaver" ? leaverId : personIds[person];
       if (!personId) throw new Error("Pas assez de bénévoles actifs pour les missions du seed.");
       const lineId = `seed_ma_${key}_${String(i + 1)}`;
       const data = {
