@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import pg from "pg";
+import { E2E_DATABASE_URL } from "../playwright.config";
 import { expectNoSeriousViolation } from "./dossierFlow";
 import { expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
 
@@ -25,6 +27,30 @@ async function reachable(page: Page): Promise<string> {
   throw new Error("Aucune personne active avec un téléphone et un e-mail dans le seed.");
 }
 
+/** The Paris day, moved by `days`, `AAAA-MM-JJ`. */
+const isoIn = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", {
+    timeZone: "Europe/Paris",
+  });
+
+/** Presses `name`, then « Enregistrer quand même » when the server warns. */
+async function saveAnyway(dialog: Locator, name: string) {
+  await dialog.getByRole("button", { name, exact: true }).click();
+  const accept = dialog.getByRole("button", { name: "Enregistrer quand même" });
+  await expect(async () => {
+    if (await accept.isVisible()) await accept.click();
+    await expect(dialog).toBeHidden({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+}
+
+/** « Valider la formation »: obtained, on the day proposed. */
+async function obtained(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Valider la formation" });
+  await dialog.getByText("Obtenue", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog).toBeHidden();
+}
+
 test("joindre la personne : un appui au téléphone, un grand numéro à l'ordinateur", async ({
   page,
 }, info) => {
@@ -33,6 +59,9 @@ test("joindre la personne : un appui au téléphone, un grand numéro à l'ordin
   await page.goto(person);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   if (isMobileProject(info)) {
+    // The touch pointer decides: the words of the phone, not those of the computer.
+    await expect(header.getByText("Appeler", { exact: true })).toBeVisible();
+    await expect(header.getByText("Écrire", { exact: true })).toBeVisible();
     await expect(header.getByRole("link", { name: /^Appeler / })).toHaveAttribute(
       "href",
       /^tel:\+33\d{9}$/,
@@ -93,7 +122,16 @@ test("le journal : écrire, relire, retirer", async ({ page }) => {
 
 test("la personne à prévenir : rien avant le bouton, puis « Masquer »", async ({ page }) => {
   await loginAs(page, "topaze");
-  const person = await reachable(page);
+  const db = new pg.Client({ connectionString: E2E_DATABASE_URL });
+  await db.connect();
+  const { rows } = await db
+    .query<{ ref: string }>(
+      `SELECT ref FROM persons p WHERE status = 'ACTIVE'
+          AND EXISTS (SELECT 1 FROM emergency_contacts WHERE person_id = p.id AND phone_1 IS NOT NULL)
+        ORDER BY ref LIMIT 1`,
+    )
+    .finally(() => db.end());
+  const person = `/benevoles/${rows[0]?.ref ?? ""}`;
   // The reveal is the only Server Action this test may send.
   let actions = 0;
   page.on("request", (request) => {
@@ -145,21 +183,17 @@ test("inscrire puis valider une formation depuis l'aperçu", async ({ page }, in
   }
   expect(found, "une personne du seed a une formation à inscrire").toBe(true);
   const name = (await register.first().getAttribute("aria-label")) ?? "";
-  const code = /^Inscrire (?:en )?(\S+?),? /.exec(`${name} `)?.[1] ?? "";
+  const code = /^Inscrire en (\S+)$/.exec(name)?.[1] ?? "";
   expect(code).not.toBe("");
   await register.first().click();
   const dialog = page.getByRole("dialog");
   await expectNoSeriousViolation(page);
-  const other = dialog.getByText("Une autre date");
-  if ((await other.count()) > 0) await other.click();
-  await dialog.locator('input[type="date"]').fill(new Date().toISOString().slice(0, 10));
-  await dialog.getByRole("button", { name: /^(Inscrire|Enregistrer)/ }).click();
-  await expect(dialog).toBeHidden();
+  await dialog.getByLabel("Date", { exact: true }).selectOption({ label: "Une autre date" });
+  await dialog.getByLabel("Jour").fill(isoIn(0));
+  await saveAnyway(dialog, "Inscrire");
 
   await todo.getByRole("button", { name: new RegExp(`^Valider ${code}`) }).click();
-  const validate = page.getByRole("dialog");
-  await validate.getByRole("button", { name: /^(Valider|Enregistrer)/ }).click();
-  await expect(validate).toBeHidden();
+  await obtained(page);
   await expect(todo.getByRole("button", { name: new RegExp(`^Valider ${code}`) })).toHaveCount(0);
 });
 
@@ -200,4 +234,124 @@ test("axe et largeur : les quatre onglets, et les blocs ouverts", async ({ page 
       await expectNoHorizontalScroll(page);
     }
   }
+});
+
+/**
+ * A fictional volunteer who has at once everything « Aperçu » can show, which
+ * nobody of the seed has. Written in the e2e database, then deleted.
+ */
+async function withBusyVolunteer(tag: string, run: (person: string) => Promise<void>) {
+  const id = `e2e_fiche_${tag}`;
+  const db = new pg.Client({ connectionString: E2E_DATABASE_URL });
+  await db.connect();
+  const clean = async () => {
+    await db.query("DELETE FROM mission_attendances WHERE person_id = $1", [id]);
+    await db.query("DELETE FROM missions WHERE id LIKE $1", [`${id}_%`]);
+    await db.query("DELETE FROM persons WHERE id = $1", [id]);
+  };
+  const training = (code: string, result: string, days: number, expires: number | null = null) =>
+    db.query(
+      `INSERT INTO training_records (id, person_id, reference_id, result, date, expires_at, updated_at)
+       SELECT $1 || '_' || code, $1, id, $3::"TrainingResult", $4::date, $5::date, now()
+         FROM reference_items WHERE code = $2`,
+      [id, code, result, isoIn(days), expires === null ? null : isoIn(expires)],
+    );
+  try {
+    await clean();
+    const { rows } = await db.query<{ ref: string }>(
+      `INSERT INTO persons (id, first_name, last_name, status, entry_date, email,
+         nivol, regular_minor_supervisor, updated_at)
+       VALUES ($1, 'Zoé', $2, 'ACTIVE', $3::date, $4, $5, true, now()) RETURNING ref`,
+      [
+        id,
+        `Fictif${tag}`,
+        isoIn(-700),
+        `${id}@exemple.test`,
+        tag === "mobile" ? "00097000001E" : "00097000002E",
+      ],
+    );
+    await db.query(
+      `INSERT INTO follow_ups (id, person_id, kind, scheduled_at, updated_at)
+       VALUES ($1 || '_fu', $1, 'OTHER', $2::date, now())`,
+      [id, isoIn(-9)],
+    );
+    await training("CRB", "PASSED", -600);
+    await training("TCAU", "REGISTERED", 20);
+    await training("TCAS", "PASSED", -900, -30);
+    await training("PSE", "PASSED", -200);
+    await training("F_CI", "PASSED", -100);
+    await training("PSC", "REGISTERED", -3);
+    for (let i = 1; i <= 12; i += 1) {
+      await db.query(
+        `INSERT INTO missions (id, type, name, date, duration_minutes, updated_at)
+         VALUES ($1, 'POSTE', $2, $3::date, 240, now())`,
+        [`${id}_${String(i)}`, `Poste fictif ${tag} ${String(i)}`, isoIn(-20 * i)],
+      );
+      await db.query(
+        `INSERT INTO mission_attendances (id, mission_id, person_id, state, updated_at)
+         VALUES ($1, $1, $2, 'PRESENT', now())`,
+        [`${id}_${String(i)}`, id],
+      );
+    }
+    await run(`/benevoles/${rows[0]?.ref ?? ""}`);
+  } finally {
+    await clean();
+    await db.end();
+  }
+}
+
+test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await loginAs(page, "topaze");
+  await withBusyVolunteer(isMobileProject(info) ? "mobile" : "bureau", async (person) => {
+    const region = (name: string) => page.getByRole("region", { name, exact: true });
+    const todo = region("À traiter");
+    await page.goto(person);
+    const core = (code: string) =>
+      region("Tronc commun").getByRole("listitem").filter({
+        hasText: code,
+      });
+    await expect(core("CRB")).toContainText("acquis");
+    await expect(core("TCAU")).toContainText(/prévu le \d\d\/\d\d\/\d{4}/);
+    await expect(core("TCAS")).toContainText("à repasser");
+    // The usual short name, or the label when the code says nothing.
+    await expect(region("Peut faire").getByText("PSE", { exact: true })).toBeVisible();
+    await expect(region("Peut faire").getByText("Formation chef d'intervention")).toBeVisible();
+    await expect(region("Peut faire").getByText("F_CI")).toHaveCount(0);
+    await expect(region("Suivi").getByText("En retard")).toBeVisible();
+    await expectNoSeriousViolation(page);
+    await expectNoHorizontalScroll(page);
+
+    await todo.getByRole("button", { name: /^Valider PSC, / }).click();
+    await obtained(page);
+    await expect(todo.getByRole("button", { name: /^Valider PSC, / })).toHaveCount(0);
+    await expect(region("Peut faire").getByText("PSC", { exact: true })).toBeVisible();
+
+    await todo.getByRole("button", { name: "Vérifier le B3" }).click();
+    const b3 = page.getByRole("dialog", { name: "Vérification du B3" });
+    await expectNoSeriousViolation(page);
+    await b3.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(b3).toBeHidden();
+    await expect(todo.getByRole("button", { name: "Vérifier le B3" })).toHaveCount(0);
+
+    await todo.getByRole("button", { name: "Faire le point" }).click();
+    const point = page.getByRole("dialog", { name: "Compléter : Autre point" });
+    await point.getByLabel("Compte rendu").fill("Point fictif : tout va bien.");
+    await expectNoSeriousViolation(page);
+    await point.getByRole("button", { name: "Enregistrer le point" }).click();
+    await expect(point).toBeHidden();
+    await expect(todo.getByRole("button", { name: "Faire le point" })).toHaveCount(0);
+    await expect(region("Suivi").getByText("En retard")).toHaveCount(0);
+    await expect(region("Suivi").getByText("Point annuel")).toBeVisible();
+
+    await page.goto(`${person}?onglet=activite`);
+    await expect(page.getByText("Point fictif : tout va bien.")).toBeVisible();
+    const missions = page.locator("#missions").getByRole("listitem");
+    await expect(missions).toHaveCount(10);
+    await page.getByRole("link", { name: "Voir plus de missions" }).click();
+    await expect(missions).toHaveCount(12);
+    await expect(page.getByRole("link", { name: "Voir plus de missions" })).toHaveCount(0);
+    await expectNoSeriousViolation(page);
+    await expectNoHorizontalScroll(page);
+  });
 });
