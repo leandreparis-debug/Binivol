@@ -9,6 +9,7 @@ import {
   listMissions,
   missionCandidates,
   missionDetail,
+  placeTrainee,
   registerPeople,
   removeFromMission,
   saveAttendance,
@@ -16,7 +17,7 @@ import {
   type AttendanceChange,
   type MissionInput,
 } from "@/server/services/missions";
-import { makeMission, makePerson, makeUser, testNivol } from "@/test/db/factories";
+import { makeMission, makePerson, makeTrack, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
 /** Missions and attendance: rules, locking and audit, on fictional data. */
@@ -923,5 +924,91 @@ describe("reading", () => {
       status: "LEFT",
       leftAt: TODAY,
     });
+  });
+});
+
+describe("a trainee on a « poste »", () => {
+  const trainee = async () => {
+    const person = await volunteer();
+    await makeTrack(db, { personId: person.id });
+    return person;
+  };
+  const roles = async (missionId: string) =>
+    new Map((await linesOf(missionId)).map((l) => [l.personId, l.role]));
+
+  it("gets the trainee role on a POSTE, not on another type; the others stay volunteers", async () => {
+    const [t, v] = [await trainee(), await volunteer()];
+    const poste = await create([t.id, v.id]);
+    expect(await roles(poste)).toEqual(
+      new Map([
+        [t.id, "TRAINEE"],
+        [v.id, "VOLUNTEER"],
+      ]),
+    );
+    const other = await create([t.id], { type: "RESEAU" });
+    expect(await roles(other)).toEqual(new Map([[t.id, "VOLUNTEER"]]));
+  });
+
+  it("also when she is added later, or again", async () => {
+    const t = await trainee();
+    const missionId = await create([]);
+    await registerPeople(db, actor, { missionId, personIds: [t.id] }, TODAY);
+    const [line] = await linesOf(missionId);
+    expect(line?.role).toBe("TRAINEE");
+    await db.missionAttendance.update({
+      where: { id: line?.id ?? "" },
+      data: { role: "VOLUNTEER", removedAt: new Date(), removedById: actor.userId },
+    });
+    await registerPeople(db, actor, { missionId, personIds: [t.id] }, TODAY);
+    expect(await linesOf(missionId)).toMatchObject([{ role: "TRAINEE", removedAt: null }]);
+  });
+
+  it("an ended track is a volunteer", async () => {
+    const v = await volunteer();
+    await makeTrack(db, { personId: v.id, endedOn: new Date(), endReason: "NOT_AIMING" });
+    expect(await roles(await create([v.id]))).toEqual(new Map([[v.id, "VOLUNTEER"]]));
+  });
+
+  const place = (personId: string, missionId: string) =>
+    placeTrainee(db, actor, { personId, missionId }, TODAY);
+
+  it("placeTrainee adds her, once", async () => {
+    const t = await trainee();
+    const missionId = await create([], { date: TOMORROW });
+    await place(t.id, missionId);
+    expect(await linesOf(missionId)).toMatchObject([{ role: "TRAINEE", state: "REGISTERED" }]);
+    const audits = await auditCount();
+    await place(t.id, missionId);
+    expect(await auditCount()).toBe(audits);
+  });
+
+  it("placeTrainee changes the role of a line already there, traced under her line", async () => {
+    const v = await volunteer();
+    const missionId = await create([v.id], { date: TODAY });
+    await makeTrack(db, { personId: v.id });
+    await place(v.id, missionId);
+    const [line] = await linesOf(missionId);
+    expect(line?.role).toBe("TRAINEE");
+    expect((await auditOf(line?.id ?? "")).at(-1)).toMatchObject({
+      field: "role",
+      oldValue: "VOLUNTEER",
+      newValue: "TRAINEE",
+    });
+  });
+
+  it("placeTrainee refuses a past or cancelled mission, another type, and somebody else", async () => {
+    const t = await trainee();
+    const past = await create([], { date: YESTERDAY });
+    await expect(place(t.id, past)).rejects.toThrow("Choisis un poste à venir.");
+    const other = await create([], { date: TOMORROW, type: "RESEAU" });
+    await expect(place(t.id, other)).rejects.toThrow("Choisis un poste à venir.");
+    const cancelled = await create([], { date: TOMORROW });
+    await cancelMission(db, actor, { missionId: cancelled, reason: "Pluie" });
+    await expect(place(t.id, cancelled)).rejects.toThrow(CANCELLED);
+    const poste = await create([], { date: TOMORROW });
+    await expect(place((await volunteer()).id, poste)).rejects.toThrow(
+      "Son parcours n'est plus ouvert. Recharge la page.",
+    );
+    for (const id of [past, other, cancelled, poste]) expect(await linesOf(id)).toEqual([]);
   });
 });

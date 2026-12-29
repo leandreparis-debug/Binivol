@@ -21,6 +21,7 @@ import { authorize } from "../policy/can";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
+import { openTraineeIds } from "./trainees";
 
 /**
  * Missions and attendance (/benevoles/missions). The rules are pure, in
@@ -343,13 +344,14 @@ async function requireCanBePresent(tx: Tx, personIds: string[], date: Date) {
 /**
  * Puts people on the list: a new line, or the removed one again with the
  * default values. Those already there are left as they are. One person who
- * cannot join refuses them all. Returns how many were added.
+ * cannot join refuses them all. A trainee comes to a « poste » as a trainee.
+ * Returns how many were added.
  */
 async function addPeople(
   tx: Tx,
   audit: AuditRecorder,
   actor: Actor,
-  mission: { id: string; date: Date },
+  mission: { id: string; date: Date; type: MissionType },
   personIds: readonly string[],
   today: Date,
 ): Promise<number> {
@@ -381,17 +383,19 @@ async function addPeople(
     }
   }
 
-  const defaults = {
+  const trainees =
+    mission.type === "POSTE" ? await openTraineeIds(tx, ids, today) : new Set<string>();
+  const defaultsOf = (personId: string) => ({
     state: defaultAttendanceState(mission.date, today),
-    role: "VOLUNTEER",
+    role: trainees.has(personId) ? ("TRAINEE" as const) : ("VOLUNTEER" as const),
     minutes: null,
     updatedById: actor.userId,
-  } as const;
+  });
   const created = await tx.missionAttendance.createManyAndReturn({
     data: ids
       .filter((id) => !existing.has(id))
       .map((personId) => ({
-        ...defaults,
+        ...defaultsOf(personId),
         missionId: mission.id,
         personId,
         createdById: actor.userId,
@@ -401,7 +405,7 @@ async function addPeople(
   for (const id of ids) {
     const before = existing.get(id);
     if (!before) continue;
-    const data = { ...defaults, removedAt: null, removedById: null };
+    const data = { ...defaultsOf(id), removedAt: null, removedById: null };
     await tx.missionAttendance.update({ where: { id: before.id }, data });
     audit.updated("MissionAttendance", before.id, before, data);
   }
@@ -512,6 +516,38 @@ export async function registerPeople(
   return withAudit(db, auditActor(actor), async (tx, audit) => {
     const mission = await lockMission(tx, input.missionId);
     return addPeople(tx, audit, actor, mission, input.personIds, today);
+  });
+}
+
+/**
+ * Puts a trainee on a « poste » to come, as a trainee: a new line, or the role
+ * of the one she has. Already there as a trainee: nothing changes.
+ */
+export async function placeTrainee(
+  db: Db,
+  actor: Actor,
+  input: { personId: string; missionId: string },
+  today: Date = toParisDay(),
+): Promise<void> {
+  authorize(actor, "mission.manage");
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const mission = await lockMission(tx, input.missionId);
+    if (mission.type !== "POSTE" || mission.date < today)
+      throw new DomainError("INVALID_DATA", "Choisis un poste à venir.");
+    await lockPeople(tx, Prisma.sql`p.id = ${input.personId}`);
+    if (!(await openTraineeIds(tx, [input.personId], today)).has(input.personId))
+      throw new DomainError("INVALID_DATA", "Son parcours n'est plus ouvert. Recharge la page.");
+    // Checks her too; nothing when she is on the list already.
+    if ((await addPeople(tx, audit, actor, mission, [input.personId], today)) > 0) return;
+    const line = await tx.missionAttendance.findFirstOrThrow({
+      where: { missionId: mission.id, personId: input.personId, removedAt: null },
+    });
+    if (line.role === "TRAINEE") return;
+    const [facts] = [...(await loadPersonFactsMany(tx, [input.personId], today)).values()];
+    if (facts) authorize(actor, "person.directory.read", { person: facts });
+    const data = { role: "TRAINEE" as const, updatedById: actor.userId };
+    await tx.missionAttendance.update({ where: { id: line.id }, data });
+    audit.updated("MissionAttendance", line.id, line, data);
   });
 }
 
