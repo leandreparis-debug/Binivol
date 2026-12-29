@@ -23,6 +23,7 @@ describe("status registry", () => {
       "dossier-to-countersign",
       "dossier-complete",
       "mail-sent",
+      "mail-not-sent",
       "mail-failed",
       "qual-valid",
       "qual-valid_undated",

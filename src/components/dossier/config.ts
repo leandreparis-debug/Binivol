@@ -383,7 +383,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "guardian",
       name: "email",
       label: "E-mail",
-      hint: "Le sien, pas le tien. Il y recevra les documents signés.",
+      hint: "Le sien, pas le tien.",
       maxLength: 120,
       required: true,
     },

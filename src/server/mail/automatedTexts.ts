@@ -151,7 +151,7 @@ export function dossierReminderMail(input: {
   const text = [
     `Bonjour ${input.firstName},`,
     "",
-    `Le ${formatDate(input.sentAt)}, nous t'avons envoyé le lien de ton dossier de bénévole. Il n'est pas encore signé.`,
+    `Le ${formatDate(input.sentAt)}, nous t'avons donné le lien de ton dossier de bénévole. Il n'est pas encore signé.`,
     "Tu peux reprendre le dossier avec le lien reçu. S'il ne fonctionne plus ou si tu ne le retrouves pas, réponds simplement à ce message : nous t'en enverrons un nouveau.",
     "",
     "À très vite,",

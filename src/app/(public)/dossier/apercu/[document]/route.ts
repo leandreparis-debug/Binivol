@@ -1,29 +1,41 @@
 import { getDb } from "@/server/db";
 import { candidateSession } from "@/server/dossier/current";
-import { previewDocument } from "@/server/dossier/signing";
+import {
+  enclosureDocument,
+  isEnclosureKey,
+  isTemplateKey,
+  previewDocument,
+} from "@/server/dossier/signing";
 import { DomainError } from "@/server/errors";
-import { TEMPLATES, type TemplateKey } from "@/server/pdf/templates";
 
 /**
  * Preview of a document before signature (dossier cookie, dossier sent and
- * not signed yet): generated on the fly, marked « Aperçu », never stored.
+ * not signed yet): generated on the fly, marked « Aperçu », never stored. The
+ * règlement and the code de conduite, the same for everybody, stay open to the
+ * same cookie once the dossier is signed (last screen).
  */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ document: string }> },
 ): Promise<Response> {
   const { document } = await params;
-  if (!(document in TEMPLATES)) return new Response("Document inconnu.", { status: 404 });
+  if (!isEnclosureKey(document) && !isTemplateKey(document))
+    return new Response("Document inconnu.", { status: 404 });
   const session = await candidateSession(getDb());
-  if (session.state !== "signing") {
+  const open =
+    session.state === "signing"
+      ? () =>
+          isEnclosureKey(document)
+            ? enclosureDocument(document)
+            : previewDocument(getDb(), session.context.submissionId, document)
+      : session.state === "submitted" && isEnclosureKey(document)
+        ? () => enclosureDocument(document)
+        : null;
+  if (!open) {
     return new Response("Ce lien n'est plus valable. Contacte l'unité locale.", { status: 403 });
   }
   try {
-    const preview = await previewDocument(
-      getDb(),
-      session.context.submissionId,
-      document as TemplateKey,
-    );
+    const preview = await open();
     return new Response(Buffer.from(preview.bytes), {
       headers: {
         "Content-Type": "application/pdf",

@@ -59,7 +59,7 @@ export async function setDossierCookie(linkId: string): Promise<void> {
 }
 
 export const SESSION_EXPIRED_MESSAGE =
-  "Ta session a expiré ou ce lien n'est plus valable. Rouvre le lien reçu par e-mail, ou contacte l'unité locale.";
+  "Ta session a expiré ou ce lien n'est plus valable. Rouvre le lien de ton dossier, ou contacte l'unité locale.";
 
 /**
  * The active candidate of a Server Action, with the cookie renewed. Throws a

@@ -16,7 +16,7 @@ it("shows the three groups, sent e-mails in log mode only", () => {
       ["Comptes", "Alertes, rappels et e-mails", "Paramètres de l'unité locale"],
     ],
     ["Données", ["Importer le classeur", "Exporter vers Excel", "Purge RGPD"]],
-    ["Contrôle", ["Journaux", "E-mails envoyés"]],
+    ["Contrôle", ["Journaux", "E-mails"]],
   ]);
   expect(labels(adminGroups(topaze, "smtp")).at(-1)).toEqual(["Contrôle", ["Journaux"]]);
 });

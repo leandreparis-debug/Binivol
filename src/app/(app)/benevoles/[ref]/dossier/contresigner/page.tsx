@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
+import { getEnv } from "@/lib/env";
+import { MAIL_NOT_SENT } from "@/lib/mailTexts";
 import { getDb } from "@/server/db";
 import { requireDossierPage } from "@/server/dossier/page";
 import { defaultQuality, signatureStatus } from "@/server/dossier/signing";
@@ -44,8 +46,8 @@ export default async function CountersignPage({ params }: { params: Promise<{ re
       {status?.status === "COMPLETE" ? (
         <CountersignDone
           personRef={person.ref}
-          mailSent={status.finalMailSentAt !== null}
-          mailError={status.finalMailError}
+          mailSent={status.finalMailSentAt !== null && status.finalMailError === null}
+          mailError={getEnv().MAIL_DRIVER === "log" ? MAIL_NOT_SENT : status.finalMailError}
         />
       ) : waiting ? (
         <Card>

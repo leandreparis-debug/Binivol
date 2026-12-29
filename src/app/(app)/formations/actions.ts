@@ -205,6 +205,6 @@ export const sendUrgenceSummaryAction = defineAction({
         "L'e-mail n'a pas pu partir. L'échec est visible dans les réglages.",
       );
     }
-    return people;
+    return { sent: outcome === "SENT", people };
   },
 });

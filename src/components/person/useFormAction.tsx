@@ -26,7 +26,8 @@ const isNetworkFailure = (error: unknown) =>
  * (from the Zod schema, keyed by field name), a global message, and a
  * refresh of the page on success. When the call itself fails (network, server),
  * the form stays as it is, with a message (`lost` words the lost network for
- * one form).
+ * one form). `success` may depend on the answer, when « ok » is not enough to
+ * know what happened (an e-mail that did not leave).
  */
 export function useFormAction<T>() {
   const router = useRouter();
@@ -36,7 +37,11 @@ export function useFormAction<T>() {
 
   const run = (
     call: () => Promise<ActionResult<T>>,
-    options: { success?: string; lost?: string; onSuccess?: (data: T) => void } = {},
+    options: {
+      success?: string | ((data: T) => FormFeedback);
+      lost?: string;
+      onSuccess?: (data: T) => void;
+    } = {},
   ) => {
     startTransition(async () => {
       let result: ActionResult<T>;
@@ -52,7 +57,14 @@ export function useFormAction<T>() {
       }
       if (result.ok) {
         setFieldErrors({});
-        setFeedback(options.success ? { tone: "ok", text: options.success } : null);
+        const { success } = options;
+        setFeedback(
+          typeof success === "function"
+            ? success(result.data)
+            : success
+              ? { tone: "ok", text: success }
+              : null,
+        );
         options.onSuccess?.(result.data);
         router.refresh();
         return;
