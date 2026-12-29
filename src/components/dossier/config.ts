@@ -51,7 +51,7 @@ export type FieldDef = InputDef | ChoiceDef;
 /** One sentence under the title of a step. */
 export const STEP_INTRO: Partial<Record<DossierStep, string>> = {
   urgence: "La personne à appeler s'il t'arrive quelque chose en mission.",
-  representant: "Ton parent ou tuteur signera aussi le dossier.",
+  representant: "Ton parent ou tuteur signera aussi la charte.",
   profil: "Rien n'est obligatoire ici.",
 };
 

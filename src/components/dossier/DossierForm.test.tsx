@@ -248,6 +248,8 @@ describe("under 18", () => {
     await click("Reprendre");
     expect(screen.getByText("Étape 4 sur 5")).toBeInTheDocument();
     expect(title()).toHaveTextContent("Ton parent ou tuteur");
+    // The parent signs the charter only.
+    expect(screen.getByText("Ton parent ou tuteur signera aussi la charte.")).toBeInTheDocument();
     await click("Continuer");
     expect(screen.getByText(/obligatoire avant 16 ans\. Ajoute-la/)).toBeInTheDocument();
     expect(screen.getByText("Il manque 1 réponse. Tu pourras y revenir.")).toBeInTheDocument();
