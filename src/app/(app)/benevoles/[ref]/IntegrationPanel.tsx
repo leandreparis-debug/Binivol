@@ -628,7 +628,7 @@ export function IntegrationPanel({
     <div className="flex flex-col gap-6">
       {finalized && (
         <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
+          <CardContent className="flex flex-col gap-3">
             <p role="status" className="text-body font-medium text-ok-ink">
               Intégration finalisée : la personne est bénévole active, et un point de suivi à 3 mois
               est planifié.
@@ -703,7 +703,7 @@ export function IntegrationPanel({
         </Card>
       ) : (
         <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
+          <CardContent className="flex flex-col gap-3">
             <p className="text-body text-muted">Aucune candidature en cours.</p>
             {tab.canReengage && <ReengageButton personId={personId} />}
           </CardContent>

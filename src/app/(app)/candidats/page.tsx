@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AlarmClock, CheckCircle2, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +39,17 @@ function urgency(a: Card, b: Card): number {
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("candidacy.manage");
   const raw = await searchParams;
+  // Former name of the « retard » filter, in links already shared.
+  if (first(raw.relance) === "1") {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(raw)) {
+      if (key !== "relance" && key !== "retard" && value !== undefined) {
+        query.set(key, first(value) ?? "");
+      }
+    }
+    query.set("retard", "1");
+    redirect(`/candidats?${query.toString()}`);
+  }
   const owner = first(raw.responsable);
   const board = await candidacyBoard(getDb(), actor, {
     owner: owner === "tous" ? "all" : owner && /^[a-z0-9_]{5,40}$/i.test(owner) ? owner : "me",

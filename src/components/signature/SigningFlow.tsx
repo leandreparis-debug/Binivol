@@ -103,7 +103,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
         />
       )}
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
+        <CardContent className="flex flex-col gap-5">
           <h2
             ref={headingRef}
             tabIndex={-1}

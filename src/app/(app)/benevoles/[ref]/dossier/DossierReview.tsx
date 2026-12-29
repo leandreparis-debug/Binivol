@@ -96,7 +96,7 @@ export function DossierReview({ personId }: { personId: string }) {
   if (!review) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-start gap-3 pt-6">
+        <CardContent className="flex flex-col items-start gap-3">
           <p className="text-body text-ink-2">
             Le dossier contient des données sensibles (naissance, adresse, personne à prévenir). Sa
             consultation est journalisée.

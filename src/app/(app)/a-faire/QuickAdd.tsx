@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { CalendarDays, Plus, SlidersHorizontal, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -15,6 +15,7 @@ import {
   TODO_TITLE_MAX,
 } from "@/lib/todos";
 import { createTodoAction, linkablePersonAction } from "./actions";
+import { useQuickAddDraft } from "./QuickAddDraft";
 import type { TodoOption } from "./types";
 
 export interface QuickAddProps {
@@ -40,6 +41,7 @@ function dueLabel(day: string): string {
  * « #projet ») are shown as removable chips before validation; the same
  * choices are offered by plain controls (« Options »), so nobody depends on
  * the syntax. `?personne=P-00012` (from a person page) links the task.
+ * The draft lives in `QuickAddDraftProvider`, so it survives a change of page.
  */
 export function QuickAdd({ today, actorId, responsibles, projects, fixedProject }: QuickAddProps) {
   const router = useRouter();
@@ -47,16 +49,28 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const inputId = useId();
   const optionsId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
-  const [ignoreDue, setIgnoreDue] = useState(false);
-  const [manualDue, setManualDue] = useState("");
-  const [manualAssignees, setManualAssignees] = useState<string[]>([]);
-  const [manualProject, setManualProject] = useState("");
-  const [person, setPerson] = useState<TodoOption | null>(null);
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [announce, setAnnounce] = useState("");
-  const [pending, startTransition] = useTransition();
+  const {
+    text,
+    setText,
+    ignoreDue,
+    setIgnoreDue,
+    manualDue,
+    setManualDue,
+    manualAssignees,
+    setManualAssignees,
+    manualProject,
+    setManualProject,
+    person,
+    setPerson,
+    optionsOpen,
+    setOptionsOpen,
+    error,
+    setError,
+    announce,
+    setAnnounce,
+    pending,
+    startTransition,
+  } = useQuickAddDraft();
 
   const personRef = params.get("personne");
   useEffect(() => {
@@ -67,7 +81,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         inputRef.current?.focus();
       }
     });
-  }, [personRef]);
+  }, [personRef, setPerson]);
 
   const parsed = useMemo(() => parseQuickAdd(text, today), [text, today]);
   const others = responsibles.filter((r) => r.id !== actorId);
@@ -113,7 +127,9 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
       }
       setAnnounce(`Tâche ajoutée : ${title}.`);
       reset();
-      if (personRef) router.replace(window.location.pathname, { scroll: false });
+      // Read now, not at the sending: the user may have changed page since.
+      const { pathname, search } = window.location;
+      if (new URLSearchParams(search).has("personne")) router.replace(pathname, { scroll: false });
       router.refresh();
       inputRef.current?.focus();
     });

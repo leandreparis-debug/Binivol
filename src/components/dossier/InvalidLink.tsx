@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/Card";
 export function InvalidLink() {
   return (
     <Card>
-      <CardContent className="flex flex-col gap-3 pt-6">
+      <CardContent className="flex flex-col gap-3">
         <h1 className="text-title text-ink">Ce lien n&apos;est plus valable.</h1>
         <p className="text-body text-ink-2">Contacte l&apos;unité locale.</p>
         <p className="text-small text-muted">

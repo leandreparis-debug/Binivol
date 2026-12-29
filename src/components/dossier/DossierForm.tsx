@@ -359,7 +359,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
         </div>
       )}
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
+        <CardContent className="flex flex-col gap-5">
           <h2
             ref={headingRef}
             tabIndex={-1}
@@ -609,7 +609,7 @@ export function DossierSubmitted({
 }) {
   return (
     <Card>
-      <CardContent className="flex flex-col items-start gap-4 pt-6">
+      <CardContent className="flex flex-col items-start gap-4">
         <CircleCheck className="size-10 text-ink" aria-hidden="true" />
         <h2 className="text-title text-ink" data-testid="dossier-step-title">
           {signed ? "Le dossier est signé" : "Ton dossier a bien été envoyé"}

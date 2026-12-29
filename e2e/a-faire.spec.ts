@@ -100,6 +100,47 @@ test.describe("À faire (bureau)", () => {
     await expect(laser.getByText("Alex Démo t'a confié une tâche").first()).toBeVisible();
   });
 
+  test("une tâche en cours de saisie survit au changement d'onglet, puis le champ se vide", async ({
+    page,
+  }) => {
+    await loginAs(page, "topaze");
+    await page.goto("/a-faire");
+    const input = page.getByLabel("Nouvelle tâche");
+    const chosen = page.getByRole("list", { name: "Ce qui sera enregistré" });
+    const title = `Commander des couvertures ${unique()}`;
+    await input.fill(title);
+    await page.getByRole("button", { name: /^Options/ }).click();
+    await page
+      .getByLabel("Projet", { exact: true })
+      .selectOption({ label: "Forum des associations" });
+    const tab = (name: string) => sectionNav(page).getByRole("link", { name, exact: true });
+    for (const [name, url] of [
+      ["Confiées", /\/a-faire\/confiees$/],
+      ["Projets", /\/a-faire\/projets$/],
+    ] as const) {
+      await tab(name).click();
+      await expect(page).toHaveURL(url);
+      await expect(input).toHaveValue(title);
+      await expect(chosen).toContainText("Projet : Forum des associations");
+    }
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: /Forum des associations/ })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forum des associations");
+    await expect(input).toHaveValue(title);
+
+    await input.press("Enter");
+    await expect(row(page, title)).toBeVisible();
+    await expect(input).toHaveValue("");
+    for (const name of ["Ma liste", "Confiées", "Projets"]) {
+      await tab(name).click();
+      await expect(tab(name)).toHaveAttribute("aria-current", "page");
+      await expect(input).toHaveValue("");
+      await expect(chosen).toHaveCount(0);
+    }
+  });
+
   test("la confirmation s'affiche au-dessus du menu bas, sans le toucher", async ({ page }) => {
     await loginAs(page, "laser");
     for (const viewport of [

@@ -8,6 +8,7 @@ import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { entryCandidates, sessionDetail } from "@/server/services/trainings";
+import { UrgenceSummary } from "../../UrgenceSummary";
 import { CancelDialog, GroupEntryForm, ResultsForm } from "../../../TrainingForms";
 
 export const metadata: Metadata = { title: "Session de formation" };
@@ -27,34 +28,37 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <BackLink href="/formations/sessions">Inscriptions</BackLink>
-      <div className="flex flex-col gap-1 text-body text-ink-2">
-        <h1 className="text-title text-ink sm:text-display">
-          {session.code} — {session.label}
-        </h1>
-        <p>
-          {formatDate(session.startDate)}
-          {session.endDate && ` au ${formatDate(session.endDate)}`}
-          {session.place && `, ${session.place}`}
-        </p>
-        <p>
-          {session.registered} inscrit{session.registered > 1 ? "s" : ""}
-          {session.capacity !== null && ` pour ${String(session.capacity)} places`}
-        </p>
-        {session.pegassUrl && (
-          <a
-            href={session.pegassUrl}
-            className="inline-flex min-h-11 w-max items-center text-ink underline focus-ring"
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            Voir dans Pegass
-          </a>
-        )}
-        {session.cancelledAt && (
-          <p className="text-danger-ink">
-            Session annulée{session.cancelReason ? ` : ${session.cancelReason}` : ""}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1 text-body text-ink-2">
+          <h1 className="text-title text-ink sm:text-display">
+            {session.code} — {session.label}
+          </h1>
+          <p>
+            {formatDate(session.startDate)}
+            {session.endDate && ` au ${formatDate(session.endDate)}`}
+            {session.place && `, ${session.place}`}
           </p>
-        )}
+          <p>
+            {session.registered} inscrit{session.registered > 1 ? "s" : ""}
+            {session.capacity !== null && ` pour ${String(session.capacity)} places`}
+          </p>
+          {session.pegassUrl && (
+            <a
+              href={session.pegassUrl}
+              className="inline-flex min-h-11 w-max items-center text-ink underline focus-ring"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Voir dans Pegass
+            </a>
+          )}
+          {session.cancelledAt && (
+            <p className="text-danger-ink">
+              Session annulée{session.cancelReason ? ` : ${session.cancelReason}` : ""}
+            </p>
+          )}
+        </div>
+        <UrgenceSummary />
       </div>
       <Card>
         <CardHeader>
