@@ -55,6 +55,13 @@ export function inTrackSql(day: Date): Prisma.Sql {
     AND NOT ${heldSql("PSE", day)})`;
 }
 
+/** What the caller has read already, not to read it again. */
+export interface TraineeContext {
+  coreTrainingCodes: readonly string[];
+  /** People in a track, at least among those asked about. */
+  trainees: ReadonlySet<string>;
+}
+
 /** People in a track, among `personIds` when given. */
 export async function openTraineeIds(
   db: DbOrTx,
@@ -353,9 +360,10 @@ async function loadTracks(
   db: DbOrTx,
   personIds: readonly string[],
   day: Date,
+  knownCodes?: readonly string[],
 ): Promise<Map<string, TraineeState>> {
   if (personIds.length === 0) return new Map();
-  const { coreTrainingCodes } = await automationSettings(db);
+  const coreTrainingCodes = knownCodes ?? (await automationSettings(db)).coreTrainingCodes;
   const codes = [...new Set(coreCodesFor(coreTrainingCodes, true))];
   const inList = { in: [...personIds] };
   const references = await db.referenceItem.findMany({
@@ -446,6 +454,7 @@ export async function pseGate(
   tx: DbOrTx,
   personIds: readonly string[],
   day: Date,
+  known?: TraineeContext,
 ): Promise<PseBlock[]> {
   const ids = [...new Set(personIds)];
   if (ids.length === 0) return [];
@@ -458,7 +467,9 @@ export async function pseGate(
         AND (p.nivol IS NULL OR NOT ${heldSql("PSE", day)}) AS "comesBack"
     FROM persons p WHERE p.id = ANY(${ids}::text[])`;
   const people = new Map(rows.map((p) => [p.id, p]));
-  const tracks = await loadTracks(tx, [...(await openTraineeIds(tx, ids, day))], day);
+  const trainees = known?.trainees ?? (await openTraineeIds(tx, ids, day));
+  const inTrack = ids.filter((id) => trainees.has(id));
+  const tracks = await loadTracks(tx, inTrack, day, known?.coreTrainingCodes);
   return ids.flatMap((personId): PseBlock[] => {
     const person = people.get(personId);
     if (!person) return [];
