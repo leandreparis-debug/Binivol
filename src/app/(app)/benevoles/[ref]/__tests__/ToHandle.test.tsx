@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HandleItem } from "@/server/personGlance";
@@ -161,14 +161,20 @@ describe("« À traiter »", () => {
     await userEvent.click(screen.getByRole("button", { name: button }));
     await userEvent.click(screen.getByRole("button", { name: save }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("region", { name: "À traiter" })).toHaveFocus();
+    // The dialog hands the focus back in a timer, once it is gone.
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "À traiter" })).toHaveFocus();
+    });
   });
 
   it("closed without saving, the focus goes back to the button", async () => {
     await show([alert("B3_DUE", "Alerte")]);
     await userEvent.click(screen.getByRole("button", { name: "Vérifier le B3" }));
     await userEvent.keyboard("{Escape}");
-    expect(screen.getByRole("button", { name: "Vérifier le B3" })).toHaveFocus();
+    // The dialog hands the focus back in a timer, once it is gone.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Vérifier le B3" })).toHaveFocus();
+    });
   });
 
   it("without the rights: the lines, without their buttons", async () => {
