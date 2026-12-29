@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { niceMax } from "./HatchedBarChart";
 
@@ -7,6 +8,27 @@ export interface FlowDatum {
   departures: number;
   /** The current month: its arrivals bar is green, outlined in ink. */
   current?: boolean;
+  /** The lists behind the two figures, opened from the table. */
+  arrivalsHref?: string;
+  departuresHref?: string;
+}
+
+/** A value of the table; with its list, a link that says the whole figure. */
+function Cell({ value, name, href }: { value: number; name: string; href?: string }) {
+  return (
+    <td className="py-1 text-right tabular-nums">
+      {href ? (
+        <Link
+          href={href}
+          className="inline-flex min-h-11 min-w-11 items-center justify-end rounded-inner font-semibold underline underline-offset-4 focus-ring"
+        >
+          {value} <span className="sr-only">{name}</span>
+        </Link>
+      ) : (
+        value
+      )}
+    </td>
+  );
 }
 
 export interface FlowChartProps extends Omit<React.HTMLAttributes<HTMLElement>, "children"> {
@@ -122,8 +144,16 @@ export function FlowChart({
                 <th scope="row" className="py-1 font-normal text-ink">
                   {d.label}
                 </th>
-                <td className="py-1 text-right tabular-nums">{d.arrivals}</td>
-                <td className="py-1 text-right tabular-nums">{d.departures}</td>
+                <Cell
+                  value={d.arrivals}
+                  name={`arrivée${d.arrivals >= 2 ? "s" : ""}, ${d.label}`}
+                  href={d.arrivalsHref}
+                />
+                <Cell
+                  value={d.departures}
+                  name={`départ${d.departures >= 2 ? "s" : ""}, ${d.label}`}
+                  href={d.departuresHref}
+                />
                 <td className="py-1 text-right tabular-nums">
                   {d.arrivals - d.departures > 0 ? "+" : ""}
                   {d.arrivals - d.departures}
