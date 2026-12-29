@@ -54,13 +54,14 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
   };
 
   // With the new step on screen, not a frame later: the person may already be in a field.
-  const shown = useRef(step);
+  // The signer counts too: the documents of the parent follow those of the volunteer.
+  const shown = useRef({ step, next: state.next });
   useLayoutEffect(() => {
-    if (shown.current === step) return;
-    shown.current = step;
+    if (shown.current.step === step && shown.current.next === state.next) return;
+    shown.current = { step, next: state.next };
     window.scrollTo({ top: 0 });
     headingRef.current?.focus();
-  }, [step]);
+  }, [step, state.next]);
 
   // The page made again after « déjà enregistrée »: the answer was lost, not the signature.
   const outdated = useRef(false);
