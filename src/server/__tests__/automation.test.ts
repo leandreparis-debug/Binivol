@@ -106,7 +106,7 @@ describe("automatic e-mails", () => {
   });
 
   it("one urgence e-mail lists the whole group", () => {
-    expect(all[4]?.subject).toBe("TCAU : session validée (2)");
+    expect(all[4]?.subject).toBe("TCAU : formation validée (2)");
     expect(all[4]?.text).toContain("- Alix Exemple\n- Bo Exemple");
   });
 

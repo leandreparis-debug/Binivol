@@ -127,7 +127,7 @@ describe("prévenance du pôle Urgence", () => {
     expect(result).toMatchObject({ saved: true, urgence: "SENT" });
     expect(await db.outboundMail.count()).toBe(before + 1);
     const mail = await db.outboundMail.findFirstOrThrow({ orderBy: { createdAt: "desc" } });
-    expect(mail.subject).toBe("TCAU : session validée (4)");
+    expect(mail.subject).toBe("TCAU : formation validée (4)");
   });
 
   it("the entry is kept when the e-mail fails, and the failure is recorded", async () => {

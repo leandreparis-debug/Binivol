@@ -80,7 +80,7 @@ export function urgenceNoticeMail(input: {
   const text = [
     "Bonjour,",
     "",
-    `Une session ${input.code}${when} vient d'être ${what} dans Binivole (${input.label}).`,
+    `Une formation ${input.code}${when} vient d'être ${what} dans Binivole (${input.label}).`,
     `Personnes concernées (${String(input.people.length)}) :`,
     input.people.map((p) => `- ${p}`).join("\n"),
     "",
@@ -88,7 +88,7 @@ export function urgenceNoticeMail(input: {
     "",
     "Binivole",
   ].join("\n");
-  return mail(`${input.code} : session ${what} (${String(input.people.length)})`, text);
+  return mail(`${input.code} : formation ${what} (${String(input.people.length)})`, text);
 }
 
 /** « Récapitulatif TCAU »: everyone with their state for the listed codes. */
