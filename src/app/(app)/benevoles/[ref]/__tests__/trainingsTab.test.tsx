@@ -8,6 +8,8 @@ import Page from "../page";
 const m = vi.hoisted(() => ({
   canWrite: true,
   lines: [] as object[],
+  wishes: [] as object[],
+  removeWishAction: vi.fn(),
   validateTrainingAction: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -41,7 +43,7 @@ vi.mock("@/server/services/personProfile", () => ({
       groups: [{ category: "SECOURS", lines: m.lines }],
       qualifications: [],
       counts: {},
-      wishes: [],
+      wishes: m.wishes,
     }),
 }));
 vi.mock("@/server/services/trainings", () => ({
@@ -56,6 +58,7 @@ vi.mock("../../../formations/actions", () => ({
   validateTrainingAction: m.validateTrainingAction,
   moveRegistrationAction: vi.fn(),
   addWishAction: vi.fn(),
+  removeWishAction: m.removeWishAction,
   cancelRecordAction: vi.fn(),
   recordForPersonAction: vi.fn(),
   recordGroupAction: vi.fn(),
@@ -134,4 +137,18 @@ it("is not offered without the right to write", async () => {
   m.canWrite = false;
   await show();
   expect(screen.queryByRole("button", { name: /^Valider/ })).toBeNull();
+});
+
+it("a request for a training she has already is withdrawn here: « À inscrire » no longer lists it", async () => {
+  const wish = { status: "OPEN", comment: null };
+  m.wishes = [
+    { ...wish, id: "w1", code: "TCAU", label: "Tronc commun", alreadyHeld: true },
+    { ...wish, id: "w2", code: "PSE", label: "Secours en équipe", alreadyHeld: false },
+  ];
+  m.removeWishAction.mockResolvedValue({ ok: true, data: null });
+  await show();
+  await userEvent.click(screen.getByRole("button", { name: /^Retirer la demande/ }));
+  expect(screen.getByText("Anne Exemple a déjà cette formation.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Retirer la demande" }));
+  expect(m.removeWishAction).toHaveBeenCalledWith({ id: "w1" });
 });

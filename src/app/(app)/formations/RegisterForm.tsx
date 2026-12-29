@@ -64,17 +64,22 @@ export function RegisterBoard({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** « Retirer la demande » (entered by mistake), with what stays once it is gone. */
-function RemoveWishDialog({
+/**
+ * « Retirer la demande » (entered by mistake), with what stays once it is gone.
+ * Inside a `RegisterBoard`. `held`: she has the training already (person page).
+ */
+export function RemoveWishDialog({
   wishId,
   name,
   code,
-  others,
+  others = [],
+  held = false,
 }: {
   wishId: string;
   name: string;
   code: string;
-  others: NeedReason[];
+  others?: NeedReason[];
+  held?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const removed = useRef(false);
@@ -114,9 +119,11 @@ function RemoveWishDialog({
       >
         <div className="flex flex-col gap-4">
           <p className="text-body text-ink">
-            {others.length > 0
-              ? `${name} reste dans À inscrire : ${others.map(needReasonText).join(", ")}.`
-              : `${name} ne sera plus dans À inscrire pour cette formation.`}
+            {held && `${name} a déjà cette formation.`}
+            {!held &&
+              (others.length > 0
+                ? `${name} reste dans À inscrire : ${others.map(needReasonText).join(", ")}.`
+                : `${name} ne sera plus dans À inscrire pour cette formation.`)}
           </p>
           <Message
             feedback={feedback}
