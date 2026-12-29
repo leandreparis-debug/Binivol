@@ -209,7 +209,8 @@ describe("personGlance", () => {
           });
         }
         expect(await count(busyId, tab)).toBe(most);
-        expect(most).toBeLessThanOrEqual(34);
+        // 34, plus the trainees, read once for the alerts and once for the page.
+        expect(most).toBeLessThanOrEqual(36);
         expect(queries.join("\n")).not.toMatch(/emergency_contacts|"notes"/);
       }
     } finally {

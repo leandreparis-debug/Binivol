@@ -5,7 +5,7 @@ import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
-import { openTraineeIds } from "@/server/trainees";
+import { openTraineeIds } from "@/server/services/trainees";
 import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
@@ -208,17 +208,26 @@ describe("on the demo data", () => {
     expect(item.label).toBe("Module du tronc commun");
   });
 
-  it("the GQS in the setting moves no alert and no figure: nobody is a trainee yet", async () => {
-    expect(await openTraineeIds(db)).toEqual(new Set());
+  it("the GQS in the setting moves the alerts of the trainees only, and no figure", async () => {
+    const trainees = await openTraineeIds(db, undefined, day);
+    expect(trainees.size).toBe(6);
     const key = "CORE_TRAINING_CODES";
-    const read = async () => ({
-      alerts: await alertsFor(db, who(0), { day, scope: "all" }),
-      figures: await dlusDashboard(db, who(1), { day }),
-    });
+    const read = async () => {
+      const alerts = await alertsFor(db, who(0), { day, scope: "all" });
+      const isTrainee = (a: (typeof alerts)[number]) => trainees.has(a.personId ?? "");
+      return {
+        others: alerts.filter((a) => !isTrainee(a)),
+        gqs: alerts.filter((a) => isTrainee(a) && a.message.includes("GQS")).length,
+        core: alerts.filter((a) => a.code === "CORE_INCOMPLETE").length,
+        figures: await dlusDashboard(db, who(1), { day }),
+      };
+    };
     expect((await db.setting.findUniqueOrThrow({ where: { key } })).value).toContain("GQS");
     const withGqs = await read();
     await db.setting.update({ where: { key }, data: { value: ["CRB", "TCAU", "TCAS"] } });
-    expect(await read()).toEqual(withGqs);
-    expect(withGqs.alerts.filter((a) => a.code === "CORE_INCOMPLETE")).toHaveLength(46);
+    // One has none, another is registered for it: both already lack another module.
+    expect(await read()).toEqual({ ...withGqs, gqs: 0 });
+    expect(withGqs.gqs).toBe(2);
+    expect(withGqs.core).toBe(44);
   });
 });

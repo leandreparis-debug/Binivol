@@ -18,12 +18,12 @@ describe("migrations", () => {
     expect(rows.every((r) => r.finished_at !== null && r.rolled_back_at === null)).toBe(true);
   });
 
-  it("create the 49 tables (40 up to step 15, 5 for « À faire », account_tokens, 2 for the missions, person_comments), the SQL helpers and the triggers", async () => {
+  it("create the 50 tables (40 up to step 15, 5 for « À faire », account_tokens, 2 for the missions, person_comments, trainee_tracks), the SQL helpers and the triggers", async () => {
     const db = getTestDb();
     const [tables] = await db.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
     `;
-    expect(Number(tables?.n)).toBe(49);
+    expect(Number(tables?.n)).toBe(50);
     const functions = await db.$queryRaw<{ proname: string }[]>`
       SELECT proname FROM pg_proc WHERE proname LIKE 'binivol_%' ORDER BY proname
     `;
@@ -41,6 +41,32 @@ describe("migrations", () => {
       "appointments_reference_is_function",
       "audit_logs_append_only",
     ]);
+  });
+
+  it("trainee_tracks: two CHECKs, one open track per person, no right for the share reader", async () => {
+    const db = getTestDb();
+    const checks = await db.$queryRaw<{ name: string; definition: string }[]>`
+      SELECT conname::text AS name, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE conrelid = 'trainee_tracks'::regclass AND contype = 'c' ORDER BY conname
+    `;
+    expect(checks).toEqual([
+      { name: "trainee_tracks_ended_after_start", definition: "CHECK ((ended_on >= started_on))" },
+      {
+        name: "trainee_tracks_ended_complete",
+        definition: "CHECK (((ended_on IS NULL) = (end_reason IS NULL)))",
+      },
+    ]);
+    const [index] = await db.$queryRaw<{ definition: string }[]>`
+      SELECT indexdef AS definition FROM pg_indexes WHERE indexname = 'trainee_tracks_one_open'
+    `;
+    expect(index?.definition).toMatch(
+      /^CREATE UNIQUE INDEX .*\(person_id\) WHERE \(ended_on IS NULL\)$/,
+    );
+    const [rights] = await db.$queryRaw<{ any: boolean }[]>`
+      SELECT has_table_privilege('binivol_share_reader', 'public.trainee_tracks',
+        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') AS any
+    `;
+    expect(rights?.any).toBe(false);
   });
 
   it("normalise text without the unaccent extension", async () => {

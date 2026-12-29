@@ -39,7 +39,8 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                         | référentiel |
 
 **Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Le GQS n'est demandé qu'aux
-stagiaires ; personne ne l'est avant le lot qui ouvre les stages (`openTraineeIds`). « À inscrire » n'ajoute personne pour un tronc commun incomplet : l'alerte suffit.
+stagiaires : les personnes dont le parcours est ouvert et qui n'ont pas de PSE valide
+(`openTraineeIds`). « À inscrire » n'ajoute personne pour un tronc commun incomplet : l'alerte suffit.
 
 Un NIVOL **en double** est impossible : l'index unique de `persons.nivol` le refuse à
 l'écriture (étape 2), il n'y a donc pas de règle pour lui. « Code inconnu » du référentiel est

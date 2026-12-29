@@ -44,6 +44,7 @@ import { addMonthsUtc } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { lockFollowUps } from "./followUps";
+import { settleTrack } from "./trainees";
 
 /**
  * Candidates and integration (step 6). Every change of
@@ -640,6 +641,7 @@ export async function finalizeCandidacy(
       });
       audit.created("FollowUp", followUp.id, followUp);
       if (options.beforeCommit) await options.beforeCommit(tx);
+      await settleTrack(tx, audit, actor, person.id, toParisDay(), "NIVOL_ADDED");
       return { personId: person.id, ref: person.ref, followUpId: followUp.id };
     });
   } catch (error) {

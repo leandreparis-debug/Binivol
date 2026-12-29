@@ -9,9 +9,12 @@ import { DEFAULT_GAIA_CHECKLIST } from "@/lib/gaia";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import { canBePresent } from "@/lib/missions";
 import { dossierAge, migrateDossierData, submissionIssues } from "@/lib/dossierSchema";
+import { loadActor } from "@/server/auth/loadActor";
 import { linkState } from "@/server/services/dossiers";
+import { traineeBoard } from "@/server/services/trainees";
 import { FINAL_MAIL_DEFAULT } from "@/server/settings";
 import { perimetersOf } from "@/server/perimeter";
+import { missingNames } from "@/server/trainees";
 import { getTestDb } from "@/test/db/testDatabase";
 import {
   RGPD_NOTICE_DRAFT,
@@ -427,7 +430,12 @@ describe("seed: missions", () => {
       expect((l.person.entryDate?.getTime() ?? 0) <= l.mission.date.getTime(), l.id).toBe(true);
     }
     const trainees = lines.filter((l) => l.role === "TRAINEE");
-    expect(trainees.map((l) => [l.mission.type, l.state])).toEqual([["POSTE", "PRESENT"]]);
+    expect(trainees.map((l) => [l.mission.type, l.state])).toEqual([
+      ["POSTE", "PRESENT"],
+      ["POSTE", "PRESENT"],
+      ["POSTE", "PRESENT"],
+      ["POSTE", "REGISTERED"],
+    ]);
     const own = lines.filter((l) => l.minutes !== null);
     expect(own).toHaveLength(1);
     expect(own[0]?.minutes).not.toBe(own[0]?.mission.durationMinutes);
@@ -480,5 +488,47 @@ describe("seed: journal", () => {
     expect(others.map((c) => [c.person.status, c.archivedAt])).toEqual([["CANDIDATE", null]]);
     // Compared with a second run by the idempotence test above.
     expect(firstCounts.person_comments).toBe(4);
+  });
+});
+
+describe("seed: trainees", () => {
+  it("has one person per situation, and the page gives each her next step", async () => {
+    const actor = await loadActor(db, "seed_user_topaze");
+    if (!actor) throw new Error("no actor");
+    const { rows, counts, withdrawn } = await traineeBoard(db, actor, {}, today);
+    const keys = new Map(
+      (await db.traineeTrack.findMany()).map((t) => [t.personId, t.id.replace("seed_tt_", "")]),
+    );
+    const byKey: Record<string, unknown> = Object.fromEntries(
+      rows.map((r) => [
+        keys.get(r.personId) ?? "?",
+        [r.steps.next, missingNames(r.steps.missing).join(", "), r.steps.pse.state],
+      ]),
+    );
+    expect(byKey).toEqual({
+      start: ["MODULE", "CRB, GQS, TCAU, TCAS, matériel, poste de secours", "MISSING"],
+      modules: ["GEAR", "matériel, poste de secours", "MISSING"],
+      gear: ["VIEW", "matériel, poste de secours", "MISSING"],
+      post: ["VIEW", "poste de secours", "MISSING"],
+      ready: ["PSE", "", "MISSING"],
+      to_check: ["MODULE", "TCAS", "REGISTERED"],
+    });
+    expect(counts).toEqual({ MODULES: 2, GEAR: 2, POST: 0, PSE: 2 });
+    expect(withdrawn).toBe(0);
+  });
+
+  it("keeps one ended track, of somebody whose PSE is valid, and no new person", async () => {
+    const ended = await db.traineeTrack.findMany({ where: { endedOn: { not: null } } });
+    expect(ended).toMatchObject([{ id: "seed_tt_ended", endReason: "PSE_OBTAINED" }]);
+    expect(firstCounts.trainee_tracks).toBe(7);
+    const tracked = await db.person.findMany({
+      where: { traineeTracks: { some: {} } },
+      include: { traineeTracks: true },
+    });
+    for (const p of tracked) {
+      expect(p.status).toBe("ACTIVE");
+      for (const t of p.traineeTracks)
+        expect(t.startedOn.getTime(), t.id).toBeGreaterThanOrEqual(p.entryDate?.getTime() ?? 0);
+    }
   });
 });

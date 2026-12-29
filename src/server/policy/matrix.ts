@@ -91,6 +91,7 @@ export const MATRIX = {
   "mentorship.manage": everyone("person"),
   "followUp.manage": everyone("person"),
   "journal.write": everyone("person"),
+  "trainee.manage": everyone("person"),
   "document.read": everyone("person"),
   "document.upload": everyone("person"),
   "document.archived.read": everyone("person"),

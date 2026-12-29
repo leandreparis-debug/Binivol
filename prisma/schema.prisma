@@ -437,6 +437,7 @@ model Person {
   todos             Todo[]
   attendances       MissionAttendance[]
   comments          PersonComment[]
+  traineeTracks     TraineeTrack[]
 
   @@index([lastName])
   @@index([status])
@@ -1514,4 +1515,39 @@ model PersonComment {
 
   @@index([personId, createdAt])
   @@map("person_comments")
+}
+
+// ---------------------------------------------------------------------------
+// Trainees, from the NIVOL to the PSE (ADR-082)
+// ---------------------------------------------------------------------------
+
+enum TraineeEndReason {
+  PSE_OBTAINED
+  NOT_AIMING
+  LEFT
+  INTEGRATION_UNDONE
+}
+
+/// Only what nothing else knows: the modules, the post and the PSE are computed.
+/// One open track per person (partial unique index); no free text.
+model TraineeTrack {
+  id            String            @id @default(cuid(2))
+  personId      String            @map("person_id")
+  startedOn     DateTime          @map("started_on") @db.Date
+  /// Discovery of the gear: day chosen, day done.
+  gearPlannedOn DateTime?         @map("gear_planned_on") @db.Date
+  gearDoneOn    DateTime?         @map("gear_done_on") @db.Date
+  /// Both set or both empty (CHECK).
+  endedOn       DateTime?         @map("ended_on") @db.Date
+  endReason     TraineeEndReason? @map("end_reason")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById   String?           @map("created_by_id")
+  updatedById   String?           @map("updated_by_id")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([personId], map: "trainee_tracks_one_open", where: raw("ended_on IS NULL"))
+  @@index([personId])
+  @@map("trainee_tracks")
 }

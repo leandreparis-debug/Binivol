@@ -36,6 +36,7 @@ erDiagram
   Person ||--o{ Mentorship : "parrain"
   Person ||--o{ FollowUp : "points de suivi"
   Person ||--o{ PersonComment : "journal"
+  Person ||--o{ TraineeTrack : "parcours de stagiaire"
   Person ||--o{ DossierLink : "liens de dossier"
   Person ||--o{ DossierSubmission : "dossiers"
   Person ||--o{ Document : "documents"
@@ -213,6 +214,9 @@ migrations futures.
 | `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
 | `person_comments_body_length`                                        | person_comments              | commentaire 1 à 2 000 caractères, non vide après `btrim`                |
 | `person_comments_archived_complete`                                  | person_comments              | `archived_at` et `archived_by_id` nuls ou remplis ensemble              |
+| `trainee_tracks_ended_complete`                                      | trainee_tracks               | `ended_on` et `end_reason` nuls ou remplis ensemble                     |
+| `trainee_tracks_ended_after_start`                                   | trainee_tracks               | fin le jour du début ou après                                           |
+| `trainee_tracks_one_open`                                            | (index partiel)              | un seul parcours ouvert (`ended_on` nul) par personne                   |
 
 Les violations connues sont traduites en `DomainError` avec un message français par
 `translateDbError()` (`src/server/errors.ts`).
@@ -282,6 +286,11 @@ d'après `reference_items.perimeters`.
 | `candidacy_events` | Historique des étapes, un par passage, dans la transaction du passage                                                  | `from_stage`, `to_stage`, `at`, `author_id`, `note`                                                                                                                                                         | N     |
 | `mentorships`      | Parrainage                                                                                                             | `mentee_id`, `mentor_id`, dates                                                                                                                                                                             | N     |
 | `follow_ups`       | Points de suivi (3 mois, annuel)                                                                                       | `kind`, `scheduled_at`, `done_at`, `conducted_by_id`, `next_date`                                                                                                                                           | N     |
+| `trainee_tracks`   | Parcours d'un stagiaire, du NIVOL au PSE ; un seul ouvert par personne                                                 | `started_on`, `gear_planned_on`, `gear_done_on`, `ended_on`, `end_reason` (PSE_OBTAINED, NOT_AIMING, LEFT, INTEGRATION_UNDONE)                                                                              | N     |
+
+Seules les dates du matériel sont enregistrées dans un parcours : les modules, le poste et le PSE
+sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
+(`src/server/services/trainees.ts`) ouvre, ferme et rouvre le parcours.
 
 ### Journal
 

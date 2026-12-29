@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { toParisDay } from "@/lib/dates";
 import type { Db, DbOrTx } from "@/server/db";
 
 let counter = 0;
@@ -56,6 +57,17 @@ export function makeUser(db: Db, data: Partial<Prisma.UserUncheckedCreateInput> 
   counter += 1;
   return db.user.create({
     data: { email: `user${counter}@binivol.test`, name: `Utilisateur ${counter}`, ...data },
+  });
+}
+
+/** An open track, started 30 days ago, nothing done. */
+export function makeTrack(
+  db: DbOrTx,
+  data: Pick<Prisma.TraineeTrackUncheckedCreateInput, "personId"> &
+    Partial<Prisma.TraineeTrackUncheckedCreateInput>,
+) {
+  return db.traineeTrack.create({
+    data: { startedOn: new Date(toParisDay().getTime() - 30 * 86_400_000), ...data },
   });
 }
 
