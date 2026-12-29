@@ -5,20 +5,16 @@ import { z } from "zod";
 const personId = z.string().min(1).max(40).optional();
 export const signerParty = z.enum(["VOLUNTEER", "PARENT"]);
 
-export const requestCodeInput = z.object({ personId, role: signerParty });
-
 const fields = z.object({
   personId,
   role: signerParty,
-  verification: z.enum(["code", "in-person"]),
-  code: z.string().max(12).optional(),
   confirmed: z.boolean(),
   kind: z.enum(["drawn", "typed"]),
   png: z.instanceof(File).optional(),
   typedName: z.string().max(120).optional(),
 });
 
-/** The signature form (FormData): who signs, how she is verified, the signature. */
+/** The signature form (FormData): who signs, the in-person check (on site), the signature. */
 export const signFormInput = z.instanceof(FormData).transform((form, ctx) => {
   const text = (k: string) => {
     const v = form.get(k);
@@ -28,8 +24,6 @@ export const signFormInput = z.instanceof(FormData).transform((form, ctx) => {
   const parsed = fields.safeParse({
     personId: text("personId"),
     role: text("role"),
-    verification: text("verification"),
-    code: text("code"),
     confirmed: text("confirmed") === "1",
     kind: text("kind"),
     png: file instanceof File ? file : undefined,

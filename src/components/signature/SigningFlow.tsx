@@ -1,22 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { CircleCheck, FileText, Mail, ShieldCheck } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { CircleCheck, FileText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
-import { Field, Input } from "@/components/ui/Field";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { ActionResult } from "@/server/actions/defineAction";
-import type { SigningState, SignerParty } from "@/server/dossier/signing";
+import type { SigningState } from "@/server/dossier/signing";
 import { SignaturePad, type SignatureValue } from "./SignaturePad";
 
 export interface SigningActions {
-  requestCode: (input: {
-    personId?: string;
-    role: SignerParty;
-  }) => Promise<ActionResult<SigningState>>;
   sign: (form: FormData) => Promise<ActionResult<SigningState>>;
 }
 
@@ -29,38 +24,24 @@ export interface SigningFlowProps {
   onSite?: { personId: string; responsibleName: string; exitHref: string };
 }
 
-type Step = "overview" | "trace" | "code" | "done";
-const STEPS: Step[] = ["overview", "trace", "code", "done"];
+type Step = "overview" | "trace" | "confirm" | "done";
+const STEPS: Step[] = ["overview", "trace", "confirm", "done"];
 
 /**
  * Signature of the dossier after its submission: the documents (previews),
- * the trace, the code (or, on site, the identity checked in person), then the
- * confirmation. For a minor, the legal guardian follows with her own code.
+ * the trace, the confirmation (on site, the identity checked in person),
+ * then the end. For a minor, the legal guardian follows. No e-mail code
+ * (ADR-072): the personal dossier link stands as the verification.
  */
 export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFlowProps) {
   const [state, setState] = useState<SigningState>(initial);
   const [step, setStep] = useState<Step>(initial.next ? "overview" : "done");
   const [signature, setSignature] = useState<SignatureValue | null>(null);
-  const [code, setCode] = useState("");
-  const [inPerson, setInPerson] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [sent, setSent] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
   const [handover, setHandover] = useState(false);
-  const [wait, setWait] = useState(initial.code?.resendInSeconds ?? 0);
   const [pending, start] = useTransition();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const scope = onSite ? { personId: onSite.personId } : {};
-
-  useEffect(() => {
-    if (wait <= 0) return;
-    const t = window.setTimeout(() => {
-      setWait((w) => w - 1);
-    }, 1000);
-    return () => {
-      window.clearTimeout(t);
-    };
-  }, [wait]);
 
   const go = (next: Step) => {
     setStep(next);
@@ -75,29 +56,11 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
   const parentTurn = role === "PARENT";
   const signer = state.nextSigner;
 
-  const requestCode = () => {
-    if (!role) return;
-    setMessage(null);
-    start(async () => {
-      const result = await actions.requestCode({ ...scope, role });
-      if (!result.ok) {
-        setMessage({ tone: "danger", text: result.error });
-        return;
-      }
-      setState(result.data);
-      setSent(true);
-      setWait(60);
-      setMessage({ tone: "ok", text: `Code envoyé à ${signer?.maskedEmail ?? "ton e-mail"}.` });
-    });
-  };
-
   const sign = () => {
     if (!role || !signature) return;
     const form = new FormData();
     if (onSite) form.set("personId", onSite.personId);
     form.set("role", role);
-    form.set("verification", inPerson ? "in-person" : "code");
-    form.set("code", code);
     form.set("confirmed", confirmed ? "1" : "0");
     form.set("kind", signature.kind);
     if (signature.kind === "drawn") form.set("png", signature.png, "signature.png");
@@ -106,16 +69,14 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     start(async () => {
       const result = await actions.sign(form);
       if (!result.ok) {
-        setMessage({ tone: "danger", text: result.error });
+        // Back to the signature first: `go` clears the message.
         if (result.code === "SIGNATURE_INVALID") go("trace");
+        setMessage({ tone: "danger", text: result.error });
         return;
       }
       setState(result.data);
       setSignature(null);
-      setCode("");
-      setSent(false);
       setConfirmed(false);
-      setInPerson(false);
       if (result.data.next === "PARENT") {
         setHandover(true);
         go("overview");
@@ -126,7 +87,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
   const titles: Record<Step, string> = {
     overview: parentTurn ? "Au tour de ton représentant légal" : "Signature de ton dossier",
     trace: parentTurn ? "Signature du représentant légal" : "Ta signature",
-    code: onSite ? "Vérification" : "Ton code",
+    confirm: onSite ? "Vérification" : "Confirmation",
     done: "C'est signé !",
   };
 
@@ -161,8 +122,8 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
               )}
               <p className="text-body text-ink-2">
                 {parentTurn
-                  ? `${signer?.fullName ?? "Le représentant légal"} signe à son tour la charte, avec un code reçu sur son propre e-mail${onSite ? " (ou une vérification en présence)" : ""}.`
-                  : "Ton dossier est envoyé. Il reste à le signer : tu traces ta signature, puis tu confirmes avec un code reçu par e-mail."}
+                  ? `${signer?.fullName ?? "Le représentant légal"} signe à son tour la charte${onSite ? ", après une vérification en présence" : ""}.`
+                  : "Ton dossier est envoyé. Il reste à le signer : tu traces ta signature, puis tu confirmes."}
               </p>
               <section aria-labelledby="signing-docs" className="flex flex-col gap-2">
                 <h3 id="signing-docs" className="text-body font-semibold text-ink">
@@ -217,7 +178,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
                 submitLabel="Valider ma signature"
                 onValidate={(value) => {
                   setSignature(value);
-                  go("code");
+                  go("confirm");
                 }}
               />
               <Button
@@ -232,75 +193,25 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
             </>
           )}
 
-          {step === "code" && signer && (
+          {step === "confirm" && signer && (
             <>
-              {onSite && (
-                <fieldset className="flex flex-col gap-1">
-                  <legend className="mb-1 text-small font-medium text-ink">
-                    Comment vérifier l&apos;identité ?
-                  </legend>
-                  <Checkbox
-                    label="Vérification en présence (pas de code)"
-                    hint={`Par ${onSite.responsibleName}, responsable connecté.`}
-                    checked={inPerson}
-                    onChange={(e) => {
-                      setInPerson(e.target.checked);
-                      setMessage(null);
-                    }}
-                  />
-                </fieldset>
-              )}
-              {inPerson && onSite ? (
+              {onSite ? (
                 <Checkbox
                   id="signing-confirmed"
                   label={`J'ai vérifié l'identité de la personne (${onSite.responsibleName})`}
+                  hint="Vérification en présence, par le responsable connecté."
                   checked={confirmed}
                   onChange={(e) => {
                     setConfirmed(e.target.checked);
+                    setMessage(null);
                   }}
                 />
               ) : (
-                <>
-                  <p className="flex items-start gap-2 text-body text-ink-2">
-                    <Mail className="mt-1 size-5 shrink-0" aria-hidden="true" />
-                    <span>
-                      Un code à 6 chiffres est envoyé à{" "}
-                      <strong className="text-ink">{signer.maskedEmail}</strong>. Il est valable 10
-                      minutes.
-                    </span>
-                  </p>
-                  {!sent && !state.code ? (
-                    <Button type="button" size="lg" loading={pending} onClick={requestCode}>
-                      Recevoir mon code
-                    </Button>
-                  ) : (
-                    <>
-                      <Field label="Code reçu par e-mail" htmlFor="signing-code" hint="6 chiffres.">
-                        <Input
-                          value={code}
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          maxLength={6}
-                          pattern="[0-9]*"
-                          onChange={(e) => {
-                            setCode(e.target.value.replace(/\D/g, ""));
-                          }}
-                        />
-                      </Field>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={wait > 0 || pending}
-                        onClick={requestCode}
-                        className="self-start"
-                      >
-                        {wait > 0
-                          ? `Renvoyer un code (dans ${String(wait)} s)`
-                          : "Renvoyer un code"}
-                      </Button>
-                    </>
-                  )}
-                </>
+                <p className="text-body text-ink-2">
+                  En signant, tu confirmes être{" "}
+                  <strong className="text-ink">{signer.fullName}</strong> et accepter les documents
+                  ci-dessus.
+                </p>
               )}
               {message && (
                 <p
@@ -314,18 +225,16 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
                   {message.text}
                 </p>
               )}
-              {(sent || state.code !== null || inPerson) && (
-                <Button
-                  type="button"
-                  size="lg"
-                  leftIcon={<ShieldCheck aria-hidden="true" />}
-                  loading={pending}
-                  disabled={inPerson ? !confirmed : code.length !== 6}
-                  onClick={sign}
-                >
-                  Signer
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="lg"
+                leftIcon={<ShieldCheck aria-hidden="true" />}
+                loading={pending}
+                disabled={onSite ? !confirmed : false}
+                onClick={sign}
+              >
+                Signer
+              </Button>
               <Button
                 type="button"
                 variant="ghost"

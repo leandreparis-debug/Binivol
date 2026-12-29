@@ -341,7 +341,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "guardian",
       name: "email",
       label: "E-mail du représentant légal",
-      hint: "Son propre e-mail : il y recevra un code pour signer la charte.",
+      hint: "Son propre e-mail : il y recevra les documents signés.",
       maxLength: 120,
       required: true,
     },

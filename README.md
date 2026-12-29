@@ -117,8 +117,8 @@ sauvegarde : `docs/storage.md`.
 
 Le candidat remplit son dossier sur téléphone depuis un lien sécurisé (jeton haché, échangé contre
 un cookie de 2 h), DIAMANT le relit puis reporte les champs choisis dans la fiche :
-`docs/dossier.md`. Il signe ensuite les trois documents officiels (tracé ou nom saisi, code reçu
-par e-mail), un responsable contresigne la charte, et Binivol remplit, aplatit, range et envoie
+`docs/dossier.md`. Il signe ensuite les trois documents officiels (tracé ou nom saisi, depuis le
+lien du dossier, sans code), un responsable contresigne la charte, et Binivol remplit, aplatit, range et envoie
 les PDF, avec une preuve de signature : `docs/signature.md`. Les e-mails passent par `MailService` : pilote `log` par défaut (rien ne part,
 les messages chiffrés se lisent dans **Administration › Courriels**), `smtp` pour un envoi réel
 (`docs/mail.md`).
@@ -184,7 +184,7 @@ src/components/
   ui/                      composants de base écrits à la main
 src/generated/prisma/      client Prisma généré (non versionné)
 src/lib/                   utilitaires : cn, dates, age, deadlines, phone, timeline, personForms, initials, labels, nivol, status, env
-src/server/                accès aux données : db, audit, sensitive, timeline, candidacy/ (machine de passage), dossier/ (jeton, cookie, brouillon, revue, signature), pdf/ (modèles, remplissage, preuve), signature/ (code, tracé), mail/ (MailService), storage/, auth/, policy/, actions/, services/, repositories/
+src/server/                accès aux données : db, audit, sensitive, timeline, candidacy/ (machine de passage), dossier/ (jeton, cookie, brouillon, revue, signature), pdf/ (modèles, remplissage, preuve), signature/ (tracé), mail/ (MailService), storage/, auth/, policy/, actions/, services/, repositories/
 src/test/                  setup Vitest, harnais de la base de test (db/)
 ```
 

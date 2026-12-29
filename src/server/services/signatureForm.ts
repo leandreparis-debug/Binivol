@@ -1,13 +1,7 @@
 import { headers } from "next/headers";
 import type { SignFormData } from "@/lib/signatureForms";
 import type { Db } from "../db";
-import {
-  sendSignatureCode,
-  signAsParty,
-  type SignerParty,
-  type SigningState,
-} from "../dossier/signing";
-import { getMail } from "../mail";
+import { signAsParty, type SigningState } from "../dossier/signing";
 import type { Actor } from "../policy/types";
 import { getStorage } from "../storage";
 
@@ -23,14 +17,6 @@ async function client(): Promise<{ userAgent: string | null; ip: string | null }
   return { userAgent: h.get("user-agent"), ip };
 }
 
-export function requestSignatureCode(
-  db: Db,
-  submissionId: string,
-  role: SignerParty,
-): Promise<SigningState> {
-  return sendSignatureCode(db, getMail(db), { submissionId, role });
-}
-
 export async function submitSignature(
   db: Db,
   submissionId: string,
@@ -41,10 +27,10 @@ export async function submitSignature(
   return signAsParty(db, getStorage(), {
     submissionId,
     role: input.role,
-    verification:
-      input.verification === "in-person" && responsible
-        ? { kind: "in-person", actor: responsible, confirmed: input.confirmed }
-        : { kind: "code", code: input.code ?? "" },
+    // On site, only the identity checked in person; online, the dossier link.
+    verification: responsible
+      ? { kind: "in-person", actor: responsible, confirmed: input.confirmed }
+      : { kind: "link" },
     signature:
       input.kind === "drawn" && input.png
         ? { kind: "drawn", png: new Uint8Array(await input.png.arrayBuffer()) }

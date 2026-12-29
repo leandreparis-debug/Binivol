@@ -8,7 +8,6 @@ import {
   attestationState,
   completeAttestation,
   countersign,
-  sendSignatureCode,
   signAsParty,
 } from "@/server/dossier/signing";
 import { loadDraft, saveDraft, submitDraft } from "@/server/dossier/store";
@@ -160,12 +159,10 @@ async function signedAtGaia(storage: ReturnType<typeof memoryStorage>): Promise<
     structure: "Unité locale de Versailles",
   });
   if (!submitted.ok) throw new Error("submit");
-  const mail = inbox();
-  await sendSignatureCode(db, mail, { submissionId: draft.submissionId, role: "VOLUNTEER" });
   await signAsParty(db, storage, {
     submissionId: draft.submissionId,
     role: "VOLUNTEER",
-    verification: { kind: "code", code: /(\d{6})/.exec(mail.sent[0]?.text ?? "")?.[1] ?? "" },
+    verification: { kind: "link" },
     signature: { kind: "drawn", png },
     userAgent: "Vitest (fictif)",
     ip: "203.0.113.7",

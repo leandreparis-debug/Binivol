@@ -20,7 +20,6 @@ import { sha256 } from "../../pdf/templates";
 import {
   countersign,
   resendFinalMail,
-  sendSignatureCode,
   signAsParty,
   signatureStatus,
   signingState,
@@ -51,8 +50,6 @@ function inbox(options: { fail?: boolean } = {}): MailService & { sent: MailMess
     },
   };
 }
-
-const codeOf = (message: MailMessage | undefined) => /(\d{6})/.exec(message?.text ?? "")?.[1] ?? "";
 
 function dossier(first: string, last: string, birthDate: string, email: string): DossierDraft {
   return {
@@ -146,12 +143,10 @@ async function submitted(options: { minor?: boolean } = {}) {
 }
 
 async function signVolunteer(submissionId: string, storage = memoryStorage()) {
-  const mail = inbox();
-  await sendSignatureCode(db, mail, { submissionId, role: "VOLUNTEER" });
   return signAsParty(db, storage, {
     submissionId,
     role: "VOLUNTEER",
-    verification: { kind: "code", code: codeOf(mail.sent[0]) },
+    verification: { kind: "link" },
     signature: { kind: "drawn", png },
     userAgent: "Vitest (fictif)",
     ip: "203.0.113.7",
@@ -168,83 +163,52 @@ beforeAll(async () => {
   }
 }, 180_000);
 
-describe("signature codes", () => {
-  it("the code mail holds only the first name and the code; the code is stored hashed", async () => {
+describe("signature without a code (ADR-072)", () => {
+  it("signs from the dossier link: no code, no e-mail, method DOSSIER_LINK", async () => {
     const s = await submitted();
-    const mail = inbox();
-    const state = await sendSignatureCode(db, mail, {
-      submissionId: s.submissionId,
-      role: "VOLUNTEER",
+    const before = await db.outboundMail.count();
+    const state = await signingState(db, s.submissionId);
+    expect(state.next).toBe("VOLUNTEER");
+    expect(state.nextSigner?.fullName).toMatch(/Ñúñez/);
+    await signVolunteer(s.submissionId);
+    const sig = await db.signature.findFirstOrThrow({ where: { submissionId: s.submissionId } });
+    expect(sig).toMatchObject({
+      method: "DOSSIER_LINK",
+      verifiedEmail: null,
+      otpChallengeId: null,
     });
-    const message = mail.sent[0];
-    const code = codeOf(message);
-    expect(code).toMatch(/^\d{6}$/);
-    expect(message?.to).toBe(s.email);
-    expect(message?.text).toMatch(/^Bonjour (Lilou|Łucja),/);
-    expect(message?.text).not.toMatch(/Ñúñez|rue|Versailles,|—/);
-    const challenge = await db.otpChallenge.findFirstOrThrow({
-      where: { submissionId: s.submissionId },
-    });
-    expect(challenge.codeHash).not.toContain(code);
-    expect(state.code?.attemptsLeft).toBe(5);
-    expect(state.nextSigner?.maskedEmail).toMatch(/^s\*+\d@exemple\.test$/);
+    expect(await db.otpChallenge.count({ where: { submissionId: s.submissionId } })).toBe(0);
+    expect(await db.outboundMail.count()).toBe(before);
   });
 
-  it("refuses a second code within 60 s, then locks after 5 wrong codes", async () => {
-    const s = await submitted();
-    const mail = inbox();
-    const t0 = new Date();
-    await sendSignatureCode(db, mail, { submissionId: s.submissionId, role: "VOLUNTEER" }, t0);
-    await expect(
-      sendSignatureCode(
-        db,
-        mail,
-        { submissionId: s.submissionId, role: "VOLUNTEER" },
-        new Date(t0.getTime() + 10_000),
-      ),
-    ).rejects.toThrow(/Attends encore 50 s/);
-    const wrong = codeOf(mail.sent[0]) === "000000" ? "111111" : "000000";
-    const attempt = () =>
-      signAsParty(db, memoryStorage(), {
-        submissionId: s.submissionId,
-        role: "VOLUNTEER",
-        verification: { kind: "code", code: wrong },
-        signature: { kind: "drawn", png },
-        userAgent: null,
-        ip: null,
-      });
-    for (let i = 4; i >= 1; i -= 1) {
-      await expect(attempt()).rejects.toThrow(new RegExp(`reste ${String(i)} essai`));
-    }
-    await expect(attempt()).rejects.toThrow(/bloqué/);
-    // Even the right code is refused now.
+  it("refuses a second signature of the same signer, and a signer out of turn", async () => {
+    const s = await submitted({ minor: true });
     await expect(
       signAsParty(db, memoryStorage(), {
         submissionId: s.submissionId,
-        role: "VOLUNTEER",
-        verification: { kind: "code", code: codeOf(mail.sent[0]) },
+        role: "PARENT",
+        verification: { kind: "link" },
         signature: { kind: "drawn", png },
         userAgent: null,
         ip: null,
       }),
-    ).rejects.toThrow(/bloqué/);
+    ).rejects.toThrow(/pas le moment/);
+    await signVolunteer(s.submissionId);
+    await expect(signVolunteer(s.submissionId)).rejects.toThrow(/pas le moment/);
   });
 
-  it("an expired code is refused with a clear message", async () => {
+  it("on site, the in-person check must be ticked", async () => {
     const s = await submitted();
-    const mail = inbox();
-    const t0 = new Date(Date.now() - 11 * 60_000);
-    await sendSignatureCode(db, mail, { submissionId: s.submissionId, role: "VOLUNTEER" }, t0);
     await expect(
       signAsParty(db, memoryStorage(), {
         submissionId: s.submissionId,
         role: "VOLUNTEER",
-        verification: { kind: "code", code: codeOf(mail.sent[0]) },
+        verification: { kind: "in-person", actor: who("diamant"), confirmed: false },
         signature: { kind: "drawn", png },
         userAgent: null,
         ip: null,
       }),
-    ).rejects.toThrow(/expiré/);
+    ).rejects.toThrow(/J'ai vérifié l'identité/);
   });
 });
 
@@ -260,7 +224,7 @@ describe("signature, countersignature and final documents", () => {
     const volunteer = await db.signature.findFirstOrThrow({
       where: { submissionId: s.submissionId, signerRole: "VOLUNTEER" },
     });
-    expect(volunteer).toMatchObject({ method: "OTP_EMAIL", verifiedEmail: s.email });
+    expect(volunteer).toMatchObject({ method: "DOSSIER_LINK", verifiedEmail: null });
     expect(volunteer.ipHash).toMatch(/^[0-9a-f]{64}$/);
     expect(volunteer.ipHash).not.toContain("203.0.113.7");
     expect(storage.files.has(volunteer.imageKey ?? "")).toBe(true);
@@ -339,19 +303,10 @@ describe("signature, countersignature and final documents", () => {
         quality: "",
       }),
     ).rejects.toThrow(/toutes les signatures ne sont pas réunies/);
-    const mail = inbox();
-    await sendSignatureCode(
-      db,
-      mail,
-      { submissionId: s.submissionId, role: "PARENT" },
-      new Date(Date.now() + 61_000),
-    );
-    expect(mail.sent[0]?.to).toBe(`parent.${s.email}`);
-    expect(mail.sent[0]?.text).toMatch(/^Bonjour Dominique,/);
     const done = await signAsParty(db, storage, {
       submissionId: s.submissionId,
       role: "PARENT",
-      verification: { kind: "code", code: codeOf(mail.sent[0]) },
+      verification: { kind: "link" },
       signature: { kind: "typed", name: `Dominique Ñúñez-O'Brien${String(n)}` },
       userAgent: null,
       ip: null,
@@ -476,14 +431,12 @@ describe("signature, countersignature and final documents", () => {
 
   it("an empty trace is refused", async () => {
     const s = await submitted();
-    const mail = inbox();
-    await sendSignatureCode(db, mail, { submissionId: s.submissionId, role: "VOLUNTEER" });
     const { makePng } = await import("@/test/png");
     await expect(
       signAsParty(db, memoryStorage(), {
         submissionId: s.submissionId,
         role: "VOLUNTEER",
-        verification: { kind: "code", code: codeOf(mail.sent[0]) },
+        verification: { kind: "link" },
         signature: { kind: "drawn", png: new Uint8Array(makePng(300, 100, () => false)) },
         userAgent: null,
         ip: null,

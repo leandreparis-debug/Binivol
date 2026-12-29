@@ -177,6 +177,7 @@ export const SUBMISSION_STATUS_LABELS: Record<SubmissionStatus, string> = {
 
 export const SIGNATURE_METHOD_LABELS: Record<SignatureMethod, string> = {
   OTP_EMAIL: "Code reçu par e-mail",
+  DOSSIER_LINK: "Lien personnel du dossier",
   IN_PERSON: "Identité vérifiée en présence",
   SESSION: "Session du responsable",
 };

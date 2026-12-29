@@ -4,8 +4,7 @@ import { z } from "zod";
 import { attachmentFormInput, removeAttachmentInput, saveDossierInput } from "@/lib/dossierForms";
 import { definePublicAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
-import { DomainError } from "@/server/errors";
-import { requestCodeInput, signFormInput } from "@/lib/signatureForms";
+import { signFormInput } from "@/lib/signatureForms";
 import {
   requireCandidate,
   requireSigningCandidate,
@@ -19,7 +18,7 @@ import {
   submitDossierForm,
 } from "@/server/services/dossierForm";
 import { openDossierLink } from "@/server/services/dossiers";
-import { requestSignatureCode, submitSignature } from "@/server/services/signatureForm";
+import { submitSignature } from "@/server/services/signatureForm";
 import { enforceRateLimit } from "@/server/rateLimit";
 import { getStorage } from "@/server/storage";
 
@@ -80,26 +79,15 @@ export const submitDossierAction = definePublicAction({
   },
 });
 
-/** Sends the signature code of the next signer to her own e-mail. */
-export const requestSignatureCodeAction = definePublicAction({
-  input: requestCodeInput,
-  handler: async ({ input }) => {
-    const context = await requireSigningCandidate(getDb());
-    return requestSignatureCode(getDb(), context.submissionId, input.role);
-  },
-});
-
-/** Signs (code checked, trace or typed name) for the next signer. */
+/**
+ * Signs (trace or typed name) for the next signer, from the dossier link:
+ * no code (ADR-072).
+ */
 export const signDossierAction = definePublicAction({
   input: signFormInput,
   handler: async ({ input }) => {
+    await enforceRateLimit(getDb(), "dossierWrite");
     const context = await requireSigningCandidate(getDb());
-    if (input.verification !== "code") {
-      throw new DomainError(
-        "SIGNATURE_STATE",
-        "La vérification en présence n'existe que sur place.",
-      );
-    }
     return submitSignature(getDb(), context.submissionId, input);
   },
 });
