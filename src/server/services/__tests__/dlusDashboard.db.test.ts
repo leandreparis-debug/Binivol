@@ -164,7 +164,7 @@ describe("DLUS dashboard: arrivals and candidates", () => {
     expect(dash.flows.months).toHaveLength(12);
     expect(dash.flows.months.filter((m) => m.current)).toHaveLength(1);
     expect(dash.integration.funnel.map((f) => f.href)[0]).toBe(
-      "/candidats?responsable=tous&etape=FIRST_CONTACT",
+      "/parcours/candidats?responsable=tous&etape=FIRST_CONTACT",
     );
     const entered = await db.person.count({
       where: {

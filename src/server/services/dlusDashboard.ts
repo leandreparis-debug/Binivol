@@ -47,7 +47,7 @@ import {
  * `visibleSql()`, without any sensitive data, and **every figure opens the
  * list of the people it counts**: the cards with the directory's own
  * conditions (`directoryConditions`), the others with `figureSql()`
- * (`/chiffres/liste`), the candidates with the board of `/candidats`.
+ * (`/chiffres/liste`), the candidates with the board of `/parcours/candidats`.
  */
 
 export type { Figure } from "./peopleFigures";
@@ -437,10 +437,10 @@ async function integration(
         stage,
         value,
         averageDays,
-        href: `/candidats?responsable=tous&etape=${stage}`,
+        href: `/parcours/candidats?responsable=tous&etape=${stage}`,
       }),
     ),
-    overdue: { value: late?.n ?? 0, href: "/candidats?responsable=tous&retard=1" },
+    overdue: { value: late?.n ?? 0, href: "/parcours/candidats?responsable=tous&retard=1" },
     toCountersign,
   };
 }

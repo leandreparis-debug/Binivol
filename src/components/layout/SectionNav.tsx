@@ -3,11 +3,11 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { SectionTabs } from "@/components/ui/SectionTabs";
-import { sectionOf, type AllowedSection } from "./sections";
+import { SECTIONS, sectionOf, type AllowedSection } from "./sections";
 
 /**
  * Tabs of the open section, at the top of the page. Nothing when the section
- * has a single page, or outside the sections (/moi, /admin…).
+ * has a single page or draws its own tabs, or outside the sections (/moi, /admin…).
  */
 export function SectionNav({ sections }: { sections: AllowedSection[] }) {
   const pathname = usePathname();
@@ -39,7 +39,7 @@ export function SectionNav({ sections }: { sections: AllowedSection[] }) {
     };
   }, [pathname]);
 
-  if (pages.length < 2) return null;
+  if (pages.length < 2 || SECTIONS.some((s) => s.key === key && s.ownTabs)) return null;
   return (
     <div ref={root} className="mb-5">
       <SectionTabs items={pages} label="Dans cette rubrique" />

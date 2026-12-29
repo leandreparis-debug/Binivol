@@ -68,6 +68,15 @@ const moduleOf = (records: StepRecord[]) =>
   traineeSteps(input({ modules: [moduleLine("TCAS", records)] }), day).modules[0];
 
 describe("modules", () => {
+  it("gives the line that waits for a result, for « Valider »", () => {
+    const waiting = record({ result: "REGISTERED", date: SOON });
+    const declared = record({ result: "TO_CONFIRM" });
+    expect(moduleOf([record(), waiting])?.recordId).toBeNull();
+    expect(moduleOf([waiting])?.recordId).toBe(waiting.id);
+    expect(moduleOf([declared])?.recordId).toBe(declared.id);
+    expect(moduleOf([])?.recordId).toBeNull();
+  });
+
   it("dated module counts, undated, failed, absent, expired and cancelled do not", () => {
     expect(moduleOf([record({ result: "REGISTERED", date: SOON })])).toMatchObject({
       state: "PLANNED",

@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace }),
   unstable_rethrow: vi.fn(),
 }));
-vi.mock("../../../candidats/actions", () => ({ finalizeAction }));
+vi.mock("../../../parcours/candidats/actions", () => ({ finalizeAction }));
 
 const at = new Date("2026-12-01T10:00:00.000Z");
 const candidacy: CandidacyView = {

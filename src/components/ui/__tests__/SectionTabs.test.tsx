@@ -76,6 +76,8 @@ describe("one current tab", () => {
     ["/benevoles/missions/x", "Missions"],
     ["/benevoles/missions/x/modifier", "Missions"],
     ["/benevoles/missions-x", "Annuaire"],
+    ["/parcours/candidats", "Candidats"],
+    ["/parcours/stagiaires/P-00001", "Stagiaires"],
     ["/formations", "Inscriptions"],
     ["/formations/sessions/7", "Inscriptions"],
     ["/formations/a-inscrire", "À inscrire"],
