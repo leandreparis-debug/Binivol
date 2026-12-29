@@ -64,7 +64,10 @@ export interface AttendanceLine {
   role: MissionRole;
   /** Own duration; null = the duration of the mission. */
   minutes: number | null;
-  /** False for a candidate, or somebody gone before the mission: « Présent » would be refused. */
+  /**
+   * False for a candidate, or somebody gone before the mission: becoming « Présent » would be
+   * refused. A line already PRESENT stays so, and its role and hours can still change.
+   */
   canBePresent: boolean;
 }
 

@@ -101,9 +101,9 @@ describe("a new mission", () => {
     const duration = text("Durée");
     expect(duration).toHaveAccessibleDescription("Exemple : 8 h");
     await userEvent.type(duration, "90");
-    expect(duration).toHaveAccessibleDescription("Durée comprise : 90 h");
+    expect(duration).toHaveAccessibleDescription("Soit 90 h");
     await userEvent.type(duration, " min");
-    expect(duration).toHaveAccessibleDescription("Durée comprise : 1 h 30");
+    expect(duration).toHaveAccessibleDescription("Soit 1 h 30");
     await userEvent.clear(duration);
     await userEvent.type(duration, "abc");
     expect(duration).toHaveAccessibleDescription("Exemple : 8 h");

@@ -67,6 +67,7 @@ test("axe : toutes les pages de l'application", async ({ page, browser, baseURL 
     const url = route
       .replace("/benevoles/[ref]", personHref.split("?")[0] ?? "")
       .replace("/formations/sessions/[id]", sessionHref)
+      .replace("/benevoles/missions/[id]", "/benevoles/missions/seed_ms_next_poste")
       // TOPAZE owns the seed project « Forum des associations ».
       .replace("/a-faire/projets/[id]", "/a-faire/projets/seed_tp_forum");
     expect(url, route).not.toContain("[");

@@ -216,9 +216,9 @@ describe("from the day of the mission", () => {
     const hours = screen.getByLabelText("Heures");
     expect(hours).toHaveAccessibleDescription("Laisse vide pour 8 h, la durée de la mission.");
     await userEvent.type(hours, "90");
-    expect(hours).toHaveAccessibleDescription("Durée comprise : 90 h");
+    expect(hours).toHaveAccessibleDescription("Soit 90 h");
     await userEvent.type(hours, " min");
-    expect(hours).toHaveAccessibleDescription("Durée comprise : 1 h 30");
+    expect(hours).toHaveAccessibleDescription("Soit 1 h 30");
     await confirm();
     expect(sent()?.[0]).toEqual(change("1", "PRESENT", { minutes: "90 min" }));
   });
@@ -312,7 +312,7 @@ describe("somebody who cannot be present", () => {
     ["LEFT", "Cette personne n'était plus bénévole à cette date."],
     ["CANDIDATE", "Cette personne est de nouveau candidate."],
   ] as const)("%s: no « Présent », and the others are confirmed", async (personStatus, why) => {
-    render(
+    const view = render(
       form([line("1", "Anne Démo", { personStatus, canBePresent: false }), ...three().slice(1)]),
     );
     const anne = attendance("Anne Démo");
@@ -323,6 +323,15 @@ describe("somebody who cannot be present", () => {
     expect(confirmButton()).toHaveAccessibleName("Confirmer : 2 présents");
     await confirm();
     expect(sent()).toEqual([change("2", "PRESENT"), change("3", "PRESENT")]);
+
+    view.rerender(
+      form([
+        line("1", "Anne Démo", { personStatus, canBePresent: false }),
+        line("2", "Basile Démo", { state: "PRESENT" }),
+      ]),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Présences enregistrées.");
+    expect(screen.getByText(/^Il reste 1 personne/)).toBeVisible();
   });
 
   it("can be marked absent", async () => {
@@ -343,9 +352,21 @@ describe("somebody who cannot be present", () => {
     expect(anne.queryByRole("radio", { name: "Présent" })).not.toBeInTheDocument();
   });
 
-  it("keeps a presence already recorded", () => {
-    render(form([line("1", "Anne Démo", { canBePresent: false, state: "PRESENT" })]));
+  it("keeps a presence already recorded, with its hours and role", async () => {
+    render(
+      form([
+        line("1", "Anne Démo", { personStatus: "LEFT", canBePresent: false, state: "PRESENT" }),
+      ]),
+    );
     expect(attendance("Anne Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
+    expect(screen.queryByText(/n'était plus bénévole/)).not.toBeInTheDocument();
+    await toggleOptions("Anne Démo");
+    await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+    await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
+    await confirm();
+    expect(sent()).toEqual([
+      change("1", "PRESENT", { from: "PRESENT", role: "TRAINEE", minutes: "2 h" }),
+    ]);
   });
 });
 

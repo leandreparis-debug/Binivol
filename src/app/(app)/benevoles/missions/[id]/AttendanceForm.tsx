@@ -19,6 +19,7 @@ import { formatDuration, parseDuration } from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
 import { ConfirmButton } from "../../../a-faire/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
+import { aboveStickyBar, StickyBar } from "../StickyBar";
 
 /** What the responsible chose for one person, and the line as it was at that moment. */
 interface Draft {
@@ -78,9 +79,8 @@ function buttonLabel(rows: Row[]): string {
 /** Refusal of the service (`staleList`): only fresh values can be saved. */
 const STALE_LIST = "La liste a changé. Recharge la page.";
 
-/** Said when there is nothing to save. */
-function upToDate(rows: Row[], confirmable: boolean): string {
-  const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
+/** Said when there is nothing to save: `left` people still have no presence. */
+function idleNote(left: number): string {
   if (left === 0) return "La liste est à jour.";
   return left === 1
     ? "Il reste 1 personne à marquer absente ou à retirer de la liste."
@@ -134,6 +134,7 @@ export function AttendanceForm({
 
   const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
   const changed = rows.filter(toSave);
+  const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
   const change = (line: AttendanceLine, patch: Omit<Draft, "loaded">) => {
     setDrafts((all) => ({ ...all, [line.id]: { loaded: line, ...all[line.id], ...patch } }));
     reset();
@@ -187,8 +188,7 @@ export function AttendanceForm({
         save();
       }}
     >
-      {/* The scroll margin keeps the focused control above the bar. */}
-      <fieldset disabled={busy} className="min-w-0 [&_:is(a,button,input)]:scroll-mb-24">
+      <fieldset disabled={busy} className={cn("mb-4 min-w-0", aboveStickyBar)}>
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
           {rows.map((row) => (
@@ -218,15 +218,8 @@ export function AttendanceForm({
           ))}
         </ul>
       </fieldset>
-      <div
-        className={cn(
-          "z-30 mx-auto mt-4 flex w-full max-w-md flex-col gap-2 rounded-panel bg-surface",
-          // Above the floating menu while there is something to save or to read.
-          (changed.length > 0 || feedback) &&
-            "sticky bottom-[calc(84px+env(safe-area-inset-bottom))] p-2 shadow-pop lg:bottom-6 [@media(max-height:320px)]:static",
-        )}
-      >
-        {feedback ? (
+      <StickyBar floating={changed.length > 0 || feedback !== null}>
+        {feedback && (
           <div
             ref={messageRef}
             tabIndex={-1}
@@ -238,10 +231,9 @@ export function AttendanceForm({
           >
             {feedback.text}
           </div>
-        ) : (
-          changed.length === 0 && (
-            <p className="text-center text-small text-ink">{upToDate(rows, confirmable)}</p>
-          )
+        )}
+        {changed.length === 0 && (!feedback || left > 0) && (
+          <p className="text-center text-small text-ink">{idleNote(left)}</p>
         )}
         {feedback?.text === STALE_LIST && (
           <Button variant="outline" size="lg" className="w-full" onClick={reload}>
@@ -257,7 +249,7 @@ export function AttendanceForm({
         >
           {buttonLabel(rows)}
         </Button>
-      </div>
+      </StickyBar>
     </form>
   );
 }
@@ -306,8 +298,13 @@ function AttendanceRow({
   const remove = (
     <ConfirmButton
       trigger={
-        <Button variant="ghost" size="sm" leftIcon={<UserMinus className="size-4" aria-hidden />}>
-          Retirer de la liste<span className="sr-only">, {line.name}</span>
+        <Button
+          aria-label={`Retirer de la liste, ${line.name}`}
+          variant="ghost"
+          size="sm"
+          leftIcon={<UserMinus className="size-4" aria-hidden />}
+        >
+          Retirer de la liste
         </Button>
       }
       title={`Retirer ${line.name} de cette mission ?`}
@@ -317,8 +314,8 @@ function AttendanceRow({
     />
   );
   return (
-    <li className="flex flex-col gap-1 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+    <li className="flex flex-col gap-2 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
         <div className="flex min-w-0 flex-1 basis-32 flex-col">
           <Link
             href={`/benevoles/${line.ref}`}
@@ -327,6 +324,7 @@ function AttendanceRow({
             {line.name}
           </Link>
           {facts.length > 0 && <p className="text-small text-ink">{facts.join(", ")}</p>}
+          {reason && <p className="text-small text-ink">{reason}</p>}
         </div>
         {confirmable && (
           <Choices
@@ -346,26 +344,27 @@ function AttendanceRow({
             }}
           />
         )}
-      </div>
-      {reason && <p className="text-small text-ink">{reason}</p>}
-      <div className="-ml-4 flex flex-wrap">
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          onClick={onToggle}
-          rightIcon={
-            <ChevronDown
-              aria-hidden="true"
-              className={cn("size-4 transition-transform", open && "rotate-180")}
-            />
-          }
+        <div
+          className={cn("-mr-4 flex flex-wrap", confirmable && "max-sm:-ml-4 max-sm:basis-full")}
         >
-          {options}
-          <span className="sr-only">, {line.name}</span>
-        </Button>
-        {impossible && remove}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`${options}, ${line.name}`}
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            onClick={onToggle}
+            rightIcon={
+              <ChevronDown
+                aria-hidden="true"
+                className={cn("size-4 transition-transform", open && "rotate-180")}
+              />
+            }
+          >
+            {options}
+          </Button>
+          {impossible && remove}
+        </div>
       </div>
       {open && (
         <div
@@ -402,7 +401,7 @@ function AttendanceRow({
                   ? `Laisse vide pour ${formatDuration(durationMinutes)}, la durée de la mission.`
                   : understood === null
                     ? "Exemple : 8 h ou 1 h 30."
-                    : `Durée comprise : ${formatDuration(understood)}`
+                    : `Soit ${formatDuration(understood)}`
               }
               {...(error && { error })}
             >

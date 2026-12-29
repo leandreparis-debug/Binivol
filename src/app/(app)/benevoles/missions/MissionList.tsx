@@ -71,7 +71,12 @@ function stateWord({ status, registered, present }: MissionRow): string {
 function MissionLine({ mission }: { mission: MissionRow }) {
   const { Icon, tone } = TYPE_MARKS[mission.type];
   const day = formatDayWithWeekday(mission.date);
-  const facts = [day, formatDuration(mission.durationMinutes), mission.place]
+  const facts = [
+    MISSION_TYPE_LABELS[mission.type],
+    day.toLowerCase(),
+    formatDuration(mission.durationMinutes),
+    mission.place,
+  ]
     .filter(Boolean)
     .join(", ");
   return (
@@ -83,7 +88,6 @@ function MissionLine({ mission }: { mission: MissionRow }) {
         )}
       >
         <Icon aria-hidden="true" className="size-5" />
-        <span className="sr-only">{MISSION_TYPE_LABELS[mission.type]}</span>
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">

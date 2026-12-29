@@ -1,0 +1,200 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { toParisDay } from "../src/lib/dates";
+import { isoDay } from "../src/lib/todos";
+import { expectNoHorizontalScroll, isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
+
+/*
+ * Lot 4: a mission from its creation to the attendance, at 390 px and on
+ * desktop. Each test uses the missions it created (fictitious names).
+ */
+
+test.describe.configure({ mode: "serial" });
+
+const LIST = "/benevoles/missions";
+/** Paris day, `offset` days from today, as a date field wants it. */
+const day = (offset: number) => isoDay(new Date(toParisDay().getTime() + offset * 86_400_000));
+const missionName = (what: string, info: TestInfo) =>
+  `${what} (essai ${isMobileProject(info) ? "téléphone" : "ordinateur"})`;
+
+/** The button stays in view, above the floating menu on a phone. */
+async function expectInView(button: Locator, page: Page, info: TestInfo) {
+  const box = await button.boundingBox();
+  if (!box) throw new Error("bouton invisible");
+  const menu = isMobileProject(info) ? await mainNav(page, info).boundingBox() : null;
+  const bottom = menu?.y ?? page.viewportSize()?.height ?? 0;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(bottom);
+}
+
+async function createMission(
+  page: Page,
+  info: TestInfo,
+  input: { name: string; date: string; people: number },
+) {
+  await page.goto(LIST);
+  await page.getByRole("link", { name: "Ajouter une mission" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Nouvelle mission" })).toBeVisible();
+  const save = page.getByRole("button", { name: "Enregistrer la mission" });
+  await expectInView(save, page, info);
+  await page.getByRole("textbox", { name: "Nom", exact: true }).fill(input.name);
+  await page.getByLabel(/^Date/).fill(input.date);
+  await page.getByLabel(/^Durée/).fill("1 h 30");
+  await page.getByLabel(/^Lieu/).fill("Gymnase (fictif)");
+  const past = input.date < day(0);
+  await expect(
+    page.getByRole("heading", { name: past ? "Qui était là ?" : "Qui est inscrit ?" }),
+  ).toBeVisible();
+  const boxes = page.locator("main label").filter({ has: page.getByRole("checkbox") });
+  for (let i = 0; i < input.people; i += 1) await boxes.nth(i).click();
+  await expect(page.getByText(`${String(input.people)} personnes choisies`)).toBeVisible();
+  await save.click();
+  await expect(page.getByRole("heading", { level: 1, name: input.name })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${LIST}/[a-z0-9]+$`));
+}
+
+/** The attendance of each person, one radio group per person. */
+const people = (page: Page) => page.locator("main").getByRole("radiogroup");
+const confirmButton = (page: Page) => page.getByRole("button", { name: /^Confirmer/ });
+
+test.beforeEach(async ({ page }) => {
+  await loginAs(page, "action");
+});
+
+test("demain : des inscrits, et aucune présence à noter", async ({ page }, info) => {
+  await createMission(page, info, {
+    name: missionName("Poste demain", info),
+    date: day(1),
+    people: 2,
+  });
+  await expect(page.getByText("2 inscrits", { exact: true })).toBeVisible();
+  await expect(page.getByText("Présent", { exact: true })).toHaveCount(0);
+  await expect(confirmButton(page)).toHaveCount(0);
+
+  // Before the day, the role can change.
+  await page
+    .getByRole("button", { name: /^Rôle, / })
+    .first()
+    .click();
+  await page.getByRole("radiogroup").getByText("Stagiaire", { exact: true }).click();
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Changements enregistrés.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Stagiaire", { exact: true })).toBeVisible();
+});
+
+test("hier : les personnes ajoutées sont présentes", async ({ page }, info) => {
+  await createMission(page, info, {
+    name: missionName("Poste hier", info),
+    date: day(-1),
+    people: 2,
+  });
+  await expect(page.getByText("2 présents", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Présent" }).first()).toBeChecked();
+  await expect(page.getByText("La liste est à jour.")).toBeVisible();
+});
+
+test("aujourd'hui : confirmer, corriger, retirer, puis annuler", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const name = missionName("Poste du jour", info);
+  await createMission(page, info, { name, date: day(0), people: 4 });
+  const url = page.url();
+  await expect(people(page)).toHaveCount(4);
+
+  // Two taps from here: one absent, then the button.
+  await people(page).nth(1).getByText("Absent", { exact: true }).click();
+  await expect(confirmButton(page)).toHaveText("Confirmer : 3 présents, 1 absent");
+  await expectInView(confirmButton(page), page, info);
+  await confirmButton(page).click();
+  await expect(page.getByText("Présences enregistrées.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("3 présents, 1 absent", { exact: true })).toBeVisible();
+  await expect(people(page).nth(1).getByRole("radio", { name: "Absent" })).toBeChecked();
+
+  // Own hours, saved twice without a reload: the second save starts from the first.
+  await page
+    .getByRole("button", { name: /^Heures ou rôle, / })
+    .first()
+    .click();
+  const hours = page.getByLabel("Heures", { exact: true });
+  await hours.fill("45 min");
+  await confirmButton(page).click();
+  await expect(page.getByText("Présences enregistrées.")).toBeVisible();
+  await hours.fill("abc");
+  await confirmButton(page).click();
+  await expect(page.getByText("Durée invalide. Exemple : 8 h ou 1 h 30.")).toBeVisible();
+  await hours.fill("1 h");
+  await confirmButton(page).click();
+  await expect(page.getByText("Présences enregistrées.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("1 h", { exact: true })).toBeVisible();
+
+  // Somebody is taken off the list.
+  await page
+    .getByRole("button", { name: /^Heures ou rôle, / })
+    .nth(3)
+    .click();
+  await page.getByRole("button", { name: /^Retirer de la liste, / }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Retirer de la liste" }).click();
+  await expect(page.getByText(/n'est plus sur la liste\.$/)).toBeVisible();
+  await expect(people(page)).toHaveCount(3);
+  await expect(page.getByText("2 présents, 1 absent", { exact: true })).toBeVisible();
+
+  // No serious accessibility problem and no sideways scroll on the five pages.
+  for (const path of [LIST, `${LIST}/nouvelle`, url, `${url}/modifier`, `${url}/inscrire`]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(sectionNav(page).locator('[aria-current="page"]')).toHaveText("Missions");
+    await expectNoHorizontalScroll(page);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(blocking.map((v) => `${path} ${v.id}`)).toEqual([]);
+  }
+
+  await page.goto(url);
+  await page.getByRole("button", { name: "Annuler la mission" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Annuler la mission" }).click();
+  await expect(dialog.getByText("Le motif est obligatoire.")).toBeVisible();
+  await dialog.getByLabel(/Motif/).fill("Tournoi reporté (fictif)");
+  await dialog.getByRole("button", { name: "Annuler la mission" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Annulée", { exact: true })).toBeVisible();
+  await expect(page.getByText("Tournoi reporté (fictif)")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Modifier" })).toHaveCount(0);
+
+  // Read-only: the edit page sends back to the mission. In the list, a word says it.
+  await page.goto(`${url}/modifier`);
+  await expect(page).toHaveURL(url);
+  await page.goto(LIST);
+  await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("Annulée");
+});
+
+test("deux responsables à la fois : rien n'est écrasé en silence", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await createMission(page, info, {
+    name: missionName("Poste partagé", info),
+    date: day(0),
+    people: 2,
+  });
+  const context = await browser.newContext({ ...(baseURL && { baseURL }) });
+  const other = await context.newPage();
+  await loginAs(other, "laser");
+  await other.goto(page.url());
+  await people(other).first().getByText("Absent", { exact: true }).click();
+  await other.getByRole("button", { name: "Confirmer : 1 présent, 1 absent" }).click();
+  await expect(other.getByText("Présences enregistrées.")).toBeVisible();
+  await context.close();
+
+  await page.getByRole("button", { name: "Confirmer : 2 présents" }).click();
+  await expect(page.getByText("La liste a changé. Recharge la page.")).toBeVisible();
+  await page.getByRole("button", { name: "Recharger" }).click();
+  await expect(people(page).first().getByRole("radio", { name: "Absent" })).toBeChecked();
+  await expect(page.getByText("La liste est à jour.")).toBeVisible();
+});

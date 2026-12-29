@@ -98,7 +98,8 @@ export function PeoplePicker({ people, date, selected, onChange }: PeoplePickerP
           {words.length > 0 ? "Personne à ce nom." : "Personne à ajouter."}
         </p>
       ) : (
-        <ul className="relative grid max-h-96 gap-1 overflow-y-auto sm:grid-cols-2">
+        // Its own scroll with a mouse only: on a phone it would trap the finger.
+        <ul className="relative grid gap-1 sm:grid-cols-2 lg:max-h-96 lg:overflow-y-auto">
           {shown.map((p) => (
             <li key={p.id}>
               <Checkbox

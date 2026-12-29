@@ -58,12 +58,11 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
     <>
       <BackLink href="/benevoles/missions">Missions</BackLink>
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="min-w-0 text-title break-words text-ink sm:text-display">
-            {mission.name}
-          </h1>
+        <h1 className="min-w-0 text-title break-words text-ink sm:text-display">{mission.name}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Chip tone={tone}>{label}</Chip>
           {!cancelled && (
-            <Button asChild variant="soft">
+            <Button asChild variant="soft" size="sm">
               <Link href={`/benevoles/missions/${mission.id}/modifier`}>
                 <Pencil className="size-4" aria-hidden="true" />
                 Modifier
@@ -71,9 +70,6 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
             </Button>
           )}
         </div>
-        <Chip tone={tone} className="w-fit">
-          {label}
-        </Chip>
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
           {facts.map(([term, value]) => (
             <div key={term} className="min-w-0">
@@ -84,7 +80,7 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
         </dl>
       </div>
       <Card className="mt-6">
-        <CardHeader className="flex-wrap">
+        <CardHeader>
           <div>
             <CardTitle as="h2">
               {mission.date < today ? "Qui était là ?" : "Qui est inscrit ?"}
@@ -92,9 +88,9 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
             {counts.length > 0 && <p className="text-small text-ink">{counts.join(", ")}</p>}
           </div>
           {!cancelled && (
-            <Button asChild variant="soft">
+            <Button asChild variant="soft" size="sm" className="max-sm:px-3">
               <Link href={`/benevoles/missions/${mission.id}/inscrire`}>
-                <UserPlus className="size-4" aria-hidden="true" />
+                <UserPlus className="size-4 max-sm:hidden" aria-hidden="true" />
                 Ajouter des personnes
               </Link>
             </Button>

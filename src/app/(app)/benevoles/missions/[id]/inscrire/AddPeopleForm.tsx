@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
 import type { MissionCandidate } from "@/server/services/missions";
 import { registerPeopleAction } from "../../actions";
 import { PeopleField } from "../../PeoplePicker";
+import { aboveStickyBar, StickyBar } from "../../StickyBar";
 
 /** Puts people on the list of a mission, then goes back to it. */
 export function AddPeopleForm({
@@ -30,7 +32,7 @@ export function AddPeopleForm({
   return (
     <form
       noValidate
-      className="flex flex-col gap-6"
+      className={cn("flex flex-col gap-6", aboveStickyBar)}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || count === 0) return;
@@ -50,20 +52,20 @@ export function AddPeopleForm({
         onChange={setSelected}
         error={errorOf("personIds")}
       />
-      <div className="flex flex-col items-start gap-3">
+      <StickyBar>
         <FormMessage feedback={feedback} />
         <Button
           type="submit"
           size="lg"
           loading={busy}
           disabled={busy || count === 0}
-          className="max-sm:w-full"
+          className="w-full"
         >
           {count === 0
             ? "Ajouter des personnes"
             : `Ajouter ${count} personne${count > 1 ? "s" : ""}`}
         </Button>
-      </div>
+      </StickyBar>
     </form>
   );
 }

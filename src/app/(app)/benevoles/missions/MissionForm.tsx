@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { Field, Input } from "@/components/ui/Field";
 import { MissionType } from "@/generated/prisma/enums";
+import { cn } from "@/lib/cn";
 import { MISSION_TYPE_LABELS } from "@/lib/labels";
 import {
   formatDuration,
@@ -19,6 +20,7 @@ import { isoDay } from "@/lib/todos";
 import type { MissionCandidate, MissionRow } from "@/server/services/missions";
 import { createMissionAction, updateMissionAction } from "./actions";
 import { PeopleField } from "./PeoplePicker";
+import { aboveStickyBar, StickyBar } from "./StickyBar";
 
 const NO_NAME_HINT = "Ne mets pas de nom de personne ici.";
 
@@ -60,7 +62,7 @@ export function MissionForm({
   return (
     <form
       noValidate
-      className="flex flex-col gap-6"
+      className={cn("flex flex-col gap-6", aboveStickyBar)}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
@@ -81,13 +83,14 @@ export function MissionForm({
       }}
     >
       <div className="flex flex-col gap-4">
-        <div role="group" aria-label="Type de mission" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Type de mission" className="flex flex-wrap gap-1.5 sm:gap-2">
           {Object.values(MissionType).map((type) => (
             <button
               key={type}
               type="button"
               aria-pressed={fields.type === type}
-              className={filterClasses(fields.type === type)}
+              // The four types hold on one line of a phone.
+              className={cn(filterClasses(fields.type === type), "max-sm:px-3")}
               onClick={() => {
                 change({ type });
               }}
@@ -133,9 +136,7 @@ export function MissionForm({
           <Field
             label="Durée"
             // A number alone is in hours: « 90 » typed for minutes must be seen.
-            hint={
-              minutes === null ? "Exemple : 8 h" : `Durée comprise : ${formatDuration(minutes)}`
-            }
+            hint={minutes === null ? "Exemple : 8 h" : `Soit ${formatDuration(minutes)}`}
             error={errorOf("durationMinutes")}
             required
           >
@@ -169,12 +170,12 @@ export function MissionForm({
           error={errorOf("personIds")}
         />
       )}
-      <div className="flex flex-col items-start gap-3">
+      <StickyBar>
         <FormMessage feedback={feedback} />
-        <Button type="submit" size="lg" loading={busy} className="max-sm:w-full">
+        <Button type="submit" size="lg" loading={busy} className="w-full">
           {mission ? "Enregistrer les changements" : "Enregistrer la mission"}
         </Button>
-      </div>
+      </StickyBar>
     </form>
   );
 }
