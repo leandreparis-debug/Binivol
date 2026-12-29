@@ -19,6 +19,7 @@ import {
   withdrawFromTodoAction,
 } from "./actions";
 import { ConfirmButton } from "./ConfirmButton";
+import { PeopleList } from "./PeopleList";
 import { ProjectOptions } from "./ProjectOptions";
 import type { TodoOption } from "./types";
 
@@ -336,8 +337,7 @@ function PanelBody({
             {choices.length === 0 && (
               <p className="text-small text-muted">Aucun responsable actif dans ce projet.</p>
             )}
-            {/* Five rows and a half: the cut row shows that the list goes on. */}
-            <div className="flex max-h-62 flex-col overflow-y-auto">
+            <PeopleList>
               {choices.map((r) => (
                 <Checkbox
                   key={r.id}
@@ -351,7 +351,7 @@ function PanelBody({
                   }}
                 />
               ))}
-            </div>
+            </PeopleList>
           </fieldset>
           {/* Always there, so that a screen reader says the text when it comes. */}
           <p

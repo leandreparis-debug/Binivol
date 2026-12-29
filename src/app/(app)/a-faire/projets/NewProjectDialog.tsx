@@ -15,6 +15,7 @@ import {
   type ProjectColor,
 } from "@/lib/todos";
 import { createProjectAction } from "../actions";
+import { PeopleList } from "../PeopleList";
 import type { TodoOption } from "../types";
 
 /** « Nouveau projet »: name, description, colour (a design token), members. */
@@ -94,7 +95,7 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
           </Field>
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-small font-medium text-ink">Membres</legend>
-            <div className="flex max-h-56 flex-col overflow-y-auto">
+            <PeopleList>
               {responsibles.map((r) => (
                 <Checkbox
                   key={r.id}
@@ -108,7 +109,7 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
                   }}
                 />
               ))}
-            </div>
+            </PeopleList>
           </fieldset>
           {error && (
             <p role="alert" className="text-small font-medium text-danger-ink">

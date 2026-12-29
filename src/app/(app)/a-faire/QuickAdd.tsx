@@ -15,6 +15,7 @@ import {
   TODO_TITLE_MAX,
 } from "@/lib/todos";
 import { createTodoAction, linkablePersonAction } from "./actions";
+import { PeopleList } from "./PeopleList";
 import { ProjectOptions } from "./ProjectOptions";
 import { useQuickAddDraft } from "./QuickAddDraft";
 import type { TodoOption } from "./types";
@@ -378,7 +379,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
           {peopleChoices.length === 0 && (
             <p className="text-small text-muted">Personne d&apos;autre à qui la confier ici.</p>
           )}
-          <div className="flex max-h-56 flex-col overflow-y-auto">
+          <PeopleList>
             {peopleChoices.map((r) => (
               <Checkbox
                 key={r.id}
@@ -404,7 +405,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
                 }}
               />
             ))}
-          </div>
+          </PeopleList>
         </fieldset>
       </div>
     </section>
