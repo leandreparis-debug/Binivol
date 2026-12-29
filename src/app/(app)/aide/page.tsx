@@ -34,7 +34,7 @@ export default async function HelpPage() {
       <div className="flex flex-col gap-6">
         {guides.map((g) => (
           <Card key={g.key}>
-            <CardContent className="flex flex-col gap-3 pt-6 text-body text-ink-2">
+            <CardContent className="flex flex-col gap-3 text-body text-ink-2">
               {g.blocks.map((b, i) => {
                 if (b.type === "h1")
                   return (

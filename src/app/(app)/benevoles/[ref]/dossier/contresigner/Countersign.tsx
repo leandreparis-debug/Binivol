@@ -121,7 +121,7 @@ export function CountersignDone({
 }) {
   return (
     <Card>
-      <CardContent className="flex flex-col items-start gap-4 pt-6">
+      <CardContent className="flex flex-col items-start gap-4">
         <CircleCheck className="size-10 text-ink" aria-hidden="true" />
         <h2 className="text-title text-ink" data-testid="countersign-done">
           Dossier complet

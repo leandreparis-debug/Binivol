@@ -102,6 +102,24 @@ test.describe("Candidats (bureau)", () => {
     await move(page, "Passer à « Dossier »");
     await move(page, "Passer à « Création Gaia »");
 
+    // « Relances échues » of /chiffres opens exactly the candidates it counts.
+    await page.goto("/chiffres");
+    const overdue = page.getByRole("link", { name: /^Relances échues/ });
+    const count = Number(await overdue.locator("p.font-display").innerText());
+    expect(count).toBeGreaterThan(0);
+    await overdue.click();
+    await expect(page).toHaveURL(/\/candidats\?responsable=tous&retard=1$/);
+    await expect(page.getByRole("article")).toHaveCount(count);
+    await expect(page.locator("article:visible [data-follow-up='overdue']")).toHaveCount(count);
+    // The former address applies the same filter, and unticking the box removes it.
+    await page.goto("/candidats?responsable=tous&relance=1");
+    await expect(page.getByRole("article")).toHaveCount(count);
+    const box = page.getByRole("checkbox", { name: "Relances en retard seulement" });
+    await expect(box).toBeChecked();
+    await page.getByText("Relances en retard seulement").click();
+    await expect(page).toHaveURL(/\/candidats\?responsable=tous$/);
+    await expect(page.getByRole("article").filter({ hasText: who.lastName })).toBeVisible();
+
     // The board tags it « À créer dans Gaia », with its own filter.
     await page.goto("/candidats?responsable=tous&gaia=1");
     const card = page.getByRole("article").filter({ hasText: who.lastName });

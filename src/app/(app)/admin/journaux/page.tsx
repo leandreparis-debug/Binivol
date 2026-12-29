@@ -87,7 +87,7 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
       </nav>
       <div className="mt-6 flex flex-col gap-4">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <form
               method="get"
               className="flex flex-wrap items-end gap-3"

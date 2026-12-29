@@ -66,6 +66,7 @@ test.describe("Formations (bureau)", () => {
     // A session keeps its own title: the only h1 of the page.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^PSE — /);
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
+    await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
     await expectNoSeriousViolation(page);
   });
 

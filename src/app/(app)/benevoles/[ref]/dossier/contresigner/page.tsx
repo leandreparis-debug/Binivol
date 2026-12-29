@@ -49,7 +49,7 @@ export default async function CountersignPage({ params }: { params: Promise<{ re
         />
       ) : waiting ? (
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <p className="text-body text-ink-2">{waiting}</p>
           </CardContent>
         </Card>

@@ -41,7 +41,7 @@ export default async function DossierReviewPage({ params }: { params: Promise<{ 
         <DossierReview personId={personId} />
       ) : (
         <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
+          <CardContent className="flex flex-col gap-3">
             <StatusDot status={`dossier-${status.state}`} />
             <p className="text-body text-ink-2">
               Le dossier n&apos;a pas encore été envoyé : il se relit une fois envoyé par le

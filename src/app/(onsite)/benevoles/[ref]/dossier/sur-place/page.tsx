@@ -80,7 +80,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
           <DossierSubmitted exitHref={exitHref} />
         ) : (
           <Card>
-            <CardContent className="flex flex-col gap-3 pt-6">
+            <CardContent className="flex flex-col gap-3">
               <h1 className="text-title text-ink">Le mode sur place n&apos;est pas ouvert</h1>
               <p className="text-body text-ink-2">
                 Ouvre-le depuis l&apos;onglet Intégration de la fiche (« Remplir sur place »).
