@@ -135,6 +135,16 @@ export async function ensureDraft(
   return created.id;
 }
 
+/** The person's current dossier, whatever its state: the last one started. */
+export async function latestDossierId(db: DbOrTx, personId: string): Promise<string | null> {
+  const row = await db.dossierSubmission.findFirst({
+    where: { personId, status: { not: "VOID" } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  return row?.id ?? null;
+}
+
 /** The dossier sent and waiting for its signatures, for a person (null otherwise). */
 export async function submissionToSign(
   db: DbOrTx,

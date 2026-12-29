@@ -21,6 +21,7 @@ const NAMES = { VOLUNTEER: "Camille Exemple", PARENT: "Dominique Exemple" };
 
 const state = (next: "VOLUNTEER" | "PARENT" | null, minor = next === "PARENT") =>
   ({
+    submissionId: "s-1",
     next,
     required: minor ? ["VOLUNTEER", "PARENT"] : ["VOLUNTEER"],
     nextSigner: next ? { fullName: NAMES[next] } : null,
@@ -90,6 +91,7 @@ describe("the candidate signs", () => {
 
     expect(sign).toHaveBeenCalledTimes(1);
     expect(sent(sign)).toEqual({
+      submissionId: "s-1",
       role: "VOLUNTEER",
       confirmed: "0",
       kind: "typed",
@@ -217,6 +219,7 @@ describe("two signers on the same device", () => {
     expect(sign).toHaveBeenCalledTimes(2);
     expect(sent(sign, 1)).toEqual({
       personId: ON_SITE.personId,
+      submissionId: "s-1",
       role: "PARENT",
       confirmed: "1",
       kind: "typed",

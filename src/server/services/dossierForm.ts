@@ -61,6 +61,8 @@ export interface FormAttachment {
 }
 
 export interface DossierFormView {
+  /** Sent back with every write: the page may show another dossier than the cookie's. */
+  submissionId: string;
   mode: DossierSessionContext["mode"];
   data: DossierDraft;
   warnings: string[];
@@ -82,6 +84,7 @@ export async function dossierFormView(
 ): Promise<DossierFormView> {
   const { ulName, rgpdNotice, diplomaCatalog } = await dossierSettings(db);
   return {
+    submissionId: context.draft.submissionId,
     mode: context.mode,
     data: context.draft.data,
     warnings: context.draft.warnings,

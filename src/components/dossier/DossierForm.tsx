@@ -32,15 +32,18 @@ import { FieldsStep, HomeStep, ProfileStep, ReviewStep, type Uploads } from "./s
 export interface DossierFormActions {
   save: (input: {
     personId?: string;
+    submissionId: string;
     data: DossierDraft;
   }) => Promise<ActionResult<{ savedAt: string }>>;
   addAttachment: (form: FormData) => Promise<ActionResult<AttachmentView>>;
   removeAttachment: (input: {
     personId?: string;
+    submissionId: string;
     attachmentId: string;
   }) => Promise<ActionResult<null>>;
   submit: (input: {
     personId?: string;
+    submissionId: string;
     data: DossierDraft;
   }) => Promise<ActionResult<DossierSubmitResult>>;
   /**
@@ -98,7 +101,11 @@ function flagText(missing: number, wrong: number): string {
 export function DossierForm({ view, actions, personId, exitHref }: DossierFormProps) {
   const router = useRouter();
   const today = useMemo(() => new Date(`${view.today}T00:00:00Z`), [view.today]);
-  const scope = useMemo(() => (personId ? { personId } : {}), [personId]);
+  const { submissionId } = view;
+  const scope = useMemo(
+    () => ({ submissionId, ...(personId ? { personId } : {}) }),
+    [submissionId, personId],
+  );
   const [draft, setDraft] = useState<DossierDraft>(view.data);
   const [attachments, setAttachments] = useState<AttachmentView[]>(view.attachments);
   const [uploads, setUploads] = useState<Uploads>({});
@@ -314,6 +321,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const addAttachment = async (kind: DossierAttachmentKind, file: File) => {
     const form = new FormData();
     if (personId) form.set("personId", personId);
+    form.set("submissionId", submissionId);
     form.set("kind", kind);
     form.set("file", file);
     const fileName = file.name;

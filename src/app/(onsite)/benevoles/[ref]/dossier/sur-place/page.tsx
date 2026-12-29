@@ -63,6 +63,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
         {banner}
         <h1 className="text-title text-ink">Signature du dossier</h1>
         <SigningFlow
+          key={state.submissionId}
           initial={state}
           actions={{ sign: signOnSiteAction }}
           previewBase={`/benevoles/${person.ref}/dossier/apercu/`}
@@ -102,6 +103,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
       {banner}
       <h1 className="text-small font-semibold text-ink">Dossier de bénévole</h1>
       <DossierForm
+        key={view.submissionId}
         view={view}
         personId={personId}
         exitHref={exitHref}

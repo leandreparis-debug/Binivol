@@ -35,6 +35,7 @@ export default async function DossierPage() {
       <div className="flex flex-col gap-4">
         <h1 className="text-title text-ink">Dossier de bénévole</h1>
         <SigningFlow
+          key={state.submissionId}
           initial={state}
           actions={{ sign: signDossierAction }}
           previewBase="/dossier/apercu/"
@@ -47,6 +48,7 @@ export default async function DossierPage() {
     <div className="flex flex-col gap-4">
       <h1 className="text-small font-semibold text-ink">Ton dossier de bénévole</h1>
       <DossierForm
+        key={view.submissionId}
         view={view}
         actions={{
           save: saveDossierAction,

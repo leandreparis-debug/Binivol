@@ -60,6 +60,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     if (!role || !signature) return;
     const form = new FormData();
     if (onSite) form.set("personId", onSite.personId);
+    form.set("submissionId", state.submissionId);
     form.set("role", role);
     form.set("confirmed", confirmed ? "1" : "0");
     form.set("kind", signature.kind);

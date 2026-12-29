@@ -63,6 +63,7 @@ const formActions = () => ({
   ),
 });
 const formView = (data: DossierDraft, view: Partial<DossierFormView> = {}): DossierFormView => ({
+  submissionId: "s-1",
   mode: "REMOTE",
   data,
   warnings: [],
@@ -280,7 +281,10 @@ describe("under 18", () => {
     expect(title()).toHaveTextContent("Ton profil");
     expect(actions.save.mock.lastCall?.[0].data.guardian).toEqual(guardian);
     await click("Retirer autorisation.jpg");
-    expect(actions.removeAttachment).toHaveBeenCalledWith({ attachmentId: "a1" });
+    expect(actions.removeAttachment).toHaveBeenCalledWith({
+      submissionId: "s-1",
+      attachmentId: "a1",
+    });
     await waitFor(() => {
       expect(screen.queryByText("Autorisation parentale")).not.toBeInTheDocument();
     });
@@ -361,6 +365,7 @@ describe("a file being sent", () => {
   it("the dossier waits for it, then can be sent", async () => {
     const { actions, answer } = await leaveWhileSending();
     expect(screen.getByText("« adhesion.pdf » est en cours d'envoi.")).toBeInTheDocument();
+    expect(actions.addAttachment.mock.lastCall?.[0].get("submissionId")).toBe("s-1");
     await click("Envoyer mon dossier");
     expect(actions.submit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(

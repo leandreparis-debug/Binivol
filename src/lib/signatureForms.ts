@@ -7,6 +7,8 @@ export const signerParty = z.enum(["VOLUNTEER", "PARENT"]);
 
 const fields = z.object({
   personId,
+  /** The dossier shown to the signer. */
+  submissionId: z.string().min(1).max(40),
   role: signerParty,
   confirmed: z.boolean(),
   kind: z.enum(["drawn", "typed"]),
@@ -23,6 +25,7 @@ export const signFormInput = z.instanceof(FormData).transform((form, ctx) => {
   const file = form.get("png");
   const parsed = fields.safeParse({
     personId: text("personId"),
+    submissionId: text("submissionId"),
     role: text("role"),
     confirmed: text("confirmed") === "1",
     kind: text("kind"),

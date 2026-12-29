@@ -52,8 +52,11 @@ export type DossierAttachmentKind = (typeof DOSSIER_ATTACHMENT_KINDS)[number];
 
 const id = z.string().min(1).max(40);
 
-/** On-site actions name the person; public actions take it from the cookie. */
-const scope = { personId: id.optional() };
+/**
+ * On-site actions name the person; public actions take it from the cookie.
+ * Both name the dossier shown: a write never lands in another one.
+ */
+const scope = { personId: id.optional(), submissionId: id };
 
 export const saveDossierInput = z.object({ ...scope, data: dossierDraftSchema });
 export const removeAttachmentInput = z.object({ ...scope, attachmentId: id });
@@ -69,6 +72,7 @@ export const attachmentFormInput = z.instanceof(FormData).transform((form, ctx) 
   const personId = form.get("personId");
   const parsed = attachmentFields.safeParse({
     personId: typeof personId === "string" && personId !== "" ? personId : undefined,
+    submissionId: form.get("submissionId"),
     kind: form.get("kind"),
     file: form.get("file"),
   });
