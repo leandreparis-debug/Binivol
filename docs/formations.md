@@ -14,7 +14,7 @@ du référentiel, un état repris de l'ancien outil (ADR-052). Pastille et libel
 | État              | Libellé                | Règle                                                                      |
 | ----------------- | ---------------------- | -------------------------------------------------------------------------- |
 | `VALID`           | Valide                 | réussite la plus récente, datée, non expirée                               |
-| `VALID_UNDATED`   | Valide (date inconnue) | réussite sans date d'obtention                                             |
+| `VALID_UNDATED`   | Valide (date inconnue) | réussite sans date d'obtention, sans échéance connue dépassée              |
 | `EXPIRING`        | Expire bientôt         | valide, échéance dans le délai d'alerte (`ALERT_DAYS_BEFORE_EXPIRY`, 60 j) |
 | `EXPIRED`         | Expirée                | échéance passée                                                            |
 | `REGISTERED`      | Inscrit(e)             | inscription, sans réussite valide                                          |

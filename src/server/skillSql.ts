@@ -32,7 +32,7 @@ export function heldSql(code: string, day: Date): Prisma.Sql {
       SELECT t.person_id FROM training_records t JOIN reference_items r ON r.id = t.reference_id
       WHERE r.code = ANY(${codes}::text[])
         AND t.result = 'PASSED'::"TrainingResult" AND t.cancelled_at IS NULL
-        AND (t.date IS NULL OR t.expires_at IS NULL OR t.expires_at >= ${day}::date)
+        AND (t.expires_at IS NULL OR t.expires_at >= ${day}::date)
         AND NOT EXISTS (
           SELECT 1 FROM training_records later
           WHERE later.person_id = t.person_id AND later.reference_id = t.reference_id

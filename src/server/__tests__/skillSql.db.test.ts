@@ -108,6 +108,14 @@ describe("holding a skill on a day", () => {
     expect(await holds(await withLines(undated, { ...expired, cancelledAt: day }))).toBe(true);
   });
 
+  it("an undated pass with a known past expiry is expired", async () => {
+    const expired = { date: null, expiresAt: plus(-1) };
+    expect(await holds(await withLines(expired))).toBe(false);
+    expect(await holds(await withLines({ date: null, expiresAt: day }))).toBe(true);
+    expect(await holds(await withLines(expired, { date: null }))).toBe(true);
+    expect(await holds(await withLines(expired, { date: plus(-10) }))).toBe(true);
+  });
+
   it("a planned training is not held", async () => {
     expect(await holds(await withLines({ result: "REGISTERED", date: plus(20) }))).toBe(false);
   });
