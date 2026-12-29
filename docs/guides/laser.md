@@ -6,7 +6,8 @@ Tu suis les bénévoles TCAU et PSE, et les chefs d'intervention.
 
 ## Se connecter
 
-Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation envoyé par le DLUS. Mot de passe oublié : demande-lui un nouveau lien.
+Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation envoyé par le DLUS. Mot
+de passe oublié : demande-lui un nouveau lien.
 
 ## Tâches courantes
 
@@ -15,7 +16,9 @@ Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation env
 - **Nominations** (CI, CI SDIS) : ouvre la fiche, onglet Fonctions, « Nommer ».
 - **Prévenance** : chaque session TCAU validée ou inscrite envoie un e-mail aux destinataires du
   pôle Urgence (réglés par TOPAZE).
-- **Expirations** : **Chiffres** liste celles des formations de ton périmètre.
+- **Expirations** : **Chiffres** montre les 5 premières des formations de ton périmètre qui expirent
+  bientôt (60 jours par défaut, réglable). « Tout voir » ouvre les alertes de toutes les formations
+  de ton périmètre qui expirent bientôt.
 
 ## Qui contacter
 

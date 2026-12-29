@@ -19,10 +19,10 @@ le nom de l'unité locale.
 - Chaque message devient une ligne `outbound_mails` : destinataire, objet, date, auteur, et le
   corps chiffré en AES-256-GCM (`sealed.ts`, clé dérivée d'`AUTH_SECRET`). Un lien de dossier
   n'est donc jamais stocké en clair, même dans ce journal.
-- TOPAZE lit ces messages dans **Administration › Courriels** (`/admin/courriels`, action
-  `mail.log.read`, lien dans le menu du compte). La page déchiffre pour l'affichage et rend les
+- TOPAZE lit ces messages dans le menu du compte, **Administration**, **E-mails envoyés**
+  (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage et rend les
   liens cliquables : c'est ainsi que les tests e2e récupèrent le lien du dossier.
-- Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et le lien du menu disparaît.
+- Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et la ligne de l'administration disparaît.
 - Si `AUTH_SECRET` change, les messages déjà consignés ne se déchiffrent plus (« contenu
   illisible ») : c'est un outil de test, pas un historique.
 
