@@ -4,6 +4,7 @@ import { CopyField } from "@/components/ui/CopyField";
 import { defaultFollowUp } from "@/server/candidacy/rules";
 import { formatDate } from "@/lib/dates";
 import { classifyDeadline } from "@/lib/deadlines";
+import { WHOLE_JOURNAL } from "@/lib/journalForms";
 import { APTITUDE_LABELS } from "@/lib/labels";
 import { personHref } from "@/lib/personTabs";
 import { getDb } from "@/server/db";
@@ -39,9 +40,6 @@ function yesNo(value: boolean | null) {
   if (value === null) return UNKNOWN;
   return value ? "Oui" : "Non";
 }
-
-/** « Voir plus » shows the whole journal; the card says it if there are even more. */
-const WHOLE_JOURNAL = 1000;
 
 /** The five ways to reach her, her NIVOL to copy, and the form that changes them. */
 function Contacts({ header }: { header: PersonHeader }) {

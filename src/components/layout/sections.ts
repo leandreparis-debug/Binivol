@@ -66,8 +66,7 @@ export const SECTIONS: readonly Section[] = [
     ownTabs: true,
     pages: [
       { href: "/parcours/candidats", label: "Candidats", access: "candidacy.manage" },
-      // The rights on the trainees come with their page (`trainee.manage`).
-      { href: "/parcours/stagiaires", label: "Stagiaires", access: "candidacy.manage" },
+      { href: "/parcours/stagiaires", label: "Stagiaires", access: "trainee.manage" },
     ],
   },
   {

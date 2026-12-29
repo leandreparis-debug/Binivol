@@ -42,12 +42,12 @@ it("opens the first allowed page of a section", () => {
 });
 
 it("hides a section without any allowed page", () => {
-  const withoutCandidacy = allowedSections((access) => access !== "candidacy.manage").map(
-    (s) => s.key,
-  );
+  const withoutParcours = allowedSections(
+    (access) => access !== "candidacy.manage" && access !== "trainee.manage",
+  ).map((s) => s.key);
   const trainingReadOnly = allowedSections(only("training.read")).map((s) => s.key);
 
-  expect(withoutCandidacy).not.toContain("parcours");
+  expect(withoutParcours).not.toContain("parcours");
   expect(trainingReadOnly).not.toContain("formations");
 });
 
@@ -120,7 +120,7 @@ it("asks for each page the access that the page itself checks", () => {
     "/benevoles/competences": "training.read",
     "/benevoles/missions": "mission.manage",
     "/parcours/candidats": "candidacy.manage",
-    "/parcours/stagiaires": "candidacy.manage",
+    "/parcours/stagiaires": "trainee.manage",
     "/formations": "trainingSession.manage",
     "/formations/a-inscrire": "trainingSession.manage",
     "/formations/referentiel": "reference.manage",

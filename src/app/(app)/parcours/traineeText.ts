@@ -146,9 +146,9 @@ export function nextAction(steps: TraineeSteps, filter?: TraineeFilter): RowActi
   if (filter === "GEAR" && gear.state === "MISSING") next = "GEAR";
   if (filter === "POST" && gear.state === "DONE" && post.state === "MISSING") next = "POST";
   if (next !== "MODULE") return { kind: next, label: LABELS[next] };
-  const module = modules.find((m) => m.state === "MISSING");
-  return module
-    ? { kind: "MODULE", label: "Inscrire", module }
+  const missing = modules.find((m) => m.state === "MISSING");
+  return missing
+    ? { kind: "MODULE", label: "Inscrire", module: missing }
     : { kind: "VIEW", label: LABELS.VIEW };
 }
 

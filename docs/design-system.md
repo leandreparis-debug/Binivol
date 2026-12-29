@@ -222,7 +222,7 @@ les pages existantes sous chaque rubrique.
 - Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une
   rubrique ouvre sa première page permise.
 - Une rubrique avec une seule page n'affiche pas d'onglets.
-- « Parcours » dessine ses onglets elle-même (`ownTabs`) : « Candidats » porte le nombre de personnes.
+- « Parcours » dessine ses onglets elle-même (`ownTabs`) : chacun porte le nombre de personnes.
 - Un seul onglet est ouvert : celui dont l'adresse correspond le plus longuement à la page
   (`/benevoles/missions` l'emporte sur `/benevoles`). `also` rattache une autre adresse à un onglet :
   la page d'une date (`/formations/sessions/…`) est sous **Inscriptions**.
