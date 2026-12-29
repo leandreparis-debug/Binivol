@@ -17,7 +17,7 @@ Référentiel visé : **WCAG 2.1 AA**.
 - **Mouvement réduit** : les tests tournent avec `prefers-reduced-motion: reduce` ; les
   transitions utilisent `motion-reduce:`.
 
-## Corrigé pendant cette nuit
+## Corrigé pendant l'étape 15
 
 - Les actions d'un en-tête de page débordaient à 390 px (pilules et boutons) : retour à la ligne.
 - Le panneau de la cloche cachait la page aux technologies d'assistance avec du contenu
@@ -44,7 +44,7 @@ Pas encore fait : lecteur d'écran, vrais téléphones (encoche, clavier Android
 
 ## Limites connues
 
-- Pas d'audit manuel avec un lecteur d'écran (NVDA, VoiceOver) cette nuit : à faire avec un
+- Pas d'audit manuel avec un lecteur d'écran (NVDA, VoiceOver) : à faire avec un
   utilisateur concerné.
 - Le contraste des graphiques hachurés repose sur la légende et le tableau ; il n'est pas mesuré
   automatiquement à l'intérieur du SVG.

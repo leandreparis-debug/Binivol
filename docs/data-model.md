@@ -130,8 +130,8 @@ entités qu'ils décrivent (voir plus bas).
   obtention, échéance). Les `date` arrivent en JavaScript à 00:00 UTC ; `toParisDay()`
   (`src/lib/dates.ts`) donne « aujourd'hui à Paris » dans la même forme.
 - **Pas de suppression physique** des données métier. On archive (`archivedAt`) ou on annule
-  avec trace (`cancelledAt`, `cancelledById`, `cancelReason`). Seule la purge RGPD de l'étape 14
-  supprimera, à partir de `Person.purgeEligibleAt`. Les tables filles d'une personne sont en
+  avec trace (`cancelledAt`, `cancelledById`, `cancelReason`). Seule la purge RGPD (`docs/rgpd.md`)
+  supprime, à partir de `Person.purgeEligibleAt`. Les tables filles d'une personne sont en
   `ON DELETE CASCADE` pour que cette purge soit une seule opération.
 - **Colonnes d'acteur** : `createdAt`, `updatedAt`, `createdById`, `updatedById` sur toute table
   métier. Les deux derniers sont nullables (import, système) et **sans clé étrangère** : ils
@@ -140,8 +140,8 @@ entités qu'ils décrivent (voir plus bas).
   `TRUNCATE` (déclencheur au niveau instruction, donc même quand aucune ligne n'est visée), sauf
   dans une transaction qui exécute `SET LOCAL binivol.allow_purge = 'on'`. Seule la purge RGPD
   (et la remise à zéro des tests) utilisera ce contournement.
-- **Jetons et codes hachés** : `DossierLink.tokenHash` et `OtpChallenge.codeHash` ne
-  contiennent que l'empreinte SHA-256 ; `Signature.ipHash` remplace l'adresse IP. Le jeton en
+- **Jetons et codes hachés** : `DossierLink.tokenHash` et `AccountToken.tokenHash` ne contiennent que
+  l'empreinte SHA-256, `OtpChallenge.codeHash` un HMAC salé ; `Signature.ipHash` remplace l'adresse IP. Le jeton en
   clair n'existe que dans le lien envoyé.
 - **Audit** : `withAudit()` (`src/server/audit.ts`) écrit le différentiel champ par champ dans la
   même transaction que la modification et remplace les valeurs sensibles par `"[sensible]"`.
@@ -184,6 +184,13 @@ migrations futures.
 | `training_sessions_capacity_positive`                                | training_sessions            | capacité > 0                                                            |
 | `documents_size_positive`, `documents_sha256_format`                 | documents                    | taille ≥ 0, SHA-256 en hexadécimal minuscule                            |
 | `otp_challenges_attempts_positive`                                   | otp_challenges               | tentatives ≥ 0                                                          |
+| `users_username_format`, `users_password_hash_argon2id`              | users                        | identifiant de 3 à 40 caractères en minuscules, empreinte argon2id      |
+| `account_tokens_expires_after_creation`                              | account_tokens               | `expires_at` après `created_at`                                         |
+| `persons_pause_dates`                                                | persons                      | reprise prévue au plus tôt le jour du début de la pause                 |
+| `follow_ups_cancel_reason`                                           | follow_ups                   | motif obligatoire si le point est annulé                                |
+| `training_sessions_dates`                                            | training_sessions            | fin au plus tôt le jour du début                                        |
+| `appointments_dates`                                                 | appointments                 | fin au plus tôt le jour du début                                        |
+| `mentorships_dates`                                                  | mentorships                  | fin au plus tôt le jour du début                                        |
 | `users_email_lowercase`                                              | users                        | e-mail stocké en minuscules                                             |
 | `reference_items_managed_by_functions_only`                          | reference_items              | `managed_by` vide pour une formation (étape 3)                          |
 | `audit_logs_append_only`, `access_logs_append_only`                  | journaux (déclencheurs)      | ajout seul                                                              |
@@ -238,7 +245,7 @@ jamais supprimé, seulement désactivé.
 
 | Table                          | Rôle                                                      | Champs clés                                                                                                                             | Sens. |
 | ------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `reference_items`              | Formations et fonctions (21 codes du classeur + 3 ajouts) | `code` unique, `category`, `kind`, `validity_months`, `expires_end_of_year`, `forbidden_for_minors`, **`perimeters`**, **`managed_by`** | N     |
+| `reference_items`              | Formations et fonctions (21 codes du classeur + 6 ajouts) | `code` unique, `category`, `kind`, `validity_months`, `expires_end_of_year`, `forbidden_for_minors`, **`perimeters`**, **`managed_by`** | N     |
 | `reference_item_prerequisites` | Prérequis (n–n réflexive)                                 | `(item_id, prerequisite_id)`                                                                                                            | N     |
 | `training_sessions`            | Session organisée                                         | dates, lieu, `pegass_url`, capacité, annulation                                                                                         | N     |
 | `training_records`             | Formation suivie (feuille « Sessions »)                   | `ref` S-, `result`, `date` (souvent inconnue), `expires_at` calculé, annulation                                                         | N     |
@@ -268,7 +275,7 @@ d'après `reference_items.perimeters`.
 | Table                 | Rôle                                                                                                                         | Champs clés                                                                                                                                                                                                         | Sens.    |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `dossier_links`       | Lien sécurisé envoyé au candidat (`REMOTE`) ou mode sur place (`ON_SITE`) ; réutilisable jusqu'à l'envoi (`docs/dossier.md`) | `token_hash` unique (SHA-256, le jeton n'est jamais stocké), `mode`, `expires_at`, `used_at`, `revoked_at`                                                                                                          | S (hash) |
-| `dossier_submissions` | Contenu du dossier en ligne : `DRAFT` → `SUBMITTED` (à signer) → `SIGNED` (à contresigner) → `COMPLETE`                      | `status`, `data` JSONB (`dossierDraftSchema`), `schema_version` (2), `link_id`, `submitted_at`, `signed_at`, `countersign_started_at` (réserve), `completed_at`, `final_mail_sent_at`, `final_mail_error`           | S        |
+| `dossier_submissions` | Contenu du dossier en ligne : `DRAFT` → `SUBMITTED` (à signer) → `SIGNED` (à contresigner) → `COMPLETE`                      | `status`, `data` JSONB (`dossierDraftSchema`), `schema_version` (3), `link_id`, `submitted_at`, `signed_at`, `countersign_started_at` (réserve), `completed_at`, `final_mail_sent_at`, `final_mail_error`           | S        |
 | `dossier_attachments` | Pièce jointe d'un dossier avant l'envoi ; à l'envoi, elle devient un `Document`                                              | `kind` (`DIPLOMA_COPY`, `PARENTAL_AUTH`, `ADHESION`), `storage_key` unique, `sha256`, `document_id`, `archived_at`                                                                                                  | S        |
 | `outbound_mails`      | E-mails du pilote `log` (`docs/mail.md`), lus dans `/admin/courriels`                                                        | `to`, `subject`, `payload` (chiffré AES-256-GCM), `created_by_id`                                                                                                                                                   | S        |
 | `otp_challenges`      | Code de signature, **plus créé** (ADR-072) : historique des signatures faites avec un code                                   | `code_hash` (HMAC salé), `email`, `signer_role`, `attempts`, `verified_at`                                                                                                                                          | S        |
@@ -277,11 +284,15 @@ d'après `reference_items.perimeters`.
 
 ### Rappels, notifications, paramètres
 
-| Table            | Rôle                                   | Champs clés                                                                | Sens. |
-| ---------------- | -------------------------------------- | -------------------------------------------------------------------------- | ----- |
-| `reminder_rules` | Règles du moteur de rappels (étape 12) | `key` unique, `trigger`, `offset_days`, `recipients`, `channels`, `params` | N     |
-| `notifications`  | Notification d'un responsable          | `(user_id, dedupe_key)` unique, `read_at`                                  | N     |
-| `settings`       | Paramètres de l'outil                  | `key` unique, `value` JSONB                                                | N     |
+| Table                | Rôle                                                  | Champs clés                                                                          | Sens. |
+| -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ | ----- |
+| `reminder_rules`     | Règles du moteur de rappels (étape 12)                | `key` unique, `trigger`, `offset_days`, `recipients`, `channels`, `params`           | N     |
+| `notifications`      | Notification d'un responsable                         | `(user_id, dedupe_key)` unique, `read_at`                                            | N     |
+| `job_runs`           | Exécutions de la tâche quotidienne (`docs/taches.md`) | `(job, day)` unique, `status`, `summary` (nombres seulement), `error`                | N     |
+| `automated_messages` | E-mails automatiques, jamais envoyés deux fois        | `dedupe_key` unique, `kind`, `status`, `recipients`, `error` ; ni adresse ni contenu | N     |
+| `storage_orphans`    | Fichiers à supprimer de nouveau après une purge       | `storage_key` unique, `attempts`, `last_error`                                       | N     |
+| `rate_limits`        | Limite d'appels des actions publiques                 | `key` (SHA-256, jamais l'adresse IP), `window_start`, `count`                        | N     |
+| `settings`           | Paramètres de l'outil                                 | `key` unique, `value` JSONB                                                          | N     |
 
 ### À faire (étape 16, `/a-faire`)
 
@@ -324,7 +335,7 @@ jamais réutilisés comme `ref`.
 Les 21 premiers codes reprennent **exactement** l'onglet « Referentiel » de l'ancien classeur
 (pas de donnée personnelle) : libellés, catégories, type, interdiction aux mineurs et échéance au
 31/12. Aucun code n'a de validité en mois (`validity_months` nul partout) ni de prérequis dans le
-classeur. PSC, FPSC et ASSIST_FORM sont des ajouts de Binivol, absents du classeur, à confirmer.
+classeur. PSC, FPSC, ASSIST_FORM, I_GQS, I_IPS et I_IPSEN sont des ajouts de Binivole, absents du classeur, à confirmer.
 Source : `prisma/seed/referenceData.ts`.
 
 | Ordre | Code        | Libellé                                                    | Catégorie    | Type     | Interdite aux mineurs | Échéance 31/12 | Périmètres    | `managed_by`  | Note                                   |
@@ -360,7 +371,7 @@ Source : `prisma/seed/referenceData.ts`.
 Les notes « Interprétation à valider » portent le texte complet « Interprétation à valider
 (équipage d'évacuation interdit aux mineurs, permis requis) ».
 
-- **Périmètres** (`perimeters` : quelles personnes une fonction suit, sans effet sur les droits, ADR-074) : ajout de Binivol, inchangé depuis
+- **Périmètres** (`perimeters` : quelles personnes une fonction suit, sans effet sur les droits, ADR-074) : ajout de Binivole, inchangé depuis
   l'étape 2. La case « Formateur » d'une personne (`is_trainer`) ajoute aussi FORMAT_GP.
 - **Qui nomme à quelle fonction** (`managed_by`) : **répartition par défaut, à confirmer**.
   CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER ;
@@ -378,7 +389,7 @@ les intitulés après suppression des espaces en trop : une colonne attendue abs
 erreur bloquante, une colonne inconnue un avertissement. Ordre : Referentiel, Parametres,
 Benevoles, Prospects, Sessions, Fonctions, Journal. Le 8e onglet du vrai classeur, « Listes »
 (Statut bénévole, Aptitude, Résultat session, Catégorie, Type, Oui/Non : les listes déroulantes),
-n'est pas repris : Binivol a ses propres listes. Tout autre onglet est signalé « non repris ».
+n'est pas repris : Binivole a ses propres listes. Tout autre onglet est signalé « non repris ».
 
 **Sort d'une colonne** : _importée_ (vers le champ indiqué), _audit_ (gardée dans l'entrée
 `IMPORT` du journal d'audit, pas dans un champ), _non reprise_ (avec la raison).
@@ -448,7 +459,7 @@ Toute personne importée porte `legacy_import = true`.
 
 | Colonne          | Sort                      | Remarque                                            |
 | ---------------- | ------------------------- | --------------------------------------------------- |
-| ID               | importée → `legacy_ref`   | `ref` S- attribué par Binivol                       |
+| ID               | importée → `legacy_ref`   | `ref` S- attribué par Binivole                      |
 | NIVOL            | importée → `person_id`    | inconnu ou invalide → ligne rejetée                 |
 | Code             | importée → `reference_id` | inconnu, ou de type FUNCTION → ligne rejetée        |
 | Date             | importée → `date`         | vide sur la grande majorité des lignes              |
@@ -463,7 +474,7 @@ Toute personne importée porte `legacy_import = true`.
 
 | Colonne                    | Sort                                                          | Remarque                                                                                                                                                                    |
 | -------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID                         | importée → `legacy_ref`                                       | `ref` F- attribué par Binivol                                                                                                                                               |
+| ID                         | importée → `legacy_ref`                                       | `ref` F- attribué par Binivole                                                                                                                                              |
 | NIVOL                      | importée → `person_id`                                        | inconnu ou invalide → ligne rejetée                                                                                                                                         |
 | Fonction                   | importée → `reference_id`                                     | doit être de type FUNCTION, sinon rejet                                                                                                                                     |
 | Date de début, Date de fin | importées → `start_date`, `end_date`                          | début vide sur plus de 90 % des lignes : sans début, non annulée et sans fin, la nomination est **active** (et compte dans `perimetersOf`)                                  |
@@ -480,7 +491,7 @@ interdite donne seulement un avertissement.
 ### Onglet « Referentiel » → `reference_items` (clé : Code)
 
 Comparé, **jamais écrasé** : une différence de libellé, de catégorie, de type, d'échéance au 31/12
-ou d'interdiction aux mineurs est un avertissement. Un code absent de Binivol est créé **inactif**,
+ou d'interdiction aux mineurs est un avertissement. Un code absent de Binivole est créé **inactif**,
 avec un avertissement.
 
 | Colonne                                                                  | Sort                                                                                                                                                                                                        |
@@ -488,7 +499,7 @@ avec un avertissement.
 | Code, Libellé, Catégorie, Type, Interdite aux mineurs, Échéance au 31/12 | comparées (créées pour un code nouveau) ; Catégorie « Formation IS », « Tronc commun », « Secours » → `FORMATION_IS`, `TRONC_COMMUN`, `SECOURS` ; Type « Formation », « Fonction » → `TRAINING`, `FUNCTION` |
 | Ordre, Source / commentaire                                              | utilisées pour un code nouveau (`sort_order`, `note`)                                                                                                                                                       |
 | Validité (mois), Prérequis                                               | non reprises : vides pour tous les codes du classeur                                                                                                                                                        |
-| Actif                                                                    | non reprise : l'activité se gère dans Binivol                                                                                                                                                               |
+| Actif                                                                    | non reprise : l'activité se gère dans Binivole                                                                                                                                                              |
 
 ### Onglet « Parametres » (Clé, Valeur, Description) → `settings`
 
@@ -525,7 +536,7 @@ deux fois, et l'empreinte ne permet pas de retrouver une valeur sensible.
 - **Rejouable et idempotent** : même fichier → tout « inchangé », aucune écriture métier ; fichier
   modifié → seules les lignes changées sont mises à jour ; rien n'est jamais supprimé.
 - **Conflit** : une ligne dont l'entité a une entrée d'audit autre que `IMPORT` depuis son dernier
-  import (modifiée dans Binivol) n'est pas écrasée : « ignorée pour conflit », avec les champs.
+  import (modifiée dans Binivole) n'est pas écrasée : « ignorée pour conflit », avec les champs.
 - **Audit** : chaque création ou modification écrit une entrée `IMPORT` (`actor_label`
   « Import »), valeurs sensibles masquées ; une entrée `ImportRun` résume chaque import réel.
 - **Une transaction** sous verrou consultatif : tout ou rien ; un second import simultané est

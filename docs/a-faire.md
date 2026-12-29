@@ -58,16 +58,18 @@ personne liée.
 
 ## Notifications (cloche, pas d'e-mail en V1)
 
-| Événement                                       | Destinataire         | `dedupeKey`                      |
-| ----------------------------------------------- | -------------------- | -------------------------------- |
-| On me confie ou me partage une tâche            | l'assigné            | `todo:assigned:<assignation>`    |
-| On m'ajoute à un projet                         | le membre            | `todo:project-member:<adhésion>` |
-| Commentaire sur une tâche où je suis            | auteur et assignés   | `todo:comment:<commentaire>`     |
-| Une tâche que j'ai créée est faite              | l'auteur             | `todo:done:<tâche>:<instant>`    |
-| « Ce n'est pas pour moi »                       | l'auteur             | `todo:declined:<assignation>`    |
-| Le matin, tâche due aujourd'hui (tâche du jour) | chaque assigné actif | `todo:due:<tâche>:<jour>`        |
+| Événement                                       | Destinataire         | `dedupeKey`                       |
+| ----------------------------------------------- | -------------------- | --------------------------------- |
+| On me confie ou me partage une tâche            | l'assigné            | `todo:assigned:<assignation>`     |
+| On m'ajoute à un projet                         | le membre            | `todo:project-member:<adhésion>`  |
+| Commentaire sur une tâche où je suis            | auteur et assignés   | `todo:comment:<commentaire>`      |
+| Une tâche que j'ai créée est faite              | l'auteur             | `todo:done:<tâche>:<instant>`     |
+| « Ce n'est pas pour moi »                       | l'auteur             | `todo:declined:<assignation>`     |
+| Ma tâche est supprimée par un autre             | l'auteur             | `todo:archived:<tâche>:<instant>` |
+| Le matin, tâche due aujourd'hui (tâche du jour) | chaque assigné actif | `todo:due:<tâche>:<jour>`         |
 
-Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique rien.
+Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique rien. La notification du
+matin dépend de la tâche quotidienne : elle n'arrive que si celle-ci est branchée (`docs/taches.md`).
 
 ## Cycle de vie
 

@@ -1,10 +1,10 @@
 # Import de l'ancien classeur (v03)
 
 Guide de l'import réel, pour le DLUS (tout compte actif peut le faire). L'import reprend le classeur Google Sheets
-« v03 » dans Binivol. Il se fait **une fois**, sur la base de production, après l'accord du DPO.
+« v03 » dans Binivole. Il se fait **une fois**, sur la base de production, après l'accord du DPO.
 Il est rejouable : relancer le même fichier ne change rien.
 
-Le fichier n'est **jamais conservé** : il est lu en mémoire. Binivol ne garde que son nom, sa
+Le fichier n'est **jamais conservé** : il est lu en mémoire. Binivole ne garde que son nom, sa
 taille, son empreinte et le rapport.
 
 ## 1. Prérequis
@@ -16,6 +16,8 @@ taille, son empreinte et le rapport.
    pnpm db:deploy
    pnpm db:seed:base
    ```
+
+   Sur le serveur, `deploy.sh` lance ces deux commandes à chaque déploiement (`docs/deploy.md`).
 
    Jamais `db:seed:demo` en production : il crée des comptes et des personnes fictifs (il refuse
    d'ailleurs une base qui contient de vraies personnes).
@@ -63,7 +65,7 @@ Que corriger :
 | Date illisible                                    | corriger au format `JJ/MM/AAAA`, ou laisser vide          |
 | Téléphone illisible, gardé tel quel               | corriger le numéro (10 chiffres), ou l'accepter tel quel  |
 | Parti(e) sans date de départ                      | renseigner la date si elle est connue                     |
-| Différent du référentiel de Binivol               | vérifier : le référentiel de Binivol n'est pas écrasé     |
+| Différent du référentiel de Binivole              | vérifier : le référentiel de Binivole n'est pas écrasé    |
 | Nomination d'un mineur à une fonction interdite   | vérifier l'historique ; la ligne est reprise              |
 | Paramètre non repris                              | rien à faire (dossiers Drive, version, éditeurs, alertes) |
 | Onglet « Listes » non repris                      | rien à faire (listes déroulantes de l'ancien classeur)    |
@@ -93,7 +95,7 @@ pnpm import:classeur chemin/vers/classeur.xlsx
 ## 5. Vérifications après import
 
 - [ ] Le nombre de bénévoles correspond au classeur (onglet Benevoles, moins les lignes
-      rejetées du rapport) : `/benevoles` à partir de l'étape 5, ou `pnpm db:studio`.
+      rejetées du rapport) : `/benevoles`.
 - [ ] Cinq fiches prises au hasard : identité, statut, dates, aptitude, formateur.
 - [ ] Les prospects sont en candidats, et celui qui a un « NIVOL attribué » est rattaché au
       bénévole, sans doublon.
@@ -118,5 +120,5 @@ pnpm import:classeur chemin/vers/classeur.xlsx
 - Erreur technique : noter le message de l'historique, ne pas modifier la base à la main, et
   transmettre le message (sans le fichier) pour analyse. Une fois corrigé, relancer simulation
   puis import : l'import étant idempotent, ce qui a déjà été repris restera « inchangé ».
-- Après un import réussi, une ligne modifiée dans Binivol n'est plus jamais écrasée par un
+- Après un import réussi, une ligne modifiée dans Binivole n'est plus jamais écrasée par un
   nouvel import (« ignorée pour conflit »).
