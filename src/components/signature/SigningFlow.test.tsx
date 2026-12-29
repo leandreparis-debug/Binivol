@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DossierSubmitted } from "@/components/dossier/DossierForm";
@@ -59,6 +59,11 @@ const signAction = () => vi.fn<SigningActions["sign"]>();
 const sent = (sign: ReturnType<typeof signAction>, call = 0) =>
   Object.fromEntries(sign.mock.calls[call]?.[0] ?? []);
 const title = () => screen.getByTestId("signing-title");
+/** The answer of the server shows a little after the click. */
+const expectTitle = (text: string) =>
+  waitFor(() => {
+    expect(title()).toHaveTextContent(text);
+  });
 const button = (name: string) => screen.getByRole("button", { name });
 const identityCheck = () => screen.getByRole("checkbox", { name: /J'ai vérifié l'identité/ });
 
@@ -104,7 +109,7 @@ describe("the candidate signs", () => {
       kind: "typed",
       typedName: NAMES.VOLUNTEER,
     });
-    expect(title()).toHaveTextContent("C'est signé, merci");
+    await expectTitle("C'est signé, merci");
   });
 
   it("tells a minor that the parent signs next, never an adult nor the parent", () => {
@@ -134,8 +139,8 @@ describe("the candidate signs", () => {
     show("VOLUNTEER", { sign });
     await typeSignature(START.VOLUNTEER, "Quelqu'un Exemple");
     await userEvent.click(button("Signer"));
-    expect(title()).toHaveTextContent("Ta signature");
-    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    await expectTitle("Ta signature");
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
     expect(screen.getByTestId("signature-canvas")).toBeInTheDocument();
   });
 
@@ -144,7 +149,7 @@ describe("the candidate signs", () => {
     show("VOLUNTEER", { sign });
     await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
     await userEvent.click(button("Signer"));
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       "On ne sait pas si ta signature est enregistrée. Vérifie ta connexion et réessaie.",
     );
     expect(button("Signer")).toBeEnabled();
@@ -160,7 +165,7 @@ describe("the candidate signs", () => {
     await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
     await userEvent.click(button("Signer"));
     expect(router.refresh).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
     // The same state: nothing to show but the message.
     rerender(page("VOLUNTEER"));
     expect(screen.getByRole("alert")).toHaveTextContent(error);
@@ -253,7 +258,7 @@ describe("two signers on the same device", () => {
     await userEvent.click(identityCheck());
     await userEvent.click(button("Signer"));
 
-    expect(title()).toHaveTextContent("Au tour du parent ou tuteur");
+    await expectTitle("Au tour du parent ou tuteur");
     await userEvent.click(button(START.PARENT));
     expect(screen.getByTestId("signature-canvas")).toBeInTheDocument();
     await userEvent.click(button("Écrire mon nom à la place"));
@@ -273,7 +278,7 @@ describe("two signers on the same device", () => {
       kind: "typed",
       typedName: NAMES.PARENT,
     });
-    expect(title()).toHaveTextContent("C'est signé, merci");
+    await expectTitle("C'est signé, merci");
   });
 
   it.each(["VOLUNTEER", "PARENT"] as const)(

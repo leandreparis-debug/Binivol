@@ -68,7 +68,13 @@ const choose = (name: string, state: "Présent" | "Absent") =>
 const toggleOptions = (name: string) =>
   userEvent.click(screen.getByRole("button", { name: `Heures ou rôle, ${name}` }));
 const confirmButton = () => screen.queryByRole("button", { name: /^Confirmer/ });
-const confirm = () => userEvent.click(screen.getByRole("button", { name: /^Confirmer/ }));
+/** Once the button is free: it stays busy a little after an answer shows. */
+const confirm = async () => {
+  await waitFor(() => {
+    expect(confirmButton()).toBeEnabled();
+  });
+  await userEvent.click(screen.getByRole("button", { name: /^Confirmer/ }));
+};
 const sent = () =>
   (actions.saveAttendanceAction.mock.lastCall?.[0] as { lines: unknown[] } | undefined)?.lines;
 
@@ -89,7 +95,7 @@ describe("from the day of the mission", () => {
       missionId: "m1",
       lines: [change("1", "PRESENT"), change("2", "ABSENT"), change("3", "PRESENT")],
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Présences enregistrées.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Présences enregistrées.");
   });
 
   it("counts on the button follow the choices", async () => {
@@ -113,7 +119,9 @@ describe("from the day of the mission", () => {
     await toggleOptions("Chloé Démo");
     await userEvent.type(screen.getByLabelText("Heures"), "2 h");
     await confirm();
-    expect(screen.getByRole("alert")).toHaveTextContent("La liste a changé. Recharge la page.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La liste a changé. Recharge la page.",
+    );
     expect(attendance("Basile Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
   });
@@ -127,7 +135,7 @@ describe("from the day of the mission", () => {
     render(form(three()));
     await confirm();
     expect(refresh).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -143,7 +151,7 @@ describe("from the day of the mission", () => {
     await toggleOptions("Chloé Démo");
     await userEvent.type(screen.getByLabelText("Heures"), "2 h");
     await confirm();
-    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
     view.rerender(
       form([
         line("1", "Anne Démo"),
@@ -196,7 +204,7 @@ describe("from the day of the mission", () => {
     await choose("Anne Démo", "Absent");
     await choose("Anne Démo", "Présent");
     await confirm();
-    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
     view.rerender(
       form([
         line("1", "Anne Démo", { personStatus: "LEFT", canBePresent: false }),
@@ -261,7 +269,7 @@ describe("from the day of the mission", () => {
     const again = render(form(three()));
     await make();
     await confirm();
-    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
     again.rerender(form(changed));
     expect(screen.getByRole("alert")).toHaveTextContent(LOST);
   });
@@ -298,6 +306,7 @@ describe("from the day of the mission", () => {
     await toggleOptions("Anne Démo");
     await userEvent.click(screen.getByRole("button", { name: "Retirer de la liste, Anne Démo" }));
     await userEvent.click(screen.getByRole("button", { name: "Retirer de la liste" }));
+    await screen.findByText("Anne Démo n'est plus sur la liste.");
     view.rerender(elsewhere);
     view.rerender(form(three().slice(1)));
     expect(screen.queryByText(/La liste a changé/)).not.toBeInTheDocument();
@@ -334,7 +343,7 @@ describe("from the day of the mission", () => {
     render(form(three()));
     await choose("Basile Démo", "Absent");
     await confirm();
-    const alert = screen.getByRole("alert");
+    const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
       "Connexion perdue. On ne sait pas si c'est enregistré. Réessaie.",
     );
@@ -343,7 +352,7 @@ describe("from the day of the mission", () => {
     });
     await confirm();
     expect(sent()).toContainEqual(change("2", "ABSENT"));
-    expect(screen.getByRole("status")).toHaveTextContent("Présences enregistrées.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Présences enregistrées.");
   });
 
   it("says under the name what is not recorded yet", async () => {
@@ -373,6 +382,9 @@ describe("from the day of the mission", () => {
     await userEvent.type(anne, "abc");
     await userEvent.type(chloe, "def");
     await confirm();
+    await waitFor(() => {
+      expect(anne).toHaveFocus();
+    });
     expect(anne).toBeInvalid();
     expect(chloe).toBeInvalid();
     await userEvent.type(anne, "{Backspace}");
@@ -391,6 +403,7 @@ describe("from the day of the mission", () => {
     });
     render(form(three()));
     await confirm();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ta session a expiré.");
     expect(screen.queryByRole("button", { name: "Recharger" })).not.toBeInTheDocument();
   });
 
@@ -412,6 +425,7 @@ describe("from the day of the mission", () => {
     await toggleOptions("Anne Démo");
     await userEvent.type(screen.getByLabelText("Heures"), "8 h");
     await confirm();
+    await screen.findByText("Présences enregistrées.");
     // Until the page is refreshed, nothing can be changed on the old values.
     expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeDisabled();
 
@@ -513,10 +527,12 @@ describe("from the day of the mission", () => {
     view.rerender(form([line("1", "Anne Démo"), line("2", "Basile Démo", { state: "PRESENT" })]));
     actions.saveAttendanceAction.mockResolvedValueOnce({ ok: false, error: "Refus fictif." });
     await confirm();
-    expect(screen.getByText("Refus fictif.")).toBeVisible();
+    expect(await screen.findByText("Refus fictif.")).toBeVisible();
     expect(screen.getByText("La liste a changé. Vérifie : Basile Démo.")).toBeVisible();
     await confirm();
-    expect(screen.queryByText(/La liste a changé/)).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText(/La liste a changé/)).not.toBeInTheDocument();
+    });
   });
 
   it("does not send again a confirmed line nobody touched", async () => {
@@ -575,7 +591,7 @@ describe("from the day of the mission", () => {
     await toggleOptions("Basile Démo");
     expect(screen.queryByLabelText("Heures")).not.toBeInTheDocument();
     await confirm();
-    const hours = screen.getByLabelText("Heures");
+    const hours = await screen.findByLabelText("Heures");
     expect(hours).toHaveAccessibleDescription(/Durée invalide/);
     await waitFor(() => {
       expect(hours).toHaveFocus();
@@ -603,7 +619,9 @@ describe("from the day of the mission", () => {
       attendanceId: "1",
     });
     view.rerender(form(three().slice(1)));
-    expect(screen.getByRole("status")).toHaveTextContent("Anne Démo n'est plus sur la liste.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Anne Démo n'est plus sur la liste.",
+    );
     expect(confirmButton()).toHaveAccessibleName("Confirmer : 1 présent, 1 absent");
   });
 
@@ -662,7 +680,7 @@ describe("somebody who cannot be present", () => {
         line("2", "Basile Démo", { state: "PRESENT" }),
       ]),
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Présences enregistrées.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Présences enregistrées.");
     expect(screen.getByText(/^Il reste 1 personne/)).toBeVisible();
   });
 
@@ -713,7 +731,7 @@ describe("before the day", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(sent()).toEqual([change("2", "REGISTERED", { role: "TRAINEE" })]);
-    expect(screen.getByRole("status")).toHaveTextContent("Changements enregistrés.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Changements enregistrés.");
   });
 
   it.each(["coming back", "staying on the page"])(

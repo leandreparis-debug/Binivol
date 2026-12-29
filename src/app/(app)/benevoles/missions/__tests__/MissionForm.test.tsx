@@ -72,7 +72,7 @@ describe("a new mission", () => {
     render(<MissionForm people={people} today={TODAY} />);
     await userEvent.type(text("Nom"), "Crue");
     await userEvent.click(save());
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       "Connexion perdue. Regarde la liste des missions avant de recommencer.",
     );
     expect(text("Nom")).toHaveValue("Crue");
@@ -165,6 +165,10 @@ describe("a new mission", () => {
     await userEvent.type(text("Durée"), "abc");
     await userEvent.click(screen.getByRole("checkbox", { name: "Anne Adam" }));
     await userEvent.click(save());
+    // The errors show a little before the button is free again.
+    await waitFor(() => {
+      expect(save()).toBeEnabled();
+    });
 
     for (const [field, message] of [
       [text("Nom"), "Erreur du nom."],
@@ -184,7 +188,6 @@ describe("a new mission", () => {
     expect(text("Durée")).toHaveValue("abc");
     expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeChecked();
     expect(replace).not.toHaveBeenCalled();
-    expect(save()).toBeEnabled();
   });
 
   it("is sent once on a double click, even while the mission is opening", async () => {
@@ -228,6 +231,6 @@ describe("an existing mission", () => {
     updateMissionAction.mockResolvedValue({ ok: false, error });
     render(<MissionForm mission={mission} today={TODAY} />);
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer les changements" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
   });
 });
