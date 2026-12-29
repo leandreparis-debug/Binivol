@@ -1,8 +1,9 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { FormFeedback } from "@/components/person/useFormAction";
+import { unstable_rethrow, useRouter } from "next/navigation";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { FormMessage, type FormFeedback, useFormAction } from "@/components/person/useFormAction";
+import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { fieldErrorClasses, SearchInput } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
@@ -55,6 +56,100 @@ export function useMessageFocus(feedback: FormFeedback | null, ready: boolean) {
     } else if (document.activeElement === document.body) message?.focus();
   }, [feedback, ready]);
   return form;
+}
+
+/**
+ * `useFormAction` for a form with fields: the error of a field goes away as
+ * soon as it is corrected (`corrected`), and a lost connection keeps the form.
+ */
+export function useFieldsAction<T>() {
+  const { run, errorOf, ...action } = useFormAction<T>();
+  const [right, setRight] = useState<ReadonlySet<string>>(new Set());
+  return {
+    ...action,
+    errorOf: (key: string) => (right.has(key) ? undefined : errorOf(key)),
+    corrected: (...keys: string[]) => {
+      setRight((now) => new Set([...now, ...keys]));
+    },
+    run: (call: () => Promise<ActionResult<T>>, options?: Parameters<typeof run>[1]) => {
+      run(async () => {
+        const result = await guarded(call);
+        setRight(new Set());
+        return result;
+      }, options);
+    },
+  };
+}
+
+/** « Recharger » after a refusal: `onReloaded` runs once the new page is there. */
+export function useReload(onReloaded: () => void) {
+  const router = useRouter();
+  const [reloading, start] = useTransition();
+  const asked = useRef(false);
+  const latest = useRef(onReloaded);
+  useEffect(() => {
+    latest.current = onReloaded;
+  });
+  useEffect(() => {
+    if (reloading || !asked.current) return;
+    asked.current = false;
+    latest.current();
+  }, [reloading]);
+  return {
+    reloading,
+    reload: () => {
+      asked.current = true;
+      start(() => {
+        router.refresh();
+      });
+    },
+  };
+}
+
+/** The message of a form, with « Recharger » when the page is not up to date. */
+export function Message({
+  feedback,
+  reload,
+  reloading,
+}: {
+  feedback: FormFeedback | null;
+  reload: () => void;
+  reloading: boolean;
+}) {
+  return (
+    <>
+      <div data-message="">
+        <FormMessage feedback={feedback} />
+      </div>
+      {feedback?.tone === "danger" && feedback.text.includes("Recharge la page") && (
+        <Button variant="outline" className="self-start" loading={reloading} onClick={reload}>
+          Recharger
+        </Button>
+      )}
+    </>
+  );
+}
+
+/**
+ * For a dialog whose button goes away once it is saved: the focus then stays
+ * on the block around it (`data-focus-after`, with `tabIndex={-1}`).
+ */
+export function useFocusAfter() {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
+  return {
+    trigger,
+    markSaved: () => {
+      saved.current = true;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      const block = saved.current && trigger.current?.closest<HTMLElement>("[data-focus-after]");
+      saved.current = false;
+      if (!block) return;
+      event.preventDefault();
+      block.focus();
+    },
+  };
 }
 
 /** `onKeyDown` of a field: Enter never saves the form around, only its button does. */
@@ -131,13 +226,17 @@ export function PeopleChoice({
   selected,
   onChange,
   error,
+  limitReached = false,
 }: {
   legend: string;
   people: readonly EntryPerson[];
   selected: ReadonlySet<string>;
   onChange: (selected: ReadonlySet<string>) => void;
   error?: string | undefined;
+  /** The server cut the list: some people are not offered. */
+  limitReached?: boolean;
 }) {
+  const errorId = useId();
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const words = fold(query).split(/\s+/).filter(Boolean);
@@ -159,10 +258,17 @@ export function PeopleChoice({
       <legend className="mb-1 text-small font-medium text-ink">
         {legend} ({selected.size} cochée{selected.size > 1 ? "s" : ""})
       </legend>
+      {limitReached && (
+        <p className="rounded-inner bg-warn-soft px-3 py-2 text-small text-ink">
+          La liste est trop longue, la fin de l'alphabet manque. Pour ces personnes, ouvre leur
+          fiche, puis « Ajouter une formation ».
+        </p>
+      )}
       <SearchInput
         aria-label="Chercher un nom"
+        aria-describedby={error ? errorId : undefined}
+        aria-invalid={error ? true : undefined}
         placeholder="Chercher un nom"
-        data-wrong={error ? true : undefined}
         value={query}
         onKeyDown={ignoreEnter}
         onChange={(e) => {
@@ -170,7 +276,7 @@ export function PeopleChoice({
         }}
       />
       {error && (
-        <p role="alert" className={fieldErrorClasses}>
+        <p id={errorId} role="alert" className={fieldErrorClasses}>
           {error}
         </p>
       )}

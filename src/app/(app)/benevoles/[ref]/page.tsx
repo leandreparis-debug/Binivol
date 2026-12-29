@@ -60,7 +60,7 @@ import {
   AppointDialog,
   AppointmentLineTools,
 } from "./TrainingTabTools";
-import { comesBack, isoDay } from "../../formations/dateText";
+import { isoDay } from "../../formations/dateText";
 import { CancelDialog } from "../../formations/TrainingForms";
 import { ValidateTraining } from "../../formations/ValidateTraining";
 import { ArchivedBanner } from "./ArchivedBanner";
@@ -478,7 +478,14 @@ async function TrainingsTab({
       </Card>
       {data.groups.length === 0 && <p className="text-body text-muted">Aucune formation suivie.</p>}
       {data.groups.map((group) => (
-        <Card key={group.category}>
+        <Card
+          key={group.category}
+          role="group"
+          aria-label={REFERENCE_CATEGORY_LABELS[group.category]}
+          tabIndex={-1}
+          data-focus-after=""
+          className="focus-ring"
+        >
           <CardHeader>
             <CardTitle as="h2">{REFERENCE_CATEGORY_LABELS[group.category]}</CardTitle>
           </CardHeader>
@@ -513,9 +520,10 @@ async function TrainingsTab({
                         recordId={line.id}
                         code={line.code}
                         name={personDisplayName(header.person)}
+                        start={line.date && isoDay(line.date)}
                         day={line.lastDay && isoDay(line.lastDay)}
                         today={todayIso}
-                        comesBack={comesBack(line.date ?? line.lastDay ?? day, day)}
+                        comesBack={line.comesBackAfterMiss}
                       />
                     )}
                     {canWrite && !line.cancelled && (

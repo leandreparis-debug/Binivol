@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function GroupEntryPage() {
   const actor = await requirePageAccess("trainingSession.manage");
   const db = getDb();
-  const [trainings, people] = await Promise.all([
+  const [trainings, candidates] = await Promise.all([
     referenceOptions(db, { kind: "TRAINING" }),
     entryCandidates(db, actor),
   ]);
@@ -31,7 +31,8 @@ export default async function GroupEntryPage() {
           </p>
           <GroupEntryForm
             trainings={trainings.map((t) => ({ id: t.id, code: t.code, label: t.label }))}
-            people={people}
+            people={candidates.people}
+            limitReached={candidates.limitReached}
           />
         </CardContent>
       </Card>

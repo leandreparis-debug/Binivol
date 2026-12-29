@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Dates from "@/lib/dates";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
@@ -34,7 +35,7 @@ vi.mock("@/server/services/dlusDashboard", () => ({
 }));
 vi.mock("@/server/services/trainings", () => ({
   sessionDetail: m.sessionDetail,
-  entryCandidates: () => Promise.resolve([]),
+  entryCandidates: () => Promise.resolve({ people: [], limitReached: true }),
   referenceOptions: () => Promise.resolve([]),
 }));
 vi.mock("../(inscriptions)/UrgenceSummary", () => ({ UrgenceSummary: () => null }));
@@ -65,14 +66,23 @@ const date = (patch: Partial<TrainingDateRow>): TrainingDateRow => ({
   people: [],
   ...patch,
 });
+const back = { comesBack: true, comesBackAfterMiss: true };
 const anne = {
+  ...back,
   recordId: "r1",
   ref: "P-00001",
   name: "Anne Exemple",
   result: "REGISTERED" as const,
 };
-const benoit = { recordId: "r2", ref: "P-00002", name: "Benoît Test", result: "PASSED" as const };
+const benoit = {
+  ...back,
+  recordId: "r2",
+  ref: "P-00002",
+  name: "Benoît Test",
+  result: "PASSED" as const,
+};
 const chloe = {
+  ...back,
   recordId: "r3",
   ref: "P-00003",
   name: "Chloé Démo",
@@ -190,6 +200,9 @@ describe("the page of a date", () => {
     result,
     date: day("2026-12-12"),
     cancelledAt,
+    archived: false,
+    comesBack: true,
+    comesBackAfterMiss: true,
   });
   const open = async (patch: Record<string, unknown> = {}) => {
     m.sessionDetail.mockResolvedValue({
@@ -250,15 +263,29 @@ describe("the page of a date", () => {
     expect(screen.queryByRole("heading", { name: "Inscrire des personnes" })).toBeNull();
   });
 
-  it("an imported line of the same day, not attached yet, is on the page too", async () => {
-    m.trainingDates.mockResolvedValue({
-      toEnter: [date({ people: [{ ...anne, recordId: "r1" }, chloe] })],
-      upcoming: [],
-      past: [],
+  it("marks an archived record, and says that she does not go back", async () => {
+    await open({
+      lines: [
+        line("r1", "Anne", "REGISTERED"),
+        { ...line("r2", "Zoé", "REGISTERED"), archived: true, comesBack: false },
+      ],
     });
+    expect(screen.getByRole("link", { name: "Zoé Exemple" }).closest("li")).toHaveTextContent(
+      "Fiche archivée",
+    );
+    expect(screen.getByRole("link", { name: "Anne Exemple" }).closest("li")).not.toHaveTextContent(
+      "Fiche archivée",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Cette date est annulée" }));
+    expect(
+      screen.getByText(
+        "1 inscrit sur 2 revient dans À inscrire. Pas dans la liste ensuite : Zoé Exemple.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says when some people are missing from the list to register", async () => {
     await open();
-    expect(screen.getByRole("button", { name: "Valider PSE, Chloé Démo" })).toBeInTheDocument();
-    expect(screen.getByText("2 inscrits")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cette date est annulée" })).toBeNull();
+    expect(screen.getByText(/La liste est trop longue/)).toBeInTheDocument();
   });
 });

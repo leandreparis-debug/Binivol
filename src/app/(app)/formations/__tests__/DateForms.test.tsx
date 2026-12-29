@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddDateDialog, CancelDateDialog, EditDateDialog, OpenDateButton } from "../DateForms";
 
@@ -151,6 +152,36 @@ describe("« Ajouter une date »", () => {
     expect(screen.getByRole("checkbox", { name: /Anne Exemple/ })).toBeChecked();
   });
 
+  it("a wrong field is right again as soon as it is corrected", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter la date" }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Formation/), "t2");
+    expect(screen.queryByText("Choisis une formation.")).toBeNull();
+    expect(screen.getByText("Indique la date.")).toBeInTheDocument();
+  });
+
+  it("says that nobody is registered, once the date is there, and ties it to the search", async () => {
+    actions.addTrainingDateAction.mockResolvedValue({
+      ok: true,
+      data: { id: "s0", existed: true },
+    });
+    await open();
+    await fill();
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter la date" }));
+    await userEvent.click(screen.getByRole("button", { name: "Inscrire" }));
+    expect(screen.getByText("Personne n'est inscrit.")).toBeInTheDocument();
+    expect(screen.queryByText("Rien n'est enregistré.")).toBeNull();
+    expect(screen.getByRole("searchbox")).toHaveAccessibleDescription(
+      "Choisis au moins une personne.",
+    );
+  });
+
+  it("says when the list of people is cut", async () => {
+    render(<AddDateDialog trainings={trainings} people={people} limitReached />);
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter une date" }));
+    expect(screen.getByText(/La liste est trop longue/)).toBeInTheDocument();
+  });
+
   it("Enter never adds the date nor registers anybody", async () => {
     await open();
     await fill();
@@ -180,6 +211,7 @@ describe("« Modifier la date »", () => {
     expect(actions.editTrainingDateAction).toHaveBeenCalledWith({
       ...date,
       startDate: "2027-01-19",
+      seen: { startDate: "2027-01-12", endDate: null, place: "Versailles", pegassUrl: null },
     });
   });
 
@@ -206,9 +238,52 @@ describe("« Modifier la date »", () => {
   });
 });
 
+it("a date changed by somebody else: keeps what is typed, takes the rest, says what changed", async () => {
+  const old = {
+    id: "s1",
+    startDate: "2027-01-12",
+    endDate: "",
+    place: "Versailles",
+    pegassUrl: "",
+  };
+  actions.editTrainingDateAction.mockResolvedValueOnce({
+    ok: false,
+    error: "Cette date a changé. Recharge la page.",
+  });
+  actions.editTrainingDateAction.mockResolvedValueOnce({ ok: true, data: null });
+  function View() {
+    const [date, setDate] = useState(old);
+    refresh.mockImplementation(() => {
+      setDate({ ...old, place: "Viroflay", endDate: "2027-01-13" });
+    });
+    return <EditDateDialog date={date} />;
+  }
+  render(<View />);
+  await userEvent.click(screen.getByRole("button", { name: "Modifier la date" }));
+  await userEvent.type(screen.getByLabelText("Lieu (facultatif)"), " centre");
+  await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Cette date a changé.");
+  expect(screen.getByLabelText("Lieu (facultatif)")).toHaveValue("Versailles centre");
+  await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Changé entre-temps : fin (13/01/2027), lieu (Viroflay).",
+  );
+  expect(screen.getByLabelText("Lieu (facultatif)")).toHaveValue("Versailles centre");
+  expect(screen.getByLabelText("Fin (facultatif)")).toHaveValue("2027-01-13");
+  await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  expect(actions.editTrainingDateAction).toHaveBeenLastCalledWith({
+    ...old,
+    place: "Versailles centre",
+    endDate: "2027-01-13",
+    seen: { startDate: "2027-01-12", endDate: "2027-01-13", place: "Viroflay", pegassUrl: null },
+  });
+});
+
 describe("« Cette date est annulée »", () => {
-  const show = async (props: Partial<React.ComponentProps<typeof CancelDateDialog>> = {}) => {
-    render(<CancelDateDialog sessionId="s1" label="PSE du 12/01/2027" count={3} {...props} />);
+  const who = (...back: boolean[]) =>
+    back.map((comesBack, i) => ({ name: `Personne ${i + 1}`, comesBack }));
+  const show = async (people = who(true, true, true)) => {
+    render(<CancelDateDialog sessionId="s1" label="PSE du 12/01/2027" people={people} />);
     await userEvent.click(screen.getByRole("button"));
   };
 
@@ -230,19 +305,35 @@ describe("« Cette date est annulée »", () => {
   });
 
   it.each([
-    [0, "Personne n'est inscrit à cette date."],
-    [1, "La personne inscrite revient dans À inscrire."],
-  ])("with %i people: %s", async (count, text) => {
-    await show({ count });
+    [[], "Personne n'est inscrit à cette date."],
+    [[true], "La personne inscrite revient dans À inscrire."],
+    [[false], "La personne inscrite ne revient pas dans À inscrire : Personne 1."],
+    [
+      [true, false, true],
+      "2 inscrits sur 3 reviennent dans À inscrire. Pas dans la liste ensuite : Personne 2.",
+    ],
+    [
+      [false, false],
+      "Aucun des 2 inscrits ne revient dans À inscrire. Pas dans la liste ensuite : Personne 1, Personne 2.",
+    ],
+  ])("with %j: %s", async (back, text) => {
+    await show(who(...back));
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  it("promises nothing for a date 12 months old or more", async () => {
-    await show({ comesBack: false });
-    expect(screen.queryByText(/reviennent dans À inscrire\.$/)).toHaveTextContent(
-      /12 mois ou plus.*seulement les personnes qui ont une demande ou une formation expirée/,
+  it("the focus stays on the date once it is cancelled", async () => {
+    actions.cancelTrainingDateAction.mockResolvedValue({ ok: true, data: { people: 1 } });
+    render(
+      <div role="group" aria-label="PSE" tabIndex={-1} data-focus-after="">
+        <CancelDateDialog sessionId="s1" label="PSE du 12/01/2027" people={who(true)} />
+      </div>,
     );
-    expect(screen.queryByText("Les 3 inscrits reviennent dans À inscrire.")).toBeNull();
+    await userEvent.click(screen.getByRole("button"));
+    await userEvent.type(screen.getByLabelText(/Motif/), "Salle fermée");
+    await userEvent.click(screen.getByRole("button", { name: "Annuler cette date" }));
+    await waitFor(() => {
+      expect(screen.getByRole("group", { name: "PSE" })).toHaveFocus();
+    });
   });
 
   it("puts back the people left on a date already cancelled, with its own reason", async () => {
@@ -251,7 +342,7 @@ describe("« Cette date est annulée »", () => {
       <CancelDateDialog
         sessionId="s1"
         label="PSE du 12/01/2027"
-        count={3}
+        people={who(true, true, true)}
         cancelled={{ reason: "Salle fermée" }}
       />,
     );

@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import type { FormFeedback } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { chosenMark } from "@/components/ui/Chosen";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -12,8 +12,16 @@ import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
 import { moveRegistrationAction, validateTrainingAction } from "./actions";
-import { comesBack as sendsBack } from "./dateText";
-import { DialogBar, guarded, refusal, useMessageFocus } from "./formTools";
+import { isRecent } from "./dateText";
+import {
+  DialogBar,
+  Message,
+  refusal,
+  useFieldsAction,
+  useFocusAfter,
+  useMessageFocus,
+  useReload,
+} from "./formTools";
 
 type Outcome = "PASSED" | "FAILED" | "ABSENT" | "MOVE";
 const OUTCOMES: readonly [Outcome, string][] = [
@@ -24,26 +32,28 @@ const OUTCOMES: readonly [Outcome, string][] = [
 ];
 
 /** Refusals of the server about the date typed: shown under its field. */
-const ABOUT_THE_DATE = /^(Indique la date|La date |Cette personne est déjà inscrite)/;
+const ABOUT_THE_DATE =
+  /^(Indique la date|La date (d'obtention|de la formation) |Cette personne est déjà inscrite)/;
 
 export interface ValidateTrainingProps {
   recordId: string;
   code: string;
   name: string;
-  /** Last day of the training, `AAAA-MM-JJ`; null when the line has no date. */
+  /** First day of the date, or the day of the line, `AAAA-MM-JJ`; null when the line has none. */
+  start: string | null;
+  /** Last day of the training: the one proposed as its obtention date. */
   day: string | null;
   /** Paris day, `AAAA-MM-JJ`. */
   today: string;
-  /** False: `day` is too old for a failure or an absence to send the person back. */
-  comesBack?: boolean;
+  /** The server says that a failure or an absence puts the person in « À inscrire ». */
+  comesBack: boolean;
 }
 
 /** « Valider »: the result of one planned training, or its new date. */
 export function ValidateTraining(props: ValidateTrainingProps) {
   const [open, setOpen] = useState(false);
   const { code, name, day } = props;
-  const trigger = useRef<HTMLButtonElement>(null);
-  const saved = useRef(false);
+  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -59,18 +69,12 @@ export function ValidateTraining(props: ValidateTrainingProps) {
       <DialogContent
         title="Valider la formation"
         description={`${code}, ${name}. ${day ? `Prévue le ${formatDate(day)}.` : "Date inconnue."}`}
-        onCloseAutoFocus={(event) => {
-          // The button is about to go with its line: the focus stays in the list.
-          const list = saved.current && trigger.current?.closest<HTMLElement>("[data-people-list]");
-          if (!list) return;
-          event.preventDefault();
-          list.focus();
-        }}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <ValidateForm
           {...props}
           onSaved={() => {
-            saved.current = true;
+            markSaved();
             setOpen(false);
           }}
         />
@@ -81,22 +85,36 @@ export function ValidateTraining(props: ValidateTrainingProps) {
 
 function ValidateForm({
   recordId,
+  start,
   day,
   today,
-  comesBack = true,
+  comesBack,
   onSaved,
 }: ValidateTrainingProps & { onSaved: () => void }) {
-  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
-  const form = useMessageFocus(feedback, !pending);
+  const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const message = feedback ?? note;
+  const form = useMessageFocus(message, !pending);
   // Nothing chosen in advance: a result is never saved by a hasty click.
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [obtained, setObtained] = useState(day && day > today ? today : (day ?? ""));
+  // What the user saw when choosing: the server refuses if the line moved since.
+  const [seenDate, setSeenDate] = useState(start);
+  const proposed = day && day > today ? today : (day ?? "");
+  /** Null: the day proposed. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const obtained = typed ?? proposed;
   const [trainingDay, setTrainingDay] = useState("");
   const [newDay, setNewDay] = useState("");
+  const { reload, reloading } = useReload(() => {
+    reset();
+    setSeenDate(start);
+    setNote({ tone: "ok", text: "La page est à jour. Vérifie avant d'enregistrer." });
+  });
+  const notYet = start !== null && start > today;
   const missed = outcome === "FAILED" || outcome === "ABSENT";
   const field =
     outcome === "PASSED"
-      ? { label: "Date d'obtention", value: obtained, set: setObtained, max: today }
+      ? { label: "Date d'obtention", value: obtained, set: setTyped, max: today }
       : outcome === "MOVE"
         ? { label: "Nouvelle date", value: newDay, set: setNewDay }
         : missed && !day
@@ -115,7 +133,7 @@ function ValidateForm({
   };
   const send = async (): Promise<ActionResult<null>> => {
     const refused = refusal({
-      outcome: outcome ? null : "Choisis un résultat.",
+      outcome: outcome && !(missed && notYet) ? null : "Choisis un résultat.",
       date: dateError(),
     });
     if (refused || !outcome) return refused ?? { ok: false, error: "Choisis un résultat." };
@@ -127,6 +145,7 @@ function ValidateForm({
             outcome,
             // The line keeps the date it has.
             ...(field && { date: field.value }),
+            seenDate,
           });
     if (result.ok || !field) return result;
     const wrong =
@@ -137,10 +156,9 @@ function ValidateForm({
   };
   const wrongOutcome = errorOf("outcome");
   const wrongDate = errorOf("date");
-  const goesBack =
-    day || !trainingDay
-      ? comesBack
-      : sendsBack(new Date(`${trainingDay}T00:00:00.000Z`), new Date(`${today}T00:00:00.000Z`));
+  const old =
+    trainingDay !== "" &&
+    !isRecent(new Date(`${trainingDay}T00:00:00.000Z`), new Date(`${today}T00:00:00.000Z`));
 
   return (
     <form
@@ -150,12 +168,15 @@ function ValidateForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
-        run(() => guarded(send), { onSuccess: onSaved });
+        setNote(null);
+        run(send, { onSuccess: onSaved });
       }}
     >
       {day && day > today && (
         <p className="rounded-inner bg-warn-soft px-3 py-2 text-small font-semibold text-ink">
-          Cette date n'est pas encore passée.
+          {notYet
+            ? "Cette formation n'a pas encore eu lieu. Si le jour est faux, choisis « Changer la date »."
+            : "Cette date n'est pas encore passée."}
         </p>
       )}
       <fieldset
@@ -168,6 +189,7 @@ function ValidateForm({
             key={value}
             className={cn(
               "flex min-h-12 cursor-pointer items-center gap-3 rounded-inner px-4 text-body text-ink",
+              "has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60",
               "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
               outcome === value ? [chosenMark, "bg-action"] : "bg-band hover:bg-action/45",
             )}
@@ -178,9 +200,11 @@ function ValidateForm({
               name={`vt-${recordId}`}
               value={value}
               checked={outcome === value}
+              disabled={notYet && (value === "FAILED" || value === "ABSENT")}
               data-wrong={wrongOutcome && value === "PASSED" ? true : undefined}
               onChange={() => {
                 setOutcome(value);
+                setNote(null);
                 // The message was about the previous choice.
                 reset();
               }}
@@ -202,20 +226,21 @@ function ValidateForm({
             value={field.value}
             onChange={(e) => {
               field.set(e.target.value);
+              corrected("date");
             }}
           />
         </Field>
       )}
       {missed && (
         <p className="text-small text-ink">
-          {goesBack
-            ? "La personne revient dans À inscrire."
-            : "Cette date a 12 mois ou plus. La personne revient dans À inscrire seulement si elle a une demande ou une formation expirée."}
+          {!comesBack
+            ? "La personne ne revient pas dans À inscrire."
+            : old
+              ? "Cette date a 12 mois ou plus. La personne revient dans À inscrire seulement si elle a une demande ou une formation expirée."
+              : "La personne revient dans À inscrire."}
         </p>
       )}
-      <div data-message="">
-        <FormMessage feedback={feedback} />
-      </div>
+      <Message feedback={message} reload={reload} reloading={reloading} />
       <DialogBar>
         <DialogClose asChild>
           <Button variant="ghost">Fermer</Button>

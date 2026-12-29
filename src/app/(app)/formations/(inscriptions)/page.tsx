@@ -72,7 +72,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const db = getDb();
   const today = toParisDay();
   const recent = (await searchParams).inscriptions === "recentes";
-  const [dates, trainings, people, enrolments] = await Promise.all([
+  const [dates, trainings, candidates, enrolments] = await Promise.all([
     trainingDates(db, actor, today),
     referenceOptions(db, { kind: "TRAINING" }),
     entryCandidates(db, actor, today),
@@ -84,7 +84,8 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
       {enrolments && <RecentEnrolments rows={enrolments} />}
       <AddDateDialog
         trainings={trainings.map((t) => ({ id: t.id, code: t.code, label: t.label }))}
-        people={people}
+        people={candidates.people}
+        limitReached={candidates.limitReached}
       />
       <DateList
         title="Résultats à saisir"

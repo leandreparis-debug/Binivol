@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { AlertTriangle, CalendarPlus, Save, XCircle } from "lucide-react";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
@@ -22,18 +22,23 @@ import {
   scheduleWishAction,
   setResultsAction,
 } from "./actions";
+import { isPending, resultText } from "./dateText";
 import {
   aboveBar,
   type EntryPerson,
   get,
   guarded,
   ignoreEnter,
+  Message,
   PeopleChoice,
   peopleError,
   peopleText,
   refusal,
   StickyBar,
+  useFieldsAction,
+  useFocusAfter,
   useMessageFocus,
+  useReload,
 } from "./formTools";
 
 export interface TrainingOption {
@@ -223,7 +228,9 @@ export function CancelDialog({
   label: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
+  const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
+  const form = useMessageFocus(feedback, !pending);
+  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const title = what === "session" ? "Annuler la session" : "Annuler la ligne";
   return (
     <Dialog
@@ -235,6 +242,7 @@ export function CancelDialog({
     >
       <DialogTrigger asChild>
         <Button
+          ref={trigger}
           variant="ghost"
           aria-label={`${title} ${label}`}
           leftIcon={<XCircle aria-hidden="true" />}
@@ -242,8 +250,9 @@ export function CancelDialog({
           Annuler
         </Button>
       </DialogTrigger>
-      <DialogContent title={title} description={label}>
+      <DialogContent title={title} description={label} onCloseAutoFocus={onCloseAutoFocus}>
         <form
+          ref={form}
           noValidate
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -252,15 +261,26 @@ export function CancelDialog({
             const call = what === "session" ? cancelSessionAction : cancelRecordAction;
             run(() => call({ id, reason }), {
               onSuccess: () => {
+                markSaved();
                 setOpen(false);
               },
             });
           }}
         >
           <Field label="Motif" htmlFor={`cancel-${id}`} error={errorOf("reason")} required>
-            <Textarea id={`cancel-${id}`} name="reason" rows={3} maxLength={500} />
+            <Textarea
+              id={`cancel-${id}`}
+              name="reason"
+              rows={3}
+              maxLength={500}
+              onChange={() => {
+                corrected("reason");
+              }}
+            />
           </Field>
-          <FormMessage feedback={feedback} />
+          <div data-message="">
+            <FormMessage feedback={feedback} />
+          </div>
           <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
@@ -301,9 +321,12 @@ export function GroupEntryForm({
   sessionId,
   fixedTraining,
   date,
+  limitReached = false,
 }: {
   trainings: TrainingOption[];
   people: EntryPerson[];
+  /** The server cut the list of people. */
+  limitReached?: boolean;
   sessionId?: string;
   fixedTraining?: TrainingOption;
   /** Days as `AAAA-MM-JJ`. */
@@ -426,6 +449,7 @@ export function GroupEntryForm({
       )}
       <PeopleChoice
         legend="Personnes"
+        limitReached={limitReached}
         people={people}
         selected={new Set(chosen)}
         onChange={(next) => {
@@ -469,51 +493,78 @@ const resultsText = (n: number) => `${n} résultat${n > 1 ? "s" : ""}`;
  */
 export function ResultsForm({
   lines,
+  start,
   day,
   today,
 }: {
   lines: { id: string; name: string; result: TrainingResult }[];
-  /** Last day of the training, and Paris day (`AAAA-MM-JJ`). */
+  /** First and last day of the training, and Paris day (`AAAA-MM-JJ`). */
+  start: string;
   day: string;
   today: string;
 }) {
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  /** The people ticked, each with the result shown at that moment. */
+  const [selected, setSelected] = useState<
+    ReadonlyMap<string, { name: string; seenResult: TrainingResult }>
+  >(new Map());
   const [result, setResult] = useState("");
   const [date, setDate] = useState(obtentionDay(day, today));
-  const [saved, setSaved] = useState<{ tone: "ok"; text: string } | null>(null);
-  const { pending, feedback, errorOf, run, reset } = useFormAction<{ updated: number }>();
-  const message = saved ?? feedback;
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<{
+    updated: number;
+  }>();
+  const message = note ?? feedback;
   const form = useMessageFocus(message, !pending);
-  const chosen = lines.filter((l) => selected.has(l.id));
-  const replaced = chosen.filter((l) => l.result !== "REGISTERED").length;
-  const change = () => {
-    setSaved(null);
+  const errorId = useId();
+  const { reload, reloading } = useReload(() => {
     reset();
+    setNote(
+      (now) => now ?? { tone: "ok", text: "La liste est à jour. Vérifie avant d'enregistrer." },
+    );
+  });
+  // A line which changed since it was ticked is no longer the one chosen: said, never silent.
+  const changed = [...selected].filter(
+    ([id, seen]) => lines.find((l) => l.id === id)?.result !== seen.seenResult,
+  );
+  if (changed.length > 0) {
+    const gone = new Set(changed.map(([id]) => id));
+    setSelected(new Map([...selected].filter(([id]) => !gone.has(id))));
+    setNote({
+      tone: "ok",
+      text: `Changé entre-temps, donc plus coché : ${changed.map(([, s]) => s.name).join(", ")}.`,
+    });
+  }
+  const chosen = lines.filter((l) => selected.has(l.id));
+  const replaced = chosen.filter((l) => !isPending(l.result)).length;
+  const results = start > today ? RESULTS.filter((r) => r !== "FAILED" && r !== "ABSENT") : RESULTS;
+  const change = (key: string) => {
+    setNote(null);
+    corrected(key);
+    if (feedback?.tone === "ok") reset();
   };
   const save = () => {
     if (pending) return;
-    setSaved(null);
+    setNote(null);
     run(
-      () =>
-        guarded(async () => {
-          const refused = refusal({
-            recordIds: chosen.length === 0 ? "Coche au moins une personne." : null,
-            result: result ? null : "Choisis un résultat.",
-            date: result === "PASSED" ? obtentionError(date, today) : null,
-          });
-          return (
-            refused ??
-            (await setResultsAction({
-              recordIds: chosen.map((l) => l.id),
-              result,
-              date: result === "PASSED" ? date : "",
-            }))
-          );
-        }),
+      async () => {
+        const refused = refusal({
+          lines: chosen.length === 0 ? "Coche au moins une personne." : null,
+          result: result ? null : "Choisis un résultat.",
+          date: result === "PASSED" ? obtentionError(date, today) : null,
+        });
+        return (
+          refused ??
+          (await setResultsAction({
+            lines: [...selected].map(([id, { seenResult }]) => ({ id, seenResult })),
+            result,
+            date: result === "PASSED" ? date : "",
+          }))
+        );
+      },
       {
         onSuccess: ({ updated }) => {
           const missing = chosen.length - updated;
-          setSaved({
+          setNote({
             tone: "ok",
             text: `${resultsText(updated)} enregistré${updated > 1 ? "s" : ""}.${
               missing > 0
@@ -521,7 +572,7 @@ export function ResultsForm({
                 : ""
             }`,
           });
-          setSelected(new Set());
+          setSelected(new Map());
           setResult("");
         },
       },
@@ -547,26 +598,27 @@ export function ResultsForm({
                 checked={selected.has(l.id)}
                 label={l.name}
                 hint={
-                  l.result === "REGISTERED"
-                    ? "Résultat à saisir"
+                  isPending(l.result)
+                    ? resultText(l.result, true)
                     : `Enregistré : ${TRAINING_RESULT_LABELS[l.result]}`
                 }
-                data-wrong={errorOf("recordIds") && i === 0 ? true : undefined}
+                data-wrong={errorOf("lines") && i === 0 ? true : undefined}
+                aria-describedby={errorOf("lines") && i === 0 ? errorId : undefined}
                 onKeyDown={ignoreEnter}
                 onChange={(e) => {
-                  const next = new Set(selected);
-                  if (e.target.checked) next.add(l.id);
+                  const next = new Map(selected);
+                  if (e.target.checked) next.set(l.id, { name: l.name, seenResult: l.result });
                   else next.delete(l.id);
                   setSelected(next);
-                  change();
+                  change("lines");
                 }}
               />
             </li>
           ))}
         </ul>
-        {errorOf("recordIds") && (
-          <p role="alert" className={fieldErrorClasses}>
-            {errorOf("recordIds")}
+        {errorOf("lines") && (
+          <p id={errorId} role="alert" className={fieldErrorClasses}>
+            {errorOf("lines")}
           </p>
         )}
       </fieldset>
@@ -577,11 +629,11 @@ export function ResultsForm({
             value={result}
             onChange={(e) => {
               setResult(e.target.value);
-              change();
+              change("result");
             }}
           >
             <option value="">Choisir</option>
-            {RESULTS.map((r) => (
+            {results.map((r) => (
               <option key={r} value={r}>
                 {TRAINING_RESULT_LABELS[r]}
               </option>
@@ -598,7 +650,7 @@ export function ResultsForm({
               onKeyDown={ignoreEnter}
               onChange={(e) => {
                 setDate(e.target.value);
-                change();
+                change("date");
               }}
             />
           </Field>
@@ -611,9 +663,7 @@ export function ResultsForm({
         </p>
       )}
       <StickyBar floating={chosen.length > 0}>
-        <div data-message="">
-          <FormMessage feedback={message} />
-        </div>
+        <Message feedback={message} reload={reload} reloading={reloading} />
         <Button className="w-full" loading={pending} onClick={save}>
           {chosen.length === 0
             ? "Enregistrer les résultats"

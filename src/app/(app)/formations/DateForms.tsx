@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CalendarPlus, CalendarX, FolderOpen, Pencil } from "lucide-react";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
@@ -14,17 +14,20 @@ import {
   editTrainingDateAction,
   recordGroupAction,
 } from "./actions";
-import { registeredText } from "./dateText";
 import {
   DialogBar,
   type EntryPerson,
   guarded,
   ignoreEnter,
+  Message,
   PeopleChoice,
   peopleError,
   peopleText,
   refusal,
+  useFieldsAction,
+  useFocusAfter,
   useMessageFocus,
+  useReload,
 } from "./formTools";
 import { type TrainingOption, useGroupEntry, WarningsBox } from "./TrainingForms";
 
@@ -90,9 +93,12 @@ function CloseButton() {
 export function AddDateDialog({
   trainings,
   people,
+  limitReached = false,
 }: {
   trainings: TrainingOption[];
   people: EntryPerson[];
+  /** The server cut the list of people. */
+  limitReached?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -106,6 +112,7 @@ export function AddDateDialog({
         <AddDateForm
           trainings={trainings}
           people={people}
+          limitReached={limitReached}
           onDone={() => {
             setOpen(false);
           }}
@@ -123,13 +130,15 @@ export function AddDateDialog({
 function AddDateForm({
   trainings,
   people,
+  limitReached,
   onDone,
 }: {
   trainings: TrainingOption[];
   people: EntryPerson[];
+  limitReached: boolean;
   onDone: () => void;
 }) {
-  const adding = useFormAction<{ id: string; existed: boolean }>();
+  const adding = useFieldsAction<{ id: string; existed: boolean }>();
   const entry = useGroupEntry(recordGroupAction);
   const [referenceId, setReferenceId] = useState("");
   const [values, setValues] = useState<DateValues>({
@@ -157,20 +166,19 @@ function AddDateForm({
     if (added) {
       const wrong = peopleError(selected.size);
       setWrongPeople(wrong);
-      if (wrong) entry.refuse("Rien n'est enregistré.");
+      if (wrong) entry.refuse("Personne n'est inscrit.");
       else register(added.id);
       return;
     }
     adding.run(
-      () =>
-        guarded(async () => {
-          const refused = refusal({
-            referenceId: referenceId ? null : "Choisis une formation.",
-            startDate: values.startDate ? null : "Indique la date.",
-            personIds: selected.size > 0 ? peopleError(selected.size) : null,
-          });
-          return refused ?? (await addTrainingDateAction({ referenceId, ...values }));
-        }),
+      async () => {
+        const refused = refusal({
+          referenceId: referenceId ? null : "Choisis une formation.",
+          startDate: values.startDate ? null : "Indique la date.",
+          personIds: selected.size > 0 ? peopleError(selected.size) : null,
+        });
+        return refused ?? (await addTrainingDateAction({ referenceId, ...values }));
+      },
       {
         onSuccess: (date) => {
           if (!date.existed && selected.size === 0) {
@@ -213,6 +221,7 @@ function AddDateForm({
               value={referenceId}
               onChange={(e) => {
                 setReferenceId(e.target.value);
+                adding.corrected("referenceId");
               }}
             >
               <option value="">Choisir</option>
@@ -227,6 +236,7 @@ function AddDateForm({
             values={values}
             onChange={(patch) => {
               setValues((v) => ({ ...v, ...patch }));
+              adding.corrected(...Object.keys(patch));
             }}
             errorOf={adding.errorOf}
           />
@@ -235,9 +245,11 @@ function AddDateForm({
       <PeopleChoice
         legend={added ? "Personnes à inscrire" : "Personnes à inscrire, facultatif"}
         people={people}
+        limitReached={limitReached}
         selected={selected}
         onChange={(next) => {
           setSelected(next);
+          adding.corrected("personIds");
           setWrongPeople(null);
           entry.reset();
         }}
@@ -297,8 +309,26 @@ export function EditDateDialog({
   );
 }
 
+const FIELD_NAMES: readonly [keyof DateValues, string][] = [
+  ["startDate", "date"],
+  ["endDate", "fin"],
+  ["place", "lieu"],
+  ["pegassUrl", "lien Pegass"],
+];
+
+/** « Changé entre-temps : lieu (Viroflay). », with the values now recorded. */
+function changesText(before: DateValues, now: DateValues): string {
+  const changes = FIELD_NAMES.filter(([key]) => before[key] !== now[key]).map(([key, name]) => {
+    const value = key === "startDate" || key === "endDate" ? formatDate(now[key]) : now[key];
+    return `${name} (${now[key] ? value : "vide"})`;
+  });
+  return changes.length === 0
+    ? "La page est à jour. Vérifie avant d'enregistrer."
+    : `Changé entre-temps : ${changes.join(", ")}. Vérifie avant d'enregistrer.`;
+}
+
 function EditDateForm({
-  date: { id, ...initial },
+  date,
   dayLocked,
   onDone,
 }: {
@@ -306,9 +336,39 @@ function EditDateForm({
   dayLocked: boolean;
   onDone: () => void;
 }) {
-  const { pending, feedback, errorOf, run } = useFormAction<null>();
-  const [values, setValues] = useState<DateValues>(initial);
-  const form = useMessageFocus(feedback, !pending);
+  const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
+  /** The date as the form showed it: the server refuses if it changed since. */
+  const [seen, setSeen] = useState(date);
+  const [typed, setTyped] = useState<Partial<DateValues>>({});
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const message = feedback ?? note;
+  const form = useMessageFocus(message, !pending);
+  // What is typed is kept, the rest takes the values now recorded.
+  const { reload, reloading } = useReload(() => {
+    reset();
+    setNote({ tone: "ok", text: changesText(seen, date) });
+    setSeen(date);
+  });
+  const { id, ...known } = seen;
+  const values = { ...known, ...typed };
+  const save = () => {
+    setNote(null);
+    run(
+      async () =>
+        refusal({ startDate: values.startDate ? null : "Indique la date." }) ??
+        (await editTrainingDateAction({
+          id,
+          ...values,
+          seen: {
+            startDate: known.startDate,
+            endDate: known.endDate || null,
+            place: known.place || null,
+            pegassUrl: known.pegassUrl || null,
+          },
+        })),
+      { onSuccess: onDone },
+    );
+  };
   return (
     <form
       ref={form}
@@ -321,7 +381,8 @@ function EditDateForm({
       <DateFields
         values={values}
         onChange={(patch) => {
-          setValues((v) => ({ ...v, ...patch }));
+          setTyped((v) => ({ ...v, ...patch }));
+          corrected(...Object.keys(patch));
         }}
         errorOf={errorOf}
         dayLocked={dayLocked}
@@ -331,25 +392,10 @@ function EditDateForm({
             : "Les inscrits suivent la nouvelle date."
         }
       />
-      <div data-message="">
-        <FormMessage feedback={feedback} />
-      </div>
+      <Message feedback={message} reload={reload} reloading={reloading} />
       <DialogBar>
         <CloseButton />
-        <Button
-          loading={pending}
-          onClick={() => {
-            run(
-              () =>
-                guarded(
-                  async () =>
-                    refusal({ startDate: values.startDate ? null : "Indique la date." }) ??
-                    (await editTrainingDateAction({ id, ...values })),
-                ),
-              { onSuccess: onDone },
-            );
-          }}
-        >
+        <Button loading={pending} onClick={save}>
           Enregistrer
         </Button>
       </DialogBar>
@@ -357,14 +403,30 @@ function EditDateForm({
   );
 }
 
-/** Where the registered people go, without promising what the server will not do. */
-function whereTheyGo(count: number, comesBack: boolean): string {
-  if (count === 0) return "Personne n'est inscrit à cette date.";
-  if (!comesBack)
-    return `Cette date a 12 mois ou plus et ${registeredText(count)} : seulement les personnes qui ont une demande ou une formation expirée reviennent dans À inscrire.`;
-  return count === 1
-    ? "La personne inscrite revient dans À inscrire."
-    : `Les ${count} inscrits reviennent dans À inscrire.`;
+/** Somebody registered on a date; `comesBack` once it is cancelled, says the server. */
+interface Registered {
+  name: string;
+  comesBack: boolean;
+}
+
+/** Where the registered people go, without promising what will not happen. */
+function whereTheyGo(people: readonly Registered[]): string {
+  const total = people.length;
+  const lost = people.filter((p) => !p.comesBack).map((p) => p.name);
+  const back = total - lost.length;
+  if (total === 0) return "Personne n'est inscrit à cette date.";
+  if (total === 1)
+    return lost.length === 0
+      ? "La personne inscrite revient dans À inscrire."
+      : `La personne inscrite ne revient pas dans À inscrire : ${lost.join("")}.`;
+  if (lost.length === 0) return `Les ${total} inscrits reviennent dans À inscrire.`;
+  const who =
+    back === 0
+      ? `Aucun des ${total} inscrits ne revient`
+      : back === 1
+        ? `1 inscrit sur ${total} revient`
+        : `${back} inscrits sur ${total} reviennent`;
+  return `${who} dans À inscrire. Pas dans la liste ensuite : ${lost.join(", ")}.`;
 }
 
 /**
@@ -374,38 +436,38 @@ function whereTheyGo(count: number, comesBack: boolean): string {
 export function CancelDateDialog({
   sessionId,
   label,
-  count,
-  comesBack = true,
+  people,
   cancelled,
 }: {
   sessionId: string;
   /** « PSE du 12/01/2027 ». */
   label: string;
-  count: number;
-  /** False: too old to send people back (`comesBack` of `dateText`). */
-  comesBack?: boolean;
+  /** The registered people. */
+  people: Registered[];
   cancelled?: { reason: string | null };
 }) {
   const [open, setOpen] = useState(false);
+  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const title = !cancelled
     ? "Cette date est annulée"
-    : comesBack
+    : people.every((p) => p.comesBack)
       ? "Remettre les inscrits dans À inscrire"
       : "Retirer les inscrits de cette date";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" leftIcon={<CalendarX aria-hidden="true" />}>
+        <Button ref={trigger} variant="outline" leftIcon={<CalendarX aria-hidden="true" />}>
           {title}
         </Button>
       </DialogTrigger>
-      <DialogContent title={title} description={label}>
+      <DialogContent title={title} description={label} onCloseAutoFocus={onCloseAutoFocus}>
         <CancelDateForm
           sessionId={sessionId}
-          text={whereTheyGo(count, comesBack)}
+          text={whereTheyGo(people)}
           confirm={cancelled ? title : "Annuler cette date"}
           knownReason={cancelled?.reason ?? null}
           onDone={() => {
+            markSaved();
             setOpen(false);
           }}
         />
@@ -428,11 +490,19 @@ function CancelDateForm({
   knownReason: string | null;
   onDone: () => void;
 }) {
-  const { pending, feedback, errorOf, run } = useFormAction<{ people: number }>();
+  const { pending, feedback, errorOf, corrected, run } = useFieldsAction<{ people: number }>();
   const [typed, setTyped] = useState("");
   const form = useMessageFocus(feedback, !pending);
   const known = knownReason !== null && knownReason.trim().length >= 3;
   const reason = known ? knownReason : typed;
+  const save = () => {
+    run(
+      async () =>
+        refusal({ reason: reason.trim().length >= 3 ? null : "Le motif est obligatoire." }) ??
+        (await cancelTrainingDateAction({ id: sessionId, reason })),
+      { onSuccess: onDone },
+    );
+  };
   return (
     <form
       ref={form}
@@ -451,6 +521,7 @@ function CancelDateForm({
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value);
+              corrected("reason");
             }}
           />
         </Field>
@@ -460,21 +531,7 @@ function CancelDateForm({
       </div>
       <DialogBar>
         <CloseButton />
-        <Button
-          loading={pending}
-          onClick={() => {
-            run(
-              () =>
-                guarded(
-                  async () =>
-                    refusal({
-                      reason: reason.trim().length >= 3 ? null : "Le motif est obligatoire.",
-                    }) ?? (await cancelTrainingDateAction({ id: sessionId, reason })),
-                ),
-              { onSuccess: onDone },
-            );
-          }}
-        >
+        <Button loading={pending} onClick={save}>
           {confirm}
         </Button>
       </DialogBar>

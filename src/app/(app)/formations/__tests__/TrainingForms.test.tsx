@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GroupEntryForm, ResultsForm } from "../TrainingForms";
+import { CancelDialog, GroupEntryForm, ResultsForm } from "../TrainingForms";
 
+const refresh = vi.hoisted(() => vi.fn());
 const actions = vi.hoisted(() => ({
   setResultsAction: vi.fn(),
   recordGroupAction: vi.fn(),
@@ -13,7 +15,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
   unstable_rethrow: vi.fn(),
 }));
 
@@ -27,7 +29,8 @@ describe("results in bulk", () => {
     { id: "r1", name: "Anne Exemple", result: "REGISTERED" as const },
     { id: "r2", name: "Benoît Test", result: "ABSENT" as const },
   ];
-  const show = () => render(<ResultsForm lines={lines} day="2026-12-12" today="2026-12-29" />);
+  const show = () =>
+    render(<ResultsForm lines={lines} start="2026-12-12" day="2026-12-12" today="2026-12-29" />);
   const button = () => screen.getByRole("button", { name: /^Enregistrer/ });
 
   it("tells a saved result from one to enter, and proposes none", () => {
@@ -48,7 +51,7 @@ describe("results in bulk", () => {
     expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-12");
     await userEvent.click(button());
     expect(actions.setResultsAction).toHaveBeenCalledWith({
-      recordIds: ["r1"],
+      lines: [{ id: "r1", seenResult: "REGISTERED" }],
       result: "PASSED",
       date: "2026-12-12",
     });
@@ -94,6 +97,101 @@ describe("results in bulk", () => {
     expect(screen.getByRole("checkbox", { name: /Benoît Test/ })).toBeChecked();
     expect(screen.getByLabelText(/^Résultat/)).toHaveValue("FAILED");
   });
+});
+
+describe("results in bulk, on a page that is not up to date", () => {
+  const anne = { id: "r1", name: "Anne Exemple", result: "REGISTERED" as const };
+  const benoit = { id: "r2", name: "Benoît Test", result: "REGISTERED" as const };
+  const form = (lines: React.ComponentProps<typeof ResultsForm>["lines"]) => (
+    <ResultsForm lines={lines} start="2026-12-12" day="2026-12-12" today="2026-12-29" />
+  );
+
+  it("keeps the choices, reloads, then drops the line that changed and names it", async () => {
+    actions.setResultsAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Un résultat a changé : Benoît Test. Recharge la page.",
+    });
+    function View() {
+      const [lines, setLines] = useState<React.ComponentProps<typeof ResultsForm>["lines"]>([
+        anne,
+        benoit,
+      ]);
+      refresh.mockImplementation(() => {
+        setLines([anne, { ...benoit, result: "PASSED" }]);
+      });
+      return form(lines);
+    }
+    render(<View />);
+    await userEvent.click(screen.getByRole("checkbox", { name: /Anne/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Benoît/ }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "ABSENT");
+    await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Un résultat a changé");
+    expect(screen.getByRole("checkbox", { name: /Benoît/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Changé entre-temps, donc plus coché : Benoît Test.",
+    );
+    expect(screen.getByRole("checkbox", { name: /Benoît/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Anne/ })).toBeChecked();
+    expect(screen.getByLabelText(/^Résultat/)).toHaveValue("ABSENT");
+    await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
+    expect(actions.setResultsAction).toHaveBeenLastCalledWith({
+      lines: [{ id: "r1", seenResult: "REGISTERED" }],
+      result: "ABSENT",
+      date: "",
+    });
+  });
+
+  it("also says who is no longer on the list", async () => {
+    const view = render(form([anne, benoit]));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Benoît/ }));
+    view.rerender(form([anne]));
+    expect(screen.getByRole("status")).toHaveTextContent("Benoît Test");
+  });
+
+  it("« À confirmer » is not an entered result", async () => {
+    render(form([{ ...anne, result: "TO_CONFIRM" }]));
+    const box = screen.getByRole("checkbox", { name: /Anne/ });
+    expect(box).toHaveAccessibleName(/À confirmer/);
+    expect(box).not.toHaveAccessibleName(/Enregistré/);
+    await userEvent.click(box);
+    expect(screen.queryByText(/sera remplacé/)).toBeNull();
+  });
+
+  it("offers neither failure nor absence before the first day", () => {
+    render(
+      <ResultsForm
+        lines={[{ ...anne, result: "PASSED" }]}
+        start="2027-01-12"
+        day="2027-01-12"
+        today="2026-12-29"
+      />,
+    );
+    expect(screen.queryByRole("option", { name: "Absence" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Pas obtenue" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Inscrit" })).toBeInTheDocument();
+  });
+
+  it("ties the missing people to the first box", async () => {
+    render(form([anne]));
+    await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
+    await waitFor(() => {
+      expect(screen.getByRole("checkbox")).toHaveAccessibleDescription(
+        "Coche au moins une personne.",
+      );
+    });
+  });
+});
+
+it("« Annuler la ligne » keeps the reason when the connection is lost", async () => {
+  actions.cancelRecordAction.mockRejectedValue(new Error("network"));
+  render(<CancelDialog id="r1" what="record" label="PSE d'Anne" />);
+  await userEvent.click(screen.getByRole("button"));
+  await userEvent.type(screen.getByLabelText(/Motif/), "Erreur de saisie");
+  await userEvent.click(screen.getByRole("button", { name: "Annuler la ligne" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Connexion perdue/);
+  expect(screen.getByLabelText(/Motif/)).toHaveValue("Erreur de saisie");
 });
 
 describe("« Inscrire des personnes » on a date", () => {

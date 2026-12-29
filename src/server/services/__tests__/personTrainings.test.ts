@@ -22,12 +22,17 @@ it("tells which lines wait for « Valider », with the last day of their date", 
     expiresAt: null,
     place: null,
     cancelledAt: null,
+    createdAt: day("2026-01-01"),
+    sessionId: null,
     session: null,
-    reference: { code: "PSE", label: "PSE", category: "SECOURS", sortOrder: 1 },
+    reference: { active: true, code: "PSE", label: "PSE", category: "SECOURS", sortOrder: 1 },
     ...patch,
   });
   const rows = [
-    line("two-days", { session: { startDate: day("2026-12-12"), endDate: day("2026-12-13") } }),
+    line("two-days", {
+      sessionId: "s1",
+      session: { startDate: day("2026-12-12"), endDate: day("2026-12-13") },
+    }),
     line("imported", { result: "TO_CONFIRM" }),
     line("undated", { date: null }),
     line("cancelled", { cancelledAt: day("2026-12-01") }),
@@ -42,7 +47,7 @@ it("tells which lines wait for « Valider », with the last day of their date", 
     db,
     {} as Actor,
     "p1",
-    {} as PersonFacts,
+    { status: "ACTIVE", archived: false } as PersonFacts,
     60,
     day("2026-12-29"),
   );
@@ -58,4 +63,64 @@ it("tells which lines wait for « Valider », with the last day of their date", 
     ["passed", false, "2026-12-12"],
     ["absent", false, "2026-12-12"],
   ]);
+});
+
+it("says whether a failure or an absence puts the person back in « À inscrire »", async () => {
+  const record = (id: string, code: string, patch: object) => ({
+    id,
+    ref: id,
+    referenceId: code,
+    result: "REGISTERED",
+    date: day("2026-12-12"),
+    expiresAt: null,
+    place: null,
+    cancelledAt: null,
+    createdAt: day("2026-01-01"),
+    sessionId: null,
+    session: null,
+    reference: { active: true, code, label: code, category: "SECOURS", sortOrder: 1 },
+    ...patch,
+  });
+  const rows = [
+    record("recent", "A", {}),
+    record("old", "B", { date: day("2025-12-01") }),
+    record("old-with-request", "C", { date: day("2025-12-01") }),
+    record("undated", "D", { date: null }),
+    record("registered-twice", "E", {}),
+    record("next", "E", { date: day("2027-02-01") }),
+    record("retired-training", "F", {
+      reference: { active: false, code: "F", label: "F", category: "SECOURS", sortOrder: 1 },
+    }),
+  ];
+  const wish = {
+    id: "w1",
+    referenceId: "C",
+    status: "SCHEDULED",
+    priority: 0,
+    comment: null,
+    createdAt: day("2025-01-01"),
+    reference: { code: "C", label: "C" },
+  };
+  const db = {
+    trainingRecord: { findMany: () => Promise.resolve(rows) },
+    trainingWish: { findMany: () => Promise.resolve([wish]) },
+  } as unknown as DbOrTx;
+  const back = async (facts: Partial<PersonFacts>) => {
+    const { groups } = await personTrainings(
+      db,
+      {} as Actor,
+      "p1",
+      facts as PersonFacts,
+      60,
+      day("2026-12-29"),
+    );
+    return groups.flatMap((g) => g.lines).flatMap((l) => (l.comesBackAfterMiss ? [l.id] : []));
+  };
+  expect(await back({ status: "ACTIVE", archived: false })).toEqual([
+    "recent",
+    "old-with-request",
+    "undated",
+  ]);
+  expect(await back({ status: "ACTIVE", archived: true })).toEqual([]);
+  expect(await back({ status: "LEFT", archived: false })).toEqual([]);
 });

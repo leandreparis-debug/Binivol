@@ -1,24 +1,11 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
-import type { TrainingResult } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
-import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
 import { OpenDateButton } from "./DateForms";
-import { comesBack, isoDay, periodText, registeredText } from "./dateText";
+import { isoDay, isPending, lastDayOf, periodText, registeredText, resultText } from "./dateText";
 import { ValidateTraining } from "./ValidateTraining";
-
-export const isPending = (result: TrainingResult) =>
-  result === "REGISTERED" || result === "TO_CONFIRM";
-
-/** The day a training ends: the one proposed as its obtention date. */
-export const lastDayOf = (date: { startDate: Date; endDate: Date | null }) =>
-  date.endDate ?? date.startDate;
-
-/** What is known of the result: « Résultat à saisir » once the training is over. */
-export const resultText = (result: TrainingResult, over: boolean) =>
-  result === "REGISTERED" && over ? "Résultat à saisir" : TRAINING_RESULT_LABELS[result];
 
 /** A block of `/formations`: training, day, place, then the people with « Valider ». */
 export function DateList({
@@ -39,7 +26,7 @@ export function DateList({
     <section
       aria-label={title}
       tabIndex={-1}
-      data-people-list=""
+      data-focus-after=""
       className="rounded-card focus-ring"
     >
       <Card>
@@ -141,9 +128,10 @@ function DatePeople({ row, today }: { row: TrainingDateRow; today: Date }) {
               recordId={p.recordId}
               code={row.code}
               name={p.name}
+              start={isoDay(row.startDate)}
               day={isoDay(last)}
               today={isoDay(today)}
-              comesBack={comesBack(row.startDate, today)}
+              comesBack={p.comesBackAfterMiss}
             />
           )}
         </li>

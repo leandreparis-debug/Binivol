@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ValidateTraining } from "../ValidateTraining";
 
@@ -18,7 +19,9 @@ const open = async (props: Props = {}) => {
       recordId="r1"
       code="PSE"
       name="Anne Exemple"
+      start="2026-12-12"
       day="2026-12-12"
+      comesBack
       today="2026-12-29"
       {...props}
     />,
@@ -61,20 +64,22 @@ it("« Obtenue » sends the last day of the training, then closes", async () => 
     id: "r1",
     outcome: "PASSED",
     date: "2026-12-12",
+    seenDate: "2026-12-12",
   });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(refresh).toHaveBeenCalled();
 });
 
-it("proposes today at most, and says that the day has not come", async () => {
-  await open({ day: "2027-01-12" });
+it("proposes today at most when the training is not over", async () => {
+  await open({ start: "2026-12-28", day: "2026-12-30" });
   expect(screen.getByText("Cette date n'est pas encore passée.")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Absence" })).toBeEnabled();
   await choose("Obtenue");
   expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-29");
 });
 
 it("asks for the date when it is not known", async () => {
-  await open({ day: null });
+  await open({ start: null, day: null });
   await choose("Obtenue");
   expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("");
   await save();
@@ -94,14 +99,104 @@ it.each([
   expect(screen.getByText("La personne revient dans À inscrire.")).toBeInTheDocument();
   expect(screen.queryByLabelText(/Date d'obtention/)).toBeNull();
   await save();
-  expect(validateTrainingAction).toHaveBeenCalledWith({ id: "r1", outcome });
+  expect(validateTrainingAction).toHaveBeenCalledWith({
+    id: "r1",
+    outcome,
+    seenDate: "2026-12-12",
+  });
 });
 
-it("promises nothing for a date too old to send the person back", async () => {
-  await open({ day: "2024-03-02", comesBack: false });
+it("says so when the person does not go back", async () => {
+  await open({ comesBack: false });
   await choose("Absence");
-  expect(screen.queryByText("La personne revient dans À inscrire.")).toBeNull();
-  expect(screen.getByText(/12 mois ou plus/)).toBeInTheDocument();
+  expect(screen.getByText("La personne ne revient pas dans À inscrire.")).toBeInTheDocument();
+});
+
+it("offers neither failure nor absence before the first day", async () => {
+  await open({ start: "2027-01-12", day: "2027-01-13" });
+  expect(
+    screen.getByText(
+      "Cette formation n'a pas encore eu lieu. Si le jour est faux, choisis « Changer la date ».",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Pas obtenue" })).toBeDisabled();
+  expect(screen.getByRole("radio", { name: "Absence" })).toBeDisabled();
+  expect(screen.getByRole("radio", { name: "Changer la date" })).toBeEnabled();
+});
+
+it("after a change by somebody else, reloads, keeps the choice and sends the new day", async () => {
+  validateTrainingAction.mockResolvedValueOnce({
+    ok: false,
+    error: "La date de cette personne a changé. Recharge la page.",
+  });
+  function List() {
+    const [day, setDay] = useState("2026-12-12");
+    refresh.mockImplementation(() => {
+      setDay("2026-12-19");
+    });
+    return (
+      <ValidateTraining
+        recordId="r1"
+        code="PSE"
+        name="Anne"
+        start={day}
+        day={day}
+        comesBack
+        today="2026-12-29"
+      />
+    );
+  }
+  render(<List />);
+  await userEvent.click(screen.getByRole("button", { name: /^Valider/ }));
+  await choose("Obtenue");
+  await save();
+  await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+  expect(await screen.findByText(/La page est à jour. Vérifie/)).toHaveFocus();
+  expect(screen.getByRole("radio", { name: "Obtenue" })).toBeChecked();
+  expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-19");
+  await save();
+  expect(validateTrainingAction).toHaveBeenLastCalledWith({
+    id: "r1",
+    outcome: "PASSED",
+    date: "2026-12-19",
+    seenDate: "2026-12-19",
+  });
+});
+
+it("sends the day seen at the opening, whatever the page shows since", async () => {
+  const at = (start: string) => (
+    <ValidateTraining
+      recordId="r1"
+      code="PSE"
+      name="Anne"
+      start={start}
+      day={start}
+      comesBack
+      today="2026-12-29"
+    />
+  );
+  const view = render(at("2026-12-12"));
+  await userEvent.click(screen.getByRole("button", { name: /^Valider/ }));
+  await choose("Absence");
+  view.rerender(at("2026-12-19"));
+  await save();
+  expect(validateTrainingAction).toHaveBeenCalledWith({
+    id: "r1",
+    outcome: "ABSENT",
+    seenDate: "2026-12-12",
+  });
+});
+
+it("clears the error of a date once it is corrected", async () => {
+  await open({ start: null, day: null });
+  await choose("Obtenue");
+  await save();
+  const field = screen.getByLabelText(/Date d'obtention/);
+  await waitFor(() => {
+    expect(field).toBeInvalid();
+  });
+  await userEvent.type(field, "2026-12-01");
+  expect(field).toBeValid();
 });
 
 it("« Changer la date » asks for the new day and moves the registration", async () => {
@@ -142,7 +237,7 @@ it.each([
   ["Pas obtenue", "FAILED"],
   ["Absence", "ABSENT"],
 ])("« %s » on a line without a date asks for the day of the training", async (label, outcome) => {
-  await open({ day: null });
+  await open({ start: null, day: null });
   await choose(label);
   await save();
   expect(validateTrainingAction).not.toHaveBeenCalled();
@@ -167,6 +262,7 @@ it.each([
     id: "r1",
     outcome,
     date: "2026-12-01",
+    seenDate: null,
   });
 });
 
@@ -188,8 +284,16 @@ it("shows next to the field why the new day is refused, and keeps the choice", a
 
 it("keeps the focus in the list once saved", async () => {
   render(
-    <section tabIndex={-1} aria-label="Résultats à saisir" data-people-list="">
-      <ValidateTraining recordId="r1" code="PSE" name="Anne" day="2026-12-12" today="2026-12-29" />
+    <section tabIndex={-1} aria-label="Résultats à saisir" data-focus-after="">
+      <ValidateTraining
+        recordId="r1"
+        code="PSE"
+        name="Anne"
+        start="2026-12-12"
+        day="2026-12-12"
+        comesBack
+        today="2026-12-29"
+      />
     </section>,
   );
   await userEvent.click(screen.getByRole("button", { name: "Valider PSE, Anne" }));

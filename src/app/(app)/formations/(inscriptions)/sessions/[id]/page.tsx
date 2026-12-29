@@ -6,11 +6,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
-import { trainingDates } from "@/server/services/trainingDates";
 import { entryCandidates, sessionDetail } from "@/server/services/trainings";
 import { CancelDateDialog, EditDateDialog } from "../../../DateForms";
-import { isPending, lastDayOf, resultText } from "../../../DateList";
-import { comesBack, isoDay, periodText, registeredText } from "../../../dateText";
+import {
+  isoDay,
+  isPending,
+  lastDayOf,
+  periodText,
+  registeredText,
+  resultText,
+} from "../../../dateText";
 import { CancelDialog, GroupEntryForm, ResultsForm } from "../../../TrainingForms";
 import { ValidateTraining } from "../../../ValidateTraining";
 import { UrgenceSummary } from "../../UrgenceSummary";
@@ -25,116 +30,106 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
   if (!/^[a-z0-9_]{5,40}$/i.test(id)) notFound();
   const db = getDb();
   const today = toParisDay();
-  const [date, candidates, dates] = await Promise.all([
+  const [date, candidates] = await Promise.all([
     sessionDetail(db, actor, id),
     entryCandidates(db, actor, today),
-    trainingDates(db, actor, today),
   ]);
   if (!date) notFound();
 
-  const attached = date.lines.map((l) => ({
-    id: l.id,
-    ref: l.ref,
+  const lines = date.lines.map((l) => ({
+    ...l,
     name: `${l.firstName} ${l.lastName}`,
-    result: l.result,
     cancelled: l.cancelledAt !== null,
   }));
-  // Imported lines of this day join the date at its first change: they are shown already.
-  const known = new Set(attached.map((l) => l.id));
-  const imported = [...dates.toEnter, ...dates.upcoming, ...dates.past]
-    .filter((row) => row.sessionId === date.id)
-    .flatMap((row) => row.people)
-    .filter((p) => !known.has(p.recordId))
-    .map((p) => ({ id: p.recordId, ref: p.ref, name: p.name, result: p.result, cancelled: false }));
-  const lines = [...attached, ...imported];
   const live = lines.filter((l) => !l.cancelled);
-  const registered = live.filter((l) => l.result === "REGISTERED").length;
+  const registered = live.filter((l) => l.result === "REGISTERED");
   const entered = live.some((l) => !isPending(l.result));
   const toConfirm = live.some((l) => l.result === "TO_CONFIRM");
 
   const last = lastDayOf(date);
   const over = last.getTime() < today.getTime();
   const dayCame = date.startDate.getTime() <= today.getTime();
-  const back = comesBack(date.startDate, today);
   const label = `${date.code} du ${formatDate(date.startDate)}`;
   const present = new Set(live.map((l) => l.ref));
   return (
     <>
       <BackLink href="/formations">Inscriptions</BackLink>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1 text-body text-ink">
-          <h1 className="text-title text-ink sm:text-display">
-            {date.code} — {date.label}
-          </h1>
-          <p>{[periodText(date), date.place].filter(Boolean).join(", ")}</p>
-          <p>{registeredText(live.length)}</p>
-          {date.pegassUrl && (
-            <a
-              href={date.pegassUrl}
-              className="inline-flex min-h-11 w-max items-center text-ink underline focus-ring"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              Voir dans Pegass
-            </a>
-          )}
-          {date.cancelledAt && (
-            <p className="w-fit rounded-inner bg-danger-soft px-3 py-2 font-semibold text-ink">
-              {`Date annulée${date.cancelReason ? ` : ${date.cancelReason}` : ""}`}
-            </p>
-          )}
-        </div>
-        <UrgenceSummary />
-      </div>
-
-      {date.cancelledAt ? (
-        registered > 0 && (
-          <div>
-            <CancelDateDialog
-              sessionId={date.id}
-              label={label}
-              count={registered}
-              comesBack={back}
-              cancelled={{ reason: date.cancelReason }}
-            />
+      <div
+        role="group"
+        aria-labelledby="date-title"
+        tabIndex={-1}
+        data-focus-after=""
+        className="flex flex-col gap-6 rounded-inner focus-ring"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1 text-body text-ink">
+            <h1 id="date-title" className="text-title text-ink sm:text-display">
+              {date.code} — {date.label}
+            </h1>
+            <p>{[periodText(date), date.place].filter(Boolean).join(", ")}</p>
+            <p>{registeredText(live.length)}</p>
+            {date.pegassUrl && (
+              <a
+                href={date.pegassUrl}
+                className="inline-flex min-h-11 w-max items-center text-ink underline focus-ring"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Voir dans Pegass
+              </a>
+            )}
+            {date.cancelledAt && (
+              <p className="w-fit rounded-inner bg-danger-soft px-3 py-2 font-semibold text-ink">
+                {`Date annulée${date.cancelReason ? ` : ${date.cancelReason}` : ""}`}
+              </p>
+            )}
           </div>
-        )
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <EditDateDialog
-            date={{
-              id: date.id,
-              startDate: isoDay(date.startDate),
-              endDate: date.endDate ? isoDay(date.endDate) : "",
-              place: date.place ?? "",
-              pegassUrl: date.pegassUrl ?? "",
-            }}
-            dayLocked={entered || toConfirm}
-          />
-          {entered ? (
-            <p className="text-small text-ink">
-              Un résultat est déjà saisi. Cette date ne peut plus être annulée.
-            </p>
-          ) : toConfirm ? (
-            <p className="text-small text-ink">
-              Un résultat est à confirmer. Saisis-le avant d'annuler cette date.
-            </p>
-          ) : (
-            <CancelDateDialog
-              sessionId={date.id}
-              label={label}
-              count={registered}
-              comesBack={back}
-            />
-          )}
+          <UrgenceSummary />
         </div>
-      )}
+
+        {date.cancelledAt ? (
+          registered.length > 0 && (
+            <div>
+              <CancelDateDialog
+                sessionId={date.id}
+                label={label}
+                people={registered}
+                cancelled={{ reason: date.cancelReason }}
+              />
+            </div>
+          )
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <EditDateDialog
+              date={{
+                id: date.id,
+                startDate: isoDay(date.startDate),
+                endDate: date.endDate ? isoDay(date.endDate) : "",
+                place: date.place ?? "",
+                pegassUrl: date.pegassUrl ?? "",
+              }}
+              dayLocked={entered || toConfirm}
+            />
+            {entered ? (
+              <p className="text-small text-ink">
+                Un résultat est déjà saisi. Cette date ne peut plus être annulée.
+              </p>
+            ) : toConfirm ? (
+              <p className="text-small text-ink">
+                Un résultat est à confirmer. Saisis-le avant d'annuler cette date.
+              </p>
+            ) : (
+              <CancelDateDialog sessionId={date.id} label={label} people={registered} />
+            )}
+          </div>
+        )}
+      </div>
 
       <Card
         role="group"
         aria-label="Inscrits et résultats"
         tabIndex={-1}
-        data-people-list=""
+        data-focus-after=""
         className="focus-ring"
       >
         <CardHeader>
@@ -155,7 +150,12 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
                       {l.name}
                     </Link>
                     <span className="text-small text-ink">
-                      {l.cancelled ? "Inscription annulée" : resultText(l.result, over)}
+                      {[
+                        l.cancelled ? "Inscription annulée" : resultText(l.result, over),
+                        l.archived && "Fiche archivée",
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                     </span>
                   </span>
                   {!l.cancelled && !date.cancelledAt && (
@@ -165,9 +165,10 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
                           recordId={l.id}
                           code={date.code}
                           name={l.name}
+                          start={isoDay(date.startDate)}
                           day={isoDay(last)}
                           today={isoDay(today)}
-                          comesBack={back}
+                          comesBack={l.comesBackAfterMiss}
                         />
                       )}
                       <CancelDialog id={l.id} what="record" label={`${date.code} de ${l.name}`} />
@@ -188,6 +189,7 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
           <CardContent>
             <ResultsForm
               lines={live.map(({ id, name, result }) => ({ id, name, result }))}
+              start={isoDay(date.startDate)}
               day={isoDay(last)}
               today={isoDay(today)}
             />
@@ -203,7 +205,8 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
             <GroupEntryForm
               trainings={[]}
               fixedTraining={{ id: date.referenceId, code: date.code, label: date.label }}
-              people={candidates.filter((p) => !present.has(p.ref))}
+              limitReached={candidates.limitReached}
+              people={candidates.people.filter((p) => !present.has(p.ref))}
               sessionId={date.id}
               date={{ last: isoDay(last), today: isoDay(today), dayCame }}
             />

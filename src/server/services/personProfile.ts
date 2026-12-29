@@ -25,6 +25,7 @@ import {
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
+import { returnsAfter } from "../trainingNeeds";
 
 /**
  * Read side of the person page (`/benevoles/[ref]`). Every function checks
@@ -264,6 +265,8 @@ export interface TrainingLine {
   lastDay: Date | null;
   /** Live and still without a result (registered, or to confirm): « Valider ». */
   pending: boolean;
+  /** Pending, and a failure or an absence would list the person in « À inscrire ». */
+  comesBackAfterMiss: boolean;
   expiresAt: Date | null;
   /** Deadline of this record when it is PASSED and not cancelled. */
   deadline: DeadlineClass | null;
@@ -308,14 +311,18 @@ export async function personTrainings(
       select: {
         id: true,
         ref: true,
+        sessionId: true,
         referenceId: true,
         result: true,
         date: true,
         expiresAt: true,
         place: true,
         cancelledAt: true,
-        session: { select: { startDate: true, endDate: true } },
-        reference: { select: { code: true, label: true, category: true, sortOrder: true } },
+        createdAt: true,
+        session: { select: { startDate: true, endDate: true, cancelledAt: true } },
+        reference: {
+          select: { code: true, label: true, category: true, sortOrder: true, active: true },
+        },
       },
     }),
     db.trainingWish.findMany({
@@ -324,6 +331,9 @@ export async function personTrainings(
       select: {
         id: true,
         status: true,
+        referenceId: true,
+        priority: true,
+        createdAt: true,
         comment: true,
         reference: { select: { code: true, label: true } },
       },
@@ -334,26 +344,50 @@ export async function personTrainings(
     day,
     alertDays,
   );
+  // Without a day, the screen asks for it: a recent one is assumed here.
+  const comesBackAfterMiss = (line: (typeof records)[number]) =>
+    !facts.archived &&
+    returnsAfter(
+      { id: personId, status: facts.status },
+      {
+        referenceId: line.referenceId,
+        referenceActive: line.reference.active,
+        records: records.filter((r) => r.referenceId === line.referenceId),
+        wishes: wishes.filter((w) => w.referenceId === line.referenceId),
+      },
+      {
+        id: line.id,
+        date: line.session
+          ? { sessionId: line.sessionId, ...line.session }
+          : { sessionId: null, startDate: line.date ?? day, endDate: null, cancelledAt: null },
+      },
+      { day, alertDays },
+    ).comesBackAfterMiss;
   const groups = CATEGORY_ORDER.flatMap((category) => {
     const lines = records
       .filter((r) => r.reference.category === category)
-      .map((r) => ({
-        id: r.id,
-        ref: r.ref,
-        code: r.reference.code,
-        label: r.reference.label,
-        result: r.result,
-        date: r.date,
-        lastDay: r.session ? (r.session.endDate ?? r.session.startDate) : r.date,
-        pending: r.cancelledAt === null && (r.result === "REGISTERED" || r.result === "TO_CONFIRM"),
-        expiresAt: r.expiresAt,
-        deadline:
-          r.result === "PASSED" && r.cancelledAt === null
-            ? classifyDeadline(r.expiresAt, day, alertDays)
-            : null,
-        place: r.place,
-        cancelled: r.cancelledAt !== null,
-      }));
+      .map((r) => {
+        const pending =
+          r.cancelledAt === null && (r.result === "REGISTERED" || r.result === "TO_CONFIRM");
+        return {
+          id: r.id,
+          ref: r.ref,
+          code: r.reference.code,
+          label: r.reference.label,
+          result: r.result,
+          date: r.date,
+          lastDay: r.session ? (r.session.endDate ?? r.session.startDate) : r.date,
+          pending,
+          comesBackAfterMiss: pending && comesBackAfterMiss(r),
+          expiresAt: r.expiresAt,
+          deadline:
+            r.result === "PASSED" && r.cancelledAt === null
+              ? classifyDeadline(r.expiresAt, day, alertDays)
+              : null,
+          place: r.place,
+          cancelled: r.cancelledAt !== null,
+        };
+      });
     return lines.length > 0 ? [{ category, lines }] : [];
   });
   return {
