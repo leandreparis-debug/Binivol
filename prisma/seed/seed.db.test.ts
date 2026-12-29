@@ -371,3 +371,51 @@ describe("seed: integration (step 6)", () => {
     ).toBe(done.length);
   });
 });
+
+describe("seed: missions", () => {
+  const DAY = 86_400_000;
+  const load = () =>
+    db.mission.findMany({
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+      include: { attendances: { include: { person: { select: { status: true } } } } },
+    });
+
+  it("covers every case: upcoming, to confirm, one past of each type, cancelled", async () => {
+    const missions = await load();
+    expect(missions).toHaveLength(8);
+    expect(missions.every((m) => m.id.startsWith("seed_ms_"))).toBe(true);
+    const live = missions.filter((m) => m.cancelledAt === null);
+    const states = (m: (typeof missions)[number]) => new Set(m.attendances.map((a) => a.state));
+    const upcoming = live.filter((m) => m.date > today);
+    expect(upcoming).toHaveLength(2);
+    for (const m of upcoming) expect([...states(m)]).toEqual(["REGISTERED"]);
+    const past = live.filter((m) => m.date <= today);
+    const toConfirm = past.filter((m) => states(m).has("REGISTERED"));
+    expect(toConfirm).toHaveLength(1);
+    // Dates stay close to today, whatever the day of the seed.
+    expect(today.getTime() - (toConfirm[0]?.date.getTime() ?? 0)).toBeLessThanOrEqual(7 * DAY);
+    const done = past.filter((m) => !states(m).has("REGISTERED"));
+    expect(done.map((m) => m.type).sort()).toEqual(["AUTRE", "POSTE", "RESEAU", "URGENCE"]);
+    for (const m of done) expect(states(m).has("PRESENT")).toBe(true);
+    expect(missions.filter((m) => m.cancelledAt !== null)).toHaveLength(1);
+  });
+
+  it("has a trainee on a « poste », a line with its own hours, and only active people", async () => {
+    const missions = await load();
+    const lines = missions.flatMap((m) => m.attendances.map((a) => ({ ...a, mission: m })));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.id.startsWith("seed_ma_"))).toBe(true);
+    expect(new Set(lines.map((l) => l.person.status))).toEqual(new Set(["ACTIVE"]));
+    const trainees = lines.filter((l) => l.role === "TRAINEE");
+    expect(trainees.map((l) => [l.mission.type, l.state])).toEqual([["POSTE", "PRESENT"]]);
+    const own = lines.filter((l) => l.minutes !== null);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.minutes).not.toBe(own[0]?.mission.durationMinutes);
+  });
+
+  it("counts them in the report, the same after a second run", () => {
+    // `firstCounts` is compared with a second run by the idempotence test above.
+    expect(firstCounts.missions).toBe(8);
+    expect(firstCounts.mission_attendances).toBeGreaterThan(8);
+  });
+});

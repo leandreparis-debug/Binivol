@@ -23,6 +23,9 @@ import type {
   ImportStatus,
   LanguageLevel,
   LeftReason,
+  MissionAttendanceState,
+  MissionRole,
+  MissionType,
   NotificationChannel,
   Perimeter,
   PersonStatus,
@@ -162,6 +165,24 @@ export const FOLLOW_UP_KIND_LABELS: Record<FollowUpKind, string> = {
   OTHER: "Autre point",
 };
 
+export const MISSION_TYPE_LABELS: Record<MissionType, string> = {
+  POSTE: "Poste",
+  RESEAU: "Réseau",
+  URGENCE: "Urgence",
+  AUTRE: "Autre",
+};
+
+export const MISSION_ATTENDANCE_STATE_LABELS: Record<MissionAttendanceState, string> = {
+  REGISTERED: "Inscrit",
+  PRESENT: "Présent",
+  ABSENT: "Absent",
+};
+
+export const MISSION_ROLE_LABELS: Record<MissionRole, string> = {
+  VOLUNTEER: "Bénévole",
+  TRAINEE: "Stagiaire",
+};
+
 export const DOSSIER_LINK_MODE_LABELS: Record<DossierLinkMode, string> = {
   REMOTE: "À distance",
   ON_SITE: "Sur place",
@@ -299,6 +320,9 @@ export const ENUM_LABELS = {
   TrainingWishStatus: TRAINING_WISH_STATUS_LABELS,
   CandidacyStage: CANDIDACY_STAGE_LABELS,
   FollowUpKind: FOLLOW_UP_KIND_LABELS,
+  MissionType: MISSION_TYPE_LABELS,
+  MissionAttendanceState: MISSION_ATTENDANCE_STATE_LABELS,
+  MissionRole: MISSION_ROLE_LABELS,
   AbandonReason: ABANDON_REASON_LABELS,
   DossierLinkMode: DOSSIER_LINK_MODE_LABELS,
   SubmissionStatus: SUBMISSION_STATUS_LABELS,
@@ -335,6 +359,7 @@ export const POLICY_ACTION_LABELS: Record<PolicyAction, string> = {
   "training.write": "Saisir et modifier les formations suivies",
   "trainingSession.manage": "Gérer les sessions de formation",
   "trainingWish.manage": "Gérer les souhaits de formation",
+  "mission.manage": "Gérer les missions et les présences",
   "appointment.read": "Consulter les nominations",
   "appointment.write": "Nommer à une fonction ou annuler une nomination",
   "candidacy.manage": "Gérer les candidatures",

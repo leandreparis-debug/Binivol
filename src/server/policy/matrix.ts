@@ -81,6 +81,7 @@ export const MATRIX = {
   "training.write": everyone("person"),
   "trainingSession.manage": everyone("none"),
   "trainingWish.manage": everyone("person"),
+  "mission.manage": everyone("none"),
   "appointment.read": everyone("person"),
   "appointment.write": everyone("personAndFunction"),
   "candidacy.manage": everyone("person"),

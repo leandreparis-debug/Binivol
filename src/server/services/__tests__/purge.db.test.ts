@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
+import { withAudit } from "@/server/audit";
 import type { Actor } from "@/server/policy/types";
 import {
   purgeCandidates,
@@ -9,6 +10,7 @@ import {
   runPurge,
 } from "@/server/services/purge";
 import type { StorageService } from "@/server/storage/types";
+import { makeMission, makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -160,5 +162,67 @@ describe("GDPR purge", () => {
       remaining: 0,
     });
     expect(await db.storageOrphan.count()).toBe(0);
+  });
+
+  it("erases her mission lines and their logs; the missions and the other lines stay", async () => {
+    const actor = who("topaze");
+    const target = await makePerson(db, {
+      status: "LEFT",
+      leftAt: new Date("2021-01-15T00:00:00.000Z"),
+      purgeEligibleAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+    const other = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const lines = await withAudit(db, actor, async (tx, audit) => {
+      const add = async (missionId: string, personId: string, removed = false) => {
+        const row = await tx.missionAttendance.create({ data: { missionId, personId } });
+        audit.created("MissionAttendance", row.id, row);
+        if (!removed) return row;
+        const after = await tx.missionAttendance.update({
+          where: { id: row.id },
+          data: { removedAt: new Date(), removedById: actor.userId },
+        });
+        audit.updated("MissionAttendance", row.id, row, after);
+        return after;
+      };
+      const present = await makeMission(tx);
+      const left = await makeMission(tx);
+      for (const m of [present, left]) audit.created("Mission", m.id, m);
+      return {
+        hers: [await add(present.id, target.id), await add(left.id, target.id, true)],
+        others: [await add(present.id, other.id), await add(left.id, other.id)],
+        missions: [present, left],
+      };
+    });
+    const missionIds = lines.missions.map((m) => m.id);
+    const hersIds = lines.hers.map((l) => l.id);
+    /** Entries that hold the text anywhere: entity, old value or new value. */
+    const naming = (id: string) => db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM audit_logs
+      WHERE entity_id = ${id}
+        OR strpos(coalesce(old_value::text, ''), ${id}) > 0
+        OR strpos(coalesce(new_value::text, ''), ${id}) > 0`;
+    const otherEntries = await naming(other.id);
+    expect(await naming(target.id)).toHaveLength(2);
+    expect(otherEntries).toHaveLength(2);
+    const missionsBefore = await db.mission.findMany({ where: { id: { in: missionIds } } });
+
+    const outcome = await purgePeople(db, storage(), actor, { personIds: [target.id] }, day);
+    expect(outcome).toEqual({ purged: 1, orphans: 0 });
+
+    expect(await remaining(target.id)).toEqual({});
+    for (const id of [target.id, ...hersIds]) expect(await naming(id)).toEqual([]);
+    expect(await db.missionAttendance.count({ where: { id: { in: hersIds } } })).toBe(0);
+    expect(await db.mission.findMany({ where: { id: { in: missionIds } } })).toEqual(
+      missionsBefore,
+    );
+    expect(
+      await db.missionAttendance.findMany({
+        where: { missionId: { in: missionIds } },
+        orderBy: { id: "asc" },
+      }),
+    ).toEqual([...lines.others].sort((a, b) => (a.id < b.id ? -1 : 1)));
+    expect(await naming(other.id)).toEqual(otherEntries);
+    for (const id of missionIds)
+      expect(await db.auditLog.count({ where: { entity: "Mission", entityId: id } })).toBe(1);
   });
 });

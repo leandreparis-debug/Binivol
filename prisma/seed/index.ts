@@ -17,6 +17,7 @@ import { documentFileName } from "../../src/lib/fileNames";
 import { DOSSIER_SCHEMA_VERSION, type DossierDraft } from "../../src/lib/dossierSchema";
 import { computeExpiresAt } from "../../src/server/reference";
 import { FINAL_MAIL_DEFAULT } from "../../src/server/settings";
+import { seedMissions } from "./missions";
 import { REFERENCE_ITEMS } from "./referenceData";
 import { AUTOMATION_DEFAULTS, AUTOMATION_KEYS } from "../../src/server/automationSettings";
 import { DEFAULT_REMINDER_RULES } from "../../src/server/reminders/defaults";
@@ -1618,6 +1619,13 @@ export async function seedDemo(
         candidateId: candidateAt("MEETING").id,
       });
 
+      await seedMissions(tx, {
+        today,
+        personIds: people
+          .filter((p) => p.status === "ACTIVE" && !p.recentlyIntegrated)
+          .map((p) => p.id),
+      });
+
       // -- Reminder rules and notifications ---------------------------------------------
       const someone = required(
         people.find((p) =>
@@ -1771,6 +1779,8 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     settings,
     auditLogs,
     accessLogs,
+    missions,
+    missionAttendances,
   ] = await Promise.all([
     db.person.count(),
     db.personSensitive.count(),
@@ -1803,6 +1813,8 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     db.setting.count(),
     db.auditLog.count(),
     db.accessLog.count(),
+    db.mission.count(),
+    db.missionAttendance.count(),
   ]);
   return {
     users,
@@ -1836,6 +1848,8 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     settings,
     audit_logs: auditLogs,
     access_logs: accessLogs,
+    missions,
+    mission_attendances: missionAttendances,
   };
 }
 
