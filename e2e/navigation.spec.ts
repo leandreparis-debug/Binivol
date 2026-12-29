@@ -21,7 +21,7 @@ test.describe("Navigation (TOPAZE)", () => {
     for (const section of SECTIONS) {
       await nav.getByRole("link", { name: section.label }).click();
       await expect(page).toHaveURL(section.url);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(section.label);
       const current = nav.locator("a[aria-current='page']");
       await expect(current).toHaveCount(1);
       await expect(current).toContainText(section.label);

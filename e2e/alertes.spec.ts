@@ -35,6 +35,8 @@ test.describe("Alertes, rappels et réglages", () => {
     await page.goto("/rappels");
     await sectionNav(page).getByRole("link", { name: "Alertes", exact: true }).click();
     await expect(page).toHaveURL(/\/alertes$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Alertes");
     const high = page.getByTestId("alerts-high");
     await expect(high).toBeVisible();
     await expectNoSeriousViolation(page);
@@ -65,6 +67,12 @@ test.describe("Alertes, rappels et réglages", () => {
     await bell.click();
     const menu = page.getByRole("menu");
     await expect(menu.getByRole("menuitem").first()).toBeVisible();
+    // Disabled, so half transparent, while the reminders load: axe measures the final state.
+    await expect(menu.getByText("Chargement…")).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Tout marquer comme lu" })).toHaveCSS(
+      "opacity",
+      "1",
+    );
     await expectNoSeriousViolation(page);
     await menu.getByRole("menuitem", { name: "Tout marquer comme lu" }).click();
     await expect(bell).toHaveAccessibleName("Notifications, 0 non lue");

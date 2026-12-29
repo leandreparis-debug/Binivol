@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
-/* Step 13: home blocks per profile, the competence matrix, the préfecture export. */
+/* Step 13: blocks of /chiffres per profile, the competence matrix, the préfecture export. */
 
 async function expectNoSeriousViolation(page: Page) {
   await expect(page).toHaveTitle(/.+/);
@@ -21,6 +21,7 @@ test("un compte FORMAT + DIAMANT voit les blocs de ses deux profils, sans autre"
   page,
 }) => {
   await loginAs(page, "format-diamant");
+  await page.goto("/chiffres");
   await expect(page.getByTestId("dashboard-FORMAT")).toBeVisible();
   await expect(page.getByTestId("dashboard-DIAMANT")).toBeVisible();
   await expect(page.getByTestId("dashboard-TOPAZE")).toHaveCount(0);
@@ -33,6 +34,8 @@ test("un compte FORMAT + DIAMANT voit les blocs de ses deux profils, sans autre"
 test("la matrice se parcourt au clavier", async ({ page }, testInfo) => {
   await loginAs(page, "format");
   await page.goto("/formations/matrice");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bénévoles");
+  await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Compétences");
   await expectNoSeriousViolation(page);
   if (isMobileProject(testInfo)) {
     await expect(page.getByTestId("matrix-mobile").getByRole("listitem").first()).toBeVisible();

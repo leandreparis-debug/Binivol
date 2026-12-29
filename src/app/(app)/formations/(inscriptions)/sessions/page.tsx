@@ -7,7 +7,8 @@ import { getDb } from "@/server/db";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { listRecentEnrolments, type RecentEnrolment } from "@/server/services/dlusDashboard";
 import { listSessions, referenceOptions, type SessionRow } from "@/server/services/trainings";
-import { CancelDialog, NewSessionDialog } from "../TrainingForms";
+import { FormationsHeader } from "../FormationsHeader";
+import { CancelDialog, NewSessionDialog } from "../../TrainingForms";
 
 export const metadata: Metadata = { title: "Sessions de formation" };
 export const dynamic = "force-dynamic";
@@ -129,6 +130,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
   ]);
   return (
     <>
+      <FormationsHeader />
       {enrolments && <RecentEnrolments rows={enrolments} />}
       <NewSessionDialog
         trainings={trainings.map((t) => ({ id: t.id, code: t.code, label: t.label }))}

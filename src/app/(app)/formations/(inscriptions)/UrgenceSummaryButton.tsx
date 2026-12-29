@@ -3,7 +3,7 @@
 import { Send } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
-import { sendUrgenceSummaryAction } from "./actions";
+import { sendUrgenceSummaryAction } from "../actions";
 
 /** « Récapitulatif TCAU »: e-mails the state of the listed trainings to the Urgence pole. */
 export function UrgenceSummaryButton({ codes }: { codes: string[] }) {

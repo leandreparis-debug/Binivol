@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { BackLink } from "@/components/layout/BackLink";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { entryCandidates, sessionDetail } from "@/server/services/trainings";
-import { CancelDialog, GroupEntryForm, ResultsForm } from "../../TrainingForms";
+import { CancelDialog, GroupEntryForm, ResultsForm } from "../../../TrainingForms";
 
 export const metadata: Metadata = { title: "Session de formation" };
 export const dynamic = "force-dynamic";
@@ -26,45 +26,36 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const name = (l: { firstName: string; lastName: string }) => `${l.firstName} ${l.lastName}`;
   return (
     <>
-      <Link
-        href="/formations/sessions"
-        className="inline-flex min-h-11 w-max items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" /> Sessions
-      </Link>
-      <Card>
-        <CardHeader>
-          <CardTitle as="h2">
-            {session.code} — {session.label}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-1 text-body text-ink-2">
-          <p>
-            {formatDate(session.startDate)}
-            {session.endDate && ` au ${formatDate(session.endDate)}`}
-            {session.place && ` · ${session.place}`}
+      <BackLink href="/formations/sessions">Inscriptions</BackLink>
+      <div className="flex flex-col gap-1 text-body text-ink-2">
+        <h1 className="text-title text-ink sm:text-display">
+          {session.code} — {session.label}
+        </h1>
+        <p>
+          {formatDate(session.startDate)}
+          {session.endDate && ` au ${formatDate(session.endDate)}`}
+          {session.place && `, ${session.place}`}
+        </p>
+        <p>
+          {session.registered} inscrit{session.registered > 1 ? "s" : ""}
+          {session.capacity !== null && ` pour ${String(session.capacity)} places`}
+        </p>
+        {session.pegassUrl && (
+          <a
+            href={session.pegassUrl}
+            className="inline-flex min-h-11 w-max items-center text-ink underline focus-ring"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Voir dans Pegass
+          </a>
+        )}
+        {session.cancelledAt && (
+          <p className="text-danger-ink">
+            Session annulée{session.cancelReason ? ` : ${session.cancelReason}` : ""}
           </p>
-          <p>
-            {session.registered} inscrit{session.registered > 1 ? "s" : ""}
-            {session.capacity !== null && ` pour ${String(session.capacity)} places`}
-          </p>
-          {session.pegassUrl && (
-            <a
-              href={session.pegassUrl}
-              className="text-ink underline"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              Voir dans Pegass
-            </a>
-          )}
-          {session.cancelledAt && (
-            <p className="text-danger-ink">
-              Session annulée{session.cancelReason ? ` : ${session.cancelReason}` : ""}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+        )}
+      </div>
       <Card>
         <CardHeader>
           <CardTitle as="h2">Inscrits et résultats</CardTitle>
@@ -141,7 +132,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               ))}
             </ul>
             <p className="mt-2 text-small text-muted">
-              Inscription depuis « Listes d&apos;attente ».
+              Inscris-les depuis l&apos;onglet « À inscrire ».
             </p>
           </CardContent>
         </Card>

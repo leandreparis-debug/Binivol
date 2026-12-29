@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { BackLink } from "@/components/layout/BackLink";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
 import { toParisDay } from "@/lib/dates";
@@ -11,6 +11,7 @@ import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { getProject, listResponsibles } from "@/server/services/todos";
 import { TodoList } from "../../TodoList";
+import { TodoQuickAdd } from "../../TodoQuickAdd";
 import { ProjectAdmin } from "./ProjectAdmin";
 
 export const metadata: Metadata = { title: "Projet" };
@@ -50,15 +51,9 @@ export default async function Page({
   const filters = [{ userId: null, name: "Tout le monde" }, ...project.members];
   return (
     <div className="flex flex-col gap-6">
-      <Link
-        href="/a-faire/projets"
-        className="inline-flex min-h-11 w-max items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Projets
-      </Link>
+      <BackLink href="/a-faire/projets">Projets</BackLink>
       <div className="flex flex-col gap-2">
-        <h2 className="flex items-center gap-3 text-title text-ink">
+        <h1 className="flex items-center gap-3 text-title text-ink sm:text-display">
           <span
             aria-hidden="true"
             className={cn("size-3.5 shrink-0 rounded-pill", PROJECT_COLOR_DOT[project.color])}
@@ -67,12 +62,13 @@ export default async function Page({
           {project.archivedAt && (
             <span className="text-body font-normal text-muted">(archivé)</span>
           )}
-        </h2>
+        </h1>
         {project.description && <p className="text-body text-ink-2">{project.description}</p>}
         <p className="text-small text-muted tabular-nums">
           {project.done} / {project.total} tâches faites
         </p>
       </div>
+      <TodoQuickAdd />
 
       <nav aria-label="Filtrer par membre" className="flex flex-wrap gap-2">
         {filters.map((m) => {
@@ -100,9 +96,9 @@ export default async function Page({
             aria-labelledby="project-todo"
             className="rounded-card bg-surface p-4 card-edge sm:p-6"
           >
-            <h3 id="project-todo" className="mb-3 text-section text-ink">
+            <h2 id="project-todo" className="mb-3 text-section text-ink">
               À faire
-            </h3>
+            </h2>
             <TodoList
               open={shown.filter((t) => t.completedAt === null)}
               today={today}
@@ -116,9 +112,9 @@ export default async function Page({
             aria-labelledby="project-done"
             className="rounded-card bg-surface p-4 card-edge sm:p-6"
           >
-            <h3 id="project-done" className="mb-3 text-section text-ink">
+            <h2 id="project-done" className="mb-3 text-section text-ink">
               Fait
-            </h3>
+            </h2>
             <TodoList
               open={shown.filter((t) => t.completedAt !== null)}
               today={today}

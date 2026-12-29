@@ -100,6 +100,35 @@ test.describe("À faire (bureau)", () => {
     await expect(laser.getByText("Alex Démo t'a confié une tâche").first()).toBeVisible();
   });
 
+  test("la confirmation s'affiche au-dessus du menu bas, sans le toucher", async ({ page }) => {
+    await loginAs(page, "laser");
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/a-faire");
+      const title = `Vérifier la confirmation ${unique()}`;
+      await quickAdd(page, title);
+      await page.getByRole("checkbox", { name: `Terminer : ${title}` }).click();
+      const toast = page.getByRole("status").filter({ hasText: "Tâche terminée." });
+      await expect(toast).toBeVisible();
+      const box = await toast.boundingBox();
+      const bottom = (box?.y ?? Infinity) + (box?.height ?? 0);
+      const bar = page.getByTestId("bottom-nav");
+      if (viewport.width < 1024) {
+        const barTop = (await bar.boundingBox())?.y ?? 0;
+        expect(bottom, `${String(viewport.width)} px`).toBeLessThan(barTop);
+        // Close to the bar, not lost in the middle of the page.
+        expect(barTop - bottom).toBeLessThan(40);
+      } else {
+        await expect(bar).toBeHidden();
+        expect(viewport.height - bottom).toBe(24);
+      }
+    }
+  });
+
   test("une tâche partagée cochée par l'un est vue faite par l'autre", async ({
     page,
     browser,
@@ -137,7 +166,8 @@ test.describe("À faire (bureau)", () => {
     await dialog.getByText("Camille Démo", { exact: true }).click();
     await expect(dialog.getByLabel("Camille Démo")).toBeChecked();
     await dialog.getByRole("button", { name: "Créer le projet" }).click();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    // A project keeps its own title: the only h1 of the page.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     const projectUrl = page.url();
 
     const title = `Tâche du projet ${suffix}`;

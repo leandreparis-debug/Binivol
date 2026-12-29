@@ -7,7 +7,7 @@ import { CANDIDACY_STAGE_LABELS, PROFILE_LABELS } from "@/lib/labels";
 import type { DashboardBlock } from "@/server/services/dashboard";
 
 /**
- * The blocks of the home page (step 13), one per profile of the user. Only
+ * The blocks of /chiffres (step 13), one per profile of the user. Only
  * the very first key figure of the screen is the highlighted one.
  */
 export function DashboardBlocks({
@@ -93,7 +93,7 @@ export function DashboardBlocks({
             </Card>
             {(block.charts.length > 0 || block.cohorts) && (
               <Card>
-                <CardContent className="flex flex-col gap-6 pt-6">
+                <CardContent className="flex flex-col gap-6">
                   {block.charts.map((c) => (
                     <BarChart
                       key={c.title}

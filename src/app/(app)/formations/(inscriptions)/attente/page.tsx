@@ -8,7 +8,8 @@ import { TRAINING_WISH_STATUS_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { listSessions, waitingLists } from "@/server/services/trainings";
-import { ScheduleWish } from "../TrainingForms";
+import { FormationsHeader } from "../FormationsHeader";
+import { ScheduleWish } from "../../TrainingForms";
 
 export const metadata: Metadata = { title: "Listes d'attente" };
 export const dynamic = "force-dynamic";
@@ -23,15 +24,19 @@ export default async function WaitingPage() {
   ]);
   if (lists.length === 0) {
     return (
-      <EmptyState
-        icon={<ListChecks />}
-        title="Aucun souhait en attente"
-        description="Les souhaits se saisissent dans l'onglet Formations de la fiche."
-      />
+      <>
+        <FormationsHeader />
+        <EmptyState
+          icon={<ListChecks />}
+          title="Aucun souhait en attente"
+          description="Les souhaits se saisissent dans l'onglet Formations de la fiche."
+        />
+      </>
     );
   }
   return (
     <>
+      <FormationsHeader />
       {lists.map((list) => {
         const sessions = upcoming
           .filter((s) => s.code === list.code && !s.cancelledAt)

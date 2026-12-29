@@ -5,29 +5,18 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { toParisDay } from "@/lib/dates";
 import { isoDay, shortDay } from "@/lib/todos";
-import { getDb } from "@/server/db";
-import type { Actor } from "@/server/policy/types";
-import { urgentTodos } from "@/server/services/todos";
+import type { TodoView } from "@/server/services/todos";
 
 /**
- * Home card « Mes tâches » (step 16): the actor's tasks late or due today,
- * five at most, and a link to « À faire ». A plain card: the screen's single
- * highlighted figure stays the dashboard's.
+ * Card « Mes tâches » of Aujourd'hui (step 16): the actor's tasks late or due
+ * today, the first ones, and a link to the whole list.
  */
-export async function MyTodosCard({ actor }: { actor: Actor }) {
-  const { count, items } = await urgentTodos(getDb(), actor, { limit: 5 });
+export function MyTodosCard({ items }: { items: TodoView[] }) {
   const today = isoDay(toParisDay());
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2" id="mes-taches">
-          Mes tâches
-        </CardTitle>
-        {count > 0 && (
-          <span className="text-small text-muted tabular-nums">
-            {count} en retard ou pour aujourd&apos;hui
-          </span>
-        )}
+        <CardTitle as="h2">Mes tâches</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         {items.length === 0 ? (
@@ -37,12 +26,9 @@ export async function MyTodosCard({ actor }: { actor: Actor }) {
             description="Tes tâches du jour s'afficheront ici."
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col divide-y divide-line">
             {items.map((t) => (
-              <li
-                key={t.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-inner bg-veil/60 px-4 py-1"
-              >
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2">
                 <Link
                   href={`/a-faire?tache=${t.id}`}
                   className="inline-flex min-h-11 items-center text-body font-semibold text-ink underline-offset-4 focus-ring hover:underline"

@@ -58,7 +58,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   return (
     <>
       <PageHeader
-        title="Candidats"
+        title="Parcours"
         subtitle="Suivi des candidats et de leur intégration."
         actions={
           <>

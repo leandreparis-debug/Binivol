@@ -18,8 +18,6 @@ import {
 import { requireActor } from "@/server/auth/actor";
 import { getDb } from "@/server/db";
 import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
-import { remindersNavItems } from "../rappels/navItems";
-import { RemindersNav } from "../rappels/RemindersNav";
 
 export const metadata: Metadata = { title: "Alertes" };
 export const dynamic = "force-dynamic";
@@ -48,13 +46,12 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
   return (
     <>
       <PageHeader
-        title="Alertes"
+        title="Aujourd'hui"
         subtitle="Contrôles calculés sur les données du moment : une alerte disparaît dès que la donnée est corrigée."
       />
-      <RemindersNav items={remindersNavItems(true)} />
-      <div className="mt-6 flex flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <form
               method="get"
               className="flex flex-wrap items-end gap-3"
@@ -146,7 +143,9 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
                             {ALERT_RULES[a.code].label} · {a.message}
                           </span>
                         </span>
-                        <StatusDot status={alertKey(a.priority)} />
+                        <span className="inline-flex min-h-11 items-center">
+                          <StatusDot status={alertKey(a.priority)} />
+                        </span>
                       </li>
                     ))}
                   </ul>

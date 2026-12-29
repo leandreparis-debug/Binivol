@@ -30,7 +30,7 @@ function signed(n: number): string {
 }
 
 /**
- * The DLUS overview (TOPAZE home page, step 16): operational strength (one
+ * The DLUS overview (TOPAZE, /chiffres, step 16): operational strength (one
  * highlighted figure: « Secouristes »), the latest enrolments, the arrivals.
  * Every figure opens the directory filtered on the people it counts.
  * Computer: figures on top, Arrivées 2/3 and Inscriptions 1/3; tablet: two
@@ -87,7 +87,7 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                 {ARRIVAL_PERIODS.map((p: ArrivalPeriod) => (
                   <Link
                     key={p}
-                    href={p === "12mois" ? "/" : `/?periode=${p}`}
+                    href={`/chiffres?periode=${p}`}
                     scroll={false}
                     aria-current={arrivals.period === p ? "true" : undefined}
                     className={filterClasses(arrivals.period === p)}
