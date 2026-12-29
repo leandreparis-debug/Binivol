@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { KeyRound, UserPlus } from "lucide-react";
 import type { Profile } from "@/generated/prisma/enums";
 import { Button } from "@/components/ui/Button";
@@ -14,7 +14,7 @@ import { formatDateTime } from "@/lib/dates";
 import { PROFILE_LABELS } from "@/lib/labels";
 import { USERNAME_HINT } from "@/lib/username";
 import type { ActionResult } from "@/server/actions/defineAction";
-import { ConfirmButton } from "../../a-faire/ConfirmButton";
+import { ConfirmButton, ConfirmDialog } from "../../a-faire/ConfirmButton";
 import {
   inviteAccountAction,
   issueAccessLinkAction,
@@ -158,17 +158,21 @@ function NewAccountForm() {
   const [issued, setIssued] = useState<{ link: IssuedLinkView; to: string } | null>(null);
   const legendId = useId();
   const helpId = useId();
-  const form = useRef<HTMLFormElement>(null);
-  const withTopaze = profiles.includes("TOPAZE");
-  const invite = (
-    <Button
-      type={withTopaze ? "button" : "submit"}
-      loading={pending}
-      leftIcon={<UserPlus className="size-4" />}
-    >
-      Inviter
-    </Button>
-  );
+  const [asking, setAsking] = useState(false);
+  const invite = () => {
+    setIssued(null);
+    run(async () => {
+      const result = await inviteAccountAction({ email, name, username, profiles });
+      if (result.ok) {
+        setIssued({ link: result.data.link, to: result.data.email });
+        setEmail("");
+        setName("");
+        setUsername("");
+        setProfiles([]);
+      }
+      return result;
+    }, `Compte ${email.trim().toLowerCase()} créé. Transmets-lui le lien d'invitation.`);
+  };
   return (
     <Card>
       <CardHeader>
@@ -176,22 +180,12 @@ function NewAccountForm() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form
-          ref={form}
           className="flex flex-col gap-4"
+          // Sent by the button or by Enter, once the browser has checked the fields.
           onSubmit={(event) => {
             event.preventDefault();
-            setIssued(null);
-            run(async () => {
-              const result = await inviteAccountAction({ email, name, username, profiles });
-              if (result.ok) {
-                setIssued({ link: result.data.link, to: result.data.email });
-                setEmail("");
-                setName("");
-                setUsername("");
-                setProfiles([]);
-              }
-              return result;
-            }, `Compte ${email.trim().toLowerCase()} créé. Transmets-lui le lien d'invitation.`);
+            if (profiles.includes("TOPAZE")) setAsking(true);
+            else invite();
           }}
         >
           <div className="grid gap-4 md:grid-cols-3">
@@ -239,20 +233,20 @@ function NewAccountForm() {
             <ProfileChoices name="new-profiles" value={profiles} onChange={setProfiles} />
           </fieldset>
           <div className="flex flex-wrap items-center gap-3">
-            {withTopaze ? (
-              <ConfirmButton
-                trigger={invite}
-                title="Inviter avec la fonction TOPAZE ?"
-                description="Cette personne pourra aussi ouvrir Binitenue, l'application des tenues."
-                confirmLabel="Inviter avec TOPAZE"
-                onConfirm={() => form.current?.requestSubmit()}
-              />
-            ) : (
-              invite
-            )}
+            <Button type="submit" loading={pending} leftIcon={<UserPlus className="size-4" />}>
+              Inviter
+            </Button>
             <FeedbackLine feedback={feedback} />
           </div>
         </form>
+        <ConfirmDialog
+          open={asking}
+          onOpenChange={setAsking}
+          title="Inviter avec la fonction TOPAZE ?"
+          description="Cette personne pourra aussi ouvrir Binitenue, l'application des tenues."
+          confirmLabel="Inviter avec TOPAZE"
+          onConfirm={invite}
+        />
         {issued && <IssuedLink link={issued.link} to={issued.to} />}
       </CardContent>
     </Card>
@@ -289,7 +283,17 @@ function AccountRow({
       Enregistrer les fonctions
     </Button>
   );
+  const [asking, setAsking] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const toggling = useRef(false);
+  // Disabled while the server answers, the button loses the focus: it gets it back.
+  useEffect(() => {
+    if (pending || !toggling.current) return;
+    toggling.current = false;
+    if (document.activeElement === document.body) toggle.current?.focus();
+  }, [pending]);
   const setActive = (active: boolean) => {
+    toggling.current = true;
     run(
       () => setAccountActiveAction({ userId: account.id, active }),
       active ? "Compte réactivé." : "Compte désactivé, ses sessions sont fermées.",
@@ -358,31 +362,29 @@ function AccountRow({
         ) : (
           saveButton
         )}
-        {account.active ? (
-          <ConfirmButton
-            trigger={
-              <Button variant="outline" loading={pending}>
-                Désactiver
-              </Button>
-            }
-            title={`Désactiver le compte de ${account.name} ?`}
-            description="Son accès est coupé tout de suite. Les tâches qu'on lui a confiées reviennent à leurs auteurs. Réactiver le compte ne les lui rendra pas."
-            confirmLabel="Désactiver le compte"
-            onConfirm={() => {
-              setActive(false);
-            }}
-          />
-        ) : (
-          <Button
-            variant="outline"
-            loading={pending}
-            onClick={() => {
-              setActive(true);
-            }}
-          >
-            Réactiver
-          </Button>
-        )}
+        {/* One button for both words: the focus stays on it when the account changes state. */}
+        <Button
+          ref={toggle}
+          variant="outline"
+          loading={pending}
+          aria-haspopup={account.active ? "dialog" : undefined}
+          onClick={() => {
+            if (account.active) setAsking(true);
+            else setActive(true);
+          }}
+        >
+          {account.active ? "Désactiver" : "Réactiver"}
+        </Button>
+        <ConfirmDialog
+          open={asking}
+          onOpenChange={setAsking}
+          title={`Désactiver le compte de ${account.name} ?`}
+          description="Son accès est coupé tout de suite. Les tâches qu'on lui a confiées reviennent à leurs auteurs. Réactiver le compte ne les lui rendra pas."
+          confirmLabel="Désactiver le compte"
+          onConfirm={() => {
+            setActive(false);
+          }}
+        />
         {account.active && (
           <Button
             variant="outline"

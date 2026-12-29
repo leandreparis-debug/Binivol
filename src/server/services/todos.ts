@@ -613,6 +613,11 @@ async function lockInOrder(
   }
 }
 
+/** The account being opened or closed: first level of `lockInOrder`, not shared. */
+async function lockChangingAccount(tx: Tx, userId: string) {
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
+}
+
 /** How many active accounts have the task in their list. */
 const holdersOf = (tx: Tx, todoId: string) =>
   tx.todoAssignee.count({ where: { todoId, removedAt: null, user: { active: true } } });
@@ -1319,6 +1324,7 @@ export async function runTodoDueReminders(db: DbOrTx, day: Date): Promise<number
  * nobody else sees, are back in its list. No notice: nothing new happened.
  */
 export async function returnTodosToAuthor(tx: Tx, audit: AuditRecorder, userId: string) {
+  await lockChangingAccount(tx, userId);
   const waiting = await tx.todo.findMany({
     where: { ownerId: userId, projectId: null, assignees: { none: { removedAt: null } } },
     orderBy: { createdAt: "asc" },
@@ -1352,8 +1358,8 @@ export async function releaseTodosOfUser(
   userId: string,
 ) {
   const now = new Date();
-  // Same order as `lockInOrder`. Her account first, not shared: from here on, nobody gives her a task.
-  await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
+  // From here on, nobody gives her a task.
+  await lockChangingAccount(tx, userId);
   const mine = { userId, removedAt: null };
   const projects = await tx.todoProjectMember.findMany({
     where: mine,
@@ -1427,8 +1433,13 @@ export async function todosForGdprExport(db: DbOrTx, actor: Actor, personId: str
   }));
 }
 
-/** GDPR purge: the person's tasks are kept, detached from her (`personId` null). */
+/**
+ * GDPR purge: the person's tasks are kept, detached from her (`personId` null).
+ * The purge has locked the person; her tasks follow, by id as everywhere.
+ */
 export async function detachTodosFromPerson(tx: Tx, personId: string): Promise<number> {
+  const linked = await tx.todo.findMany({ where: { personId }, select: { id: true } });
+  await lockInOrder(tx, { todos: linked.map((t) => t.id) });
   const { count } = await tx.todo.updateMany({ where: { personId }, data: { personId: null } });
   return count;
 }

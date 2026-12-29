@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountsManager, type AccountItem } from "../AccountsManager";
@@ -152,5 +152,47 @@ describe("/admin/comptes", () => {
     render(<AccountsManager accounts={[{ ...account, active: false }]} currentUserId="u0" />);
     await userEvent.click(within(row()).getByRole("button", { name: "Réactiver" }));
     expect(actions.setAccountActiveAction).toHaveBeenLastCalledWith({ userId: "u1", active: true });
+  });
+
+  it("with TOPAZE, Enter checks the fields first, then asks", async () => {
+    actions.inviteAccountAction.mockResolvedValue({ ok: false, error: "Refus fictif." });
+    const functions = screen.getByRole("group", { name: "Fonctions" });
+    await userEvent.click(within(functions).getByRole("checkbox", { name: /TOPAZE/ }));
+    await userEvent.type(screen.getByLabelText("Nom affiché"), "Sam Fictif{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Inviter" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const email = screen.getByLabelText(/Adresse e-mail/);
+    await userEvent.type(email, "sam@exemple.org{Enter}");
+    expect(screen.getByRole("dialog", { name: "Inviter avec la fonction TOPAZE ?" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(actions.inviteAccountAction).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(email).toHaveFocus();
+    });
+    await userEvent.keyboard("{Enter}");
+    await confirm("Inviter avec TOPAZE");
+    expect(actions.inviteAccountAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus on the button when the account changes state", async () => {
+    actions.setAccountActiveAction.mockResolvedValue({ ok: true, data: null });
+    cleanup();
+    const list = (active: boolean) => (
+      <AccountsManager accounts={[{ ...account, active }]} currentUserId="u0" />
+    );
+    const view = render(list(true));
+    await userEvent.click(within(row()).getByRole("button", { name: "Désactiver" }));
+    await confirm("Désactiver le compte");
+    await waitFor(() => {
+      expect(within(row()).getByRole("button", { name: "Désactiver" })).toHaveFocus();
+    });
+    view.rerender(list(false));
+    const back = within(row()).getByRole("button", { name: "Réactiver" });
+    expect(back).toHaveFocus();
+    await userEvent.click(back);
+    view.rerender(list(true));
+    expect(within(row()).getByRole("button", { name: "Désactiver" })).toHaveFocus();
   });
 });

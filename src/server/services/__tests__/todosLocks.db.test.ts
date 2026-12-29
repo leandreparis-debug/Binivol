@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Tx } from "@/server/db";
 import { DomainError } from "@/server/errors";
@@ -11,13 +11,14 @@ import {
   commentTodo,
   createProject,
   createTodo,
+  detachTodosFromPerson,
   removeProjectMember,
   reorderMyTodos,
   restoreTodo,
   setTodoCompleted,
   updateTodo,
 } from "@/server/services/todos";
-import { makeUser } from "@/test/db/factories";
+import { makePerson, makeUser } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 /** Two changes at the same moment: one waits for the other, then reads again. */
@@ -244,4 +245,59 @@ it("an account being deactivated is not added to a project", async () => {
     () => addProjectMember(db, author, { projectId, userId: lea.userId }),
   );
   expect(refusal).toBeInstanceOf(DomainError);
+});
+
+describe("the levels taken in the same order by everybody", () => {
+  /**
+   * `held` is locked first, then `change` starts and waits for it, then `next`
+   * is locked: a deadlock if `change` already holds it.
+   */
+  async function crossing(held: Lock, next: Lock, change: () => Promise<unknown>) {
+    let result: Promise<unknown> = Promise.resolve();
+    await db.$transaction(async (tx) => {
+      await held(tx);
+      result = change().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.waitFor(async () => {
+        expect(await isWaiting()).toBe(true);
+      });
+      await next(tx);
+    });
+    return result;
+  }
+  type Lock = (tx: Tx) => Promise<unknown>;
+  const lockTodo =
+    (id: string): Lock =>
+    (tx) =>
+      tx.$queryRaw`SELECT id FROM todos WHERE id = ${id} FOR UPDATE`;
+
+  it("an account reactivated: the account, then its tasks", async () => {
+    const { id: todoId } = await createTodo(db, lea, { title: "Tâche fictive" });
+    await setActive(db, author, { userId: lea.userId, active: false });
+    expect(await assignees(todoId)).toEqual([]);
+    const refusal = await crossing(
+      (tx) => tx.$queryRaw`SELECT id FROM users WHERE id = ${lea.userId} FOR SHARE`,
+      lockTodo(todoId),
+      () => setActive(db, author, { userId: lea.userId, active: true }),
+    );
+    expect(refusal).toBeNull();
+    expect(await assignees(todoId)).toEqual([lea.userId]);
+  });
+
+  it("a person purged: her tasks, by id", async () => {
+    const person = await makePerson(db);
+    // Written in the other order, so that the order of the table does not decide.
+    for (const id of ["zz-purge", "aa-purge"]) {
+      await db.todo.create({
+        data: { id, title: "Tâche fictive", ownerId: author.userId, personId: person.id },
+      });
+    }
+    const refusal = await crossing(lockTodo("aa-purge"), lockTodo("zz-purge"), () =>
+      db.$transaction((tx) => detachTodosFromPerson(tx, person.id)),
+    );
+    expect(refusal).toBeNull();
+    expect(await db.todo.count({ where: { personId: person.id } })).toBe(0);
+  });
 });
