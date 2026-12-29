@@ -30,6 +30,9 @@ import { changeStage } from "../services/candidacies";
 import { dossierSettings } from "../settings";
 import { checkSignaturePng, checkTypedSignature } from "../signature/png";
 import { newStorageKey, type StorageService } from "../storage";
+import { latestComplete, recordedAttestation, type FiledAttestation } from "./store";
+
+export type { FiledAttestation };
 
 /**
  * Electronic signature of a submitted dossier (step 8, docs/signature.md):
@@ -895,15 +898,6 @@ export async function signatureStatus(
 
 export type AttestationState = "none" | "pending" | "done";
 
-/** The latest complete dossier of a person, if any (id and completion date). */
-async function latestComplete(db: DbOrTx, personId: string) {
-  return db.dossierSubmission.findFirst({
-    where: { personId, status: "COMPLETE" },
-    orderBy: { completedAt: "desc" },
-    select: { id: true, completedAt: true },
-  });
-}
-
 /**
  * Is the aptitude certificate still waiting for the NIVOL? `pending` when the
  * person has a NIVOL and a complete dossier, but no certificate generated
@@ -923,6 +917,25 @@ export async function attestationState(db: DbOrTx, personId: string): Promise<At
   return Object.keys(hashes).some((k) => k.endsWith(`(NIVOL ${person.nivol ?? ""})`))
     ? "done"
     : "pending";
+}
+
+/**
+ * Is the attestation of the current NIVOL really filed? Its file is read back
+ * from the storage and its hash compared; null when anything is missing, or the
+ * storage is down. `eraseIfReady` checks the rows again under its locks.
+ */
+export async function attestationFiled(
+  db: DbOrTx,
+  storage: StorageService,
+  personId: string,
+): Promise<FiledAttestation | null> {
+  const person = await db.person.findUnique({ where: { id: personId }, select: { nivol: true } });
+  if (!person?.nivol) return null;
+  const recorded = await recordedAttestation(db, personId, person.nivol);
+  if (!recorded) return null;
+  const bytes = await storage.get(recorded.storageKey).catch(() => null);
+  if (!bytes || sha256(new Uint8Array(bytes)) !== recorded.sha256) return null;
+  return { documentId: recorded.documentId, sha256: recorded.sha256 };
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   migrateDossierData,
   modernizeDraft,
   normalizeSubmission,
+  parseIsoDay,
   submissionIssues,
   type DossierDraft,
   type DossierIssue,
@@ -13,6 +14,7 @@ import { formatPhone } from "@/lib/phone";
 import { withAudit, type Actor as AuditActor } from "../audit";
 import type { DbOrTx, Tx } from "../db";
 import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
+import { ADDRESS_FIELDS, BIRTH_FIELDS, type AddressAndBirth } from "../erasure";
 import { DomainError } from "../errors";
 import { authorize, can } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
@@ -891,4 +893,151 @@ export async function dossiersForGdprExport(db: DbOrTx, actor: Actor, personId: 
     data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context: "export RGPD" },
   });
   return rows;
+}
+
+// ---------------------------------------------------------------------------
+// Erasure of the address and birth once the NIVOL is added (ADR-084). These
+// functions decide nothing: `eraseIfReady` (sensitive.ts) is their only caller
+// for an erasure. The answers are read and changed as stored, whatever their
+// version: a section today's shape cannot read may still hold a birth.
+// ---------------------------------------------------------------------------
+
+/**
+ * Is a dossier of the person being typed, signed or countersigned? Sent,
+ * signed, or a draft while one of her links still works. Takes no lock: a
+ * signature under way holds its dossier and then needs the person's row.
+ */
+export async function dossierInProgress(tx: Tx, personId: string, now: Date): Promise<boolean> {
+  const rows = await tx.dossierSubmission.findMany({
+    where: { personId, status: { in: ["DRAFT", "SUBMITTED", "SIGNED"] } },
+    select: { status: true },
+  });
+  if (rows.some((r) => r.status !== "DRAFT")) return true;
+  if (rows.length === 0) return false;
+  const links = await tx.dossierLink.count({
+    where: { personId, revokedAt: null, usedAt: null, expiresAt: { gt: now } },
+  });
+  return links > 0;
+}
+
+/**
+ * Locks every dossier of the person, by id, and reads their birth dates. The
+ * caller holds the lock of the person: no dossier can be added meanwhile.
+ */
+export async function lockDossierBirths(tx: Tx, personId: string): Promise<Date[]> {
+  const rows = await tx.$queryRaw<{ birth: string | null }[]>`
+    SELECT data -> 'identity' ->> 'birthDate' AS birth FROM dossier_submissions
+    WHERE person_id = ${personId} ORDER BY id FOR UPDATE`;
+  return rows.flatMap((r) => parseIsoDay(r.birth ?? undefined) ?? []);
+}
+
+/**
+ * Removes the address and / or the birth (nine keys at most) from **every**
+ * dossier of a person, and nothing else: `updated_at` does not move, the latest
+ * dossier is found by it. Returns the number of dossiers changed.
+ */
+export async function eraseDossierAnswers(
+  tx: Tx,
+  personId: string,
+  what: { address: boolean; birth: boolean },
+): Promise<number> {
+  const contact = what.address ? [...ADDRESS_FIELDS] : [];
+  const identity = what.birth ? [...BIRTH_FIELDS] : [];
+  return tx.$executeRaw`
+    UPDATE dossier_submissions SET data = data
+      || CASE WHEN jsonb_typeof(data -> 'contact') = 'object'
+           THEN jsonb_build_object('contact', (data -> 'contact') - ${contact}::text[])
+           ELSE '{}'::jsonb END
+      || CASE WHEN jsonb_typeof(data -> 'identity') = 'object'
+           THEN jsonb_build_object('identity', (data -> 'identity') - ${identity}::text[])
+           ELSE '{}'::jsonb END
+    WHERE person_id = ${personId} AND (
+      (jsonb_typeof(data -> 'contact') = 'object' AND (data -> 'contact') ?| ${contact}::text[])
+      OR (jsonb_typeof(data -> 'identity') = 'object' AND (data -> 'identity') ?| ${identity}::text[])
+    )`;
+}
+
+/** The latest complete dossier of a person, if any (id and completion date). */
+export async function latestComplete(db: DbOrTx, personId: string) {
+  return db.dossierSubmission.findFirst({
+    where: { personId, status: "COMPLETE" },
+    orderBy: { completedAt: "desc" },
+    select: { id: true, completedAt: true },
+  });
+}
+
+/**
+ * Writes an address and a birth typed again into the latest complete dossier
+ * (an empty value is an absent key, as in a dossier just sent). `updated_at`
+ * does not move. Returns the dossier written, or null without one.
+ */
+export async function enterDossierAnswers(
+  tx: Tx,
+  personId: string,
+  input: AddressAndBirth,
+): Promise<string | null> {
+  const dossier = await latestComplete(tx, personId);
+  if (!dossier) return null;
+  const given = (fields: readonly (keyof AddressAndBirth)[]) =>
+    JSON.stringify(
+      Object.fromEntries(
+        fields.flatMap((f) => {
+          const value = input[f];
+          if (value === null || value === "") return [];
+          return [[f, value instanceof Date ? value.toISOString().slice(0, 10) : value]];
+        }),
+      ),
+    );
+  await tx.$executeRaw`
+    UPDATE dossier_submissions SET data = data
+      || jsonb_build_object(
+        'contact', COALESCE(data -> 'contact', '{}'::jsonb) - ${[...ADDRESS_FIELDS]}::text[]
+          || ${given(ADDRESS_FIELDS)}::jsonb,
+        'identity', COALESCE(data -> 'identity', '{}'::jsonb) - ${[...BIRTH_FIELDS]}::text[]
+          || ${given(BIRTH_FIELDS)}::jsonb)
+    WHERE id = ${dossier.id}`;
+  return dossier.id;
+}
+
+/** The attestation filed for the current NIVOL: which document, and its hash. */
+export interface FiledAttestation {
+  documentId: string;
+  sha256: string;
+}
+
+/**
+ * The active attestation (UL copy) of the latest complete dossier, when its
+ * hash is the one recorded for `nivol`; null otherwise. The file itself is read
+ * back by `attestationFiled` (signing.ts).
+ */
+export async function recordedAttestation(
+  db: DbOrTx,
+  personId: string,
+  nivol: string,
+): Promise<(FiledAttestation & { storageKey: string }) | null> {
+  const dossier = await latestComplete(db, personId);
+  if (!dossier) return null;
+  const signature = await db.signature.findFirst({
+    where: { submissionId: dossier.id, signerRole: "VOLUNTEER" },
+    select: { documentHashes: true },
+  });
+  const recorded = Object.entries((signature?.documentHashes ?? {}) as Record<string, unknown>)
+    .filter(([name]) => name.endsWith(`(NIVOL ${nivol})`))
+    .map(([, hash]) => hash);
+  const documents = await db.document.findMany({
+    where: {
+      personId,
+      submissionId: dossier.id,
+      kind: "APTITUDE",
+      copy: "UL",
+      archivedAt: null,
+      fileMissing: false,
+    },
+    orderBy: { version: "desc" },
+    select: { id: true, sha256: true, storageKey: true },
+  });
+  const found = documents.find((d) => recorded.includes(d.sha256));
+  return found
+    ? { documentId: found.id, sha256: found.sha256, storageKey: found.storageKey }
+    : null;
 }

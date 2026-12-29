@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { toParisDay } from "@/lib/dates";
+import { erasurePlan, type ErasureFacts } from "../erasure";
+
+const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const day = d("2027-01-02");
+const ADULT = d("1990-05-04");
+const MINOR = d("2010-05-04");
+
+/** Everything is there: the setting, the NIVOL, no application, the attestation filed. */
+const ready = (more: Partial<ErasureFacts> = {}): ErasureFacts => ({
+  enabled: true,
+  hasNivol: true,
+  openCandidacy: false,
+  dossierInProgress: false,
+  attestation: "FILED",
+  births: [ADULT],
+  ...more,
+});
+
+describe("erasurePlan: what goes", () => {
+  it("an adult loses address and birth", () => {
+    expect(erasurePlan(ready(), day)).toEqual({
+      address: true,
+      birth: true,
+      keepUntil: null,
+      waits: null,
+    });
+  });
+
+  it("a minor keeps her birth until 18, her address goes", () => {
+    expect(erasurePlan(ready({ births: [MINOR] }), day)).toEqual({
+      address: true,
+      birth: false,
+      keepUntil: d("2028-05-04"),
+      waits: null,
+    });
+  });
+
+  it("the day before 18, the day itself, two days late", () => {
+    const birthOn = (iso: string) => erasurePlan(ready({ births: [MINOR] }), d(iso)).birth;
+    expect(birthOn("2028-05-03")).toBe(false);
+    expect(birthOn("2028-05-04")).toBe(true);
+    expect(birthOn("2028-05-06")).toBe(true);
+  });
+
+  it("born on 29 February: 1 March when the year has no 29th", () => {
+    const facts = ready({ births: [d("2012-02-29")] });
+    expect(erasurePlan(facts, d("2030-02-28"))).toMatchObject({
+      birth: false,
+      keepUntil: d("2030-03-01"),
+    });
+    expect(erasurePlan(facts, d("2030-03-01"))).toMatchObject({ birth: true, keepUntil: null });
+  });
+
+  it("Paris midnight, not UTC", () => {
+    const facts = ready({ births: [d("2009-07-14")] });
+    // Summer: midnight in Paris is 22:00 UTC the day before.
+    expect(erasurePlan(facts, toParisDay(new Date("2027-07-13T21:59:59Z"))).birth).toBe(false);
+    expect(erasurePlan(facts, toParisDay(new Date("2027-07-13T22:00:00Z"))).birth).toBe(true);
+    // Winter: 23:00 UTC.
+    const winter = ready({ births: [d("2009-01-14")] });
+    expect(erasurePlan(winter, toParisDay(new Date("2027-01-13T22:59:59Z"))).birth).toBe(false);
+    expect(erasurePlan(winter, toParisDay(new Date("2027-01-13T23:00:00Z"))).birth).toBe(true);
+  });
+
+  it("one copy says minor: minor, whatever the order, until the latest 18th birthday", () => {
+    for (const births of [
+      [ADULT, MINOR],
+      [MINOR, ADULT],
+      [d("2009-06-01"), MINOR, ADULT],
+    ]) {
+      expect(erasurePlan(ready({ births }), day)).toMatchObject({
+        address: true,
+        birth: false,
+        keepUntil: d("2028-05-04"),
+      });
+    }
+  });
+
+  it("no date anywhere: address and place go", () => {
+    expect(erasurePlan(ready({ births: [] }), day)).toEqual({
+      address: true,
+      birth: true,
+      keepUntil: null,
+      waits: null,
+    });
+  });
+});
+
+describe("erasurePlan: each reason to wait", () => {
+  it.each([
+    ["OFF", { enabled: false }],
+    ["NO_NIVOL", { hasNivol: false }],
+    ["OPEN_CANDIDACY", { openCandidacy: true }],
+    ["DOSSIER_IN_PROGRESS", { dossierInProgress: true }],
+    ["ATTESTATION", { attestation: "PENDING" }],
+  ] as const)("%s: nothing goes", (waits, more) => {
+    expect(erasurePlan(ready(more), day)).toMatchObject({ address: false, birth: false, waits });
+  });
+
+  it("without a complete dossier there is nothing to file: ready", () => {
+    expect(erasurePlan(ready({ attestation: "NONE" }), day)).toMatchObject({
+      address: true,
+      birth: true,
+      waits: null,
+    });
+  });
+
+  it("OFF comes first, and a waiting minor still says until when", () => {
+    const all = ready({
+      enabled: false,
+      hasNivol: false,
+      openCandidacy: true,
+      attestation: "PENDING",
+      births: [MINOR],
+    });
+    expect(erasurePlan(all, day)).toEqual({
+      address: false,
+      birth: false,
+      keepUntil: d("2028-05-04"),
+      waits: "OFF",
+    });
+  });
+});
