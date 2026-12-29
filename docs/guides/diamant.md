@@ -15,9 +15,11 @@ demande un nouveau lien à un autre responsable.
 2. **Faire avancer** : ouvre la fiche (clique sur son nom), onglet Intégration, et change d'étape
    (rencontre, engagement confirmé…). Une relance est proposée ; en retard, elle apparaît en rouge.
 3. **Envoyer le dossier** : ouvre la fiche, onglet Intégration, « Créer un lien de dossier », puis
-   « Envoyer par e-mail ». Le candidat le remplit sur son téléphone et le signe depuis le même lien
-   (sans code).
-4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier.
+   « Copier le lien » et transmets-le (ou « Envoyer par e-mail », si le bouton est là). Le candidat
+   le remplit sur son téléphone et le signe depuis le même lien (sans code).
+4. **Contresigner** : quand le dossier est signé, « Contresigner ». Si la page dit qu'aucun
+   e-mail n'est parti, télécharge les documents (onglet Documents) et remets-les au bénévole. Copie
+   ensuite la fiche Gaia.
 5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son point à
    3 mois est planifié.
 6. **Points de suivi** : **Bénévoles**, onglet **Suivi**. Clique sur la personne, puis « Compléter

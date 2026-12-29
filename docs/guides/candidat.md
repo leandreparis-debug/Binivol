@@ -12,8 +12,8 @@
 5. **Signature** : il lit les documents officiels (dossier, charte, attestation) et signe **une seule
    fois pour les trois**, en traçant ou en tapant son nom. Avant 18 ans, son parent ou tuteur signe
    ensuite la charte, sur le même téléphone.
-6. **Contresignature** par l'unité locale : les documents signés partent par e-mail, avec le
-   règlement du bénévolat et le code de conduite.
+6. **Contresignature** par l'unité locale : elle lui remet les documents signés. Le règlement du
+   bénévolat et le code de conduite s'ouvrent depuis la page de signature.
 7. **Gaia** : un responsable crée son compte, puis saisit son NIVOL dans sa fiche.
 8. **Ses données** : la page « Confidentialité » (lien en bas du dossier) explique ce que l'UL en
    fait et comment exercer ses droits.

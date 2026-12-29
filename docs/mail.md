@@ -19,13 +19,16 @@ le nom de l'unité locale.
 - Chaque message devient une ligne `outbound_mails` : destinataire, objet, date, auteur, et le
   corps chiffré en AES-256-GCM (`sealed.ts`, clé dérivée d'`AUTH_SECRET`). Un lien de dossier
   n'est donc jamais stocké en clair, même dans ce journal.
-- Tout responsable lit ces messages dans le menu du compte, **Administration**, **E-mails envoyés**
+- Tout responsable lit ces messages dans le menu du compte, **Administration**, **E-mails**
   (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage. Chaque
   ouverture écrit une ligne dans `access_logs` (contexte `courriels:<n> messages`).
 - **Les liens personnels sont masqués** (« lien masqué ») : un lien de dossier, d'invitation ou de
   nouveau mot de passe porte un jeton, qui permettrait d'agir au nom de quelqu'un d'autre. Pour
   transmettre un lien, copie-le au moment où tu le crées. En mode démonstration
   (`AUTH_DEMO_LOGIN`), ils restent affichés et cliquables : les tests e2e s'en servent.
+- **Aucun écran ne dit « envoyé »** pour un message seulement consigné : pas de bouton « Envoyer par
+  e-mail » pour le lien du dossier, « E-mail non envoyé » pour les documents signés, et « Aucun
+  e-mail n'est parti » pour le récapitulatif Urgence.
 - Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et la ligne de l'administration disparaît.
 - Si `AUTH_SECRET` change, les messages déjà consignés ne se déchiffrent plus (« contenu
   illisible ») : c'est un outil de test, pas un historique.
@@ -57,7 +60,10 @@ Tous passent par `MailService` ; textes dans `src/server/mail/automatedTexts.ts`
 (tutoiement, **jamais l'âge**, pas de tiret cadratin, aucune donnée sensible). Chacun porte une
 clé de dédoublonnage (`automated_messages`) : jamais envoyé deux fois ; un échec est conservé
 (type, date, erreur générique) et visible dans `/admin/reglages`, et ne défait jamais ce qui a
-été enregistré avant.
+été enregistré avant. Un message seulement consigné (`log`) ou sans destinataire est noté `SKIPPED`,
+jamais `SENT`, et la tâche quotidienne ne le compte pas. Il n'est pas renvoyé au passage à `smtp` :
+personne ne reçoit de vieux messages. Les lignes `SENT` écrites avant le lot 10 avec `log` restent
+telles quelles, aucun écran ne les montre.
 
 | E-mail                       | Quand                                                                                                                                                                                | Destinataires                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |

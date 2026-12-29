@@ -60,36 +60,37 @@ une invitation par lien (ADR-070) ; le guide complet est dans `docs/auth.md`, le
 
 ## Commandes
 
-| Commande                 | Rôle                                                                              |
-| ------------------------ | --------------------------------------------------------------------------------- |
-| `pnpm dev`               | Serveur de développement                                                          |
-| `pnpm build`             | Build de production (sortie `standalone`)                                         |
-| `pnpm start`             | Serveur de production                                                             |
-| `pnpm lint`              | ESLint (config Next + typescript-eslint strict), zéro avertissement               |
-| `pnpm format`            | Prettier (écriture)                                                               |
-| `pnpm format:check`      | Prettier (vérification)                                                           |
-| `pnpm typecheck`         | `tsc --noEmit`                                                                    |
-| `pnpm test`              | Tests unitaires Vitest                                                            |
-| `pnpm test:watch`        | Vitest en mode interactif                                                         |
-| `pnpm test:db`           | Tests d'intégration sur une vraie base PostgreSQL (`TEST_DATABASE_URL`)           |
-| `pnpm test:e2e`          | Playwright sur le build de production (`pnpm build && pnpm start`)                |
-| `pnpm verify`            | `format:check` + `lint` + `typecheck` + `test` — **avant chaque commit**          |
-| `pnpm icons`             | Régénère `icon.svg` et `apple-icon.png` depuis le tracé du logo                   |
-| `pnpm db:migrate`        | `prisma migrate dev` : crée et applique une migration (développement)             |
-| `pnpm db:deploy`         | `prisma migrate deploy` : applique les migrations (test, production)              |
-| `pnpm db:fresh`          | **Local seulement** : supprime et recrée la base, migrations et seed démo         |
-| `pnpm db:reset`          | Alias de `db:fresh`                                                               |
-| `pnpm db:backup`         | Sauvegarde chiffrée (`pg_dump`, AES-256-GCM), voir `docs/sauvegarde.md`           |
-| `pnpm db:restore`        | **Local seulement** : restaure une sauvegarde chiffrée (`<fichier>`)              |
-| `pnpm db:seed:base`      | Référentiel, paramètres, règles de rappel : **seul seed de production**           |
-| `pnpm db:seed:demo`      | Seed de base + comptes démo et 62 personnes fictives (refuse de vraies données)   |
-| `pnpm db:seed`           | Alias de `db:seed:demo`                                                           |
-| `pnpm import:classeur`   | Import de l'ancien classeur (`<fichier.xlsx> [--dry-run]`), voir `docs/import.md` |
-| `pnpm fixtures:classeur` | Régénère les classeurs fictifs de `tests/fixtures/`                               |
-| `pnpm db:studio`         | Prisma Studio, pour parcourir les tables                                          |
-| `pnpm admin:grant`       | Crée ou modifie un compte responsable (`<email> [FONCTION...]`)                   |
-| `pnpm admin:revoke`      | Désactive un compte responsable (`<email>`)                                       |
-| `pnpm docs:permissions`  | Régénère `docs/permissions.md` depuis la matrice des droits                       |
+| Commande                  | Rôle                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                | Serveur de développement                                                                                |
+| `pnpm build`              | Build de production (sortie `standalone`)                                                               |
+| `pnpm start`              | Serveur de production                                                                                   |
+| `pnpm lint`               | ESLint (config Next + typescript-eslint strict), zéro avertissement                                     |
+| `pnpm format`             | Prettier (écriture)                                                                                     |
+| `pnpm format:check`       | Prettier (vérification)                                                                                 |
+| `pnpm typecheck`          | `tsc --noEmit`                                                                                          |
+| `pnpm test`               | Tests unitaires Vitest                                                                                  |
+| `pnpm test:watch`         | Vitest en mode interactif                                                                               |
+| `pnpm test:db`            | Tests d'intégration sur une vraie base PostgreSQL (`TEST_DATABASE_URL`)                                 |
+| `pnpm test:e2e`           | Playwright sur le build de production (`pnpm build && pnpm start`)                                      |
+| `pnpm verify`             | `format:check` + `lint` + `typecheck` + `test` — **avant chaque commit**                                |
+| `pnpm icons`              | Régénère `icon.svg` et `apple-icon.png` depuis le tracé du logo                                         |
+| `pnpm db:migrate`         | `prisma migrate dev` : crée et applique une migration (développement)                                   |
+| `pnpm db:deploy`          | `prisma migrate deploy` : applique les migrations (test, production)                                    |
+| `pnpm db:fresh`           | **Local seulement** : supprime et recrée la base, migrations et seed démo                               |
+| `pnpm db:reset`           | Alias de `db:fresh`                                                                                     |
+| `pnpm db:backup`          | Sauvegarde chiffrée (`pg_dump`, AES-256-GCM), voir `docs/sauvegarde.md`                                 |
+| `pnpm db:restore`         | **Local seulement** : restaure une sauvegarde chiffrée (`<fichier>`)                                    |
+| `pnpm db:seed:base`       | Référentiel, paramètres, règles de rappel : **seul seed de production**                                 |
+| `pnpm db:seed:demo`       | Seed de base + comptes démo et 62 personnes fictives (refuse de vraies données)                         |
+| `pnpm db:seed`            | Alias de `db:seed:demo`                                                                                 |
+| `pnpm import:classeur`    | Import de l'ancien classeur (`<fichier.xlsx> [--dry-run]`), voir `docs/import.md`                       |
+| `pnpm fixtures:classeur`  | Régénère les classeurs fictifs de `tests/fixtures/`                                                     |
+| `pnpm db:studio`          | Prisma Studio, pour parcourir les tables                                                                |
+| `pnpm admin:grant`        | Crée ou modifie un compte responsable (`<email> [FONCTION...]`)                                         |
+| `pnpm dossier:mail-dates` | Compte (`--write` : vide) les dates d'envoi des e-mails seulement consignés (`docs/mise-en-service.md`) |
+| `pnpm admin:revoke`       | Désactive un compte responsable (`<email>`)                                                             |
+| `pnpm docs:permissions`   | Régénère `docs/permissions.md` depuis la matrice des droits                                             |
 
 Avant le premier `pnpm test:e2e` en local : `pnpm exec playwright install chromium`.
 
@@ -120,7 +121,7 @@ un cookie de 2 h), DIAMANT le relit puis reporte les champs choisis dans la fich
 `docs/dossier.md`. Il signe ensuite les trois documents officiels (tracé ou nom saisi, depuis le
 lien du dossier, sans code), un responsable contresigne la charte, et Binivole remplit, aplatit, range et envoie
 les PDF, avec une preuve de signature : `docs/signature.md`. Les e-mails passent par `MailService` : pilote `log` par défaut (rien ne part,
-les messages chiffrés se lisent dans **Administration**, **E-mails envoyés**), `smtp` pour un envoi réel
+les messages chiffrés se lisent dans **Administration**, **E-mails**), `smtp` pour un envoi réel
 (`docs/mail.md`).
 
 ## Base de données

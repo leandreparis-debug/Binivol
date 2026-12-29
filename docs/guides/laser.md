@@ -14,8 +14,8 @@ demande un nouveau lien à un autre responsable.
 - **Qui est TCAU** : **Bénévoles**, onglet **Trouver**, compétence TCAU. Ou l'onglet
   **Compétences**, catégorie « Tronc commun ».
 - **Nominations** (CI, CI SDIS) : ouvre la fiche, onglet Fonctions, « Nommer ».
-- **Prévenance** : chaque session TCAU validée ou inscrite envoie un e-mail aux destinataires du
-  pôle Urgence. Ils se règlent dans **Administration**, « Alertes, rappels et e-mails ».
+- **Prévenance** : quand l'envoi des e-mails est activé, chaque session TCAU validée ou
+  inscrite envoie un e-mail aux destinataires du pôle Urgence. Ils se règlent dans **Administration**, « Alertes, rappels et e-mails ».
 - **Expirations** : **Chiffres**, partie LASER, montre les 5 premières des formations que LASER suit et qui expirent
   bientôt (60 jours par défaut, réglable). « Tout voir » ouvre toutes les formations qui expirent
   bientôt chez les personnes que LASER suit.

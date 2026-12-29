@@ -8,7 +8,8 @@ ne sont pas traitées ici.
 
 1. **Lien.** Depuis l'onglet Intégration de la fiche (bloc « Dossier »), DIAMANT crée un lien
    (7 jours par défaut, paramètre `DOSSIER_LINK_DAYS`, de 1 à 30). Le lien s'affiche **une
-   seule fois** : « Copier le lien » ou « Envoyer par e-mail » (`MailService`, `docs/mail.md`).
+   seule fois** : « Copier le lien », ou « Envoyer par e-mail » avec `MAIL_DRIVER=smtp` seulement
+   (`docs/mail.md`). Avec `log`, rien ne part : le lien se copie et se transmet.
    Une candidature à l'étape « Engagement confirmé » passe à « Dossier » par la machine
    (`changeStage`, `CandidacyEvent` dans la même transaction).
 2. **Saisie.** Le candidat ouvre le lien et remplit les étapes. Chaque modification est

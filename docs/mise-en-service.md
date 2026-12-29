@@ -334,6 +334,28 @@ compté les brouillons et les liens actifs**.
 3. **Mettre en ligne.** La migration `20261230110000_undeclared_levels` ajoute deux colonnes avec
    une valeur par défaut. Elle ne réécrit aucune ligne et ne convertit aucun brouillon.
 4. **Vérifier** : recompter, puis ouvrir un dossier d'essai avec un candidat fictif.
+5. **Corriger les fausses dates d'envoi** (Léandre), avec l'accord du DLUS et après la sauvegarde du
+   point 2. Avant ce lot, un dossier contresigné affichait « E-mail envoyé » alors que l'e-mail était
+   seulement consigné. La commande se lance dans le service `migrate`. Sans option, elle **n'écrit
+   rien** et ne donne que des nombres :
+
+   ```bash
+   docker compose run --rm migrate pnpm dossier:mail-dates
+   ```
+
+   Lis les nombres, puis relance avec `--write` pour vider les dates :
+
+   ```bash
+   docker compose run --rm migrate pnpm dossier:mail-dates --write
+   ```
+
+   - Elle vide une date seulement si la base prouve qu'aucun e-mail du dossier n'est parti : autant
+     d'e-mails consignés, avec les mêmes fichiers signés (noms et tailles), que d'envois demandés.
+     « Sans preuve » : elle ne touche pas au dossier, qui affiche toujours « E-mail envoyé ».
+   - Chaque date vidée est écrite dans le journal (auteur « CLI »), sans nom. La relancer ne change
+     plus rien.
+   - Ces dossiers affichent ensuite « E-mail non envoyé ». Tant que les e-mails ne partent pas,
+     remets les documents à la main. Une fois l'envoi activé, « Renvoyer l'e-mail » est proposé.
 
 À savoir :
 

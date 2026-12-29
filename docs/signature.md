@@ -3,7 +3,8 @@
 Après l'envoi du dossier en ligne (`docs/dossier.md`), le candidat signe les trois documents
 officiels depuis son téléphone ; pour un mineur, son représentant légal signe aussi ; un
 responsable contresigne la charte pour la Croix-Rouge française. Binivole remplit les PDF,
-les aplatit, les range et les envoie. **Aucun service de signature externe** n'est utilisé.
+les aplatit et les range, puis les envoie si les e-mails partent (`docs/mail.md`). **Aucun service de
+signature externe** n'est utilisé.
 
 ## Parcours
 
@@ -31,14 +32,24 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
    2. rangement dans le stockage (copie UL) ;
    3. en **une transaction** : preuve, `Document`, signature du représentant, dossier
       `COMPLETE`, candidature `FILE` → `GAIA` (machine de passage) ;
-   4. e-mail au bénévole (et au représentant légal pour un mineur) : les 3 PDF, le règlement
-      du bénévolat et le code de conduite.
+   4. avec `MAIL_DRIVER=smtp`, e-mail au bénévole (et au représentant légal pour un mineur) : les
+      3 PDF, le règlement du bénévolat et le code de conduite. Avec `log`, rien ne part : le
+      responsable télécharge les documents et les remet au bénévole.
 
    Une contresignature en cours est « réservée » (`countersignStartedAt`) : un second
    responsable qui contresigne en même temps est refusé. **Stockage indisponible** : la réserve
    est levée, rien n'est marqué signé côté UL, les fichiers déjà écrits sont effacés, le message
    est clair. **E-mail en échec** : les documents sont rangés, le bloc affiche « E-mail en échec »
-   et le bouton « Renvoyer l'e-mail », qui renvoie la copie UL stockée (jamais régénérée).
+   et l'erreur.
+
+**L'e-mail des documents** : `finalMailSentAt` n'est rempli que si l'e-mail est vraiment parti. Sinon,
+le bloc affiche « E-mail non envoyé ». Avec `smtp`, « Renvoyer l'e-mail » est proposé pour **tout
+dossier complet**, y compris ceux complétés avant : il envoie la copie UL stockée (jamais régénérée).
+
+**Règlement du bénévolat et code de conduite** : les deux adresses d'aperçu les servent tels quels
+(`apercu/reglement` et `apercu/conduite`), avec les mêmes contrôles d'accès que les trois documents.
+Le candidat les ouvre encore une fois le dossier signé, tant que son cookie est valable ; les trois
+documents de son dossier, non.
 
 Le **mode sur place** (`/benevoles/[ref]/dossier/sur-place`) propose le même parcours sur
 l'appareil du responsable ; à l'étape « Vérification », la case « J'ai vérifié l'identité de
@@ -53,8 +64,8 @@ la personne », au nom du responsable connecté, est obligatoire.
 | `SESSION`      | représentant de la CRF | sa session (compte Binivole ouvert sur invitation)                    |
 | `OTP_EMAIL`    | bénévole, représentant | **ancienne méthode** : code à 6 chiffres reçu par e-mail (historique) |
 
-**Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat, échangé contre le cookie
-du dossier (`docs/dossier.md`) ; il ne rouvre plus que les écrans de signature après l'envoi,
+**Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat ou transmis par le
+responsable, échangé contre le cookie du dossier (`docs/dossier.md`) ; il ne rouvre plus que les écrans de signature après l'envoi,
 et il est marqué utilisé quand toutes les signatures sont réunies. Avant l'ADR-072, un code à
 6 chiffres envoyé par e-mail était demandé en plus ; les signatures faites ainsi gardent leur
 méthode `OTP_EMAIL` et leur ligne `otp_challenges` (empreinte du code seulement).
