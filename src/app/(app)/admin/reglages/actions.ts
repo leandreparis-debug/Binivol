@@ -6,7 +6,7 @@ import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { saveAutomationSettings, updateReminderRule } from "@/server/services/automationAdmin";
 
-/* /admin/reglages (step 12): TOPAZE only. */
+/* /admin/reglages (step 12): `setting.manage` and `reminderRule.manage`. */
 
 export const saveSettingsAction = defineAction({
   action: "setting.manage",

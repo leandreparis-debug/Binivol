@@ -65,8 +65,17 @@ change aucune table. Elle désactive les comptes actifs sans profil : ils ne pou
 connecter, ils auraient reçu tous les droits. Le script de déploiement l'applique pendant que
 l'ancienne version sert encore. Elle ne passe qu'une fois.
 
-Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres, aucun nom. Ouvre la
-session `psql` par `SET default_transaction_read_only = on;` pour ne rien pouvoir modifier.
+Les requêtes ci-dessous ne sortent que des nombres, aucun nom. Elles sont en **lecture seule**, sauf une,
+au point 6, qui le dit. Sur le serveur, ouvre `psql` ainsi. Aucun mot de passe n'est demandé, et la
+session refuse toute écriture, sauf dans la commande du point 6 qui la demande (`BEGIN READ WRITE`) :
+
+```bash
+cd /opt/apps/binivol
+docker compose exec -e PGOPTIONS='-c default_transaction_read_only=on' db \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+`\q` ferme la session.
 
 ### Avant
 
@@ -143,16 +152,67 @@ session `psql` par `SET default_transaction_read_only = on;` pour ne rien pouvoi
    d'origine de ces deux règles (DIAMANT) : regarde dans « Alertes, rappels et e-mails » s'ils ont
    été changés.
 
+6. **Tâches ouvertes dans aucune liste** (Léandre). Une tâche sans projet que plus aucun compte actif
+   n'a dans sa liste n'apparaît nulle part, même chez son auteur.
+
+   ```sql
+   SELECT count(*) FILTER (WHERE u.active) AS auteur_actif,
+          count(*) FILTER (WHERE NOT u.active) AS auteur_desactive
+   FROM todos t
+   JOIN users u ON u.id = t.owner_id
+   WHERE t.project_id IS NULL AND t.completed_at IS NULL AND t.archived_at IS NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM todo_assignees a JOIN users x ON x.id = a.user_id
+       WHERE a.todo_id = t.id AND a.removed_at IS NULL AND x.active);
+   ```
+
+   - `auteur_desactive` : rien à faire. Elles reviennent dans la liste de l'auteur si son compte est
+     réactivé après le passage.
+   - `auteur_actif` : à rendre à leurs auteurs. **Cette commande écrit**, une fois la sauvegarde du
+     point 2 faite. Elle remet chaque tâche en haut de la liste de son auteur et laisse une trace dans
+     « Journaux », avec l'auteur « Mise à jour ». Ne désactive pas un compte pour le réactiver
+     ensuite : ses autres tâches partiraient.
+
+   ```sql
+   BEGIN READ WRITE;
+   WITH perdues AS (
+     SELECT t.id, t.owner_id,
+            row_number() OVER (PARTITION BY t.owner_id ORDER BY t.created_at, t.id) AS rang
+     FROM todos t
+     JOIN users u ON u.id = t.owner_id AND u.active
+     WHERE t.project_id IS NULL AND t.completed_at IS NULL AND t.archived_at IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM todo_assignees a JOIN users x ON x.id = a.user_id
+         WHERE a.todo_id = t.id AND a.removed_at IS NULL AND x.active)
+   ),
+   rendues AS (
+     INSERT INTO todo_assignees (id, todo_id, user_id, position)
+     SELECT gen_random_uuid()::text, p.id, p.owner_id,
+            COALESCE((SELECT min(a.position) FROM todo_assignees a
+                      WHERE a.user_id = p.owner_id AND a.removed_at IS NULL), 1) - p.rang
+     FROM perdues p
+     RETURNING id, todo_id, user_id, position
+   )
+   INSERT INTO audit_logs (id, actor_label, action, entity, entity_id, new_value)
+   SELECT gen_random_uuid()::text, 'Mise à jour', 'CREATE', 'TodoAssignee', r.id,
+          jsonb_build_object('todoId', r.todo_id, 'userId', r.user_id, 'position', r.position)
+   FROM rendues r;
+   COMMIT;
+   ```
+
+   `INSERT 0 n` donne le nombre de tâches rendues. Refais ensuite le compte : `auteur_actif` doit être
+   à 0.
+
 ### Juste après le démarrage
 
-6. **Recompte les comptes actifs sans profil** (requête du point 3), tout de suite, avant
+7. **Recompte les comptes actifs sans profil** (requête du point 3), tout de suite, avant
    que quelqu'un n'invite un compte sans fonction. Le résultat attendu est **0**. S'il ne l'est pas, un compte a été créé ou vidé
    de ses profils entre la migration et le démarrage : il a déjà tous les droits. Regarde-le dans
    **Comptes** et désactive-le s'il ne doit pas entrer.
-7. **Comptes désactivés par la migration** (DLUS). Ils sont dans **Comptes**, et dans « Journaux »
+8. **Comptes désactivés par la migration** (DLUS). Ils sont dans **Comptes**, et dans « Journaux »
    avec l'auteur « Mise à jour ». « Réactiver » donne tous les droits : ne le fais que pour une
    personne qui doit tout voir.
-8. **Prévenir les responsables** (DLUS). Ils voient tout, chaque lecture sensible est journalisée, et
+9. **Prévenir les responsables** (DLUS). Ils voient tout, chaque lecture sensible est journalisée, et
    leurs tâches confiées ou de projet, anciennes comprises, sont visibles de tous.
 
 À savoir :
@@ -161,9 +221,25 @@ session `psql` par `SET default_transaction_read_only = on;` pour ne rien pouvoi
   changer. Les anciens droits par profil s'appliquent de nouveau. Restent en place : les comptes
   désactivés par la migration (à réactiver à la main, avec un profil), les notifications déjà
   envoyées, et tout ce que les responsables ont modifié avec leurs nouveaux droits.
+- **Avant un retour en arrière**, dans **Comptes** :
+  - vérifie qu'au moins un compte actif, avec un mot de passe, a la fonction **TOPAZE**. L'ancienne
+    version ne laisse que lui ouvrir Comptes, et plus rien n'empêche de retirer le dernier ;
+  - relis les fonctions cochées depuis le passage : **chacune redevient un droit**. Décoche celles qui
+    ne servaient qu'à répartir les alertes.
+
+  S'il ne reste aucun TOPAZE, même après le retour en arrière, cette commande de secours en rétablit un.
+  Elle donne **exactement** les fonctions écrites : ajoute à la suite celles que le compte doit garder.
+  Sur le serveur, `pnpm` se lance dans le service `migrate` (`docs/auth.md`, « Premier compte, et
+  secours ») :
+
+  ```bash
+  pnpm admin:grant <email> TOPAZE
+  ```
+
 - **Comptes sans fonction et retour en arrière** : l'ancienne version refuse leur connexion. Ils
   restent pourtant actifs.
 - **Redéployer après un retour en arrière** : la migration **ne repasse pas**. Refais la requête du
   point 3 **avant** ce déploiement. Chaque compte compté retrouvera tous les droits au démarrage :
   désactive ceux qui ne doivent pas entrer.
-- **Binitenue** ne change pas : la fonction TOPAZE y ouvre encore l'accès.
+- **Binitenue** ne change pas : la fonction TOPAZE y ouvre encore l'accès. Chacun peut maintenant donner
+  ou retirer cette fonction : l'application demande une confirmation.

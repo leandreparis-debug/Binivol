@@ -25,7 +25,7 @@ import { STALE_MESSAGE } from "./candidacies";
  * Gaia assistant (step 9, docs/integration.md). Binivol never calls Gaia: it
  * lays out the values to type in Gaia's creation screen, keeps a dated
  * checklist, then the closure (`finalizeCandidacy`) records the NIVOL and the
- * CRF e-mail. TOPAZE may undo a closure made by mistake within 7 days.
+ * CRF e-mail. A closure made by mistake can be undone within 7 days.
  */
 
 const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name });
@@ -46,7 +46,7 @@ export interface GaiaBlockView {
   stage: CandidacyStage;
   closedAt: Date | null;
   checklist: GaiaChecklistView[];
-  /** TOPAZE, within 7 days of the closure. */
+  /** Within 7 days of the closure. */
   canUndo: boolean;
   /** The aptitude certificate still waiting for the NIVOL (« Compléter l'attestation »). */
   attestation: AttestationState;
@@ -190,7 +190,7 @@ export async function setGaiaChecklistItem(
 }
 
 /**
- * Undo of a closure made by mistake (TOPAZE, `candidacy.finalize.undo`,
+ * Undo of a closure made by mistake (`candidacy.finalize.undo`,
  * within 7 days, reason required), in one transaction: NIVOL and CRF e-mail
  * removed from the page, status CANDIDATE, candidacy reopened at « Création
  * Gaia » with its event, the 3-month follow-up cancelled, the certificate
