@@ -26,6 +26,19 @@ export const RELOAD_REFUSALS = {
   CANCELLED: "Cette mission est annulée.",
 } as const;
 
+/** The filters by type: the `?type=` of the address and the label. « Tout » comes first. */
+export const MISSION_TYPE_FILTERS: {
+  type: MissionType | null;
+  param: string | null;
+  label: string;
+}[] = [
+  { type: null, param: null, label: "Tout" },
+  { type: "POSTE", param: "poste", label: "Postes" },
+  { type: "RESEAU", param: "reseau", label: "Réseaux" },
+  { type: "URGENCE", param: "urgence", label: "Urgences" },
+  { type: "AUTRE", param: "autre", label: "Autres" },
+];
+
 // ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------

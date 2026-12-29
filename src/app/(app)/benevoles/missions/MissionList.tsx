@@ -7,21 +7,13 @@ import type { MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import { formatDayWithWeekday } from "@/lib/dates";
 import { MISSION_TYPE_LABELS } from "@/lib/labels";
-import { formatMissionStart } from "@/lib/missions";
+import { formatMissionStart, MISSION_TYPE_FILTERS } from "@/lib/missions";
 import type { MissionRow } from "@/server/services/missions";
 
 const PATH = "/benevoles/missions";
 /** Past missions shown at first, and added by each « Voir plus ». */
 const PAST_STEP = 50;
 const PAST_MAX = 5000;
-
-const FILTERS: { type: MissionType | null; param: string | null; label: string }[] = [
-  { type: null, param: null, label: "Tout" },
-  { type: "POSTE", param: "poste", label: "Postes" },
-  { type: "RESEAU", param: "reseau", label: "Réseaux" },
-  { type: "URGENCE", param: "urgence", label: "Urgences" },
-  { type: "AUTRE", param: "autre", label: "Autres" },
-];
 
 const TYPE_MARKS: Record<MissionType, { Icon: LucideIcon; tone: string }> = {
   POSTE: { Icon: Heart, tone: "bg-band" },
@@ -39,14 +31,14 @@ export function parseListQuery(raw: Record<string, string | string[] | undefined
   const param = first(raw.type);
   const past = Number(first(raw.passees));
   return {
-    type: FILTERS.find((f) => f.param === param)?.type ?? null,
+    type: MISSION_TYPE_FILTERS.find((f) => f.param === param)?.type ?? null,
     pastLimit: Number.isInteger(past) ? Math.min(Math.max(past, PAST_STEP), PAST_MAX) : PAST_STEP,
   };
 }
 
 function listHref(type: MissionType | null, pastLimit?: number): string {
   const query = new URLSearchParams();
-  const param = FILTERS.find((f) => f.type === type)?.param;
+  const param = MISSION_TYPE_FILTERS.find((f) => f.type === type)?.param;
   if (param) query.set("type", param);
   if (pastLimit) query.set("passees", String(pastLimit));
   return query.size > 0 ? `${PATH}?${query.toString()}` : PATH;
@@ -169,7 +161,7 @@ export function MissionList({
   return (
     <div className="flex flex-col gap-6">
       <nav aria-label="Type de mission" className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
+        {MISSION_TYPE_FILTERS.map((f) => (
           <Link
             key={f.label}
             href={listHref(f.type)}

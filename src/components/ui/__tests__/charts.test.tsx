@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BarChart } from "@/components/ui/BarChart";
 import { HatchedBarChart } from "@/components/ui/HatchedBarChart";
 import { DeadlineBar } from "@/components/person/DeadlineBar";
 import { DotMatrix } from "@/components/ui/DotMatrix";
 import { FlowChart } from "@/components/ui/FlowChart";
+import { MonthChart, type MonthChartProps } from "@/components/ui/MonthChart";
 
 describe("charts: every mark is visible on white (ink fill, ink stripes or ink outline)", () => {
   it("DotMatrix outlines the pale dots in ink", () => {
@@ -71,5 +72,106 @@ describe("charts: every mark is visible on white (ink fill, ink stripes or ink o
     );
     expect(screen.getByText("S")).toHaveClass("sm:hidden");
     expect(screen.getByText("sept.")).toHaveClass("max-sm:hidden");
+  });
+});
+
+describe("MonthChart", () => {
+  const TYPES = ["Postes", "Réseaux", "Urgences", "Autres"];
+  const months = [
+    { label: "sept. 2026", values: [2, 1, 1, 0], href: "/liste?mois=2026-09" },
+    { label: "oct. 2026", values: [0, 0, 0, 0] },
+    { label: "nov. 2026", values: [1, 0, 0, 1], current: true, href: "/liste?mois=2026-11" },
+  ];
+  const chart = (over: Partial<MonthChartProps> = {}) =>
+    render(
+      <MonthChart
+        title="Missions par mois"
+        months={months}
+        series={TYPES}
+        unit={["mission", "missions"]}
+        {...over}
+      />,
+    );
+  const rows = () =>
+    within(screen.getByRole("table", { hidden: true }))
+      .getAllByRole("row", { hidden: true })
+      .map((r) => [...r.children].map((c) => c.textContent));
+
+  it("each series has its own pattern and its name in the legend", () => {
+    const { container } = chart();
+    const legend = [...container.querySelectorAll("[data-legend]")];
+    expect(legend.map((l) => l.textContent)).toEqual(TYPES);
+    const patternOf = (el: Element | null) => el?.getAttribute("data-pattern");
+    const patterns = legend.map((l) => patternOf(l.querySelector("[data-pattern]")));
+    expect(new Set(patterns).size).toBe(4);
+    // Stacked bottom to top in the order of the series, the empty one left out.
+    const [september] = container.querySelectorAll("[data-month]");
+    const marks = [...(september?.querySelectorAll("[data-pattern]") ?? [])];
+    expect(marks.map(patternOf)).toEqual(patterns.slice(0, 3));
+    expect(marks[0]?.parentElement).toHaveClass("flex-col-reverse");
+    // Every mark carries ink: a fill, stripes or an outline.
+    for (const mark of container.querySelectorAll("[data-pattern]")) {
+      expect(mark.className).toMatch(/\b(bg-ink|bg-hatch-ink|border-ink)\b/);
+    }
+  });
+
+  it("the table holds every value and the total", () => {
+    chart();
+    expect(rows()).toEqual([
+      ["Mois", "Total", ...TYPES],
+      ["sept. 2026", "4 missions, sept. 2026", "2", "1", "1", "0"],
+      ["oct. 2026", "0", "0", "0", "0", "0"],
+      ["nov. 2026 (en cours)", "2 missions, nov. 2026", "1", "0", "0", "1"],
+      ["Période", "6", "3", "1", "1", "1"],
+    ]);
+    screen.getByText("Voir les données").closest("details")?.setAttribute("open", "");
+    const link = screen.getByRole("link", { name: "4 missions, sept. 2026" });
+    expect(link).toHaveAttribute("href", "/liste?mois=2026-09");
+    expect(link).toHaveClass("min-h-11", "min-w-11");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("sums the chart up in one sentence, the bars hidden from screen readers", () => {
+    const { container } = chart();
+    expect(screen.getByRole("figure")).toHaveTextContent(
+      "6 missions sur la période. Mois le plus haut : sept. 2026, 4 missions. Mois en cours : nov. 2026, 2 missions.",
+    );
+    const bars = container.querySelectorAll("[data-month]");
+    expect(bars).toHaveLength(3);
+    for (const bar of bars) {
+      expect(bar.closest("[aria-hidden]")).not.toBeNull();
+      expect(bar.querySelector("a")).toBeNull();
+    }
+    expect([...bars].map((b) => b.textContent)).toEqual(["4", "0", "2"]);
+  });
+
+  it("an empty period says so: Rien à montrer sur cette période.", () => {
+    const nothing = [{ label: "oct. 2026", values: [0, 0, 0, 0] }];
+    for (const none of [[], nothing]) {
+      const { unmount } = chart({ months: none });
+      expect(screen.getByRole("heading", { name: "Missions par mois" })).toBeInTheDocument();
+      expect(screen.getByText("Rien à montrer sur cette période.")).toBeInTheDocument();
+      expect(screen.queryByRole("table", { hidden: true })).toBeNull();
+      unmount();
+    }
+  });
+
+  it("one series shows no legend", () => {
+    const { container } = chart({
+      series: ["Heures"],
+      unit: ["heure", "heures"],
+      months: [{ label: "nov. 2026", values: [1234.52] }],
+    });
+    expect(container.querySelector("[data-legend]")).toBeNull();
+    expect(rows()[0]).toEqual(["Mois", "Heures"]);
+    expect(rows()[1]?.[1]).toBe((1234.5).toLocaleString("fr-FR"));
+  });
+
+  it("names the months by their initial on a phone, the current one in bold", () => {
+    chart();
+    expect(screen.getByText("S")).toHaveClass("sm:hidden");
+    expect(screen.getByText("sept.")).toHaveClass("max-sm:hidden");
+    expect(screen.getByText("nov.").parentElement).toHaveClass("font-bold");
+    expect(screen.getByText("sept.").parentElement).not.toHaveClass("font-bold");
   });
 });

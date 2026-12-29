@@ -18,6 +18,7 @@ import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Fie
 import { FlowChart } from "@/components/ui/FlowChart";
 import { HatchedBarChart } from "@/components/ui/HatchedBarChart";
 import { IconButton } from "@/components/ui/IconButton";
+import { MonthChart } from "@/components/ui/MonthChart";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SectionTabs } from "@/components/ui/SectionTabs";
 import { StatCard } from "@/components/ui/StatCard";
@@ -396,6 +397,46 @@ export default function DesignPage() {
                 { label: "oct. 2026", arrivals: 4, departures: 3 },
                 { label: "nov. 2026", arrivals: 3, departures: 1 },
                 { label: "déc. 2026", arrivals: 2, departures: 1, current: true },
+              ]}
+            />
+          </Row>
+          <Row label="MonthChart">
+            <MonthChart
+              className="w-full max-w-xl"
+              title="Missions par mois (fictif)"
+              unit={["mission", "missions"]}
+              series={["Postes", "Réseaux", "Urgences", "Autres"]}
+              months={[
+                { label: "janv. 2026", values: [2, 3, 0, 1] },
+                { label: "févr. 2026", values: [3, 2, 0, 0] },
+                { label: "mars 2026", values: [1, 3, 1, 0] },
+                { label: "avr. 2026", values: [4, 2, 0, 2] },
+                { label: "mai 2026", values: [6, 3, 0, 1] },
+                { label: "juin 2026", values: [5, 4, 2, 1] },
+                { label: "juil. 2026", values: [3, 1, 0, 0] },
+                { label: "août 2026", values: [0, 0, 0, 0] },
+                { label: "sept. 2026", values: [4, 3, 1, 0] },
+                { label: "oct. 2026", values: [3, 4, 0, 1] },
+                { label: "nov. 2026", values: [2, 3, 3, 1] },
+                {
+                  label: "déc. 2026",
+                  values: [1, 2, 0, 0],
+                  current: true,
+                  href: "#visualisations",
+                },
+              ]}
+            />
+          </Row>
+          <Row label="MonthChart (une série)">
+            <MonthChart
+              className="w-full max-w-xl"
+              title="Heures par mois (fictif)"
+              unit={["heure", "heures"]}
+              series={["Heures"]}
+              months={[
+                { label: "oct. 2026", values: [124.5] },
+                { label: "nov. 2026", values: [96] },
+                { label: "déc. 2026", values: [32], current: true },
               ]}
             />
           </Row>

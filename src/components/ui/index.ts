@@ -18,3 +18,4 @@ export * from "./Checkbox";
 export * from "./Dialog";
 export * from "./CopyField";
 export * from "./FlowChart";
+export * from "./MonthChart";
