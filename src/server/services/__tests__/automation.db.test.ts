@@ -5,9 +5,6 @@ import { GET, POST } from "@/app/api/taches/quotidienne/route";
 import { alertsFor } from "@/server/alerts/load";
 import { ALERT_CODES } from "@/server/alerts/rules";
 import { loadActor } from "@/server/auth/loadActor";
-import { ALERT_TOPIC_ACTION } from "@/server/policy/alerts";
-import { can } from "@/server/policy/can";
-import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { runDailyTask, runGreetings } from "@/server/services/automation";
 import { recordTrainingGroup } from "@/server/services/trainings";
@@ -49,36 +46,11 @@ afterAll(() => {
   resetEnvCache();
 });
 
-describe("alerts: visibility by profile", () => {
-  it("every alert is allowed by the action of its topic; subjects follow the profiles", async () => {
-    const all = await alertsFor(db, who("topaze"), { day });
-    const codes = new Set(all.map((a) => a.code));
-    // The demo seed has at least one case of every rule.
-    expect([...codes].sort()).toEqual([...ALERT_CODES].sort());
-    for (const key of Object.keys(actors)) {
-      const actor = who(key);
-      const alerts = await alertsFor(db, actor, { day });
-      const ids = [...new Set(alerts.flatMap((a) => (a.personId ? [a.personId] : [])))];
-      const facts = await loadPersonFactsMany(db, ids, day);
-      for (const a of alerts) {
-        if (!a.personId) {
-          expect(can(actor, "reference.manage").allowed, key).toBe(true);
-          continue;
-        }
-        const person = facts.get(a.personId);
-        expect(person, key).toBeDefined();
-        if (!person) continue;
-        expect(
-          can(actor, ALERT_TOPIC_ACTION[a.topic], { person }).allowed,
-          `${key} ${a.code}`,
-        ).toBe(true);
-      }
-    }
-    const diamant = await alertsFor(db, who("diamant"), { day });
-    expect(diamant.every((a) => a.topic === "integration")).toBe(true);
-    expect(diamant.length).toBeGreaterThan(0);
-    const action = await alertsFor(db, who("action"), { day });
-    expect(action.every((a) => a.topic === "training")).toBe(true);
+describe("alerts", () => {
+  // Who receives which alert: policy/__tests__/concern.db.test.ts.
+  it("the demo seed has at least one case of every rule", async () => {
+    const all = await alertsFor(db, who("topaze"), { day, scope: "all" });
+    expect([...new Set(all.map((a) => a.code))].sort()).toEqual([...ALERT_CODES].sort());
   });
 });
 
@@ -111,21 +83,6 @@ describe("daily task", () => {
     expect((await runDailyTask(db, now)).status).toBe("done");
     expect(await db.notification.count()).toBe(notifications);
     expect(await db.automatedMessage.count()).toBe(messages);
-    // A recipient only receives a reminder about a person they may see.
-    for (const key of ["action", "laser", "diamant"]) {
-      const notes = await db.notification.findMany({
-        where: { userId: who(key).userId, personId: { not: null } },
-        select: { personId: true },
-      });
-      const ids = notes.flatMap((n) => (n.personId ? [n.personId] : []));
-      const facts = await loadPersonFactsMany(db, ids, day);
-      for (const id of ids) {
-        const person = facts.get(id);
-        expect(person && can(who(key), "person.directory.read", { person }).allowed, key).toBe(
-          true,
-        );
-      }
-    }
     expect(
       await db.notification.count({ where: { userId: who("diamant").userId } }),
     ).toBeGreaterThan(0);
@@ -247,9 +204,9 @@ describe("performance", () => {
         expiresAt: new Date("2025-12-31T00:00:00.000Z"),
       })),
     });
-    await alertsFor(db, who("topaze"), { day }); // warm-up
+    await alertsFor(db, who("topaze"), { day, scope: "mine" }); // warm-up
     const start = performance.now();
-    const alerts = await alertsFor(db, who("topaze"), { day });
+    const alerts = await alertsFor(db, who("topaze"), { day, scope: "mine" });
     const elapsed = performance.now() - start;
     expect(alerts.length).toBeGreaterThan(missing);
     expect(elapsed).toBeLessThan(1000);

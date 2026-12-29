@@ -15,20 +15,20 @@ import {
 import type { DbOrTx } from "../db";
 import { countDossiersToCountersign } from "../dossier/store";
 import { canSome } from "../policy/can";
+import { topicFunctionSql, type PersonTopic } from "../policy/concern";
 import type { Actor } from "../policy/types";
-import { visibleSql, type VisibilityContext } from "../policy/visibility";
+import type { VisibilityContext } from "../policy/visibility";
 import { isValidState, type TrainingState } from "../qualification";
 import { addMonthsUtc } from "../reference";
 import { numericSettings } from "../settings";
 import { PROFILE_ORDER } from "./accounts";
-import { overdueCandidacies } from "./candidacies";
 import { followUpBoard } from "./followUps";
 
 /**
- * Home page by profile (step 13, docs/tableaux-de-bord.md). One block per
- * profile of the user, in a stable order. Each block counts **only what that
- * profile sees**: every query is filtered by `visibleSql()` for an actor
- * holding that single profile, before counting.
+ * Figures by function (step 13, docs/tableaux-de-bord.md). One block per
+ * function of the user, in a stable order. Each block counts **only the people
+ * that function follows** (`policy/concern.ts`), filtered in SQL before
+ * counting, although every account may see everybody.
  */
 
 export interface DashboardStat {
@@ -75,26 +75,22 @@ const BLOCK_TITLES: Record<Profile, string> = {
 const PRESENT: PersonStatus[] = ["CANDIDATE", "ACTIVE", "PAUSED", "SUSPENDED"];
 const name = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`;
 
-/** The same actor reduced to one profile: a block counts what this profile sees. */
-function only(actor: Actor, profile: Profile): Actor {
-  return { ...actor, profiles: new Set([profile]) };
-}
-
-async function visibleIds(
+/** Present people that a function follows for a topic. */
+async function followedIds(
   db: DbOrTx,
-  actor: Actor,
-  action: Parameters<typeof visibleSql>[1],
+  topic: PersonTopic,
+  profile: Profile,
   ctx: VisibilityContext,
   statuses: readonly PersonStatus[],
 ): Promise<string[]> {
   const rows = await db.$queryRaw<{ id: string }[]>`
     SELECT p.id FROM persons p
-    WHERE ${visibleSql(actor, action, ctx)} AND p.archived_at IS NULL
+    WHERE ${topicFunctionSql(topic, profile, ctx)} AND p.archived_at IS NULL
       AND p.status::text = ANY(${[...statuses]}::text[])`;
   return rows.map((r) => r.id);
 }
 
-/** Training states of visible people, by person and code. */
+/** Training states of the given people, by person and code. */
 async function statesByCode(db: DbOrTx, ids: string[], day: Date, alertDays: number) {
   const references = await loadAlertReferences(db);
   const { people } = await loadAlertPeople(db, ids, day);
@@ -122,13 +118,13 @@ async function diamantBlock(
   ctx: VisibilityContext,
 ): Promise<DashboardBlock> {
   const { day } = ctx;
-  const scope = await visibleIds(db, actor, "candidacy.manage", ctx, [
+  const scope = await followedIds(db, "integration", "DIAMANT", ctx, [
     ...PRESENT,
     "LEFT",
     "INACTIVE",
   ]);
   const since = addMonthsUtc(day, -12);
-  const [candidacies, overdue, toCountersign, board, newcomers, history] = await Promise.all([
+  const [candidacies, overdue, toCountersign, everyPoint, newcomers, history] = await Promise.all([
     db.candidacy.findMany({
       where: { personId: { in: scope } },
       select: {
@@ -138,7 +134,9 @@ async function diamantBlock(
         events: { select: { at: true, toStage: true } },
       },
     }),
-    overdueCandidacies(db, actor, day),
+    db.candidacy.count({
+      where: { personId: { in: scope }, closedAt: null, followUpAt: { lt: day } },
+    }),
     countDossiersToCountersign(db, scope),
     followUpBoard(db, actor, { owner: "all" }, day),
     db.person.count({
@@ -146,6 +144,9 @@ async function diamantBlock(
     }),
     cohortsOf(db, scope, day),
   ]);
+  // The board shows everybody: keep the people DIAMANT follows.
+  const followed = new Set(scope);
+  const board = everyPoint.filter((f) => followed.has(f.personId));
   const funnel = recruitmentFunnel(candidacies, OPEN_STAGES, day);
   const upcoming = board.filter((f) => f.bucket !== "overdue");
   return {
@@ -193,13 +194,12 @@ async function diamantBlock(
 
 async function trainingBlock(
   db: DbOrTx,
-  actor: Actor,
   profile: "ACTION" | "LASER" | "FORMAT_GP",
   ctx: VisibilityContext,
   alertDays: number,
 ): Promise<DashboardBlock> {
   const { day } = ctx;
-  const ids = await visibleIds(db, actor, "training.read", ctx, ["ACTIVE", "PAUSED"]);
+  const ids = await followedIds(db, "training", profile, ctx, ["ACTIVE", "PAUSED"]);
   const states = await statesByCode(db, ids, day, alertDays);
   const settings = await automationSettings(db);
   const count = (code: string, ok: (s: TrainingState) => boolean) =>
@@ -244,7 +244,7 @@ async function trainingBlock(
         {
           label: "Tronc commun incomplet",
           value: coreMissing,
-          href: "/alertes?regle=CORE_INCOMPLETE",
+          href: "/alertes?pour=moi&regle=CORE_INCOMPLETE",
         },
         {
           label: "Équipiers disponibles",
@@ -254,7 +254,7 @@ async function trainingBlock(
       ],
       todoTitle: "Échéances PSE",
       todo: todoOf(soon),
-      todoHref: "/alertes?regle=TRAINING_EXPIRING",
+      todoHref: "/alertes?pour=moi&regle=TRAINING_EXPIRING",
       charts: [],
     };
   }
@@ -289,7 +289,7 @@ async function trainingBlock(
       ],
       todoTitle: "Expirations à venir",
       todo: todoOf(soon),
-      todoHref: "/alertes?regle=TRAINING_EXPIRING",
+      todoHref: "/alertes?pour=moi&regle=TRAINING_EXPIRING",
       charts: [],
     };
   }
@@ -325,12 +325,11 @@ async function trainingBlock(
 
 async function formatBlock(
   db: DbOrTx,
-  actor: Actor,
   ctx: VisibilityContext,
   alertDays: number,
 ): Promise<DashboardBlock> {
   const { day } = ctx;
-  const ids = await visibleIds(db, actor, "training.read", ctx, ["ACTIVE", "PAUSED", "SUSPENDED"]);
+  const ids = await followedIds(db, "training", "FORMAT", ctx, ["ACTIVE", "PAUSED", "SUSPENDED"]);
   const [sessions, states, wishes] = await Promise.all([
     db.trainingSession.findMany({
       where: { cancelledAt: null, startDate: { gte: day } },
@@ -357,7 +356,11 @@ async function formatBlock(
     title: BLOCK_TITLES.FORMAT,
     stats: [
       { label: "Sessions à venir", value: sessions.length, href: "/formations/sessions" },
-      { label: "Résultats à reporter", value: pending, href: "/alertes?regle=RESULT_PENDING" },
+      {
+        label: "Résultats à reporter",
+        value: pending,
+        href: "/alertes?pour=moi&regle=RESULT_PENDING",
+      },
       {
         label: "En liste d'attente",
         value: waiting.reduce((n, w) => n + w.count, 0),
@@ -381,7 +384,7 @@ async function formatBlock(
   };
 }
 
-/** The blocks of every profile of the actor, in the stable order of the profiles. */
+/** The blocks of every function of the actor, in a stable order (none without function). */
 export async function dashboardFor(
   db: DbOrTx,
   actor: Actor,
@@ -392,19 +395,18 @@ export async function dashboardFor(
   const blocks: DashboardBlock[] = [];
   for (const profile of PROFILE_ORDER) {
     if (!actor.profiles.has(profile)) continue;
-    const one = only(actor, profile);
     switch (profile) {
       case "TOPAZE":
         // The DLUS dashboard replaces this block (step 16, `dlusDashboard`).
         break;
       case "DIAMANT":
-        if (canSome(one, "candidacy.manage")) blocks.push(await diamantBlock(db, one, ctx));
+        if (canSome(actor, "candidacy.manage")) blocks.push(await diamantBlock(db, actor, ctx));
         break;
       case "FORMAT":
-        blocks.push(await formatBlock(db, one, ctx, numeric.alertDays));
+        blocks.push(await formatBlock(db, ctx, numeric.alertDays));
         break;
       default:
-        blocks.push(await trainingBlock(db, one, profile, ctx, numeric.alertDays));
+        blocks.push(await trainingBlock(db, profile, ctx, numeric.alertDays));
     }
   }
   return blocks;

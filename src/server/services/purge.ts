@@ -6,8 +6,10 @@ import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { dossierFootprint } from "../dossier/store";
 import { authorize } from "../policy/can";
+import { holdersOrEveryone } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { pseudonym, purgeRuleOf, PURGE_RULE_LABELS, type PurgeRule } from "../purgeRules";
+import { activeActors } from "../reminders/engine";
 import { sensitiveFootprint } from "../sensitive";
 import type { StorageService } from "../storage/types";
 
@@ -256,7 +258,8 @@ export async function storageOrphans(db: DbOrTx, actor: Actor) {
 
 /**
  * Daily task: AUTOMATIC mode purges the eligible people; MANUAL mode (the
- * default) only tells TOPAZE, once per set of people.
+ * default) only tells TOPAZE (every active account when nobody holds it),
+ * once per set of people.
  */
 export async function runPurge(
   db: Db,
@@ -286,14 +289,11 @@ export async function runPurge(
     )
     .digest("hex")
     .slice(0, 24);
-  const topaze = await db.user.findMany({
-    where: { active: true, profiles: { some: { profile: "TOPAZE" } } },
-    select: { id: true },
-  });
+  const told = holdersOrEveryone(await activeActors(db), ["TOPAZE"]);
   await db.notification.createMany({
     skipDuplicates: true,
-    data: topaze.map((u) => ({
-      userId: u.id,
+    data: told.map((actor) => ({
+      userId: actor.userId,
       title: `${String(candidates.length)} fiche${candidates.length > 1 ? "s" : ""} à purger`,
       body: "La purge attend ta validation (RGPD).",
       href: "/admin/purge",

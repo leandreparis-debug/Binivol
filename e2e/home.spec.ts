@@ -16,7 +16,7 @@ test.describe("Aujourd'hui", () => {
     await expect(page.getByRole("heading", { name: "Mes tâches" })).toBeVisible();
     await expect(page.getByTestId("fake-data")).toHaveText("Données fictives");
     await expect(page.getByRole("heading", { name: "Derniers rappels" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Alertes de ton périmètre" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Alertes pour toi" })).toBeVisible();
     await expect(page.locator("[data-variant='highlight']")).toHaveCount(1);
     await expect(page.getByTestId("dlus-dashboard")).toHaveCount(0);
     await expect(page.getByTestId(/^dashboard-/)).toHaveCount(0);
