@@ -34,7 +34,7 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
       </DialogTrigger>
       <DialogContent
         title="Nouveau projet"
-        description="Tu en seras responsable (OWNER) ; les membres voient et ajoutent ses tâches."
+        description="Tu en seras responsable. Tous les responsables voient le projet. Ses tâches se confient à ses membres."
       >
         <form
           className="flex flex-col gap-4"

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { startTransition } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -24,7 +24,11 @@ const tab = (name: string) => (
       today="2026-12-29"
       actorId="u1"
       responsibles={[{ id: "u2", name: "Camille Démo" }]}
-      projects={[{ id: "p1", name: "Forum", memberIds: ["u1", "u2"] }]}
+      projects={[
+        { id: "p1", name: "Forum", memberIds: ["u1", "u2"], mine: true },
+        { id: "p2", name: "Forum d'hiver", memberIds: ["u2"], mine: false },
+        { id: "p3", name: "Collecte", memberIds: ["u2"], mine: false },
+      ]}
     />
   </QuickAddDraftProvider>
 );
@@ -108,4 +112,43 @@ it("sends the next task even if the list is still being refreshed", async () => 
   expect(field()).toHaveValue("");
   await userEvent.type(field(), "Appeler le garage{Enter}");
   expect(createTodoAction).toHaveBeenCalledTimes(2);
+});
+
+it("says under the field who will see the task", () => {
+  render(tab("Ma liste"));
+  expect(field()).toHaveAccessibleDescription(
+    "Pour toi seul, elle reste privée. Confiée ou dans un projet, tous les responsables la voient.",
+  );
+});
+
+it("offers my projects first, then the others", async () => {
+  render(tab("Ma liste"));
+  await userEvent.click(screen.getByRole("button", { name: /^Options/ }));
+  const groups = within(screen.getByLabelText("Projet")).getAllByRole("group");
+  expect(groups.map((g) => g.getAttribute("label"))).toEqual(["Mes projets", "Autres projets"]);
+});
+
+it("« #projet » means mine before the others, and finds the others too", async () => {
+  render(tab("Ma liste"));
+  await userEvent.type(field(), "Ranger #for");
+  expect(screen.getByText("Projet : Forum")).toBeInTheDocument();
+  await userEvent.clear(field());
+  await userEvent.type(field(), "Ranger #collecte");
+  expect(screen.getByText("Projet : Collecte")).toBeInTheDocument();
+  await userEvent.clear(field());
+  await userEvent.type(field(), "Ranger #absent{Enter}");
+  expect(screen.getByRole("alert")).toHaveTextContent("Projet « #absent » introuvable.");
+});
+
+it("asks for a member when the project is not mine, then sends", async () => {
+  createTodoAction.mockResolvedValue({ ok: true, data: {} });
+  render(tab("Ma liste"));
+  await userEvent.type(field(), "Ranger #collecte{Enter}");
+  expect(createTodoAction).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Tu n'es pas membre de ce projet.");
+  await userEvent.click(screen.getByLabelText("Camille Démo"));
+  await userEvent.click(screen.getByRole("button", { name: "Ajouter la tâche" }));
+  expect(createTodoAction).toHaveBeenCalledWith(
+    expect.objectContaining({ projectId: "p3", assigneeIds: ["u2"] }),
+  );
 });

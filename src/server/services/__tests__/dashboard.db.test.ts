@@ -147,6 +147,29 @@ describe("figures by function", () => {
     ]);
   });
 
+  it("counts the points DIAMANT follows even behind hundreds of others", async () => {
+    // P-00026 is no newcomer: DIAMANT does not follow her.
+    const other = await db.person.findUniqueOrThrow({ where: { ref: "P-00026" } });
+    const before = new Date("2026-10-01T00:00:00.000Z");
+    await db.followUp.createMany({
+      data: Array.from({ length: 301 }, () => ({
+        personId: other.id,
+        kind: "ANNUAL" as const,
+        scheduledAt: before,
+      })),
+    });
+    try {
+      const [block] = await dashboardFor(db, who("diamant"), day);
+      expect(block?.stats.find((s) => s.label === "Points de suivi à venir")).toMatchObject({
+        value: 2,
+        hint: "sous 31 jours, personnes suivies par DIAMANT",
+      });
+      expect(block?.todo.map((t) => t.href)).toEqual(DIAMANT_TODO);
+    } finally {
+      await db.followUp.deleteMany({ where: { personId: other.id, scheduledAt: before } });
+    }
+  });
+
   it("« Relances échues » opens the list of the candidates it counts", async () => {
     const [block] = await dashboardFor(db, who("diamant"), day);
     const stat = block?.stats.find((s) => s.label === "Relances échues");

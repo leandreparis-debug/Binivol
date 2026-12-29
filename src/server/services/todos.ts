@@ -14,7 +14,7 @@ import { DomainError } from "../errors";
 import { authorize, can, personPageAccess } from "../policy/can";
 import { loadPersonFacts, loadPersonFactsMany } from "../policy/facts";
 import { loadProjectFacts, loadTodoFacts } from "../policy/todoFacts";
-import type { Actor } from "../policy/types";
+import type { Actor, TodoFacts, TodoProjectFacts } from "../policy/types";
 import { todoVisibleSql } from "../policy/visibility";
 import {
   todoRepository,
@@ -97,8 +97,10 @@ export interface ProjectView {
   members: ProjectMemberView[];
   done: number;
   total: number;
-  /** The actor is an active OWNER. */
-  isOwner: boolean;
+  /** The actor is an active member (« Mes projets »). */
+  isMember: boolean;
+  /** The actor may rename, archive, and change the members (`todo.project.manage`). */
+  canManage: boolean;
 }
 
 function personName(p: { firstName: string; lastName: string; usageName: string | null }) {
@@ -156,10 +158,6 @@ async function toViews(db: DbOrTx, actor: Actor, rows: readonly TodoRow[]): Prom
       await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
     ).map((u) => [u.id, u.name]),
   );
-  const projectOwners = await projectOwnersOf(
-    db,
-    rows.flatMap((r) => (r.project ? [r.project.id] : [])),
-  );
   return rows.map((r) => {
     const mine = r.assignees.find((a) => a.userId === actor.userId);
     const nameOf = (id: string | null) =>
@@ -187,26 +185,26 @@ async function toViews(db: DbOrTx, actor: Actor, rows: readonly TodoRow[]): Prom
       })),
       mine: mine ? { assignedByName: nameOf(mine.assignedById), position: mine.position } : null,
       commentCount: r._count.comments,
-      canManage:
-        r.ownerId === actor.userId ||
-        (r.project !== null && (projectOwners.get(r.project.id)?.has(actor.userId) ?? false)),
+      canManage: can(actor, "todo.manage", { todo: todoFactsOf(r) }).allowed,
     };
   });
 }
 
-async function projectOwnersOf(
-  db: DbOrTx,
-  projectIds: readonly string[],
-): Promise<Map<string, Set<string>>> {
-  const ids = [...new Set(projectIds)];
-  if (ids.length === 0) return new Map();
-  const rows = await db.todoProjectMember.findMany({
-    where: { projectId: { in: ids }, removedAt: null, role: "OWNER" },
-    select: { projectId: true, userId: true },
-  });
-  const out = new Map<string, Set<string>>();
-  for (const r of rows) out.set(r.projectId, (out.get(r.projectId) ?? new Set()).add(r.userId));
-  return out;
+function todoFactsOf(row: TodoRow): TodoFacts {
+  return {
+    todoId: row.id,
+    ownerId: row.ownerId,
+    assigneeIds: row.assignees.map((a) => a.userId),
+    hasProject: row.project !== null,
+  };
+}
+
+function projectFactsOf(row: ProjectRow): TodoProjectFacts {
+  return {
+    projectId: row.id,
+    memberIds: row.members.map((m) => m.userId),
+    ownerIds: row.members.filter((m) => m.role === "OWNER").map((m) => m.userId),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -301,7 +299,7 @@ export async function visibleTodoIds(
 function toProjectView(
   row: ProjectRow,
   progress: { done: number; total: number } | undefined,
-  actorId: string,
+  actor: Actor,
 ): ProjectView {
   return {
     id: row.id,
@@ -317,26 +315,34 @@ function toProjectView(
     })),
     done: progress?.done ?? 0,
     total: progress?.total ?? 0,
-    isOwner: row.members.some((m) => m.userId === actorId && m.role === "OWNER"),
+    isMember: row.members.some((m) => m.userId === actor.userId),
+    canManage: can(actor, "todo.project.manage", { project: projectFactsOf(row) }).allowed,
   };
 }
 
-/** The actor's projects (active member), with their progress; archived ones apart. */
-export async function listMyProjects(
+/**
+ * Every active project, by name: those the actor is a member of, then the
+ * others. Apart, those archived in the last 30 days, which can be restored.
+ */
+export async function listProjects(
   db: DbOrTx,
   actor: Actor,
   now: Date = new Date(),
-): Promise<{ active: ProjectView[]; archived: ProjectView[] }> {
+): Promise<{ mine: ProjectView[]; others: ProjectView[]; archived: ProjectView[] }> {
   authorize(actor, "todo.read");
   const repo = todoRepository(db);
+  const readable = (rows: ProjectRow[]) =>
+    rows.filter((p) => can(actor, "todo.read", { project: projectFactsOf(p) }).allowed);
   const [active, archived] = await Promise.all([
-    repo.projectsOf(actor.userId),
-    repo.projectsOf(actor.userId, { archivedSince: doneSince(now) }),
+    repo.projects().then(readable),
+    repo.projects({ archivedSince: doneSince(now) }).then(readable),
   ]);
   const progress = await repo.progress(active.map((p) => p.id));
+  const views = active.map((p) => toProjectView(p, progress.get(p.id), actor));
   return {
-    active: active.map((p) => toProjectView(p, progress.get(p.id), actor.userId)),
-    archived: archived.map((p) => toProjectView(p, undefined, actor.userId)),
+    mine: views.filter((p) => p.isMember),
+    others: views.filter((p) => !p.isMember),
+    archived: archived.map((p) => toProjectView(p, undefined, actor)),
   };
 }
 
@@ -362,7 +368,7 @@ export async function getProject(
       a.createdAt.getTime() - b.createdAt.getTime(),
   );
   const progress = await repo.progress([projectId]);
-  return { project: toProjectView(row, progress.get(projectId), actor.userId), todos };
+  return { project: toProjectView(row, progress.get(projectId), actor), todos };
 }
 
 /**
@@ -429,18 +435,15 @@ export function countUrgentTodos(db: DbOrTx, userId: string, now?: Date): Promis
   });
 }
 
-/** Person page: the actor's own tasks linked to the person (author or assignee). */
+/**
+ * Person page: every task linked to the person, except the private tasks of
+ * somebody else. Open ones first, by due day.
+ */
 export async function personTodos(db: DbOrTx, actor: Actor, personId: string): Promise<TodoView[]> {
   authorize(actor, "todo.read");
+  const ids = await visibleTodoIds(db, actor.userId, Prisma.sql`t.person_id = ${personId}`);
   const rows = await db.todo.findMany({
-    where: {
-      personId,
-      archivedAt: null,
-      OR: [
-        { ownerId: actor.userId },
-        { assignees: { some: { userId: actor.userId, removedAt: null } } },
-      ],
-    },
+    where: { id: { in: ids } },
     orderBy: [{ completedAt: { sort: "asc", nulls: "first" } }, { dueDate: "asc" }],
     select: todoSelect,
   });
@@ -648,9 +651,14 @@ export interface UpdateTodoInput {
   dueDate?: string | null;
   personId?: string | null;
   projectId?: string | null;
+  /** Who has the task (absent: unchanged; empty: back to its author). */
+  assigneeIds?: string[];
 }
 
-/** Edits a task (`todo.manage`). */
+/**
+ * Edits a task (`todo.manage`). Its project and its assignees change in the
+ * same write: the task never becomes private, nor refused, in between.
+ */
 export async function updateTodo(db: DbOrTx, actor: Actor, input: UpdateTodoInput) {
   await loadManaged(db, actor, input.todoId);
   if (input.personId) await assertPersonLinkable(db, actor, input.personId);
@@ -662,14 +670,17 @@ export async function updateTodo(db: DbOrTx, actor: Actor, input: UpdateTodoInpu
   return withAudit(db, actor, async (tx, audit) => {
     const before = await tx.todo.findUniqueOrThrow({ where: { id: input.todoId } });
     if (before.archivedAt) throw new DomainError("INVALID_DATA", "Cette tâche est archivée.");
-    if (input.projectId) {
-      const ids = (
-        await tx.todoAssignee.findMany({
-          where: { todoId: input.todoId, removedAt: null },
-          select: { userId: true },
-        })
-      ).map((a) => a.userId);
-      await assertAssignable(tx, ids, input.projectId);
+    const projectId = input.projectId === undefined ? before.projectId : input.projectId;
+    if (input.assigneeIds === undefined && projectId && projectId !== before.projectId) {
+      const current = await tx.todoAssignee.findMany({
+        where: { todoId: input.todoId, removedAt: null },
+        select: { userId: true },
+      });
+      await assertAssignable(
+        tx,
+        current.map((a) => a.userId),
+        projectId,
+      );
     }
     const data = {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
@@ -680,6 +691,9 @@ export async function updateTodo(db: DbOrTx, actor: Actor, input: UpdateTodoInpu
     };
     const after = await tx.todo.update({ where: { id: input.todoId }, data });
     audit.updated("Todo", input.todoId, before, data);
+    if (input.assigneeIds !== undefined) {
+      await replaceAssignees(tx, audit, actor, after, input.assigneeIds);
+    }
     return { id: after.id };
   });
 }
@@ -753,43 +767,35 @@ export async function reorderMyTodos(db: DbOrTx, actor: Actor, input: { todoIds:
 }
 
 /**
- * Sets who has the task (`todo.manage`): adds the new ones
- * (notified), removes the others (`removedAt`). An empty list gives the task
- * back to its author.
+ * The task goes to exactly these users: the new ones are told, the others
+ * leave (`removedAt`). An empty list gives it back to its author.
  */
-export async function setTodoAssignees(
-  db: DbOrTx,
+async function replaceAssignees(
+  tx: Tx,
+  audit: AuditRecorder,
   actor: Actor,
-  input: { todoId: string; userIds: string[] },
+  todo: { id: string; title: string; ownerId: string; projectId: string | null },
+  userIds: readonly string[],
 ) {
-  await loadManaged(db, actor, input.todoId);
-  return withAudit(db, actor, async (tx, audit) => {
-    const todo = await tx.todo.findUniqueOrThrow({
-      where: { id: input.todoId },
-      select: { id: true, title: true, ownerId: true, projectId: true, archivedAt: true },
-    });
-    if (todo.archivedAt) throw new DomainError("INVALID_DATA", "Cette tâche est archivée.");
-    const wanted = [...new Set(input.userIds.length > 0 ? input.userIds : [todo.ownerId])];
-    await assertAssignable(tx, wanted, todo.projectId);
-    const current = await tx.todoAssignee.findMany({
-      where: { todoId: todo.id, removedAt: null },
-      select: { id: true, userId: true },
-    });
-    const now = new Date();
-    for (const row of current.filter((a) => !wanted.includes(a.userId))) {
-      await tx.todoAssignee.update({ where: { id: row.id }, data: { removedAt: now } });
-      audit.updated("TodoAssignee", row.id, { removedAt: null }, { removedAt: now });
-    }
-    const have = new Set(current.map((a) => a.userId));
-    await addAssignees(
-      tx,
-      audit,
-      actor,
-      todo,
-      wanted.filter((id) => !have.has(id)),
-    );
-    return { id: todo.id };
+  const wanted = [...new Set(userIds.length > 0 ? userIds : [todo.ownerId])];
+  await assertAssignable(tx, wanted, todo.projectId);
+  const current = await tx.todoAssignee.findMany({
+    where: { todoId: todo.id, removedAt: null },
+    select: { id: true, userId: true },
   });
+  const now = new Date();
+  for (const row of current.filter((a) => !wanted.includes(a.userId))) {
+    await tx.todoAssignee.update({ where: { id: row.id }, data: { removedAt: now } });
+    audit.updated("TodoAssignee", row.id, { removedAt: null }, { removedAt: now });
+  }
+  const have = new Set(current.map((a) => a.userId));
+  await addAssignees(
+    tx,
+    audit,
+    actor,
+    todo,
+    wanted.filter((id) => !have.has(id)),
+  );
 }
 
 /**

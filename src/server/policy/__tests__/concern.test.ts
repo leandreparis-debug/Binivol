@@ -5,6 +5,7 @@ import {
   concernsActor,
   holdersOrEveryone,
   reminderReceivers,
+  unheldFunctions,
   TOPIC_FUNCTIONS,
 } from "@/server/policy/concern";
 import { ALL_PROFILES } from "@/server/policy/matrix";
@@ -154,5 +155,49 @@ describe("reminderReceivers", () => {
       ids(reminderReceivers([laser, bare], ["TOPAZE"], { topic: null, person: null })),
     ).toEqual(["laser", "bare"]);
     expect(ids(holdersOrEveryone([laser, bare], ["LASER"]))).toEqual(["laser"]);
+  });
+});
+
+describe("unheldFunctions: whose alerts or reminders reach everybody", () => {
+  const without = (...missing: Profile[]) =>
+    new Set(ALL_PROFILES.filter((p) => !missing.includes(p)));
+  const RULES: Profile[][] = [["DIAMANT"], ["FORMAT", "ACTION", "LASER"], ["TOPAZE"]];
+
+  it("nothing while every function is held", () => {
+    expect(unheldFunctions(EVERY, RULES)).toEqual([]);
+  });
+
+  it("TOPAZE alone follows the administrative alerts", () => {
+    expect(unheldFunctions(without("TOPAZE"), RULES)).toEqual([
+      { profile: "TOPAZE", alerts: true, reminders: true },
+    ]);
+  });
+
+  it("DIAMANT: TOPAZE still follows its alerts, only its reminders reach everybody", () => {
+    expect(unheldFunctions(without("DIAMANT"), RULES)).toEqual([
+      { profile: "DIAMANT", alerts: false, reminders: true },
+    ]);
+    // No active rule for it: nothing goes astray, nothing to say.
+    expect(unheldFunctions(without("DIAMANT"), [["TOPAZE"]])).toEqual([]);
+  });
+
+  it("a function whose work is followed by another one is not listed", () => {
+    expect(unheldFunctions(without("ACTION"), RULES)).toEqual([]);
+    expect(unheldFunctions(without("ACTION", "FORMAT"), RULES)).toEqual([]);
+  });
+
+  it("agrees with concernsActor and reminderReceivers: LASER held alone", () => {
+    const staffed = new Set<Profile>(["LASER"]);
+    const bare = account("u0");
+    expect(
+      concernsActor(bare, "training", person({ perimeters: new Set(["ACTION"]) }), staffed),
+    ).toBe(true);
+    expect(unheldFunctions(staffed, RULES)).toEqual([
+      { profile: "TOPAZE", alerts: true, reminders: true },
+      { profile: "ACTION", alerts: true, reminders: false },
+      { profile: "FORMAT", alerts: true, reminders: false },
+      { profile: "FORMAT_GP", alerts: true, reminders: false },
+      { profile: "DIAMANT", alerts: true, reminders: true },
+    ]);
   });
 });

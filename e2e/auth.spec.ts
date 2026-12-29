@@ -25,8 +25,8 @@ test.describe("Connexion", () => {
 
 for (const [reason, message] of [
   ["bad_credentials", "Identifiant ou mot de passe incorrect."],
-  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS."],
-  ["inactive", "Ce compte est désactivé. Contacte le DLUS."],
+  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demande-le à un responsable."],
+  ["inactive", "Ce compte est désactivé. Contacte un responsable."],
 ] as const) {
   test(`/connexion affiche le refus « ${reason} » en clair`, async ({ page }) => {
     await page.goto(`/connexion?error=${reason}`);

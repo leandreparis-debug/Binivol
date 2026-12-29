@@ -94,7 +94,7 @@ export const B3_STATUS_LABELS: Record<B3Status, string> = {
   NOT_REQUESTED: "Non demandé",
   REQUESTED: "Demandé",
   CLEAR: "Vierge",
-  FLAGGED: "Mention présente",
+  FLAGGED: "Mention signalée",
 };
 
 export const SKILL_LEVEL_LABELS: Record<SkillLevel, string> = {

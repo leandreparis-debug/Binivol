@@ -17,8 +17,7 @@ export default function Forbidden() {
         <p className="mt-4 font-mono text-mono text-muted">Erreur 403</p>
         <h1 className="mt-2 text-title text-ink">Tu n'as pas accès à cette page</h1>
         <p className="mt-2 max-w-md text-body text-muted">
-          Tes profils ne permettent pas d'afficher cette page. Si tu penses que c'est une erreur,
-          contacte le DLUS.
+          Si tu penses que c'est une erreur, contacte un responsable.
         </p>
         <HomeLink className="mt-6" />
       </div>

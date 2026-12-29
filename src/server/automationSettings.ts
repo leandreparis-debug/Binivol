@@ -127,7 +127,7 @@ export const AUTOMATION_KEYS: Record<keyof AutomationSettings, [AutomationKey, s
   ],
   purgeMode: [
     "PURGE_MODE",
-    "Purge RGPD : MANUAL (validée par TOPAZE) ou AUTOMATIC (par la tâche quotidienne).",
+    "Purge RGPD : MANUAL (validée par un responsable) ou AUTOMATIC (par la tâche quotidienne).",
   ],
   abandonedRetentionMonths: [
     "ABANDONED_RETENTION_MONTHS",

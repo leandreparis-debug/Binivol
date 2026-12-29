@@ -120,16 +120,10 @@ export function todoRepository(db: DbOrTx) {
       });
     },
 
-    /** Projects of which the user is an active member. */
-    async projectsOf(
-      userId: string,
-      options: { archivedSince?: Date } = {},
-    ): Promise<ProjectRow[]> {
+    /** Every active project, or those archived since a day. */
+    async projects(options: { archivedSince?: Date } = {}): Promise<ProjectRow[]> {
       return db.todoProject.findMany({
-        where: {
-          members: { some: { userId, removedAt: null } },
-          archivedAt: options.archivedSince ? { gte: options.archivedSince } : null,
-        },
+        where: { archivedAt: options.archivedSince ? { gte: options.archivedSince } : null },
         orderBy: { name: "asc" },
         select: projectSelect,
       });

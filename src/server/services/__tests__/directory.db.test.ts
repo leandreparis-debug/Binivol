@@ -12,6 +12,9 @@ import {
   type DirectoryQuery,
   type DirectoryRow,
 } from "@/server/services/directory";
+import { directoryExport, matrixExport } from "@/server/services/exports";
+import { lookupPerson } from "@/server/services/personProfile";
+import { findTeam } from "@/server/services/trainings";
 import { qualificationsOf } from "@/server/trainingSummary";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
@@ -292,6 +295,40 @@ describe("directory: search and filters", () => {
       sans: null,
     });
     expect(parseDirectoryQuery({ sans: " pse " }).sans).toBe("PSE");
+  });
+});
+
+describe("archived people", () => {
+  it("absent without the filter, present and openable with it, for every account", async () => {
+    const noFunction: Actor = { ...who("action"), profiles: new Set() };
+    const person = await db.person.findFirstOrThrow({
+      where: { status: "ACTIVE", archivedAt: null },
+    });
+    const team = async (actor: Actor) =>
+      (await findTeam(db, actor, { codes: [], q: person.lastName }, day)).people.map((p) => p.ref);
+    expect(await team(noFunction)).toContain(person.ref);
+    await db.person.update({ where: { id: person.id }, data: { archivedAt: day } });
+    try {
+      for (const actor of [...Object.values(actors), noFunction]) {
+        const search = { q: person.lastName };
+        const without = await allRows(actor, query(search), 30);
+        expect(ids(without)).not.toContain(person.id);
+        expect(ids(await allRows(actor, query(), 30))).not.toContain(person.id);
+        const found = (await allRows(actor, query({ ...search, archives: "1" }), 30)).find(
+          (r) => r.id === person.id,
+        );
+        expect(found).toMatchObject({ archived: true, canOpen: true });
+        expect(await lookupPerson(db, actor, person.ref)).toMatchObject({ access: "full" });
+        // Exports and skills.
+        const csv = (q: DirectoryQuery) => directoryExport(db, actor, q, day).then((e) => e.csv);
+        expect(await csv(query(search))).not.toContain(person.ref);
+        expect(await csv(query({ ...search, archives: "1" }))).toContain(person.ref);
+        expect((await matrixExport(db, actor, null, day)).csv).not.toContain(person.ref);
+        expect(await team(actor)).not.toContain(person.ref);
+      }
+    } finally {
+      await db.person.update({ where: { id: person.id }, data: { archivedAt: null } });
+    }
   });
 });
 

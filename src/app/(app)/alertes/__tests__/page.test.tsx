@@ -88,6 +88,15 @@ describe("scope of /alertes", () => {
     );
   });
 
+  it("« Voir toutes les alertes » leaves the filters behind", async () => {
+    alertsFor.mockResolvedValue([late]);
+    await show({ priorite: "LOW", regle: "B3_DUE", pour: "moi" });
+    expect(screen.getByRole("link", { name: "Voir toutes les alertes" })).toHaveAttribute(
+      "href",
+      "/alertes?pour=tous",
+    );
+  });
+
   it("alerts hidden by the filters are not « nothing »", async () => {
     alertsFor.mockResolvedValue([late]);
     await show({ priorite: "LOW" });

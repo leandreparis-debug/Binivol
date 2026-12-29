@@ -10,7 +10,7 @@ import { ReferenceEditor } from "../../TeamTools";
 export const metadata: Metadata = { title: "Référentiel des formations" };
 export const dynamic = "force-dynamic";
 
-/** The reference list (TOPAZE, FORMAT): labels, validity, 31/12, minors, prerequisites, managedBy. */
+/** The reference list: labels, validity, 31/12, minors, prerequisites, managedBy. */
 export default async function ReferencePage() {
   await requirePageAccess("reference.manage");
   const items = await referenceOptions(getDb(), { includeInactive: true });

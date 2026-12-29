@@ -1,9 +1,8 @@
-# Ma liste (tous les profils)
+# Ma liste (tous les responsables)
 
 Ta liste de travail, rapide à remplir sur téléphone comme sur ordinateur. Tu peux aussi mettre une
 tâche dans la liste d'un autre responsable, la partager à plusieurs, ou monter un projet d'équipe.
-Ce sont des listes de travail : personne ne voit tes tâches sauf ceux qui y participent, TOPAZE
-compris.
+Une tâche pour toi seul reste privée. Confiée ou dans un projet, tous les responsables la voient.
 
 ## Ajouter une tâche
 
@@ -34,9 +33,9 @@ compris.
 - Une tâche **partagée** (plusieurs responsables) est faite dès que l'un d'eux la coche.
 - Si une tâche ne te concerne pas : ouvre-la, **Ce n'est pas pour moi**. Son auteur est prévenu ; si
   plus personne ne l'a, elle revient dans sa liste.
-- **Projets** (onglet d'Aujourd'hui) : une liste partagée par ses membres (« Forum des
-  associations »). Tout membre ajoute, coche et commente ; les responsables du projet (OWNER)
-  ajoutent ou retirent des membres, renomment et archivent. Il reste toujours au moins un OWNER.
+- **Projets** (onglet d'Aujourd'hui) : tous les projets, les tiens en premier. Chaque responsable peut
+  les ouvrir, y ajouter une tâche, changer les membres, renommer et archiver. Une tâche de projet se
+  confie à un membre du projet. Il reste toujours au moins un responsable du projet.
 
 ## À savoir
 
@@ -45,5 +44,5 @@ compris.
   tâches du jour.
 - **N'écris pas de donnée de santé ni d'information sensible** dans une tâche, une note ou un
   commentaire.
-- Si tu ne vois plus une personne liée à une tâche (changement de profil), la tâche affiche
-  « Personne non accessible ».
+- Si la personne liée à une tâche n'est plus accessible, la tâche affiche « Personne non
+  accessible ».

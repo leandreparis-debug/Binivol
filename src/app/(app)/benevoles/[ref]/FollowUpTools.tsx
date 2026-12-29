@@ -119,7 +119,7 @@ export function CompleteFollowUpDialog({
   );
 }
 
-/** B3 (TOPAZE): date and outcome of the check only, never a copy of the record. */
+/** B3: date and outcome of the check only, never a copy of the record. */
 export function B3Dialog({ personId, today }: { personId: string; today: string }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
@@ -171,7 +171,7 @@ export function B3Dialog({ personId, today }: { personId: string; today: string 
           <Field label="Issue" htmlFor="b3-status" error={errorOf("status")} required>
             <Select id="b3-status" name="status" defaultValue="CLEAR">
               <option value="CLEAR">Aucune mention</option>
-              <option value="FLAGGED">Mention signalée (visible par TOPAZE seul)</option>
+              <option value="FLAGGED">Mention signalée</option>
             </Select>
           </Field>
           <FormMessage feedback={feedback} />

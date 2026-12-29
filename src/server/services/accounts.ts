@@ -4,6 +4,7 @@ import { releaseTodosOfUser } from "./todos";
 import type { DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { authorize } from "../policy/can";
+import { staffedProfiles, unheldFunctions, type UnheldFunction } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { USERNAME_HINT } from "@/lib/username";
 import { normalizeUsername } from "../auth/credentials";
@@ -103,6 +104,18 @@ export async function listAccounts(db: DbOrTx): Promise<AccountRow[]> {
     select: accountSelect,
   });
   return users.map(toAccountRow);
+}
+
+/** Functions nobody active holds, whose alerts or reminders reach everybody (/admin/comptes). */
+export async function listUnheldFunctions(db: DbOrTx): Promise<UnheldFunction[]> {
+  const [staffed, rules] = await Promise.all([
+    staffedProfiles(db),
+    db.reminderRule.findMany({ where: { active: true }, select: { recipients: true } }),
+  ]);
+  return unheldFunctions(
+    staffed,
+    rules.map((r) => r.recipients),
+  );
 }
 
 /** Normalised address; any domain is accepted since ADR-070. */

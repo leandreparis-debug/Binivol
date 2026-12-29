@@ -81,6 +81,18 @@ describe("readPersonSensitive", () => {
     }
   });
 
+  it("LASER reads a candidate and her flagged B3, one access log per read", async () => {
+    const person = await makePerson(db, { status: "CANDIDATE" });
+    await db.personSensitive.create({
+      data: { personId: person.id, b3Status: "FLAGGED", b3CheckedAt: new Date("2026-10-01") },
+    });
+    for (let read = 1; read <= 2; read += 1) {
+      const view = await readPersonSensitive(db, actor("LASER"), person.id, "fiche");
+      expect(view.b3Status).toBe("FLAGGED");
+      expect(await db.accessLog.count({ where: { personId: person.id } })).toBe(read);
+    }
+  });
+
   it("refuses an unknown person, without writing any access log", async () => {
     await expect(readPersonSensitive(db, actor("TOPAZE"), "absent", "test")).rejects.toThrow(
       "Personne introuvable.",

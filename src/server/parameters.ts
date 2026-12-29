@@ -135,10 +135,10 @@ export const PARAMETERS: readonly ParameterDef[] = [
     key: "PURGE_MODE",
     theme: "delais",
     label: "Mode de purge",
-    help: "Manuel : la tâche quotidienne liste, TOPAZE valide. Automatique : elle purge seule.",
+    help: "Manuel : la tâche quotidienne liste, un responsable valide. Automatique : elle purge seule.",
     kind: "enum",
     options: [
-      { value: "MANUAL", label: "Manuel (validation par TOPAZE)" },
+      { value: "MANUAL", label: "Manuel (validation par un responsable)" },
       { value: "AUTOMATIC", label: "Automatique" },
     ],
     defaultLabel: "Manuel",

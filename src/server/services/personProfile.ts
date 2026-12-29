@@ -69,10 +69,10 @@ export async function lookupPerson(db: DbOrTx, actor: Actor, ref: string): Promi
 export interface PersonPermissions {
   update: boolean;
   changeStatus: boolean;
-  /** « Retour d'un ancien » (LEFT → ACTIVE), TOPAZE and DIAMANT. */
+  /** « Retour d'un ancien » (LEFT → ACTIVE). */
   returnFormer: boolean;
   correctNivol: boolean;
-  /** Export of all the data (GDPR, TOPAZE). */
+  /** Export of all the data (GDPR). */
   gdprExport: boolean;
   readSensitive: boolean;
   readTrainings: boolean;
@@ -96,7 +96,7 @@ export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissio
     readSensitive: on("person.sensitive.read"),
     readTrainings: on("training.read"),
     readAppointments: on("appointment.read"),
-    // « Suivi » tab: follow-ups and mentorships (TOPAZE holds followUp.manage).
+    // « Suivi » tab: follow-ups and mentorships.
     readFollowUp: on("followUp.manage"),
     readDocuments: on("document.read"),
     uploadDocuments: on("document.upload"),

@@ -15,6 +15,7 @@ import {
   TODO_TITLE_MAX,
 } from "@/lib/todos";
 import { createTodoAction, linkablePersonAction } from "./actions";
+import { ProjectOptions } from "./ProjectOptions";
 import { useQuickAddDraft } from "./QuickAddDraft";
 import type { TodoOption } from "./types";
 
@@ -87,7 +88,16 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const parsed = useMemo(() => parseQuickAdd(text, today), [text, today]);
   const others = responsibles.filter((r) => r.id !== actorId);
   const mentions = resolveMentions(parsed.mentions, responsibles);
-  const taggedProject = fixedProject ?? resolveProjectTag(parsed.projectTag, projects);
+  const taggedProject =
+    fixedProject ??
+    resolveProjectTag(
+      parsed.projectTag,
+      projects.filter((p) => p.mine),
+    ) ??
+    resolveProjectTag(
+      parsed.projectTag,
+      projects.filter((p) => !p.mine),
+    );
   const project =
     fixedProject ?? (manualProject ? projects.find((p) => p.id === manualProject) : taggedProject);
   const dueDate = manualDue || (ignoreDue ? null : parsed.dueDate);
@@ -113,7 +123,15 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
       return;
     }
     if (parsed.projectTag && !taggedProject && !manualProject && !fixedProject) {
-      setError(`Projet « #${parsed.projectTag} » introuvable parmi tes projets.`);
+      setError(`Projet « #${parsed.projectTag} » introuvable.`);
+      return;
+    }
+    // Without a name, the task would go to the actor, who is no member.
+    if (project && assigneeIds.length === 0 && !project.memberIds?.includes(actorId)) {
+      setError(
+        "Tu n'es pas membre de ce projet. Confie la tâche à un membre, ou ajoute-toi au projet.",
+      );
+      setOptionsOpen(true);
       return;
     }
     sending.current = true;
@@ -229,7 +247,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
               ? `Ajouter à ${fixedProject.name}… (demain, @Prénom)`
               : "Ajouter une tâche… (demain, @Prénom, #projet)"
           }
-          aria-describedby={error ? `${inputId}-error` : undefined}
+          aria-describedby={error ? `${inputId}-error ${inputId}-hint` : `${inputId}-hint`}
           aria-invalid={error ? true : undefined}
           onChange={(event) => {
             setText(event.target.value);
@@ -260,6 +278,10 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
           <Plus className="size-5" />
         </IconButton>
       </form>
+      <p id={`${inputId}-hint`} className="text-small text-muted">
+        Pour toi seul, elle reste privée. Confiée ou dans un projet, tous les responsables la
+        voient.
+      </p>
 
       {(chips.length > 0 || mentions.unknown.length > 0) && (
         <ul className="flex flex-wrap gap-2" aria-label="Ce qui sera enregistré">
@@ -324,11 +346,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
               }}
             >
               <option value="">Aucun projet</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              <ProjectOptions projects={projects} />
             </Select>
           </Field>
         )}

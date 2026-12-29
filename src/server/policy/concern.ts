@@ -3,6 +3,7 @@ import type { Perimeter, Profile } from "@/generated/prisma/enums";
 import type { DbOrTx } from "../db";
 import { trainingConcernsProfile, type AlertTopic } from "./alerts";
 import { relevesOf } from "./can";
+import { ALL_PROFILES } from "./matrix";
 import type { Actor, PersonFacts } from "./types";
 import { relevesOfSql, type VisibilityContext } from "./visibility";
 
@@ -173,4 +174,38 @@ export function reminderReceivers<A extends Account>(
   );
   const receivers = accounts.filter((a) => functions.some((p) => a.profiles.has(p)));
   return receivers.length > 0 ? receivers : holdersOrEveryone(accounts, configured);
+}
+
+/** A function without any active holder, and which part of its work reaches everybody. */
+export interface UnheldFunction {
+  profile: Profile;
+  alerts: boolean;
+  reminders: boolean;
+}
+
+/**
+ * The functions nobody holds and whose work then reaches everybody: their
+ * alerts when no other function follows the whole topic (`concernsActor`),
+ * their reminders when no rule recipient is held (`reminderReceivers`). A
+ * function whose work is still followed by another one is not listed.
+ *
+ * @param reminderRecipients recipients of each active reminder rule.
+ */
+export function unheldFunctions(
+  staffed: ReadonlySet<Profile>,
+  reminderRecipients: readonly (readonly Profile[])[],
+): UnheldFunction[] {
+  return ALL_PROFILES.filter((p) => !staffed.has(p))
+    .map((profile) => ({
+      profile,
+      alerts: Object.values(TOPIC_FUNCTIONS).some(
+        (functions) =>
+          functions.some((f) => f.profile === profile) &&
+          !functions.some((f) => f.when === "all" && staffed.has(f.profile)),
+      ),
+      reminders: reminderRecipients.some(
+        (rule) => rule.includes(profile) && !rule.some((p) => staffed.has(p)),
+      ),
+    }))
+    .filter((f) => f.alerts || f.reminders);
 }

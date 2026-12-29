@@ -14,11 +14,12 @@ import type { TodoDetail } from "@/server/services/todos";
 import {
   archiveTodoAction,
   commentTodoAction,
-  setTodoAssigneesAction,
   todoDetailAction,
   updateTodoAction,
   withdrawFromTodoAction,
 } from "./actions";
+import { ConfirmButton } from "./ConfirmButton";
+import { ProjectOptions } from "./ProjectOptions";
 import type { TodoOption } from "./types";
 
 export interface TodoPanelProps {
@@ -31,8 +32,8 @@ export interface TodoPanelProps {
  * The task's panel, opened by `?tache=<id>` (a row, a notification): side
  * panel on a computer, full screen on a phone. Note (with the warning about
  * sensitive data), due day, linked person, assignees, comments; « Ce n'est
- * pas pour moi » for an assignee; edit and « Supprimer » (archive, 30 days)
- * for the author or an OWNER of the project.
+ * pas pour moi » for an assignee; edit and « Supprimer » (archive, 30 days,
+ * asked twice when the task belongs to somebody else) as the policy allows.
  */
 export function TodoPanel({ actorId, responsibles, projects }: TodoPanelProps) {
   const router = useRouter();
@@ -133,10 +134,18 @@ function PanelBody({
   const [assignees, setAssignees] = useState(todo.assignees.map((a) => a.id));
   const [comment, setComment] = useState("");
   const mine = todo.mine !== null;
-  const project = projects.find((p) => p.id === projectId);
+  // An archived project is no longer offered, but the task keeps it.
+  const projectChoices =
+    todo.project && !projects.some((p) => p.id === todo.project?.id)
+      ? [...projects, { id: todo.project.id, name: todo.project.name, mine: false }]
+      : projects;
+  const project = projectChoices.find((p) => p.id === projectId);
   const choices = project
-    ? responsibles.filter((r) => project.memberIds?.includes(r.id))
+    ? responsibles.filter((r) => [...(project.memberIds ?? []), ...assignees].includes(r.id))
     : responsibles;
+  /** Without project nor other assignee, only its author sees the task again. */
+  const lost =
+    todo.owner.id !== actorId && !projectId && assignees.every((id) => id === todo.owner.id);
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: () => void) => {
     startTransition(async () => {
@@ -155,20 +164,26 @@ function PanelBody({
   };
 
   const save = () => {
-    run(async () => {
-      const update = await updateTodoAction({
-        todoId: todo.id,
-        title,
-        note: note.trim() ? note : null,
-        dueDate: dueDate || null,
-        projectId: projectId || null,
-      });
-      if (!update.ok) return update;
-      const same =
-        assignees.length === todo.assignees.length &&
-        assignees.every((id) => todo.assignees.some((a) => a.id === id));
-      return same ? update : setTodoAssigneesAction({ todoId: todo.id, userIds: assignees });
-    });
+    const same =
+      assignees.length === todo.assignees.length &&
+      assignees.every((id) => todo.assignees.some((a) => a.id === id));
+    run(
+      () =>
+        updateTodoAction({
+          todoId: todo.id,
+          title,
+          note: note.trim() ? note : null,
+          dueDate: dueDate || null,
+          projectId: projectId || null,
+          ...(same ? {} : { assigneeIds: assignees }),
+        }),
+      // The panel could not read the task again.
+      lost ? onClosed : undefined,
+    );
+  };
+
+  const remove = () => {
+    run(() => archiveTodoAction({ todoId: todo.id }), onClosed);
   };
 
   return (
@@ -251,21 +266,23 @@ function PanelBody({
             <Select
               value={projectId}
               onChange={(event) => {
+                const next = projects.find((p) => p.id === event.target.value);
                 setProjectId(event.target.value);
+                // A project task only goes to its members.
+                if (next) setAssignees((list) => list.filter((id) => next.memberIds?.includes(id)));
               }}
             >
               <option value="">Aucun projet</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              <ProjectOptions projects={projectChoices} />
             </Select>
           </Field>
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-small font-medium text-ink">
               Dans la liste de (plusieurs : tâche partagée)
             </legend>
+            {choices.length === 0 && (
+              <p className="text-small text-muted">Aucun responsable actif dans ce projet.</p>
+            )}
             <div className="flex max-h-56 flex-col overflow-y-auto">
               {choices.map((r) => (
                 <Checkbox
@@ -282,21 +299,39 @@ function PanelBody({
               ))}
             </div>
           </fieldset>
+          {lost && (
+            <p role="status" className="rounded-inner bg-veil px-4 py-3 text-small text-ink">
+              Sans projet ni autre responsable, cette tâche redevient privée : seul son auteur,{" "}
+              {todo.owner.name}, la verra.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={pending}>
               Enregistrer
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              leftIcon={<Archive />}
-              disabled={pending}
-              onClick={() => {
-                run(() => archiveTodoAction({ todoId: todo.id }), onClosed);
-              }}
-            >
-              Supprimer
-            </Button>
+            {todo.owner.id === actorId ? (
+              <Button
+                type="button"
+                variant="outline"
+                leftIcon={<Archive />}
+                disabled={pending}
+                onClick={remove}
+              >
+                Supprimer
+              </Button>
+            ) : (
+              <ConfirmButton
+                trigger={
+                  <Button type="button" variant="outline" leftIcon={<Archive />} disabled={pending}>
+                    Supprimer
+                  </Button>
+                }
+                title="Supprimer cette tâche ?"
+                description={`Elle a été créée par ${todo.owner.name}. Elle disparaît pour tout le monde. Son auteur peut la restaurer pendant 30 jours.`}
+                confirmLabel="Supprimer la tâche"
+                onConfirm={remove}
+              />
+            )}
           </div>
         </form>
       ) : (

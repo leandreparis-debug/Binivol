@@ -5,7 +5,7 @@ import { isMobileProject, loginAs, sectionNav } from "./helpers";
 /*
  * « À faire » (step 16): quick add on a phone, check and undo, a task
  * confided and a task shared between two accounts, a project with a comment,
- * a member removed, a hidden person link, the keyboard. Every test types its
+ * a member removed (the project stays open to her), a person link, the keyboard. Every test types its
  * own titles (a unique suffix), so they never step on each other's data.
  */
 
@@ -193,7 +193,7 @@ test.describe("À faire (bureau)", () => {
     );
   });
 
-  test("un projet à deux, un commentaire, puis le membre retiré ne le voit plus", async ({
+  test("un projet à deux, un commentaire, puis le membre retiré le voit toujours", async ({
     page,
     browser,
   }) => {
@@ -228,11 +228,19 @@ test.describe("À faire (bureau)", () => {
 
     await page.goto(projectUrl);
     await page.getByRole("button", { name: "Retirer Camille Démo du projet" }).click();
+    const confirm = page.getByRole("dialog", { name: "Retirer Camille Démo du projet ?" });
+    await expectNoSeriousViolation(page);
+    await confirm.getByRole("button", { name: "Retirer du projet" }).click();
     await expect(page.getByRole("button", { name: "Retirer Camille Démo du projet" })).toHaveCount(
       0,
     );
-    const response = await action.goto(projectUrl);
-    expect(response?.status()).toBe(404);
+    // No longer a member: still open, but listed under « Autres projets ».
+    await action.goto(projectUrl);
+    await expect(action.getByRole("heading", { level: 1 })).toHaveText(name);
+    await action.goto("/a-faire/projets");
+    await expect(
+      action.getByRole("region", { name: "Autres projets" }).getByRole("link", { name }),
+    ).toBeVisible();
   });
 
   test("le lien vers une fiche est masqué quand le profil ne la voit pas", async ({ page }) => {

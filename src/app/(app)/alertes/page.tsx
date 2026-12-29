@@ -153,7 +153,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
             action={
               filters.scope === "mine" && (
                 <Button asChild>
-                  <Link href={alertsHref(filters, "all")}>Voir toutes les alertes</Link>
+                  <Link href="/alertes?pour=tous">Voir toutes les alertes</Link>
                 </Button>
               )
             }

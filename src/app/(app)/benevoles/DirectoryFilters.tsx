@@ -30,7 +30,7 @@ export interface DirectoryFiltersProps {
   statuses: readonly PersonStatus[];
   qualifications: { code: string; label: string }[];
   alertDays: number;
-  /** Shows the « personnes archivées » option (TOPAZE). */
+  /** Shows the « personnes archivées » option. */
   canSeeArchived: boolean;
 }
 

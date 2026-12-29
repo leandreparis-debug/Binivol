@@ -61,6 +61,7 @@ import {
   AppointmentLineTools,
 } from "./TrainingTabTools";
 import { CancelDialog } from "../../formations/TrainingForms";
+import { ArchivedBanner } from "./ArchivedBanner";
 import { IntegrationPanel } from "./IntegrationPanel";
 import { ListEditor } from "./ListEditor";
 import { PersonActions } from "./PersonActions";
@@ -127,7 +128,7 @@ function allowedTabs(header: PersonHeader): TabKey[] {
   });
 }
 
-/** Header of the reduced page (FORMAT): directory fields, perimeters, trainer. */
+/** Header of the reduced page: directory fields, perimeters, trainer. */
 function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
   const { person } = header;
   return (
@@ -153,7 +154,7 @@ function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
             <Chip key={p}>{PERIMETER_LABELS[p]}</Chip>
           ))}
         </div>
-        <p className="text-small text-muted">Fiche réduite aux formations (profil FORMAT).</p>
+        <p className="text-small text-muted">Fiche réduite aux formations.</p>
       </div>
     </header>
   );
@@ -187,7 +188,6 @@ function Header({ header, day, alerts }: { header: PersonHeader; day: Date; aler
             {header.perimeters.map((p) => (
               <Chip key={p}>{PERIMETER_LABELS[p]}</Chip>
             ))}
-            {person.archivedAt && <Chip tone="danger">Archivée</Chip>}
             {alerts > 0 && (
               <Link
                 href={`/alertes?personne=${person.ref}`}
@@ -248,6 +248,7 @@ function Header({ header, day, alerts }: { header: PersonHeader; day: Date; aler
           personRef={person.ref}
         />
       </div>
+      {person.archivedAt && <ArchivedBanner since={person.archivedAt} />}
     </header>
   );
 }

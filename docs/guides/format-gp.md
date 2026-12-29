@@ -13,8 +13,7 @@ de passe oublié : demande-lui un nouveau lien.
 
 - **Recyclages** : **Chiffres** montre les 5 premiers FCPSE et FCCI à refaire : ceux qui sont échus
   et ceux qui expirent bientôt (60 jours par défaut, réglable).
-- **Nommer un assistant** : ouvre la fiche, onglet Fonctions, « Nommer » (fonctions de ton
-  périmètre).
+- **Nommer un assistant** : ouvre la fiche, onglet Fonctions, « Nommer ».
 - **Trouver des formateurs** : **Bénévoles**, onglet **Trouver** (FPSE, FPSC).
 
 ## Qui contacter

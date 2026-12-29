@@ -27,7 +27,6 @@ import {
   restoreProject,
   restoreTodo,
   setProjectMemberRole,
-  setTodoAssignees,
   setTodoCompleted,
   updateProject,
   updateTodo,
@@ -92,6 +91,7 @@ export const updateTodoAction = defineAction({
     dueDate: day.optional(),
     personId: id.nullable().optional(),
     projectId: id.nullable().optional(),
+    assigneeIds: z.array(id).max(20).optional(),
   }),
   resource: todoResource,
   handler: async ({ input, actor }) => {
@@ -117,17 +117,6 @@ export const reorderTodosAction = defineAction({
   input: z.object({ todoIds: z.array(id).min(1).max(500) }),
   handler: async ({ input, actor }) => {
     const result = await reorderMyTodos(getDb(), actor, input);
-    refresh();
-    return result;
-  },
-});
-
-export const setTodoAssigneesAction = defineAction({
-  action: "todo.manage",
-  input: z.object({ todoId: id, userIds: z.array(id).max(20) }),
-  resource: todoResource,
-  handler: async ({ input, actor }) => {
-    const result = await setTodoAssignees(getDb(), actor, input);
     refresh();
     return result;
   },

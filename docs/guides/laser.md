@@ -16,9 +16,9 @@ de passe oublié : demande-lui un nouveau lien.
 - **Nominations** (CI, CI SDIS) : ouvre la fiche, onglet Fonctions, « Nommer ».
 - **Prévenance** : chaque session TCAU validée ou inscrite envoie un e-mail aux destinataires du
   pôle Urgence (réglés par TOPAZE).
-- **Expirations** : **Chiffres** montre les 5 premières des formations de ton périmètre qui expirent
+- **Expirations** : **Chiffres** montre les 5 premières des formations que LASER suit et qui expirent
   bientôt (60 jours par défaut, réglable). « Tout voir » ouvre toutes les formations qui expirent
-  bientôt chez les personnes de ton périmètre.
+  bientôt chez les personnes que LASER suit.
 
 ## Qui contacter
 

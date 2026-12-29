@@ -124,7 +124,7 @@ async function diamantBlock(
     "INACTIVE",
   ]);
   const since = addMonthsUtc(day, -12);
-  const [candidacies, overdue, toCountersign, everyPoint, newcomers, history] = await Promise.all([
+  const [candidacies, overdue, toCountersign, board, newcomers, history] = await Promise.all([
     db.candidacy.findMany({
       where: { personId: { in: scope } },
       select: {
@@ -138,15 +138,12 @@ async function diamantBlock(
       where: { personId: { in: scope }, closedAt: null, followUpAt: { lt: day } },
     }),
     countDossiersToCountersign(db, scope),
-    followUpBoard(db, actor, { owner: "all" }, day),
+    followUpBoard(db, actor, { owner: "all", followedBy: "DIAMANT" }, day),
     db.person.count({
       where: { id: { in: scope }, status: "ACTIVE", entryDate: { gt: since } },
     }),
     cohortsOf(db, scope, day),
   ]);
-  // The board shows everybody: keep the people DIAMANT follows.
-  const followed = new Set(scope);
-  const board = everyPoint.filter((f) => followed.has(f.personId));
   const funnel = recruitmentFunnel(candidacies, OPEN_STAGES, day);
   const upcoming = board.filter((f) => f.bucket !== "overdue");
   return {
@@ -163,7 +160,8 @@ async function diamantBlock(
       {
         label: "Points de suivi à venir",
         value: upcoming.length,
-        hint: "sous 31 jours",
+        // The linked page lists everybody.
+        hint: "sous 31 jours, personnes suivies par DIAMANT",
         href: "/candidats/suivi",
       },
       {

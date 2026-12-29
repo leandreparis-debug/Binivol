@@ -26,7 +26,7 @@ Tu vois et gères tout. **Chiffres** montre l'effectif, les inscriptions et les 
 
 Les pages d'administration sont dans le menu du compte, **Administration**.
 
-- **Créer un compte responsable** : **Comptes**, « Inviter un responsable », coche ses profils.
+- **Créer un compte responsable** : **Comptes**, « Inviter un responsable », coche ses fonctions.
 - **Traiter les alertes** : **Aujourd'hui**, onglet **Alertes**, filtre « Haute ». Clique une
   alerte : la fiche s'ouvre au bon onglet. Une alerte disparaît dès que la donnée est corrigée.
 - **Vérifier un B3** : **Bénévoles**, onglet **Suivi**, partie « B3 à vérifier ». Ouvre la fiche,

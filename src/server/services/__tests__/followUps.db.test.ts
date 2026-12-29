@@ -167,7 +167,8 @@ describe("B3", () => {
     for (const actor of [who("topaze"), who("diamant"), noFunction]) {
       const before = await db.accessLog.count({ where: { personId: target.personId } });
       const view = await readPersonSensitive(db, actor, target.personId, "test");
-      expect(view).toMatchObject({ b3Status: "FLAGGED", b3Restricted: false });
+      expect(view).toMatchObject({ b3Status: "FLAGGED", b3CheckedAt: day });
+      expect(view).not.toHaveProperty("b3Restricted");
       expect(await db.accessLog.count({ where: { personId: target.personId } })).toBe(before + 1);
     }
     // The audit never holds the outcome.

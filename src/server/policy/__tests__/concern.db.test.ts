@@ -17,6 +17,7 @@ import { ALL_PROFILES } from "@/server/policy/matrix";
 import type { Actor, PersonFacts } from "@/server/policy/types";
 import type { VisibilityContext } from "@/server/policy/visibility";
 import { runReminders } from "@/server/reminders/engine";
+import { listUnheldFunctions } from "@/server/services/accounts";
 import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
 import { runDigest } from "@/server/services/automation";
 import { dashboardFor } from "@/server/services/dashboard";
@@ -380,6 +381,75 @@ describe("reminders", () => {
     expect(after.every((n) => n.readAt !== null)).toBe(true);
     const keys = after.map((n) => `${n.userId}|${n.title}|${n.href ?? ""}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("changes of functions", () => {
+  const sent = async () =>
+    (await db.notification.findMany()).map((n) => `${n.userId}|${n.dedupeKey}`);
+
+  it("DIAMANT deactivated after a first sending: the others are told once, nobody twice", async () => {
+    await runReminders(db, day);
+    const first = await sent();
+    await deactivate("DIAMANT");
+    // The reminders of DIAMANT now reach everybody: new for them, once.
+    expect(await runReminders(db, day)).toBeGreaterThan(0);
+    const second = await sent();
+    expect(new Set(second).size).toBe(second.length);
+    expect(second).toEqual(expect.arrayContaining(first));
+    // The deactivated accounts receive nothing more.
+    const of = (keys: string[], key: string) =>
+      keys.filter((k) => k.startsWith(`${who(key).userId}|`)).length;
+    expect(of(second, "diamant")).toBe(of(first, "diamant"));
+    expect(of(second, "laser")).toBeGreaterThan(of(first, "laser"));
+    expect(await runReminders(db, day)).toBe(0);
+    expect((await sent()).sort()).toEqual(second.sort());
+  });
+
+  it("an account holding TOPAZE and DIAMANT receives the sum of both, each thing once", async () => {
+    const both = await db.user.create({
+      data: {
+        name: "Eden Démo",
+        email: "demo.topaze-diamant@binivol.test",
+        active: true,
+        profiles: { create: [{ profile: "TOPAZE" }, { profile: "DIAMANT" }] },
+      },
+    });
+    try {
+      const actor = await loadActor(db, both.id);
+      if (!actor) throw new Error("actor");
+      const alerts = await alertsFor(db, actor, { day, scope: "mine" });
+      expect(tally(alerts.map((a) => a.code))).toEqual(EVERY_ALERT);
+      expect((await dashboardFor(db, actor, day)).map((b) => b.profile)).toEqual(["DIAMANT"]);
+      await runReminders(db, day);
+      const keysOf = async (userId: string) =>
+        (await db.notification.findMany({ where: { userId } })).map((n) => n.dedupeKey).sort();
+      const mine = await keysOf(both.id);
+      expect(new Set(mine).size).toBe(mine.length);
+      expect(mine).toEqual(
+        [
+          ...new Set([
+            ...(await keysOf(who("topaze").userId)),
+            ...(await keysOf(who("diamant").userId)),
+          ]),
+        ].sort(),
+      );
+    } finally {
+      await db.notification.deleteMany();
+      await db.user.delete({ where: { id: both.id } });
+    }
+  });
+});
+
+describe("listUnheldFunctions", () => {
+  it("nothing while every function is held; follows the active accounts and rules", async () => {
+    expect(await listUnheldFunctions(db)).toEqual([]);
+    await deactivate("DIAMANT");
+    expect(await listUnheldFunctions(db)).toEqual([
+      { profile: "DIAMANT", alerts: false, reminders: true },
+    ]);
+    await deactivate("TOPAZE");
+    expect((await listUnheldFunctions(db)).map((f) => f.profile)).toEqual(["TOPAZE", "DIAMANT"]);
   });
 });
 

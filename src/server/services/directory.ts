@@ -382,7 +382,7 @@ export async function qualificationOptions(db: DbOrTx): Promise<{ code: string; 
   });
 }
 
-/** True when the actor sees archived people in the directory (TOPAZE), from `can()`. */
+/** True when the actor sees archived people in the directory, from `can()`. */
 export function directoryShowsArchived(actor: Pick<Actor, "profiles">): boolean {
   return can(actor, "person.directory.read", {
     person: {

@@ -90,7 +90,7 @@ export function accessLinkMail(input: {
     input.url,
     "",
     `Le lien ne sert qu'une fois et reste valable jusqu'au ${until}.`,
-    "Ne transfère pas ce message. Si tu n'attendais pas ce lien, ignore-le et préviens le DLUS.",
+    "Ne transfère pas ce message. Si tu n'attendais pas ce lien, ignore-le et préviens un responsable.",
     "",
     input.ulName,
     "Croix-Rouge française",
@@ -98,7 +98,7 @@ export function accessLinkMail(input: {
   const html = `<p>Bonjour ${escape(input.name)},</p>
 <p>${escape(intro)}</p>
 <p><a href="${escape(input.url)}">${invite ? "Activer mon accès" : "Choisir un nouveau mot de passe"}</a></p>
-<p>Le lien ne sert qu'une fois et reste valable jusqu'au ${escape(until)}.<br>Ne transfère pas ce message. Si tu n'attendais pas ce lien, ignore-le et préviens le DLUS.</p>
+<p>Le lien ne sert qu'une fois et reste valable jusqu'au ${escape(until)}.<br>Ne transfère pas ce message. Si tu n'attendais pas ce lien, ignore-le et préviens un responsable.</p>
 <p>${escape(input.ulName)}<br>Croix-Rouge française</p>`;
   return { subject, text, html };
 }

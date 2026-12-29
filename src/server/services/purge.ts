@@ -175,7 +175,7 @@ export async function purgePeople(
 ): Promise<PurgeOutcome> {
   if (actor) authorize(actor, "person.purge");
   if (input.early && !actor)
-    throw new DomainError("INVALID_DATA", "Effacement anticipé : TOPAZE seul.");
+    throw new DomainError("INVALID_DATA", "Tu ne peux pas décider d'un effacement anticipé.");
   const eligible = new Map((await purgeCandidates(db, null, day)).map((c) => [c.id, c.rule]));
   let purged = 0;
   let orphans = 0;

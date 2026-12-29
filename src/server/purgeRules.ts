@@ -16,7 +16,7 @@ export type PurgeRule = "RETENTION" | "ABANDONED" | "EARLY";
 export const PURGE_RULE_LABELS: Record<PurgeRule, string> = {
   RETENTION: "Durée de conservation après le départ échue",
   ABANDONED: "Candidature abandonnée, conservation échue",
-  EARLY: "Effacement anticipé décidé par TOPAZE",
+  EARLY: "Effacement anticipé décidé par un responsable",
 };
 
 export interface PurgeFacts {

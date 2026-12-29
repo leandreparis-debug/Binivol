@@ -32,7 +32,7 @@ export interface DirectoryItem extends Record<string, unknown> {
   } | null;
 }
 
-const NO_ACCESS = "Fiche non accessible : cette personne ne relève pas de tes profils.";
+const NO_ACCESS = "Tu n'as pas accès à cette fiche.";
 
 function AlertCount({ count }: { count: number }) {
   if (count === 0) return null;

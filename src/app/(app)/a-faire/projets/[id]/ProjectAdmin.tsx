@@ -16,11 +16,12 @@ import {
   setProjectMemberRoleAction,
   updateProjectAction,
 } from "../../actions";
+import { ConfirmButton } from "../../ConfirmButton";
 import type { TodoOption } from "../../types";
 
 /**
- * Members of a project. Everyone sees them; OWNERs add, remove, change a
- * role (at least one OWNER stays), rename and archive.
+ * Members of a project: add, remove, change a role (at least one OWNER
+ * stays), rename and archive. Removing and archiving are asked twice.
  */
 export function ProjectAdmin({
   project,
@@ -67,11 +68,11 @@ export function ProjectAdmin({
                 {m.name}
                 {m.userId === actorId ? " (toi)" : ""}
               </span>
-              {!project.isOwner && (
+              {!project.canManage && (
                 <span className="text-small text-muted">{TODO_PROJECT_ROLE_LABELS[m.role]}</span>
               )}
             </span>
-            {project.isOwner && (
+            {project.canManage && (
               <span className="flex items-center gap-1">
                 <label className="sr-only" htmlFor={`role-${m.id}`}>
                   Rôle de {m.name}
@@ -94,25 +95,32 @@ export function ProjectAdmin({
                   <option value="OWNER">{TODO_PROJECT_ROLE_LABELS.OWNER}</option>
                   <option value="MEMBER">{TODO_PROJECT_ROLE_LABELS.MEMBER}</option>
                 </Select>
-                <IconButton
-                  aria-label={`Retirer ${m.name} du projet`}
-                  variant="surface"
-                  disabled={pending}
-                  onClick={() => {
+                <ConfirmButton
+                  trigger={
+                    <IconButton
+                      aria-label={`Retirer ${m.name} du projet`}
+                      variant="surface"
+                      disabled={pending}
+                    >
+                      <UserMinus className="size-5" />
+                    </IconButton>
+                  }
+                  title={`Retirer ${m.name} du projet ?`}
+                  description="Ses tâches en cours dans ce projet quittent sa liste. Il faudra les confier à un autre membre."
+                  confirmLabel="Retirer du projet"
+                  onConfirm={() => {
                     run(() =>
                       removeProjectMemberAction({ projectId: project.id, userId: m.userId }),
                     );
                   }}
-                >
-                  <UserMinus className="size-5" />
-                </IconButton>
+                />
               </span>
             )}
           </li>
         ))}
       </ul>
 
-      {project.isOwner && (
+      {project.canManage && (
         <>
           {candidates.length > 0 && (
             <form
@@ -174,12 +182,21 @@ export function ProjectAdmin({
             </Button>
           </form>
           {!project.archivedAt && (
-            <Button
-              variant="outline"
-              leftIcon={<Archive />}
-              disabled={pending}
-              className="self-start"
-              onClick={() => {
+            <ConfirmButton
+              trigger={
+                <Button
+                  variant="outline"
+                  leftIcon={<Archive />}
+                  disabled={pending}
+                  className="self-start"
+                >
+                  Archiver le projet
+                </Button>
+              }
+              title="Archiver ce projet ?"
+              description="Il quitte la liste des projets pour tout le monde. Chaque responsable peut le restaurer pendant 30 jours."
+              confirmLabel="Archiver"
+              onConfirm={() => {
                 run(
                   () => archiveProjectAction({ projectId: project.id }),
                   () => {
@@ -187,9 +204,7 @@ export function ProjectAdmin({
                   },
                 );
               }}
-            >
-              Archiver le projet
-            </Button>
+            />
           )}
         </>
       )}

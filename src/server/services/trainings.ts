@@ -114,7 +114,10 @@ export async function updateReferenceItem(
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const before = await tx.referenceItem.findUniqueOrThrow({ where: { id: input.id } });
     if (before.kind === "TRAINING" && input.managedBy.length > 0) {
-      throw new DomainError("INVALID_DATA", "Seule une fonction a des profils de nomination.");
+      throw new DomainError(
+        "INVALID_DATA",
+        "Seule une fonction peut indiquer par qui elle est nommée.",
+      );
     }
     const after = await tx.referenceItem.update({
       where: { id: input.id },

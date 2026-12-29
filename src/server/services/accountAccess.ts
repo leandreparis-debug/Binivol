@@ -191,7 +191,7 @@ export async function inspectAccessLink(
 }
 
 export const INVALID_LINK_MESSAGE =
-  "Ce lien n'est plus valable (déjà utilisé, expiré ou remplacé). Demandes-en un nouveau au DLUS.";
+  "Ce lien n'est plus valable (déjà utilisé, expiré ou remplacé). Demandes-en un nouveau à un responsable.";
 
 /**
  * Uses a link: sets the identifier (when not fixed) and the password, closes
