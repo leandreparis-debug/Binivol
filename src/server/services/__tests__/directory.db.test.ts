@@ -482,6 +482,36 @@ describe("directory: shortcuts", () => {
     expect(ids(due)).toEqual([...union].sort());
   });
 
+  it("the pass that counts decides: an older one neither hides it nor makes it expired", async () => {
+    const NAME = "Quicompte";
+    // PSE: the latest pass is expired, an older one never expires, another runs longer.
+    const missed = await volunteer({ lastName: NAME, firstName: "expired" });
+    await pass(missed.id, "PSE", { date: plus(-900), expiresAt: null });
+    await pass(missed.id, "PSE", { date: plus(-800), expiresAt: plus(400) });
+    await pass(missed.id, "PSE", { date: plus(-300), expiresAt: plus(-5) });
+    // PSE: the latest pass never expires, the older one is expired.
+    const held = await volunteer({ lastName: NAME, firstName: "held" });
+    await pass(held.id, "PSE", { date: plus(-900), expiresAt: plus(-300) });
+    await pass(held.id, "PSE", { date: plus(-100), expiresAt: null });
+    try {
+      const { rows } = await list({ q: NAME });
+      expect(rows.map((r) => [r.firstName, r.skills, r.toSettle, r.training?.next])).toEqual([
+        [
+          "expired",
+          [],
+          [{ kind: "EXPIRED", code: "PSE", expiresAt: plus(-5), plannedOn: null }],
+          { code: "PSE", expiresAt: plus(-5), deadline: "expired" },
+        ],
+        ["held", ["PSE"], [], null],
+      ]);
+      expect(await listed({ q: NAME, raccourci: "recycler" })).toEqual([missed.id]);
+      expect(await listed({ q: NAME, echeance: "expiree" })).toEqual([missed.id]);
+      expect(await listed({ q: NAME, echeance: "proche" })).toEqual([]);
+    } finally {
+      await db.person.deleteMany({ where: { lastName: NAME } });
+    }
+  });
+
   it("« Secouristes » equals the figure of Chiffres", async () => {
     const { indicators } = await dlusDashboard(db, topaze(), { day });
     const figure = indicators.find((i) => i.key === "SECOURISTES")?.value;

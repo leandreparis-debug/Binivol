@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { Perimeter, PersonStatus, ReferenceCategory } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
+import { classifyDeadline } from "@/lib/deadlines";
 import { SHORTCUTS, type DirectoryQuery, type Shortcut } from "@/lib/directoryFilters";
 import { DEFAULT_INDICATORS, type DashboardIndicator } from "@/lib/indicators";
 import { NIVOL_PATTERN } from "@/lib/nivol";
@@ -101,9 +102,9 @@ export interface DirectoryPage {
 }
 
 /**
- * The latest known expiry per held reference, in SQL (mirror of
- * `qualificationsOf`): « expired » = before `day`, « soon » = within
- * `alertDays` days.
+ * For each training passed, the expiry of **the pass that counts** (mirror of
+ * `trainingState`: the most recent, dated before undated, then the one valid
+ * the longest): « expired » = before `day`, « soon » = within `alertDays` days.
  */
 export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: number): Prisma.Sql {
   const limit = new Date(day.getTime() + alertDays * 86_400_000);
@@ -113,10 +114,10 @@ export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: nu
       : Prisma.sql`d.expiry >= ${day}::date AND d.expiry <= ${limit}::date`;
   return Prisma.sql`EXISTS (
     SELECT 1 FROM (
-      SELECT MAX(tr.expires_at) AS expiry FROM training_records tr
+      SELECT DISTINCT ON (tr.reference_id) tr.expires_at AS expiry FROM training_records tr
       WHERE tr.person_id = p.id AND tr.result = 'PASSED'::"TrainingResult"
-        AND tr.cancelled_at IS NULL AND tr.expires_at IS NOT NULL
-      GROUP BY tr.reference_id
+        AND tr.cancelled_at IS NULL
+      ORDER BY tr.reference_id, tr.date DESC NULLS LAST, tr.expires_at DESC NULLS FIRST
     ) d WHERE ${range}
   )`;
 }
@@ -404,8 +405,17 @@ export async function listDirectory(
     if (!can(actor, "person.directory.read", resource).allowed) return [];
     const trainings = can(actor, "training.read", resource).allowed;
     const own = trainings ? (recordsBy.get(person.id) ?? []) : [];
-    const qualifications = qualificationsOf(own, day, alertDays);
     const states = statesOf({ records: own }, day, alertDays);
+    // The expiry of the pass that counts, so that a skill is never both held and expired.
+    const qualifications = qualificationsOf(own, day, alertDays).map((q): QualificationState => {
+      const expiresAt = states.get(q.referenceId)?.expiresAt ?? null;
+      const none = q.obtainedAt ? "ok" : "none";
+      return {
+        ...q,
+        expiresAt,
+        deadline: expiresAt ? classifyDeadline(expiresAt, day, alertDays) : none,
+      };
+    });
     const valid = qualifications.filter((q) => {
       const state = states.get(q.referenceId);
       return state !== undefined && isValidState(state.status);
