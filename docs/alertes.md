@@ -7,6 +7,11 @@ Deux mécanismes complémentaires, à ne pas confondre :
 - les **rappels** sont des notifications **datées**, produites chaque matin par des règles
   réglables (`ReminderRule` → `Notification`, la cloche ; `src/server/reminders/`).
 
+Les rappels et le récapitulatif par e-mail viennent de la tâche quotidienne (`docs/taches.md`). Tant
+qu'elle n'est pas branchée sur le serveur, il n'y a **aucun rappel** ; les e-mails demandent en plus un
+serveur d'envoi (`docs/mail.md`). `/admin/reglages`, « Tâche quotidienne », montre les dernières
+exécutions. Les alertes, elles, fonctionnent toujours.
+
 ## Règles d'alerte
 
 Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu), sauf la purge

@@ -1292,3 +1292,21 @@ qui était là, depuis un téléphone (spec, § 3 et § 8).
 **Conséquences.** Le nom, le lieu et le motif d'annulation sont du texte libre que la purge ne relit
 pas : l'écran demande de n'y mettre aucun nom. Pas encore de statistiques, d'import de l'historique ni
 d'export CSV. `binivol_share` ne lit pas ces tables.
+
+## ADR-078 — Production sur un VPS en Allemagne
+
+Remplace l'ADR-037 (Paris) et la phase de test de l'ADR-002. Les ADR-035, 036 et 042 ne concernent plus
+que l'ancien hébergement de test.
+
+**Contexte.** L'application devait passer de Vercel et Supabase à un serveur auto-hébergé. Elle
+contient maintenant de vraies données.
+
+**Décision.** La production tourne sur un VPS loué en Allemagne : Docker Compose,
+PostgreSQL 16 sur un réseau interne, documents dans un volume, Caddy pour le HTTPS. Un script sur le
+serveur déploie `main` (`docs/deploy.md`). Vercel et Supabase ne servent plus ; leur code reste, sans
+effet.
+
+**Conséquences.** Les données restent dans l'Union européenne, mais plus en France comme le prévoyait
+l'ADR-037. Les sauvegardes, les mises à jour et la tâche quotidienne sont à notre charge
+(`docs/sauvegarde.md`, `docs/taches.md`). Un déploiement n'a plus de prévisualisation : on revient en
+arrière avec l'image précédente, sans défaire les migrations.

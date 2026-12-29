@@ -1,51 +1,168 @@
-# Déploiement (Vercel + Supabase, test)
+# Déploiement (VPS)
 
-Binivole se teste sur **Vercel** (application) et **Supabase** (PostgreSQL seul, aucun SDK), avant
-une migration vers un VPS. Rien dans le code métier n'est propre à Vercel : seuls `vercel.json`
-et le script `vercel-build` le sont.
+Binivole tourne sur **https://binivole.fr**, sur un VPS loué en Allemagne (ADR-078). **Cette base contient de vraies personnes.** L'adresse du serveur et la façon de
+s'y connecter sont dans `VPS-README.md`, hors dépôt.
 
-## Région
+## Ce qui tourne où
 
-Les fonctions tournent en **`cdg1` (Paris)**, fixé dans `vercel.json`, au plus près de la base
-Supabase (`eu-west-3`, Paris) : moins de latence, et les données restent en Europe. Le build
-peut s'exécuter ailleurs ; il ne fait que lire le code (et, en production seulement, migrer).
+Caddy reçoit le HTTPS et passe les requêtes à l'application. Tout le reste est dans
+`/opt/apps/binivol` sur le serveur, géré par Docker Compose :
 
-## Ce que fait le build
+| Élément                | Rôle                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `docker-compose.yml`   | les services de production. Ce n'est **pas** celui du dépôt, qui sert au développement    |
+| `.env`                 | les secrets. Jamais affiché, jamais versionné                                             |
+| `deploy.sh`            | le script de déploiement                                                                  |
+| `src/`                 | le code, branche `main`                                                                   |
+| Service `app`          | l'application, image `binivol-app:latest` (`Dockerfile`, étape finale)                    |
+| Service `migrate`      | les commandes `pnpm`, image `binivol-migrate:latest`. Lancé à la demande (profil `tools`) |
+| Service `storage-init` | prépare le volume des documents                                                           |
+| Service `db`           | PostgreSQL 16, sur un réseau interne, sans port ouvert                                    |
+| Volume `db_data`       | la base                                                                                   |
+| Volume `storage`       | les documents déposés et signés (`docs/storage.md`)                                       |
 
-`pnpm vercel-build` (`scripts/vercel-build.ts`) exécute les étapes choisies par
-`planVercelBuild()` (`src/server/deploy/buildPlan.ts`, testée) :
-
-| `VERCEL_ENV`               | `AUTH_DEMO_LOGIN` et `AUTH_DEMO_ON_VERCEL` | Étapes                                           |
-| -------------------------- | ------------------------------------------ | ------------------------------------------------ |
-| `production`               | tous deux `true`                           | `prisma migrate deploy`, seed démo, `next build` |
-| `production`               | sinon                                      | `prisma migrate deploy`, `next build`            |
-| `preview`, autre ou absent | quelconques                                | `next build` seulement                           |
-
-**Une prévisualisation de branche ne touche jamais au schéma ni aux données.** Conséquence
-voulue : une prévisualisation qui contient une nouvelle migration peut ne pas fonctionner tant
-que la migration n'est pas passée en production (fusion dans `main`). Le seed démo (ADR-035) a un
-second garde-fou dans `scripts/hosted-demo-seed.ts`. Sur la démo hébergée (`AUTH_DEMO_ON_VERCEL=true`), la base est fictive par définition :
-les personnes créées hors seed (par les testeurs) sont conservées telles quelles et listées par
-référence dans le journal de build, et le seed ajoute ou met à jour ses propres données (ADR-042).
-Partout ailleurs, `seed:demo` refuse une base qui contient une personne hors seed.
+Binitenue lit la même base (`docs/binivol-share.md`).
 
 ## Règles
 
-- Aucune commande ne modifie la base hébergée en dehors du build de production.
-- Pas de `migrate reset`, de `db push`, ni de SQL d'écriture lancé à la main sur Supabase.
-- Les secrets (`DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `SMTP_*`, `S3_*`) se saisissent
-  directement dans Vercel, jamais dans une conversation, un commit ou un log.
+- **Jamais de section `ports` sur une base** : Docker l'ouvrirait sur Internet, malgré le pare-feu.
+- **Jamais de volume Docker supprimé** : pas de `docker volume prune`, pas de
+  `docker system prune --volumes`, pas de `docker compose down -v`.
+- **Jamais de `migrate reset`, de `db push`, ni de SQL d'écriture à la main.** Le schéma ne change
+  que par une migration, appliquée par `deploy.sh`.
+- **Jamais `db:seed:demo` en production**, seulement `db:seed:base` (le script s'en charge).
+- **Les secrets se saisissent sur le serveur**, jamais dans une conversation, un commit ou un
+  journal. `docker compose config` les affiche : ajoute toujours `--quiet`.
+- **Une migration doit fonctionner avec l'ancienne version**, qui sert encore pendant qu'elle passe.
+  Pour retirer une colonne, retire d'abord son usage, puis la colonne au déploiement suivant.
 
-## Variables (Vercel, production et preview)
+## Avant
 
-| Variable                                 | Valeur (test)                                                                                        |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                           | pooler Supabase en mode transaction, port 6543, `pgbouncer=true&sslmode=require&uselibpqcompat=true` |
-| `DIRECT_URL`                             | pooler Supabase en mode session, port 5432, `sslmode=require` (migrations)                           |
-| `AUTH_SECRET`                            | secret aléatoire                                                                                     |
-| `AUTH_DEMO_LOGIN`, `AUTH_DEMO_ON_VERCEL` | `true` (démo hébergée, ADR-035)                                                                      |
-| `MAIL_DRIVER`                            | `log` (démo) ou `smtp` avec `SMTP_*` (`docs/mail.md`)                                                |
-| `STORAGE_DRIVER`                         | non défini (documents inactifs) ou `s3` avec `S3_*` (`docs/storage.md`)                              |
+1. La CI est verte sur `main`.
+2. Regarde ce qui va partir, et s'il y a des migrations :
 
-L'application se connecte à Supabase avec un rôle dédié (`binivol_app`), propriétaire de ses
-tables ; les rôles de l'API Supabase (`anon`, `authenticated`) n'ont aucun droit dessus.
+   ```bash
+   cd /opt/apps/binivol
+   git -C src log -1 --oneline
+   git -C src fetch origin main
+   git -C src log --oneline HEAD..origin/main
+   git -C src diff --stat HEAD origin/main -- prisma/migrations
+   ```
+
+3. Vérifie la place sur le disque : `df -h /`.
+4. **Sauvegarde la base et les documents** (`docs/sauvegarde.md`, « Avant un déploiement »).
+5. Garde l'image **du conteneur en service**, pour pouvoir revenir en arrière. Ne pars pas de `latest` :
+   après un déploiement raté, ce nom peut désigner une version qui n'a jamais servi. Change
+   `avant-lot3` à chaque fois :
+
+   ```bash
+   docker tag "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")" binivol-app:avant-lot3
+   docker image ls binivol-app
+   ```
+
+## Pendant
+
+Lance le script détaché, pour qu'une coupure de connexion ne l'arrête pas, puis suis son journal :
+
+```bash
+cd /opt/apps/binivol && setsid nohup ./deploy.sh > /tmp/deploy-binivol.log 2>&1 < /dev/null &
+tail -f /tmp/deploy-binivol.log
+```
+
+Le script fait, dans l'ordre :
+
+1. il avance `src/` jusqu'au dernier commit de `main` ;
+2. il construit les deux images, en 5 à 12 minutes environ. L'ancienne version sert encore ;
+3. il lance `migrate` : `pnpm db:deploy`, puis `pnpm db:seed:base`. L'ancienne version sert encore ;
+4. il redémarre `app` et attend l'état « healthy », 150 secondes au plus.
+
+## Si le script s'arrête en route
+
+**Avant l'étape 4, l'ancienne version sert toujours.** Rien ne presse.
+
+1. **Ne lance aucun `docker compose up -d app`, même pour changer une variable** : `latest` peut déjà
+   être la nouvelle version, sur une base qui n'est pas prête.
+2. Lis la fin du journal : `tail -50 /tmp/deploy-binivol.log`.
+3. Ensuite, au choix :
+   - corrige la cause sur `main`, puis relance le script ;
+   - ou renonce, et remets l'image gardée sous le nom `latest`. L'application n'est pas redémarrée :
+
+     ```bash
+     docker tag binivol-app:avant-lot3 binivol-app:latest
+     ```
+
+**À l'étape 4**, la nouvelle version a déjà pris la place de l'ancienne. Si elle ne devient pas
+« healthy », lis `docker compose logs --tail 100 app`, puis suis « Revenir en arrière ».
+
+## Après
+
+```bash
+cd /opt/apps/binivol
+docker compose ps
+git -C src log -1 --oneline
+curl -fsS https://binivole.fr/api/health
+docker compose logs --tail 100 app
+```
+
+- `app` est « healthy » et le commit est celui attendu.
+- `/api/health` dit seulement que l'application répond. Elle ne teste pas la base, et son numéro de
+  version ne change pas à chaque déploiement. **Connecte-toi donc et ouvre une fiche**, puis un
+  document.
+- Les journaux ne montrent pas d'erreur.
+
+## Revenir en arrière
+
+Remets l'image gardée avant le déploiement :
+
+```bash
+cd /opt/apps/binivol
+docker image ls binivol-app
+docker tag binivol-app:avant-lot3 binivol-app:latest
+docker compose up -d app
+```
+
+Refais ensuite les vérifications ci-dessus. Corrige aussi `main` (`git revert`) : le prochain
+déploiement repart de cette branche.
+
+**Un retour en arrière ne défait pas** :
+
+- les migrations : la base garde son nouveau schéma ;
+- ce que les migrations ont changé, par exemple les comptes désactivés au lot 2 ;
+- les lignes ajoutées par le seed de base ;
+- ce que les responsables ont saisi, modifié ou purgé depuis ;
+- les notifications créées et les documents déposés.
+
+Lis aussi la partie du lot concerné dans `docs/mise-en-service.md` : après le lot 2, un retour en
+arrière rend leurs anciens droits aux fonctions ; après le lot 4, il interdit les purges et les exports
+RGPD tant qu'il dure.
+
+Restaurer la base est un autre geste, bien plus lourd : tout ce qui a été saisi depuis la sauvegarde
+est perdu (`docs/sauvegarde.md`). Ne le fais que si les données sont abîmées.
+
+**Ne compte pas sur une vieille image** : le nettoyage du serveur peut l'avoir retirée. Vérifie avec
+`docker image ls binivol-app`.
+
+## Variables de production
+
+| Variable                                            | Où                   | Valeur                                            |
+| --------------------------------------------------- | -------------------- | ------------------------------------------------- |
+| `APP_URL`, `AUTH_URL`                               | `.env`               | l'adresse publique                                |
+| `AUTH_SECRET`                                       | `.env`               | secret (`docs/auth.md`)                           |
+| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | `.env`               | accès à la base                                   |
+| `DATABASE_URL`, `DIRECT_URL`                        | `docker-compose.yml` | la même base : il n'y a pas de pooler             |
+| `NODE_ENV`                                          | `docker-compose.yml` | `production`                                      |
+| `MAIL_DRIVER`                                       | `docker-compose.yml` | `log` ou `smtp` (`docs/mail.md`)                  |
+| `STORAGE_DRIVER`, `STORAGE_LOCAL_DIR`               | `docker-compose.yml` | `local`, `/var/lib/binivol/storage`               |
+| `AUTH_DEMO_LOGIN`                                   | `docker-compose.yml` | `false`                                           |
+| `CRON_SECRET`                                       | `.env`               | secret de la tâche quotidienne (`docs/taches.md`) |
+
+Une variable absente de `docker-compose.yml` n'arrive pas à l'application, même écrite dans `.env`.
+Après un changement : `docker compose config --quiet`, puis `docker compose up -d app`, mais jamais après
+un déploiement arrêté en route (plus haut). Les autres variables possibles sont décrites dans
+`.env.example`.
+
+## Ancien hébergement de test
+
+Avant le VPS, une démonstration à données fictives tournait sur Vercel et Supabase (ADR-035 à 037,
+ADR-042). Il en reste du code, sans effet en production : `vercel.json`, `scripts/vercel-build.ts`,
+`src/server/deploy/buildPlan.ts`, `scripts/hosted-demo-seed.ts` et la variable `AUTH_DEMO_ON_VERCEL`.

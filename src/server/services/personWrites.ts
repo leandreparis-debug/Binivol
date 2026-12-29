@@ -12,7 +12,7 @@ import { DomainError, translateDbError } from "../errors";
 import type { Actor } from "../policy/types";
 import { toParisDay } from "@/lib/dates";
 import { numericSettings } from "../settings";
-import { decideStatusChange } from "../statusRules";
+import { decideStatusChange, purgeEligibleAt } from "../statusRules";
 
 /**
  * Write side of the person page. The caller (a `defineAction`) has already
@@ -25,13 +25,6 @@ import { decideStatusChange } from "../statusRules";
  */
 
 const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name });
-
-/** Adds whole years to a calendar day (29/02 → 28/02 on a non-leap year). */
-export function addYearsUtc(day: Date, years: number): Date {
-  const year = day.getUTCFullYear() + years;
-  const last = new Date(Date.UTC(year, day.getUTCMonth() + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, day.getUTCMonth(), Math.min(day.getUTCDate(), last)));
-}
 
 export type StatusChange = z.output<typeof statusChangeSchema>;
 
@@ -81,7 +74,8 @@ export async function changePersonStatus(
         leftAt: leaving ? input.leftAt : null,
         leftReason: leaving ? input.leftReason : null,
         leftComment: leaving ? input.leftComment : null,
-        purgeEligibleAt: leaving && input.leftAt ? addYearsUtc(input.leftAt, retentionYears) : null,
+        purgeEligibleAt:
+          leaving && input.leftAt ? purgeEligibleAt(input.leftAt, retentionYears) : null,
         pausedAt: pausing ? (input.pausedAt ?? today) : null,
         pauseUntil: pausing ? input.pauseUntil : null,
         pauseReason: pausing ? input.pauseReason : null,

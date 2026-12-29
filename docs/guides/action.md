@@ -13,6 +13,10 @@ demande un nouveau lien à un autre responsable.
 
 - **Trouver une équipe** : **Bénévoles**, onglet **Trouver**. Choisis jusqu'à 3 compétences (par
   exemple PSE et PSC), puis « Copier les e-mails » pour écrire aux bénévoles.
+- **Ajouter une mission** : **Bénévoles**, onglet **Missions**, « Ajouter une mission ». Coche les
+  personnes inscrites. Dans le nom et le lieu, ne mets aucun nom de personne.
+- **Confirmer les présences** : à partir du jour de la mission, ouvre-la, choisis « Présent » ou
+  « Absent » pour chaque personne, puis confirme en bas. Rien n'est enregistré avant.
 - **Échéances** : **Chiffres**, partie ACTION, montre les 5 premiers PSE qui expirent bientôt (60 jours par défaut,
   réglable). « Tout voir » ouvre toutes les formations qui expirent bientôt chez les personnes
   qu'ACTION suit. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.

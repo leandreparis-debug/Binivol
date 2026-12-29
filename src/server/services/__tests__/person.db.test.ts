@@ -21,7 +21,6 @@ import {
   personTrainings,
 } from "@/server/services/personProfile";
 import {
-  addYearsUtc,
   archivePersonListItem,
   changePersonStatus,
   correctPersonNivol,
@@ -528,13 +527,5 @@ describe("timelineOf", () => {
     const undated = events.findIndex((e) => e.date === null);
     expect(undated).toBeGreaterThanOrEqual(0);
     expect(events.slice(undated).every((e) => e.date === null)).toBe(true);
-  });
-});
-
-describe("addYearsUtc", () => {
-  it("keeps 29 February on a leap year and falls back to 28 otherwise", () => {
-    const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
-    expect(addYearsUtc(d("2024-02-29"), 5).toISOString().slice(0, 10)).toBe("2029-02-28");
-    expect(addYearsUtc(d("2024-02-29"), 4).toISOString().slice(0, 10)).toBe("2028-02-29");
   });
 });

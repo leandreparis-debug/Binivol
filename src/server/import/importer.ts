@@ -5,6 +5,8 @@ import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import { diffRecords, withAudit, type AuditRecorder } from "../audit";
 import type { Tx } from "../db";
 import { computeExpiresAt } from "../reference";
+import { numericSettings } from "../settings";
+import { purgeEligibleAt } from "../statusRules";
 import {
   loadSensitiveForImport,
   writeSensitiveForImport,
@@ -448,6 +450,7 @@ async function importVolunteers(
   people: Map<string, PersonRef>,
 ) {
   const S = "Benevoles";
+  const { retentionYears } = await numericSettings(db);
   const seen = new Map<string, number>();
   const nivols = rows
     .map((r) => normalizeNivol(txt(r.cells, "NIVOL")))
@@ -505,6 +508,17 @@ async function importVolunteers(
         `Parti(e) sans date de départ : date de départ fixée au ${modifiedAt ? "« Modifié le »" : "jour de l'import"}.`,
       );
     }
+    const person = current.get(nivol);
+    // The same departure imported again keeps its purge date, as in the app when the setting
+    // changes. A date still missing is filled by `pnpm purge:dates`.
+    const sameDeparture =
+      person?.status === "LEFT" && person.leftAt?.getTime() === leftAt?.getTime();
+    const purgeDate =
+      statusParsed.value !== "LEFT" || !leftAt
+        ? null
+        : sameDeparture
+          ? person.purgeEligibleAt
+          : purgeEligibleAt(leftAt, retentionYears);
     const desired = {
       nivol,
       firstName,
@@ -514,6 +528,7 @@ async function importVolunteers(
       status: statusParsed.value,
       entryDate: take("Date d'entrée", parseDay(cell(cells, "Date d'entrée"))),
       leftAt,
+      purgeEligibleAt: purgeDate,
       isMember: take("Adhérent", parseYesNo(cell(cells, "Adhérent"))),
       aptitude: take("Aptitude (Pegass)", parseAptitude(cell(cells, "Aptitude (Pegass)"))),
       aptitudeDate: take("Date aptitude", parseDay(cell(cells, "Date aptitude"))),
@@ -544,7 +559,6 @@ async function importVolunteers(
       modifiedBy: txt(cells, "Modifié par"),
     };
 
-    const person = current.get(nivol);
     const outcome = await upsertPerson(
       db,
       audit,
