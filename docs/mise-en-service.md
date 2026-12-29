@@ -316,7 +316,7 @@ Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
    base : suis « Si le script s'arrête en route » dans `docs/deploy.md`.
 
    ```sql
-   SELECT count(*) AS migration_passee FROM _prisma_migrations
+   SELECT count(*) AS migration_lot10_passee FROM _prisma_migrations
    WHERE migration_name = '20261230110000_undeclared_levels'
      AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
    ```
