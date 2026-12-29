@@ -61,3 +61,70 @@ describe("docs/mise-en-service.md, « Passage au lot 2 »", () => {
     expect(await count()).toEqual([2, 1]);
   });
 });
+
+describe("docs/mise-en-service.md, « Passage au lot 4 »", () => {
+  const value = async (tx: Pick<typeof db, "$queryRawUnsafe">, column: string) => {
+    const rows = await tx.$queryRawUnsafe<Record<string, bigint>[]>(block(`AS ${column}`));
+    expect(rows).toHaveLength(1);
+    return Number(rows[0]?.[column]);
+  };
+  /** The figure once `change` is done, then everything is undone. */
+  const after = async (column: string, ...change: string[]) => {
+    let found: number | undefined;
+    const undo = new Error("undo");
+    await db
+      .$transaction(async (tx) => {
+        for (const sql of change) await tx.$executeRawUnsafe(sql);
+        found = await value(tx, column);
+        throw undo;
+      })
+      .catch((error: unknown) => {
+        if (error !== undo) throw error;
+      });
+    return found;
+  };
+
+  it("gives the expected figures on a healthy database", async () => {
+    expect(await value(db, "droits_par_defaut")).toBe(0);
+    expect(await value(db, "purge_automatique")).toBe(0);
+    expect(await value(db, "migration_passee")).toBe(1);
+    expect(await value(db, "roles_en_trop")).toBe(0);
+  });
+
+  it("sees rights given in advance, and what they open to Binitenue", async () => {
+    const grant =
+      "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO binivol_share_reader";
+    expect(await after("droits_par_defaut", grant)).toBe(1);
+    expect(await after("roles_en_trop", "GRANT SELECT ON missions TO binivol_share_reader")).toBe(
+      1,
+    );
+    expect(
+      await after("roles_en_trop", "GRANT UPDATE ON mission_attendances TO binivol_share_reader"),
+    ).toBe(1);
+  });
+
+  it("sees the automatic purge, not the manual one", async () => {
+    const setting = await db.setting.create({ data: { key: "PURGE_MODE", value: "MANUAL" } });
+    expect(await value(db, "purge_automatique")).toBe(0);
+    await db.setting.update({ where: { id: setting.id }, data: { value: "AUTOMATIC" } });
+    expect(await value(db, "purge_automatique")).toBe(1);
+  });
+
+  it("sees a transaction open for more than ten seconds, and only that", async () => {
+    // The threshold is shortened here: the test does not wait ten seconds.
+    const sql = block("AS transactions_longues");
+    const short = sql.replace("10 seconds", "50 milliseconds");
+    expect(short).not.toBe(sql);
+    const count = async (query: string) =>
+      Number(
+        (await db.$queryRawUnsafe<{ transactions_longues: bigint }[]>(query))[0]
+          ?.transactions_longues,
+      );
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1`;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(await count(sql)).toBe(0);
+      expect(await count(short)).toBe(1);
+    });
+  });
+});

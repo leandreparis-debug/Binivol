@@ -212,3 +212,97 @@ docker compose exec -e PGOPTIONS='-c default_transaction_read_only=on' db \
   désactive ceux qui ne doivent pas entrer.
 - **Binitenue** ne change pas : la fonction TOPAZE y ouvre encore l'accès. Chacun peut maintenant donner
   ou retirer cette fonction : l'application demande une confirmation.
+
+## Passage au lot 4
+
+Pour une base déjà passée au lot 2, qui reçoit les missions et les présences (ADR-076).
+
+Le lot 4 contient **une migration**, `20261230100000_missions`. Elle ajoute deux tables vides,
+`missions` et `mission_attendances`, avec leurs types, leurs index et leurs contraintes. Aucune table
+existante ne change, aucune donnée n'est modifiée. Le script de déploiement l'applique pendant que
+l'ancienne version sert encore : celle-ci continue de fonctionner, elle ne connaît pas ces tables.
+
+Relier les présences aux fiches bloque un instant les **écritures** sur les fiches, pas leur lecture.
+Si une longue écriture est en cours, un import par exemple, la migration l'attend, et les autres
+écritures attendent derrière elle. D'où l'heure calme.
+
+Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres. Ouvre `psql` comme
+pour le lot 2.
+
+### Avant
+
+1. **Heure calme** (Léandre). Personne ne saisit, aucun import n'est en cours, et la tâche quotidienne
+   ne va pas passer. Préviens les responsables.
+2. **Sauvegarde** (Léandre). La base **et** le volume des documents, juste avant, comme pour le lot 2.
+3. **Droits donnés d'avance** (Léandre). Dans `psql`, lance `\ddp`, puis cette requête. Le résultat
+   attendu est **une liste vide**, puis **0**.
+
+   ```sql
+   SELECT count(*) AS droits_par_defaut FROM pg_default_acl;
+   ```
+
+   Sinon, une règle de la base donne des droits sur chaque nouvelle table, peut-être à Binitenue. **Ne
+   déploie pas** avant d'avoir compris à qui.
+
+4. **Tables absentes** (Léandre). `\dp missions` et `\dp mission_attendances` ne trouvent rien. Si l'une
+   existe déjà, ne déploie pas.
+5. **Purge en mode manuel** (Léandre). Le résultat attendu est **0**. S'il est à 1, la purge est
+   automatique : passe-la en « Manuel » dans **Administration**, **Paramètres de l'unité locale**,
+   « Mode de purge ». Garde ce mode tant qu'un retour en arrière reste possible.
+
+   ```sql
+   SELECT count(*) AS purge_automatique FROM settings
+   WHERE key = 'PURGE_MODE' AND value = '"AUTOMATIC"'::jsonb;
+   ```
+
+6. **Écritures longues** (Léandre), au dernier moment. Le résultat attendu est **0**. Sinon, attends.
+
+   ```sql
+   SELECT count(*) AS transactions_longues FROM pg_stat_activity
+   WHERE datname = current_database() AND pid <> pg_backend_pid()
+     AND xact_start < now() - interval '10 seconds';
+   ```
+
+### Juste après le démarrage
+
+7. **Migration passée** (Léandre). Le résultat attendu est **1**. Sinon, ne corrige rien à la main dans
+   la base et ne relance pas le déploiement : l'ancienne version peut continuer à servir pendant qu'on
+   cherche.
+
+   ```sql
+   SELECT count(*) AS migration_passee FROM _prisma_migrations
+   WHERE migration_name = '20261230100000_missions'
+     AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+8. **Personne d'autre ne lit les missions** (Léandre). `\dp missions` et `\dp mission_attendances`
+   montrent chacune une ligne, avec la colonne « Access privileges » **vide** : seul le propriétaire
+   des tables y accède. Cette requête compte les autres rôles qui auraient un droit, celui de Binitenue
+   (`binitenue_app`, membre de `binivol_share_reader`) compris. Le résultat attendu est **0**.
+
+   ```sql
+   SELECT count(*) AS roles_en_trop
+   FROM pg_class c CROSS JOIN pg_roles r
+   WHERE c.oid IN (to_regclass('public.missions'), to_regclass('public.mission_attendances'))
+     AND r.oid <> c.relowner AND NOT r.rolsuper AND r.rolname NOT LIKE 'pg\_%'
+     AND has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER');
+   ```
+
+9. **Un tour dans l'application** (DLUS). **Bénévoles**, onglet **Missions** : la liste est vide. Ajoute
+   la première vraie mission et confirme ses présences. N'invente pas de mission d'essai : une mission
+   s'annule, elle ne s'efface pas.
+10. **Prévenir les responsables** (DLUS). Chaque compte actif voit et modifie toutes les missions. Le
+    nom, le lieu et le motif d'annulation ne doivent contenir **aucun nom de personne** : la purge ne les
+    relit pas.
+
+À savoir :
+
+- **Retour en arrière** : remettre la version précédente de l'application suffit. Laisse les deux tables
+  en place, avec ce qui a été saisi. L'ancienne version ne montre plus les missions.
+- **Pendant un retour en arrière, aucune purge et aucun export RGPD.** L'ancienne version effacerait les
+  présences d'une personne sans anonymiser leur trace dans le journal, et son export oublierait les
+  missions. Garde la purge en mode manuel et ne valide rien dans **Purge RGPD**, effacement anticipé
+  compris. Une demande d'une personne attend le retour de la nouvelle version.
+- **Redéployer ensuite** : la migration ne repasse pas, les missions saisies réapparaissent.
+- **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes et ne montrent aucune
+  mission.
