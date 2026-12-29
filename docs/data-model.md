@@ -8,7 +8,7 @@ lecture métier. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 
 
 ```mermaid
 erDiagram
-  User ||--o{ UserProfile : "a les profils"
+  User ||--o{ UserProfile : "a les fonctions"
   User ||--o{ Account : "identité externe (inutilisée)"
   User ||--o{ AccountToken : "liens d'accès"
   User ||--o{ Session : "sessions en base"
@@ -210,7 +210,7 @@ Sensibilité : **N** normale, **S** sensible (accès filtré à l'étape 3, jour
 | Table            | Rôle                                                    | Champs clés                                                                                                               | Sens. |
 | ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `users`          | Responsable qui se connecte                             | `email` et `username` uniques en minuscules, `password_hash` (argon2id), `password_changed_at`, `active`, `last_login_at` | N     |
-| `user_profiles`  | Profils cumulables d'un responsable                     | `(user_id, profile)` unique                                                                                               | N     |
+| `user_profiles`  | Fonctions d'un responsable (aucune, une ou plusieurs)   | `(user_id, profile)` unique                                                                                               | N     |
 | `accounts`       | Identité externe (Auth.js), inutilisée (ADR-070)        | `(provider, provider_account_id)` unique ; **aucun jeton OAuth**                                                          | N     |
 | `account_tokens` | Liens d'invitation et de nouveau mot de passe (ADR-070) | `token_hash` (SHA-256) unique, `purpose`, `expires_at`, `used_at`, `revoked_at`                                           | N     |
 | `sessions`       | Sessions en base (Auth.js, stratégie `database`)        | `session_token` unique (cookie HttpOnly), `expires`                                                                       | N     |
@@ -285,9 +285,9 @@ d'après `reference_items.perimeters`.
 ### À faire (étape 16, `/a-faire`)
 
 Listes de travail des responsables : tâches personnelles, confiées ou partagées, et projets
-communs. La visibilité est **relationnelle** (`src/server/policy/todos.ts`) : on voit une tâche
-si on en est l'auteur (`owner_id`), un assigné actif, ou un membre actif de son projet. TOPAZE
-n'a pas de passe-droit. Rien n'est supprimé : `archived_at` (tâche, projet, commentaire) et
+communs. Une tâche est **privée** à son auteur (`owner_id`) quand elle n'est dans aucun projet et n'a
+pas d'autre assigné actif ; sinon tout compte actif la voit et la modifie (`isPrivateTodo`,
+`src/server/policy/can.ts`, ADR-074). Rien n'est supprimé : `archived_at` (tâche, projet, commentaire) et
 `removed_at` (assignation, adhésion), en ajout seul.
 
 | Table                  | Rôle                                                                                             | Champs clés                                                                                                                                                         | Sens.                                  |

@@ -1,17 +1,17 @@
 # Guide FORMAT GP (formation grand public)
 
-Tu suis les formateurs et assistants de formation grand public.
+Tu suis les formateurs et assistants de formation grand public. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
 
-![Aujourd'hui, profil FORMAT GP](../captures/accueil-format-gp-1440.png)
+![Aujourd'hui, fonction FORMAT GP](../captures/accueil-format-gp-1440.png)
 
 ## Se connecter
 
-Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation envoyé par le DLUS. Mot
-de passe oublié : demande-lui un nouveau lien.
+Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
+demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
-- **Recyclages** : **Chiffres** montre les 5 premiers FCPSE et FCCI à refaire : ceux qui sont échus
+- **Recyclages** : **Chiffres**, partie FORMAT GP, montre les 5 premiers FCPSE et FCCI à refaire : ceux qui sont échus
   et ceux qui expirent bientôt (60 jours par défaut, réglable).
 - **Nommer un assistant** : ouvre la fiche, onglet Fonctions, « Nommer ».
 - **Trouver des formateurs** : **Bénévoles**, onglet **Trouver** (FPSE, FPSC).

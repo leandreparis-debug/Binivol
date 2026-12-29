@@ -1,15 +1,16 @@
 # Tableaux de bord (étape 13)
 
-La page **Chiffres** (`/chiffres`) montre un **bloc par profil** de la personne connectée (profils cumulables),
-dans l'ordre stable des profils (TOPAZE, ACTION, LASER, FORMAT, FORMAT GP, DIAMANT), sans
-doublon. Code : `src/server/services/dashboard.ts` (requêtes) et
+La page **Chiffres** (`/chiffres`) montre à tout le monde le **tableau de bord DLUS** (plus bas), puis
+un **bloc par fonction** de la personne connectée, dans l'ordre stable des fonctions (ACTION, LASER,
+FORMAT, FORMAT GP, DIAMANT), sans doublon. Un compte sans fonction n'a que le tableau de bord DLUS. Code : `src/server/services/dashboard.ts` (requêtes) et
 `src/server/dashboard/aggregates.ts` (agrégats purs, testés sans base).
 
-**Chaque bloc ne compte que ce que ce profil voit** : ses requêtes sont filtrées par
-`visibleSql()` pour un acteur réduit à ce seul profil, avant de compter. Un compte FORMAT +
+**Chaque bloc ne compte que les personnes que sa fonction suit** : ses requêtes sont filtrées par
+`topicFunctionSql()` (`src/server/policy/concern.ts`) avant de compter, alors que tout compte peut
+voir tout le monde (ADR-074). Un compte FORMAT +
 DIAMANT voit donc deux blocs, chacun avec ses propres chiffres.
 
-| Profil    | Chiffres clés                                                                                | Liste « à faire »   | Graphiques                                                             |
+| Fonction  | Chiffres clés                                                                                | Liste « à faire »   | Graphiques                                                             |
 | --------- | -------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------- |
 | TOPAZE    | remplacé par le **tableau de bord DLUS** (étape 16, plus bas)                                |                     |                                                                        |
 | DIAMANT   | relances échues, dossiers à contresigner, points de suivi à venir, nouveaux (< 12 mois)      | points de suivi     | entonnoir (candidats par étape, durée moyenne par étape), fidélisation |
@@ -18,7 +19,7 @@ DIAMANT voit donc deux blocs, chacun avec ses propres chiffres.
 | FORMAT    | sessions à venir, résultats à reporter, personnes en liste d'attente                         | prochaines sessions | listes d'attente par formation                                         |
 | FORMAT GP | formateurs et assistants actifs, recyclages FCPSE / FCCI à faire                             | recyclages          |                                                                        |
 
-Les derniers rappels et le nombre d'alertes du périmètre par priorité sont sur **Aujourd'hui** (`/`).
+Les derniers rappels et le nombre d'alertes « pour moi » par priorité sont sur **Aujourd'hui** (`/`).
 
 ## Définitions
 
@@ -38,12 +39,12 @@ d'écran, **tableau des données dépliable** (« Voir les données »), légend
 couleur seule). Une seule `StatCard` mise en avant par écran : le premier chiffre du premier
 bloc.
 
-## Tableau de bord DLUS (TOPAZE, étape 16, ADR-069)
+## Tableau de bord DLUS (pour tous, étape 16, ADR-069 et ADR-074)
 
-Le bloc TOPAZE de **Chiffres** devient une vue d'ensemble de l'unité, en trois zones
+C'est la vue d'ensemble de l'unité, en trois zones
 (`src/server/services/dlusDashboard.ts`, `src/app/(app)/chiffres/DlusDashboard.tsx`, droit
-`dashboard.dlus.read`). Les autres profils gardent leurs blocs, sans chiffre mis en avant (le
-seul de l'écran est « Secouristes »). Tout est agrégé en SQL après `visibleSql()`, sans donnée
+`dashboard.dlus.read`, tout compte actif). Les blocs par fonction viennent dessous, sans chiffre mis
+en avant (le seul de l'écran est « Secouristes »). Tout est agrégé en SQL après `visibleSql()`, sans donnée
 sensible.
 
 ### 1. Effectifs opérationnels

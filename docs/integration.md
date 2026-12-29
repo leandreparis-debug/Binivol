@@ -1,6 +1,6 @@
 # Candidats et intégration
 
-Guide du parcours d'intégration (profil **DIAMANT**, et TOPAZE) : de premier contact à bénévole
+Guide du parcours d'intégration (fonction **DIAMANT** en premier ; tout responsable peut agir) : de premier contact à bénévole
 actif. Le code est dans `src/server/candidacy/` (règles pures), `src/server/services/candidacies.ts`
 (écritures et lectures) et les écrans `/candidats` et l'onglet « Intégration » de la fiche.
 
@@ -119,7 +119,7 @@ entrer dans le périmètre DIAMANT. L'onglet « Intégration » de sa fiche prop
 
 ## Finalisation
 
-Réservée à DIAMANT et TOPAZE (`candidacy.manage`), depuis « Création Gaia » :
+Ouverte à tout compte actif (`candidacy.manage`), depuis « Création Gaia » :
 
 - **NIVOL** obligatoire, normalisé (espaces retirés, majuscules), valide, sans doublon ; en cas
   de doublon, le message nomme la fiche si l'acteur peut la voir ;
@@ -158,7 +158,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
   ajoutée à la preuve, dans `documentHashes`, sous « <fichier> (NIVOL …) »). Si le stockage
   manque (démo hébergée), la clôture réussit quand même et le bloc propose « Compléter
   l'attestation ».
-- **Annuler la clôture** (TOPAZE seulement, `candidacy.finalize.undo`, dans les 7 jours, motif
+- **Annuler la clôture** (tout compte actif, `candidacy.finalize.undo`, dans les 7 jours, motif
   obligatoire) : en une transaction, NIVOL, e-mail CRF et date d'entrée retirés de la fiche,
   statut « Candidat », candidature rouverte à « Création Gaia » avec un événement « Clôture
   annulée : motif », point à 3 mois annulé (`cancelled_at`, jamais supprimé), attestation au
@@ -168,7 +168,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
 
 ## Parrainage
 
-`mentorship.manage` sur le filleul (personne du périmètre DIAMANT). Le parrain est un bénévole
+`mentorship.manage` sur le filleul. Le parrain est un bénévole
 **actif**, **majeur** (date de naissance connue), différent du filleul, sans parrainage en cours
 avec lui. Les parrains proposés sont classés par nombre de filleuls actuels (croissant), puis par
 ancienneté. Un parrainage se termine avec une date de fin et une note ; un autre peut ensuite
@@ -176,12 +176,10 @@ commencer. Le suivi détaillé vient à l'étape 11.
 
 ## Droits
 
-| Écran                          | Qui                                  | Sinon                         |
-| ------------------------------ | ------------------------------------ | ----------------------------- |
-| `/candidats`                   | `candidacy.manage` (TOPAZE, DIAMANT) | 403                           |
-| Nouveau candidat, réengagement | `candidacy.create` (TOPAZE, DIAMANT) | bouton absent, action refusée |
-| Onglet « Intégration »         | `candidacy.manage` sur la personne   | onglet absent                 |
-| Fiche d'un candidat            | profils qui voient les candidats     | 404 (ACTION, LASER, FORMAT…)  |
+Tout compte actif ouvre `/candidats`, crée ou réengage un candidat, et voit l'onglet
+« Intégration » de chaque fiche (`candidacy.manage`, `candidacy.create`, ADR-074). Sans session, ou
+avec un compte désactivé, on arrive à la connexion. Une fiche inconnue est introuvable (404).
 
-`/candidats` filtre en SQL par `visibleSql(actor, "candidacy.manage")` : un profil qui ne gère
-pas une candidature ne la reçoit jamais, ni dans les cartes ni dans les chiffres.
+`/candidats` applique `visibleSql(actor, "candidacy.manage")` en SQL, dans les cartes comme dans les
+chiffres : une restriction remise dans la matrice s'y appliquerait aussitôt. Les fiches archivées
+n'y sont pas.

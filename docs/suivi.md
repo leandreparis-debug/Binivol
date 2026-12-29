@@ -8,7 +8,7 @@ services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePers
 ## Points de suivi
 
 - Le **point à 3 mois** est planifié à la clôture Gaia (étape 9).
-- **Compléter un point** (onglet Suivi de la fiche, `followUp.manage` : DIAMANT, TOPAZE) : date,
+- **Compléter un point** (onglet Suivi de la fiche, `followUp.manage`) : date,
   mené par (la personne connectée), compte rendu court (2 000 caractères au plus) et prochaine
   date, par défaut **l'anniversaire de la date d'entrée** qui suit le point (`nextAnniversary`,
   29/02 → 28/02). Si aucun autre point n'est prévu, un **point annuel** est créé à cette date.
@@ -32,12 +32,13 @@ services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePers
 
 - **Aucune copie du casier** (ADR-054) : date, issue (`CLEAR` / `FLAGGED`), vérificateur, dans
   `PersonSensitive`. Dépôt d'un document `B3_ATTESTATION` refusé.
-- Saisie par TOPAZE seul (`b3.manage`), une par année civile (`b3Due`).
-- `FLAGGED` n'est lisible que par TOPAZE ; les autres voient « issue réservée à TOPAZE ». Chaque
+- Saisie par tout compte actif (`b3.manage`), une par année civile (`b3Due`).
+- L'issue, `FLAGGED` compris (« Mention signalée »), est lisible par tout compte actif, à la demande
+  (ADR-074). Chaque
   lecture passe par `readPersonSensitive` (journalisée dans `access_logs`).
 - L'audit (`field = "b3Check"`) ne retient que la date ; la frise affiche « B3 vérifié » sans
   l'issue.
-- Liste « B3 à vérifier cette année » (TOPAZE) sur `/candidats/suivi`.
+- Liste « B3 à vérifier cette année » sur `/candidats/suivi`.
 
 ## Pauses, départs et retours
 
@@ -49,7 +50,7 @@ transitions sont décidées par `decideStatusChange` :
 | → `PAUSED`          | début (par défaut aujourd'hui), reprise prévue et motif facultatifs                                                                                                                              |
 | `PAUSED` → `ACTIVE` | reprise : dates de pause effacées, tracée                                                                                                                                                        |
 | → `LEFT`            | date et motif ; nominations terminées et parrainages clos à cette date (cases cochées par défaut), dans la même transaction ; `purgeEligibleAt` = départ + `RETENTION_YEARS_AFTER_LEAVE` ans (5) |
-| `LEFT` → `ACTIVE`   | « Retour d'un ancien », motif obligatoire ; `purgeEligibleAt` effacé. TOPAZE (changement de statut) et DIAMANT (`person.return`, bouton « Retour d'un ancien »)                                  |
+| `LEFT` → `ACTIVE`   | « Retour d'un ancien », motif obligatoire ; `purgeEligibleAt` effacé. Changement de statut, ou bouton « Retour d'un ancien » (`person.return`)                                                   |
 
 Une personne candidate ne change de statut que par son intégration ; un retour au statut
 candidat est refusé. La reprise prévue d'une pause donnera un rappel à l'étape 12.
