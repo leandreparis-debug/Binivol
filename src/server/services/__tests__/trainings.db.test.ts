@@ -119,7 +119,11 @@ describe("group entry", () => {
     await setTrainingResults(
       db,
       who("format"),
-      { recordIds: created.recordIds, result: "PASSED", date: null },
+      {
+        lines: created.recordIds.map((id) => ({ id, seenResult: "REGISTERED" as const })),
+        result: "PASSED",
+        date: null,
+      },
       day,
     );
     const row = await db.trainingRecord.findUniqueOrThrow({ where: { id } });

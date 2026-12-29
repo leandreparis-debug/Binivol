@@ -12,18 +12,20 @@ import type { Actor } from "@/server/policy/types";
 import {
   addTrainingDate,
   cancelTrainingDate,
-  editTrainingDate,
+  editTrainingDate as editSeen,
   moveRegistration,
   trainingDates,
-  validateTraining,
+  validateTraining as validateSeen,
 } from "@/server/services/trainingDates";
 import { earlyPurge } from "@/server/services/purge";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
 import {
   cancelTrainingRecord,
   recordTrainingGroup,
+  entryCandidates,
   scheduleWish,
-  setTrainingResults,
+  sessionDetail,
+  setTrainingResults as setSeen,
 } from "@/server/services/trainings";
 import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
@@ -87,6 +89,46 @@ const wishOf = (personId: string) => db.trainingWish.findFirstOrThrow({ where: {
 const sessionsOf = (referenceId: string) =>
   db.trainingSession.findMany({ where: { referenceId }, orderBy: { createdAt: "asc" } });
 
+// Writes from a page loaded just before: what it displayed is what is stored.
+type Input<F extends (...args: never[]) => unknown> = Parameters<F>[2];
+type Unseen<T, K extends string> = T extends unknown ? Omit<T, K> : never;
+const seenDate = async (recordId: string) => {
+  const row = await db.trainingRecord.findUnique({
+    where: { id: recordId },
+    include: { session: true },
+  });
+  return row?.session?.startDate ?? row?.date ?? null;
+};
+const validateTraining = async (
+  ...[, , input, day]: [
+    typeof db,
+    Actor,
+    Unseen<Input<typeof validateSeen>, "seenDate">,
+    Date | undefined,
+  ]
+) => validateSeen(db, actor, { ...input, seenDate: await seenDate(input.recordId) }, day);
+const seenSession = async (id: string) => {
+  const { startDate, endDate, place, pegassUrl } = await db.trainingSession.findUniqueOrThrow({
+    where: { id },
+  });
+  return { startDate, endDate, place, pegassUrl };
+};
+const editTrainingDate = async (
+  _db: typeof db,
+  _actor: Actor,
+  input: Unseen<Input<typeof editSeen>, "seen">,
+) => editSeen(db, actor, { ...input, seen: await seenSession(input.sessionId) });
+const setTrainingResults = async (
+  _db: typeof db,
+  _actor: Actor,
+  { recordIds, ...input }: Unseen<Input<typeof setSeen>, "lines"> & { recordIds: string[] },
+  day: Date,
+) => {
+  const rows = await db.trainingRecord.findMany({ where: { id: { in: recordIds } } });
+  const lines = rows.map((r) => ({ id: r.id, seenResult: r.result }));
+  return setSeen(db, actor, { ...input, lines }, day);
+};
+
 describe("a date", () => {
   it("reuses the live date of the same day", async () => {
     const reference = await makeReference(db);
@@ -134,7 +176,7 @@ describe("a date", () => {
     await expect(edit("2027-01-09")).rejects.toThrow("Cette formation a déjà une date ce jour-là.");
     const other = await person();
     const [second = ""] = await register(reference.id, "2026-12-19", [other.id]);
-    await validateTraining(db, actor, { recordId: second, outcome: "ABSENT" }, today);
+    await validateTraining(db, actor, { recordId: second, outcome: "ABSENT" }, d("2026-12-19"));
     await expect(edit("2026-12-20")).rejects.toThrow(/résultat est déjà saisi/);
     // The place can still change.
     await edit("2026-12-19", "Autre salle (fictive)");
@@ -393,6 +435,202 @@ describe("the result", () => {
       status: "SCHEDULED",
       sessionId: (await line(other)).sessionId,
     });
+  });
+});
+
+describe("a stale page", () => {
+  const CHANGED = "Cette date a changé. Recharge la page.";
+  const MOVED = "La date de cette personne a changé. Recharge la page.";
+  const messages = (results: PromiseSettledResult<unknown>[]) =>
+    results.flatMap((r) => (r.status === "rejected" ? [(r.reason as Error).message] : []));
+
+  it("« Modifier la date » refuses what changed since the dialog opened, and writes nothing", async () => {
+    const { recordId } = await registered("2026-12-12");
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    const seen = await seenSession(sessionId);
+    const stored = async () => (await line(recordId)).session;
+    const audits = () => db.auditLog.count({ where: { entityId: { in: [sessionId, recordId] } } });
+    const before = [await stored(), await audits()];
+    for (const stale of [
+      { startDate: d("2026-12-11") },
+      { endDate: d("2026-12-13") },
+      { place: "Salle (fictive)" },
+      { pegassUrl: "https://exemple.test/a" },
+    ])
+      await expect(
+        editSeen(db, actor, {
+          ...details,
+          sessionId,
+          startDate: d("2026-12-19"),
+          seen: { ...seen, ...stale },
+        }),
+      ).rejects.toThrow(CHANGED);
+    expect([await stored(), await audits()]).toEqual(before);
+
+    const edit = (place: string) =>
+      editSeen(db, actor, { ...details, sessionId, startDate: d("2026-12-12"), place, seen });
+    const results = await Promise.allSettled([edit("Salle A"), edit("Salle B")]);
+    expect(messages(results)).toEqual([CHANGED]);
+    const winner = results[0].status === "fulfilled" ? "Salle A" : "Salle B";
+    expect((await stored())?.place).toBe(winner);
+  });
+
+  it("a bulk result refuses the whole batch when one line changed, naming her on the screen only", async () => {
+    const reference = await makeReference(db);
+    const people = [
+      await person({ firstName: "Ondine", lastName: "Marelle" }),
+      await person({ firstName: "Basile", lastName: "Fictif" }),
+    ];
+    const ids = await register(
+      reference.id,
+      "2026-10-10",
+      people.map((p) => p.id),
+    );
+    const [first = "", second = ""] = ids;
+    const set = (result: "PASSED" | "FAILED", seenResult: "REGISTERED" | "FAILED") =>
+      setSeen(
+        db,
+        actor,
+        {
+          lines: ids.map((id) => ({ id, seenResult })),
+          result,
+          date: null,
+        },
+        today,
+      );
+    await validateTraining(db, actor, { recordId: first, outcome: "ABSENT" }, today);
+    await expect(set("PASSED", "REGISTERED")).rejects.toThrow(
+      "Un résultat a changé : Ondine M. Recharge la page.",
+    );
+    expect([(await line(first)).result, (await line(second)).result]).toEqual([
+      "ABSENT",
+      "REGISTERED",
+    ]);
+    const [{ n } = { n: 0n }] = await db.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM audit_logs
+      WHERE concat(old_value::text, new_value::text) LIKE '%Ondine%'`;
+    expect(Number(n)).toBe(0);
+
+    await validateTraining(db, actor, { recordId: second, outcome: "FAILED" }, today);
+    await expect(set("PASSED", "REGISTERED")).rejects.toThrow(
+      /^Un résultat a changé : (Ondine M, Basile F|Basile F, Ondine M)\. Recharge la page\.$/,
+    );
+  });
+
+  it("two simultaneous bulk results: one is written; a correction of a result seen still works", async () => {
+    const { recordId } = await registered("2026-10-10");
+    const set = (
+      result: "PASSED" | "FAILED" | "ABSENT",
+      seenResult: Awaited<ReturnType<typeof line>>["result"],
+    ) =>
+      setSeen(
+        db,
+        actor,
+        {
+          lines: [{ id: recordId, seenResult }],
+          result,
+          date: null,
+        },
+        today,
+      );
+    const results = await Promise.allSettled([
+      set("PASSED", "REGISTERED"),
+      set("FAILED", "REGISTERED"),
+    ]);
+    expect(messages(results)).toEqual([expect.stringMatching(/^Un résultat a changé : /)]);
+    await set("ABSENT", (await line(recordId)).result);
+    expect((await line(recordId)).result).toBe("ABSENT");
+  });
+
+  it("« Valider » and the matrix refuse a line that moved", async () => {
+    const { recordId } = await registered("2026-10-10");
+    const pass = (seen: string | null) =>
+      validateSeen(
+        db,
+        actor,
+        {
+          recordId,
+          outcome: "PASSED",
+          date: d("2026-10-10"),
+          seenDate: seen ? d(seen) : null,
+        },
+        today,
+      );
+    await expect(pass(null)).rejects.toThrow(MOVED);
+    await expect(pass("2026-10-11")).rejects.toThrow(MOVED);
+    await expect(
+      setSeen(
+        db,
+        actor,
+        {
+          lines: [{ id: recordId, seenResult: "REGISTERED", seenDate: d("2026-10-11") }],
+          result: "PASSED",
+          date: null,
+        },
+        today,
+      ),
+    ).rejects.toThrow(MOVED);
+    expect((await line(recordId)).result).toBe("REGISTERED");
+
+    const [validated, moved] = await Promise.allSettled([
+      pass("2026-10-10"),
+      moveRegistration(db, actor, { recordId, day: d("2026-10-17") }, today),
+    ]);
+    expect(messages([validated, moved])).toEqual([
+      validated.status === "rejected" ? MOVED : "Ce résultat est déjà saisi. Recharge la page.",
+    ]);
+  });
+
+  it("the page may show the day of the date or that of the line", async () => {
+    // Imported on the second day of a date.
+    for (const seen of ["2026-10-10", "2026-10-11"]) {
+      const { recordId } = await registered("2026-10-10");
+      await db.trainingRecord.update({
+        where: { id: recordId },
+        data: { date: d("2026-10-11") },
+      });
+      await validateSeen(db, actor, { recordId, outcome: "ABSENT", seenDate: d(seen) }, today);
+      expect((await line(recordId)).result).toBe("ABSENT");
+    }
+  });
+
+  it("no failure nor absence before the first day, on every path; a pass stays possible", async () => {
+    const NOT_YET = "Cette formation n'a pas encore eu lieu. Change d'abord la date.";
+    const { reference, recordId } = await registered("2026-11-07");
+    for (const outcome of ["FAILED", "ABSENT"] as const) {
+      for (const date of [null, d("2026-10-01")]) {
+        await expect(
+          validateTraining(db, actor, { recordId, outcome, date }, today),
+        ).rejects.toThrow(NOT_YET);
+        await expect(
+          setTrainingResults(db, actor, { recordIds: [recordId], result: outcome, date }, today),
+        ).rejects.toThrow(NOT_YET);
+      }
+      await expect(
+        recordTrainingGroup(
+          db,
+          actor,
+          {
+            referenceId: reference.id,
+            date: d("2026-11-07"),
+            result: outcome,
+            personIds: [(await person()).id],
+          },
+          today,
+        ),
+      ).rejects.toThrow(NOT_YET);
+    }
+    expect((await line(recordId)).result).toBe("REGISTERED");
+    // The first day itself is enough.
+    const { recordId: now } = await registered("2026-11-06");
+    await validateTraining(db, actor, { recordId: now, outcome: "FAILED" }, today);
+    await validateTraining(
+      db,
+      actor,
+      { recordId, outcome: "PASSED", date: d("2026-11-01") },
+      today,
+    );
+    expect((await line(recordId)).result).toBe("PASSED");
   });
 });
 
@@ -957,6 +1195,141 @@ describe("the lists", () => {
   });
 });
 
+describe("what the page of a date says", () => {
+  it("shows the lines that join the date later, archived people included", async () => {
+    const { reference, recordId } = await registered("2025-10-10", false);
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    const archived = await person({ archivedAt: new Date() });
+    const old = await person();
+    await db.trainingRecord.createMany({
+      data: [archived, old].map((p) => ({
+        personId: p.id,
+        referenceId: reference.id,
+        date: d("2025-10-10"),
+        result: "TO_CONFIRM" as const,
+      })),
+    });
+    // Neither another day, nor a real result, nor a cancelled line.
+    await db.trainingRecord.createMany({
+      data: [
+        { date: d("2025-10-11"), result: "TO_CONFIRM" as const },
+        { date: d("2025-10-10"), result: "PASSED" as const },
+        { date: d("2025-10-10"), result: "TO_CONFIRM" as const, cancelledAt: new Date() },
+      ].map((r) => ({ ...r, personId: old.id, referenceId: reference.id })),
+    });
+    await expect(
+      cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" }),
+    ).rejects.toThrow(/à confirmer/);
+    const detail = await sessionDetail(db, actor, sessionId, today);
+    expect(detail?.lines.map((l) => [l.ref, l.result, l.archived]).sort()).toEqual(
+      [
+        [(await line(recordId)).personId, "REGISTERED", false],
+        [archived.id, "TO_CONFIRM", true],
+        [old.id, "TO_CONFIRM", false],
+      ]
+        .map(([id, ...rest]) => [
+          [archived, old].find((p) => p.id === id)?.ref ??
+            detail?.lines.find((l) => l.personId === id)?.ref,
+          ...rest,
+        ])
+        .sort(),
+    );
+    expect(detail?.registered).toBe(3);
+  });
+
+  it("who comes back to « À inscrire » is what the list then shows", async () => {
+    interface Extra {
+      result: "PASSED" | "REGISTERED";
+      date: Date | null;
+      expiresAt?: Date;
+    }
+    const cases: Record<string, { day: string; extra?: Extra; wish?: boolean; end?: string }> = {
+      plain: { day: "2026-10-10" },
+      "more than a year ago": { day: "2025-10-10" },
+      "a year ago, with a request": { day: "2025-10-10", wish: true },
+      "still valid": {
+        day: "2026-10-10",
+        extra: { result: "PASSED", date: d("2026-01-10"), expiresAt: d("2027-12-31") },
+      },
+      "passed since": {
+        day: "2026-10-10",
+        extra: { result: "PASSED", date: d("2026-10-20"), expiresAt: d("2027-12-31") },
+      },
+      "a pass without a date": { day: "2026-10-10", extra: { result: "PASSED", date: null } },
+      "expired, long ago": {
+        day: "2025-10-10",
+        extra: { result: "PASSED", date: d("2022-01-10"), expiresAt: d("2023-12-31") },
+      },
+      "registered elsewhere": {
+        day: "2026-10-10",
+        extra: { result: "REGISTERED", date: d("2027-01-09") },
+      },
+    };
+    const said: Record<string, [boolean, boolean]> = {};
+    for (const [name, c] of Object.entries(cases))
+      for (const after of ["cancel", "miss"] as const) {
+        const { reference, person: p, recordId } = await registered(c.day, c.wish ?? false);
+        if (c.extra)
+          await db.trainingRecord.create({
+            data: {
+              ...c.extra,
+              personId: p.id,
+              referenceId: reference.id,
+              // Entered before `today`, which is not the clock of the computer.
+              createdAt: d("2026-10-01"),
+            },
+          });
+        const sessionId = (await line(recordId)).sessionId ?? "";
+        const detail = await sessionDetail(db, actor, sessionId, today);
+        const flags = detail?.lines.find((l) => l.id === recordId);
+        const { toEnter } = await trainingDates(db, actor, today);
+        const listed = toEnter
+          .find((r) => r.sessionId === sessionId)
+          ?.people.find((x) => x.recordId === recordId);
+        expect(listed, name).toMatchObject({
+          comesBack: flags?.comesBack,
+          comesBackAfterMiss: flags?.comesBackAfterMiss,
+        });
+        if (after === "cancel")
+          await cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" });
+        else await validateTraining(db, actor, { recordId, outcome: "FAILED" }, today);
+        const shown = (await loadTrainingNeeds(db, actor, today)).some(
+          (g) => g.referenceId === reference.id && g.people.some((x) => x.ref === p.ref),
+        );
+        expect(after === "cancel" ? flags?.comesBack : flags?.comesBackAfterMiss, name).toBe(shown);
+        said[name] = [flags?.comesBack ?? false, flags?.comesBackAfterMiss ?? false];
+      }
+    // Both answers exist, and they are not always the same.
+    expect(said).toMatchObject({
+      plain: [true, true],
+      "more than a year ago": [false, false],
+      "registered elsewhere": [false, false],
+      "a pass without a date": [true, false],
+    });
+  });
+
+  it("an archived person and somebody inactive do not come back", async () => {
+    for (const over of [{ archivedAt: new Date() }, { status: "INACTIVE" as const }]) {
+      const { recordId, person: p } = await registered("2026-10-10");
+      await db.person.update({ where: { id: p.id }, data: over });
+      const sessionId = (await line(recordId)).sessionId ?? "";
+      expect((await sessionDetail(db, actor, sessionId, today))?.lines).toMatchObject([
+        { comesBack: false, comesBackAfterMiss: false },
+      ]);
+    }
+  });
+
+  it("the list of people says when it was cut", async () => {
+    await Promise.all([person(), person(), person()]);
+    const all = await entryCandidates(db, actor, today);
+    expect(all.limitReached).toBe(false);
+    const total = all.people.length;
+    expect(await entryCandidates(db, actor, today, total)).toEqual(all);
+    const cut = await entryCandidates(db, actor, today, total - 1);
+    expect(cut).toEqual({ people: all.people.slice(0, -1), limitReached: true });
+  });
+});
+
 describe("equal rights", () => {
   it("an active account without function does each write; a deactivated one is refused", async () => {
     expect(actor.profiles.size).toBe(0);
@@ -965,24 +1338,34 @@ describe("equal rights", () => {
     const write = async (startDate: string) => {
       const [added, edited, moved, validated, cancelled] = [
         await addTrainingDateAction({ referenceId: reference.id, startDate }),
-        await editTrainingDateAction({ id: ids.session, startDate, place: "Salle (fictive)" }),
-        await moveRegistrationAction({ id: ids.record, day: "2026-12-20" }),
-        await validateTrainingAction({ id: ids.record, outcome: "FAILED" }),
+        await editTrainingDateAction({
+          id: ids.session,
+          startDate,
+          place: "Salle (fictive)",
+          seen: { startDate, endDate: null, place: null, pegassUrl: null },
+        }),
+        await moveRegistrationAction({ id: ids.record, day: "2026-01-20" }),
+        await validateTrainingAction({ id: ids.record, outcome: "FAILED", seenDate: "2026-01-20" }),
         await cancelTrainingDateAction({ id: ids.session, reason: "Essai (fictif)" }),
       ];
       return [added, edited, moved, validated, cancelled].map((r) => (r.ok ? "ok" : r.code));
     };
-    const [record = ""] = await register(reference.id, "2026-12-12", [p.id]);
+    const [record = ""] = await register(reference.id, "2026-01-12", [p.id]);
     const ids = { record, session: (await line(record)).sessionId ?? "" };
     await db.user.update({ where: { id: signedIn.userId }, data: { active: false } });
-    expect(new Set(await write("2026-12-12"))).toEqual(new Set(["UNAUTHENTICATED"]));
+    expect(new Set(await write("2026-01-12"))).toEqual(new Set(["UNAUTHENTICATED"]));
     expect((await line(record)).result).toBe("REGISTERED");
     await db.user.update({ where: { id: signedIn.userId }, data: { active: true } });
-    expect(await write("2026-12-12")).toEqual(["ok", "ok", "ok", "ok", "ok"]);
+    expect(await write("2026-01-12")).toEqual(["ok", "ok", "ok", "ok", "ok"]);
   });
 
   it("checks what the browser sends", async () => {
-    const r = await validateTrainingAction({ id: "abc", outcome: "PASSED", date: "" });
+    const r = await validateTrainingAction({
+      id: "abc",
+      outcome: "PASSED",
+      date: "",
+      seenDate: null,
+    });
     expect(!r.ok && r.fieldErrors?.date).toEqual(["Date invalide (JJ/MM/AAAA)."]);
   });
 });

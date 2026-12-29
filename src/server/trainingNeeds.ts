@@ -82,8 +82,8 @@ const retryCutoff = (day: Date) => addMonthsUtc(day, -RETRY_MONTHS);
 /**
  * A result to confirm that « Résultats à saisir » shows: live, over before
  * `day` (last day of its date, else its own day) and less than `RETRY_MONTHS`
- * ago, not on a cancelled date. The only
- * ones that may replace a need: any other is ignored by the rule.
+ * ago, not on a cancelled date. The only ones that may replace a need: any
+ * other is ignored by the rule.
  */
 export function awaitsConfirmation(
   record: Pick<NeedRecord, "result" | "date" | "cancelledAt"> & {
@@ -247,6 +247,71 @@ function needOf(
     wishId: wish?.id ?? null,
     reasons,
   };
+}
+
+/** A line of the training, to imagine it with another result. */
+export interface NeedLine extends NeedRecord {
+  id: string;
+  sessionId: string | null;
+}
+
+/** A date as a screen shows it; without `sessionId`, imported lines of the same day. */
+export interface NeedDate {
+  sessionId: string | null;
+  startDate: Date;
+  endDate: Date | null;
+  cancelledAt: Date | null;
+}
+
+export interface Returns {
+  /** Listed in « À inscrire » once the date is cancelled. */
+  comesBack: boolean;
+  /** Listed there once this line is « Pas obtenue » or « Absence ». */
+  comesBackAfterMiss: boolean;
+}
+
+/**
+ * What the rule above will say of somebody after her date is cancelled, or
+ * after her line gets a failure or an absence. Her lines are changed as
+ * `services/trainingDates.ts` changes them, then `trainingNeeds` answers. Her
+ * request changes nothing here: `SCHEDULED` counts like `OPEN` once no date is left.
+ */
+export function returnsAfter(
+  person: Omit<NeedPerson, "trainings">,
+  training: Omit<NeedTraining, "records"> & { records: readonly NeedLine[] },
+  line: { id: string; date: NeedDate },
+  config: { day: Date; alertDays: number },
+): Returns {
+  const { sessionId, ...date } = line.date;
+  // In the evening of `day`, after all that was entered; the same day in Paris.
+  const at = date.cancelledAt ?? new Date(config.day.getTime() + 21 * 60 * 60 * 1000);
+  const pending = (r: NeedLine) => r.result === "REGISTERED" || r.result === "TO_CONFIRM";
+  const joins = (r: NeedLine) =>
+    r.sessionId === null &&
+    r.cancelledAt === null &&
+    r.date?.getTime() === date.startDate.getTime() &&
+    pending(r);
+  const listed = (records: NeedRecord[]) =>
+    trainingNeeds([{ ...person, trainings: [{ ...training, records }] }], config).length > 0;
+
+  const cancelled = training.records.map((r) =>
+    (sessionId !== null && r.sessionId === sessionId) || joins(r)
+      ? {
+          ...r,
+          cancelledAt: r.cancelledAt ?? (r.result === "REGISTERED" ? at : null),
+          session: { ...date, cancelledAt: at },
+        }
+      : r,
+  );
+  const own = training.records.find((r) => r.id === line.id);
+  const attaches = own?.result === "REGISTERED" && joins(own);
+  const missed = training.records.map((r): NeedRecord => {
+    if (r.id === line.id)
+      return { ...r, result: "FAILED", date: r.date ?? date.startDate, expiresAt: null };
+    // Her imported duplicates of this day are cancelled when the line joins the date.
+    return attaches && joins(r) ? { ...r, cancelledAt: at } : r;
+  });
+  return { comesBack: listed(cancelled), comesBackAfterMiss: listed(missed) };
 }
 
 /** Priority of the request, then expired, then the oldest reason. */

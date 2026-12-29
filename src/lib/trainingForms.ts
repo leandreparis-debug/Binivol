@@ -74,9 +74,25 @@ export const sessionSchema = z
   .object({ referenceId: id, ...dateFields })
   .refine(endsAfterStart, endBeforeStart);
 
+/**
+ * What the page displayed, sent back as it is: the write is refused when it is
+ * no longer true. Required, so that no form forgets it.
+ */
+const seenDate = isoDay.nullable();
+const seenResult = z.enum(Object.values(TrainingResult) as [TrainingResult, ...TrainingResult[]]);
+
 /** « Modifier la date »: `id` is the date. */
 export const editDateSchema = z
-  .object({ id, ...dateFields })
+  .object({
+    id,
+    ...dateFields,
+    seen: z.object({
+      startDate: isoDay,
+      endDate: seenDate,
+      place: z.string().nullable(),
+      pegassUrl: z.string().nullable(),
+    }),
+  })
   .refine(endsAfterStart, endBeforeStart);
 
 /**
@@ -85,9 +101,9 @@ export const editDateSchema = z
  * has none.
  */
 export const validateTrainingSchema = z.discriminatedUnion("outcome", [
-  z.object({ id, outcome: z.literal("PASSED"), date: isoDay }),
-  z.object({ id, outcome: z.literal("FAILED"), date: optionalDay }),
-  z.object({ id, outcome: z.literal("ABSENT"), date: optionalDay }),
+  z.object({ id, outcome: z.literal("PASSED"), date: isoDay, seenDate }),
+  z.object({ id, outcome: z.literal("FAILED"), date: optionalDay, seenDate }),
+  z.object({ id, outcome: z.literal("ABSENT"), date: optionalDay, seenDate }),
 ]);
 
 /** « Changer la date »: `id` is the training line. */
@@ -100,13 +116,15 @@ export const recordUpdateSchema = z.object({
   id,
   result: z.enum(ENTRY_RESULTS, { error: "Choisis un résultat." }),
   date: optionalDay,
+  seenResult,
+  seenDate,
 });
 
 /** The cell of the matrix clicked (person × training). */
 export const matrixCellSchema = z.object({ personId: id, referenceId: id });
 
 export const resultsSchema = z.object({
-  recordIds: z.array(id).min(1, "Coche au moins une ligne.").max(200),
+  lines: z.array(z.object({ id, seenResult })).min(1, "Coche au moins une ligne.").max(200),
   result: z.enum(Object.values(TrainingResult) as [TrainingResult, ...TrainingResult[]]),
   date: optionalDay,
 });

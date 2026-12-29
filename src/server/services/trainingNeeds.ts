@@ -8,9 +8,12 @@ import { numericSettings } from "../settings";
 import {
   NEED_STATUSES,
   trainingNeeds,
-  type NeedRecord,
+  returnsAfter,
+  type NeedDate,
+  type NeedLine,
   type NeedTraining,
   type NeedWish,
+  type Returns,
   type TrainingNeed,
 } from "../trainingNeeds";
 
@@ -36,6 +39,103 @@ interface PersonRow {
   status: PersonStatus;
 }
 
+type LoadedTraining = NeedTraining & { records: NeedLine[]; wishes: NeedWish[] };
+
+/** What the rule needs of these people, by person then training. */
+async function loadTrainings(
+  db: DbOrTx,
+  where: { personId: { in: string[] }; referenceId?: { in: string[] } },
+  references: readonly { id: string; active: boolean }[],
+): Promise<Map<string, Map<string, LoadedTraining>>> {
+  const [records, wishes] = await Promise.all([
+    db.trainingRecord.findMany({
+      where,
+      select: {
+        id: true,
+        personId: true,
+        referenceId: true,
+        sessionId: true,
+        result: true,
+        date: true,
+        expiresAt: true,
+        cancelledAt: true,
+        createdAt: true,
+        session: { select: { startDate: true, endDate: true, cancelledAt: true } },
+      },
+    }),
+    db.trainingWish.findMany({
+      where: { ...where, status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] } },
+      select: {
+        id: true,
+        personId: true,
+        referenceId: true,
+        status: true,
+        priority: true,
+        comment: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+  const active = new Map(references.map((r) => [r.id, r.active]));
+  const byPerson = new Map<string, Map<string, LoadedTraining>>();
+  const bucket = (row: { personId: string; referenceId: string }): LoadedTraining => {
+    const trainings = byPerson.get(row.personId) ?? new Map<string, LoadedTraining>();
+    byPerson.set(row.personId, trainings);
+    const found = trainings.get(row.referenceId) ?? {
+      referenceId: row.referenceId,
+      referenceActive: active.get(row.referenceId) === true,
+      records: [],
+      wishes: [],
+    };
+    trainings.set(row.referenceId, found);
+    return found;
+  };
+  for (const r of records) bucket(r).records.push(r);
+  for (const w of wishes) bucket(w).wishes.push(w);
+  return byPerson;
+}
+
+/**
+ * For the lines of dates: does the person come back to « À inscrire » after a
+ * cancellation, or after a failure (`returnsAfter`)? By id of the line. The
+ * caller has checked the right to read these lines.
+ */
+export async function loadReturns(
+  db: DbOrTx,
+  lines: readonly { id: string; personId: string; referenceId: string; date: NeedDate }[],
+  day: Date,
+): Promise<Map<string, Returns>> {
+  if (lines.length === 0) return new Map();
+  const personId = { in: [...new Set(lines.map((l) => l.personId))] };
+  const referenceId = { in: [...new Set(lines.map((l) => l.referenceId))] };
+  const [{ alertDays }, persons, references] = await Promise.all([
+    numericSettings(db),
+    db.person.findMany({
+      where: { id: personId, archivedAt: null },
+      select: { id: true, status: true },
+    }),
+    db.referenceItem.findMany({
+      where: { id: referenceId },
+      select: { id: true, active: true },
+    }),
+  ]);
+  const trainings = await loadTrainings(db, { personId, referenceId }, references);
+  const personOf = new Map(persons.map((p) => [p.id, p]));
+  return new Map(
+    lines.map((line) => {
+      const person = personOf.get(line.personId);
+      const training = trainings.get(line.personId)?.get(line.referenceId);
+      return [
+        line.id,
+        // An archived person is in no list.
+        person && training
+          ? returnsAfter(person, training, line, { day, alertDays })
+          : { comesBack: false, comesBackAfterMiss: false },
+      ];
+    }),
+  );
+}
+
 /** Trainings in the order of the reference list, people in the order of the rule. */
 export async function loadTrainingNeeds(
   db: DbOrTx,
@@ -52,56 +152,15 @@ export async function loadTrainingNeeds(
       AND p.archived_at IS NULL AND p.status::text = ANY(${[...NEED_STATUSES]}::text[])
     ORDER BY p.last_name, p.first_name, p.ref`;
   if (persons.length === 0) return [];
-  const personId = { in: persons.map((p) => p.id) };
-  const [references, records, wishes] = await Promise.all([
-    db.referenceItem.findMany({
-      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-      select: { id: true, code: true, label: true, active: true },
-    }),
-    db.trainingRecord.findMany({
-      where: { personId },
-      select: {
-        personId: true,
-        referenceId: true,
-        result: true,
-        date: true,
-        expiresAt: true,
-        cancelledAt: true,
-        createdAt: true,
-        session: { select: { startDate: true, endDate: true, cancelledAt: true } },
-      },
-    }),
-    db.trainingWish.findMany({
-      where: { personId, status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] } },
-      select: {
-        id: true,
-        personId: true,
-        referenceId: true,
-        status: true,
-        priority: true,
-        comment: true,
-        createdAt: true,
-      },
-    }),
-  ]);
-
-  const active = new Map(references.map((r) => [r.id, r.active]));
-  type Bucket = NeedTraining & { records: NeedRecord[]; wishes: NeedWish[] };
-  const byPerson = new Map<string, Map<string, Bucket>>();
-  const bucket = (row: { personId: string; referenceId: string }): Bucket => {
-    const trainings = byPerson.get(row.personId) ?? new Map<string, Bucket>();
-    byPerson.set(row.personId, trainings);
-    const found = trainings.get(row.referenceId) ?? {
-      referenceId: row.referenceId,
-      referenceActive: active.get(row.referenceId) === true,
-      records: [],
-      wishes: [],
-    };
-    trainings.set(row.referenceId, found);
-    return found;
-  };
-  for (const r of records) bucket(r).records.push(r);
-  for (const w of wishes) bucket(w).wishes.push(w);
+  const references = await db.referenceItem.findMany({
+    orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+    select: { id: true, code: true, label: true, active: true },
+  });
+  const byPerson = await loadTrainings(
+    db,
+    { personId: { in: persons.map((p) => p.id) } },
+    references,
+  );
 
   const needs = trainingNeeds(
     persons.map((p) => ({

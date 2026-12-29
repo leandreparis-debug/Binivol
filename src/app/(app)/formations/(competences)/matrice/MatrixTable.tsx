@@ -312,9 +312,17 @@ function RecordLine({
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            run(() => updateRecordForPersonAction({ id: record.id, result, date }), {
-              onSuccess: done,
-            });
+            run(
+              () =>
+                updateRecordForPersonAction({
+                  id: record.id,
+                  result,
+                  date,
+                  seenResult: record.result,
+                  seenDate: record.date,
+                }),
+              { onSuccess: done },
+            );
           }}
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

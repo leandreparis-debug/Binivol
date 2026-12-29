@@ -9,7 +9,8 @@ import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { computeExpiresAt } from "../reference";
-import { awaitsConfirmation } from "../trainingNeeds";
+import { awaitsConfirmation, type Returns } from "../trainingNeeds";
+import { loadReturns } from "./trainingNeeds";
 import { notifyUrgence } from "./urgence";
 
 /**
@@ -266,7 +267,18 @@ function assertNoResult(
     throw invalid(`Un résultat est à confirmer pour cette date. ${refusal.toConfirm}`);
 }
 
-/** « Modifier la date »: the registered people follow the day. */
+/** The details of a date as the page displayed them, never read again. */
+interface SeenDate {
+  startDate: Date;
+  endDate: Date | null;
+  place: string | null;
+  pegassUrl: string | null;
+}
+
+/**
+ * « Modifier la date »: the registered people follow the day. Refused when
+ * somebody else changed the date since the page was loaded.
+ */
 export async function editTrainingDate(
   db: Db,
   actor: Actor,
@@ -276,6 +288,7 @@ export async function editTrainingDate(
     endDate: Date | null;
     place: string | null;
     pegassUrl: string | null;
+    seen: SeenDate;
   },
 ): Promise<void> {
   authorize(actor, "trainingSession.manage");
@@ -283,11 +296,17 @@ export async function editTrainingDate(
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const before = await openSession(tx, input.sessionId);
     if (before.cancelledAt) throw invalid(DATE_CANCELLED);
+    const { sessionId, seen, ...details } = input;
+    const unchanged =
+      sameDay(before.startDate, seen.startDate) &&
+      sameDay(before.endDate, seen.endDate) &&
+      before.place === seen.place &&
+      before.pegassUrl === seen.pegassUrl;
+    if (!unchanged) throw invalid("Cette date a changé. Recharge la page.");
     await attachOrphans(tx, audit, actor, before);
-    const seen = await liveLines(tx, before.id);
     await lockPersons(
       tx,
-      seen.map((r) => r.personId),
+      (await liveLines(tx, before.id)).map((r) => r.personId),
     );
     const lines = await liveLines(tx, before.id);
     if (!sameDay(before.startDate, input.startDate)) {
@@ -298,7 +317,6 @@ export async function editTrainingDate(
       if (await liveSessionId(tx, before.referenceId, input.startDate))
         throw invalid("Cette formation a déjà une date ce jour-là.");
     }
-    const { sessionId, ...details } = input;
     const after = await tx.trainingSession.update({
       where: { id: sessionId },
       data: { ...details, updatedById: actor.userId },
@@ -490,9 +508,31 @@ export async function attachLines(
 }
 
 /**
+ * The line is no longer on the day the page displayed. Two days are true: the
+ * first one of its date, and its own (imported lines may have the second day).
+ */
+export function assertNotMoved(row: TrainingLineRow, seenDate: Date | null): void {
+  const days = [row.session?.startDate, row.date].filter((day) => day != null);
+  if (seenDate ? !days.some((day) => sameDay(day, seenDate)) : days.length > 0)
+    throw invalid("La date de cette personne a changé. Recharge la page.");
+}
+
+/**
+ * A failure or an absence needs a date, given or known: a day is never
+ * invented. And nobody fails a training before its first day.
+ */
+export function assertMissPossible(
+  days: { first: Date | null | undefined; date: Date | null },
+  today: Date,
+): void {
+  if (!days.date) throw invalid(DATE_REQUIRED);
+  if ([days.first, days.date].some((day) => day && day.getTime() > today.getTime()))
+    throw invalid("Cette formation n'a pas encore eu lieu. Change d'abord la date.");
+}
+
+/**
  * Writes a result on a line (never `REGISTERED`: see `placeOnDate`) and
- * settles the request. A failure or an absence needs a date, given or known:
- * a day is never invented.
+ * settles the request.
  */
 export async function writeResult(
   tx: Tx,
@@ -500,12 +540,13 @@ export async function writeResult(
   actor: Actor,
   id: string,
   input: { result: Exclude<TrainingResult, "REGISTERED">; date: Date | null },
+  today: Date,
 ): Promise<Date | null> {
   const row = await tx.trainingRecord.findUniqueOrThrow({ where: { id }, include: lineInclude });
   const { reference, session, ...before } = row;
   const missed = input.result === "FAILED" || input.result === "ABSENT";
   const date = input.date ?? row.date ?? session?.startDate ?? null;
-  if (missed && !date) throw invalid(DATE_REQUIRED);
+  if (missed) assertMissPossible({ first: session?.startDate ?? row.date, date }, today);
   const after = await tx.trainingRecord.update({
     where: { id },
     data: {
@@ -626,11 +667,12 @@ export async function moveRegistration(
 /**
  * « Valider »: the result of one planned training, entered once. A failure or
  * an absence takes the date given, else that of the line; without any, refused.
+ * `seenDate` is the day the page displayed.
  */
 export async function validateTraining(
   db: Db,
   actor: Actor,
-  input: { recordId: string } & (
+  input: { recordId: string; seenDate: Date | null } & (
     { outcome: "PASSED"; date: Date } | { outcome: "FAILED" | "ABSENT"; date?: Date | null }
   ),
   today: Date = toParisDay(),
@@ -644,6 +686,7 @@ export async function validateTraining(
   const seen = await writableLine(db, actor, input.recordId, today);
   const done = await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
+    assertNotMoved(row, input.seenDate);
     await attachLines(tx, audit, actor, [row]);
     // The old version, during a deploy, does not take our lock: claim the line first.
     const { count } = await tx.trainingRecord.updateMany({
@@ -651,10 +694,14 @@ export async function validateTraining(
       data: { updatedById: actor.userId },
     });
     if (count === 0) throw invalid(ALREADY_ENTERED);
-    const date = await writeResult(tx, audit, actor, row.id, {
-      result: input.outcome,
-      date: input.date ?? null,
-    });
+    const date = await writeResult(
+      tx,
+      audit,
+      actor,
+      row.id,
+      { result: input.outcome, date: input.date ?? null },
+      today,
+    );
     return { reference: row.reference, date };
   });
   // After the transaction: the result is kept whatever happens to the e-mail.
@@ -675,7 +722,7 @@ export interface TrainingDateRow {
   endDate: Date | null;
   place: string | null;
   cancelledAt: Date | null;
-  people: { recordId: string; ref: string; name: string; result: TrainingResult }[];
+  people: ({ recordId: string; ref: string; name: string; result: TrainingResult } & Returns)[];
 }
 
 const PAST_LIMIT = 50;
@@ -683,8 +730,9 @@ const PAST_LIMIT = 50;
 /**
  * The known dates. `toEnter`: the last day is before today and a result is
  * missing, that is a registration whatever its age, or a line that
- * `awaitsConfirmation` (the rule « À inscrire » follows too); never cut. `upcoming`: today or later, not
- * cancelled. `past`: the others, the latest 50. Archived people are left out.
+ * `awaitsConfirmation` (the rule « À inscrire » follows too); never cut.
+ * `upcoming`: today or later, not cancelled. `past`: the others, the latest
+ * 50. Archived people are left out.
  */
 export async function trainingDates(
   db: DbOrTx,
@@ -698,6 +746,7 @@ export async function trainingDates(
   });
   interface Line {
     recordId: string;
+    personId: string;
     sessionId: string | null;
     referenceId: string;
     date: Date | null;
@@ -708,7 +757,7 @@ export async function trainingDates(
     lastName: string;
   }
   const lines = (where: Prisma.Sql) => db.$queryRaw<Line[]>`
-    SELECT t.id AS "recordId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
+    SELECT t.id AS "recordId", t.person_id AS "personId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
       t.date, t.place, t.result::text AS result,
       p.ref, p.first_name AS "firstName", p.last_name AS "lastName"
     FROM training_records t JOIN persons p ON p.id = t.person_id
@@ -789,13 +838,17 @@ export async function trainingDates(
     ).map((r) => [r.id, r]),
   );
   const waitingRows = new Set<TrainingDateRow>();
+  const personIds = new Map<string, string>();
   const addPerson = (row: TrainingDateRow, line: Line) => {
     row.people.push({
       recordId: line.recordId,
       ref: line.ref,
       name: `${line.firstName} ${line.lastName}`,
       result: line.result,
+      comesBack: false,
+      comesBackAfterMiss: false,
     });
+    personIds.set(line.recordId, line.personId);
     if (missesResult(line, line.sessionId ? row : null)) waitingRows.add(row);
   };
   for (const line of linked) {
@@ -836,9 +889,24 @@ export async function trainingDates(
   }
   const order = (a: TrainingDateRow, b: TrainingDateRow) =>
     a.startDate.getTime() - b.startDate.getTime() || a.code.localeCompare(b.code);
-  return {
+  const shown = {
     toEnter: toEnter.sort(order),
     upcoming: upcoming.sort(order),
     past: past.sort((a, b) => order(b, a)).slice(0, PAST_LIMIT),
   };
+  const people = Object.values(shown)
+    .flat()
+    .flatMap((row) => row.people.map((person) => ({ row, person })));
+  const returns = await loadReturns(
+    db,
+    people.map(({ row, person }) => ({
+      id: person.recordId,
+      personId: personIds.get(person.recordId) ?? "",
+      referenceId: row.referenceId,
+      date: row,
+    })),
+    day,
+  );
+  for (const { person } of people) Object.assign(person, returns.get(person.recordId));
+  return shown;
 }

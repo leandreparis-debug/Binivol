@@ -192,7 +192,7 @@ export const updateRecordForPersonAction = defineAction({
   resource: recordPerson,
   handler: async ({ input, actor }) => {
     await setTrainingResults(getDb(), actor, {
-      recordIds: [input.id],
+      lines: [{ id: input.id, seenResult: input.seenResult, seenDate: input.seenDate }],
       result: input.result,
       date: input.date,
     });

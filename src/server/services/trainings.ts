@@ -30,17 +30,19 @@ import { computeExpiresAt } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { directoryTerms, termSql } from "./directory";
+import type { Returns } from "../trainingNeeds";
 import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from "../warnings";
 import {
   addTrainingDate,
   assertCanRegister,
+  assertMissPossible,
+  assertNotMoved,
   attachLines,
   attachOrphans,
   cancelTrainingDate,
   closeWish,
   covers,
   DATE_CANCELLED,
-  DATE_REQUIRED,
   ensureTrainingDate,
   liveSessionId,
   lockLines,
@@ -51,7 +53,9 @@ import {
   settleWish,
   writableLine,
   writeResult,
+  type TrainingLineRow,
 } from "./trainingDates";
+import { loadReturns } from "./trainingNeeds";
 
 /**
  * Trainings, competences and appointments (step 10, docs/formations.md).
@@ -357,7 +361,8 @@ export async function cancelSession(
 
 export interface SessionDetail extends SessionRow {
   referenceId: string;
-  lines: {
+  /** Also the lines of this day without a session: they join the date at its next write. */
+  lines: ({
     id: string;
     personId: string;
     ref: string;
@@ -366,7 +371,8 @@ export interface SessionDetail extends SessionRow {
     result: TrainingResult;
     date: Date | null;
     cancelledAt: Date | null;
-  }[];
+    archived: boolean;
+  } & Returns)[];
   waiting: WishRow[];
 }
 
@@ -374,19 +380,43 @@ export async function sessionDetail(
   db: DbOrTx,
   actor: Actor,
   sessionId: string,
+  day: Date = toParisDay(),
 ): Promise<SessionDetail | null> {
   authorize(actor, "trainingSession.manage");
+  const include = {
+    person: { select: { id: true, ref: true, firstName: true, lastName: true, archivedAt: true } },
+  } as const;
   const s = await db.trainingSession.findUnique({
     where: { id: sessionId },
     include: {
       reference: { select: { code: true, label: true } },
       records: {
         orderBy: [{ cancelledAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
-        include: { person: { select: { id: true, ref: true, firstName: true, lastName: true } } },
+        include,
       },
     },
   });
   if (!s) return null;
+  const joining = s.cancelledAt
+    ? []
+    : await db.trainingRecord.findMany({
+        where: {
+          referenceId: s.referenceId,
+          date: s.startDate,
+          sessionId: null,
+          cancelledAt: null,
+          result: { in: ["REGISTERED", "TO_CONFIRM"] },
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        include,
+      });
+  const live = s.records.filter((r) => r.cancelledAt === null);
+  const lines = [...live, ...joining, ...s.records.filter((r) => r.cancelledAt !== null)];
+  const returns = await loadReturns(
+    db,
+    lines.map((r) => ({ ...r, date: { ...s, sessionId: s.id } })),
+    day,
+  );
   const waiting = (await waitingLists(db, actor, { referenceId: s.referenceId })).flatMap(
     (g) => g.wishes,
   );
@@ -399,10 +429,10 @@ export async function sessionDetail(
     endDate: s.endDate,
     place: s.place,
     pegassUrl: s.pegassUrl,
-    registered: s.records.filter((r) => r.cancelledAt === null).length,
+    registered: live.length + joining.length,
     cancelledAt: s.cancelledAt,
     cancelReason: s.cancelReason,
-    lines: s.records.map((r) => ({
+    lines: lines.map((r) => ({
       id: r.id,
       personId: r.person.id,
       ref: r.person.ref,
@@ -411,6 +441,10 @@ export async function sessionDetail(
       result: r.result,
       date: r.date,
       cancelledAt: r.cancelledAt,
+      archived: r.person.archivedAt !== null,
+      comesBack: false,
+      comesBackAfterMiss: false,
+      ...returns.get(r.id),
     })),
     waiting: waiting.filter((w) => w.status !== "SCHEDULED"),
   };
@@ -549,8 +583,8 @@ export async function recordTrainingGroup(
     const date = registering
       ? (session?.startDate ?? input.date)
       : (input.date ?? session?.startDate ?? null);
-    if (!date && (input.result === "FAILED" || input.result === "ABSENT"))
-      throw new DomainError("INVALID_DATA", DATE_REQUIRED);
+    if (input.result === "FAILED" || input.result === "ABSENT")
+      assertMissPossible({ first: session?.startDate, date }, today);
 
     const locked = await lockPersons(tx, ids);
     if (registering) assertCanRegister(locked, ids);
@@ -706,6 +740,37 @@ export async function recordTrainingGroup(
   return { saved: true, recordIds, warnings, urgence };
 }
 
+/** A line as the page displayed it; `seenDate` where the page shows its day (matrix). */
+export interface SeenLine {
+  id: string;
+  seenResult: TrainingResult;
+  seenDate?: Date | null;
+}
+
+/**
+ * The page may be old: one line that changed refuses the whole batch. The
+ * names are for the screen that already shows them, never for the audit.
+ */
+async function assertAsSeen(
+  tx: DbOrTx,
+  rows: readonly TrainingLineRow[],
+  seen: readonly SeenLine[],
+): Promise<void> {
+  const changed = rows.filter((r) => seen.some((l) => l.id === r.id && l.seenResult !== r.result));
+  if (changed.length > 0) {
+    const people = await tx.person.findMany({
+      where: { id: { in: changed.map((r) => r.personId) } },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      select: { firstName: true, lastName: true },
+    });
+    const names = people.map((p) => `${p.firstName} ${p.lastName.charAt(0)}`).join(", ");
+    throw new DomainError("INVALID_DATA", `Un résultat a changé : ${names}. Recharge la page.`);
+  }
+  for (const r of rows)
+    for (const { id, seenDate } of seen)
+      if (id === r.id && seenDate !== undefined) assertNotMoved(r, seenDate);
+}
+
 /**
  * Sets the result of lines (one by one or in bulk); `expiresAt` recomputed. A
  * failure or an absence reopens the request. « Inscrit » on another day moves
@@ -716,11 +781,11 @@ export async function recordTrainingGroup(
 export async function setTrainingResults(
   db: Db,
   actor: Actor,
-  input: { recordIds: string[]; result: TrainingResult; date: Date | null },
+  input: { lines: SeenLine[]; result: TrainingResult; date: Date | null },
   today: Date = toParisDay(),
 ): Promise<number> {
   const seen = await db.trainingRecord.findMany({
-    where: { id: { in: input.recordIds }, cancelledAt: null },
+    where: { id: { in: input.lines.map((l) => l.id) }, cancelledAt: null },
     select: { id: true, personId: true, referenceId: true },
   });
   if (seen.length === 0) throw new DomainError("INVALID_DATA", "Aucune ligne à modifier.");
@@ -734,6 +799,7 @@ export async function setTrainingResults(
   const written = await withAudit(db, auditActor(actor), async (tx, audit) => {
     const rows = (await lockLines(tx, seen)).filter((r) => !r.cancelledAt);
     if (rows.length === 0) throw new DomainError("INVALID_DATA", LINE_NOT_FOUND);
+    await assertAsSeen(tx, rows, input.lines);
     const done: {
       id: string;
       reference: (typeof rows)[number]["reference"];
@@ -746,10 +812,7 @@ export async function setTrainingResults(
         throw new DomainError("INVALID_DATA", DATE_CANCELLED);
       await attachLines(tx, audit, actor, rows);
       for (const r of rows) {
-        const date = await writeResult(tx, audit, actor, r.id, {
-          result,
-          date: input.date,
-        });
+        const date = await writeResult(tx, audit, actor, r.id, { result, date: input.date }, today);
         done.push({ id: r.id, reference: r.reference, date });
       }
       return done;
@@ -1327,21 +1390,29 @@ export async function appointableFunctions(
   );
 }
 
+export interface EntryPerson {
+  id: string;
+  ref: string;
+  firstName: string;
+  lastName: string;
+  status: string;
+}
+
 /** People the actor may enter a training for (group entry), directory fields only. */
 export async function entryCandidates(
   db: DbOrTx,
   actor: Actor,
   day: Date = toParisDay(),
-): Promise<{ id: string; ref: string; firstName: string; lastName: string; status: string }[]> {
+  limit = 500,
+): Promise<{ people: EntryPerson[]; limitReached: boolean }> {
   const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  return db.$queryRaw<
-    { id: string; ref: string; firstName: string; lastName: string; status: string }[]
-  >`
+  const people = await db.$queryRaw<EntryPerson[]>`
     SELECT p.id, p.ref, p.first_name AS "firstName", p.last_name AS "lastName", p.status::text AS status
     FROM persons p
     WHERE ${visibleSql(actor, "training.write", ctx)} AND p.archived_at IS NULL
-    ORDER BY p.last_name, p.first_name
-    LIMIT 500`;
+    ORDER BY p.last_name, p.first_name, p.id
+    LIMIT ${limit + 1}`;
+  return { people: people.slice(0, limit), limitReached: people.length > limit };
 }
 
 /** Policy resource of an existing appointment (its person and its function). */
