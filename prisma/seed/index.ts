@@ -41,7 +41,7 @@ export const RGPD_NOTICE_DRAFT = [
   "",
   "La Croix-Rouge française (unité locale) traite les informations de ce dossier pour gérer ton engagement bénévole : intégration, formations, missions et suivi. Ce traitement repose sur ton engagement auprès de l'association.",
   "",
-  "Les données sont réservées aux responsables de l'unité locale qui en ont besoin, selon leur rôle. Les données sensibles (naissance, adresse, personnes à prévenir) sont protégées et chaque consultation est enregistrée. Elles ne sont ni vendues ni cédées.",
+  "Tous les responsables de l'unité locale qui ont un compte actif peuvent voir tes données, y compris les données sensibles (naissance, adresse, personnes à prévenir). Chaque consultation de ces données sensibles est enregistrée. Tes données ne sont ni vendues ni cédées.",
   "",
   "Elles sont conservées pendant ton engagement, puis 5 ans après ton départ, avant d'être supprimées.",
   "",
