@@ -47,6 +47,14 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       icon: <ListChecks />,
       iconTone: "yellow",
     },
+    {
+      href: "/rappels",
+      label: "Rappels",
+      value: unread,
+      footer: unread > 1 ? "non lus" : "non lu",
+      icon: <Bell />,
+      iconTone: "lilac",
+    },
     ...(alerts
       ? ([
           {
@@ -59,14 +67,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           },
         ] as const)
       : []),
-    {
-      href: "/rappels",
-      label: "Rappels",
-      value: unread,
-      footer: unread > 1 ? "non lus" : "non lu",
-      icon: <Bell />,
-      iconTone: "lilac",
-    },
   ] as const;
   return (
     <>
@@ -87,6 +87,36 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             ))}
           </ul>
           <MyTodosCard items={todos.items} />
+        </div>
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Derniers rappels</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {notifications.length === 0 ? (
+                <EmptyState
+                  icon={<BellOff />}
+                  title="Aucun rappel pour l'instant"
+                  description="Les rappels d'échéances et de points de suivi arrivent chaque matin."
+                />
+              ) : (
+                <ul className="flex flex-col divide-y divide-line">
+                  {notifications.map((n) => (
+                    <li key={n.id} className="flex items-center justify-between gap-3 py-2">
+                      <Link
+                        href={n.href ?? "/rappels"}
+                        className="inline-flex min-h-11 items-center text-body text-ink underline-offset-4 focus-ring hover:underline"
+                      >
+                        {n.title}
+                      </Link>
+                      <StatusDot status={n.read ? "notif-read" : "notif-unread"} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
           {alerts && (
             <Card>
               <CardHeader>
@@ -115,34 +145,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             </Card>
           )}
         </div>
-        <Card>
-          <CardHeader>
-            <CardTitle as="h2">Derniers rappels</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {notifications.length === 0 ? (
-              <EmptyState
-                icon={<BellOff />}
-                title="Aucun rappel pour l'instant"
-                description="Les rappels d'échéances et de points de suivi arrivent chaque matin."
-              />
-            ) : (
-              <ul className="flex flex-col divide-y divide-line">
-                {notifications.map((n) => (
-                  <li key={n.id} className="flex items-center justify-between gap-3 py-2">
-                    <Link
-                      href={n.href ?? "/rappels"}
-                      className="inline-flex min-h-11 items-center text-body text-ink underline-offset-4 focus-ring hover:underline"
-                    >
-                      {n.title}
-                    </Link>
-                    <StatusDot status={n.read ? "notif-read" : "notif-unread"} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
       </div>
     </>
   );

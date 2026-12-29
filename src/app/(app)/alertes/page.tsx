@@ -143,7 +143,9 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
                             {ALERT_RULES[a.code].label} · {a.message}
                           </span>
                         </span>
-                        <StatusDot status={alertKey(a.priority)} />
+                        <span className="inline-flex min-h-11 items-center">
+                          <StatusDot status={alertKey(a.priority)} />
+                        </span>
                       </li>
                     ))}
                   </ul>

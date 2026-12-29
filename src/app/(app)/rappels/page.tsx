@@ -40,7 +40,10 @@ export default async function Page() {
           <CardContent>
             <ul className="flex flex-col divide-y divide-line" data-testid="notifications">
               {notifications.map((n) => (
-                <li key={n.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                <li
+                  key={n.id}
+                  className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                >
                   <span className="flex min-w-0 flex-col gap-0.5">
                     {n.href ? (
                       <Link
@@ -55,7 +58,9 @@ export default async function Page() {
                     {n.body && <span className="text-small text-ink-2">{n.body}</span>}
                     <span className="text-small text-muted">{formatDateTime(n.createdAt)}</span>
                   </span>
-                  {n.read ? <StatusDot status="notif-read" /> : <StatusDot status="notif-unread" />}
+                  <span className="inline-flex min-h-11 items-center">
+                    <StatusDot status={n.read ? "notif-read" : "notif-unread"} />
+                  </span>
                 </li>
               ))}
             </ul>
