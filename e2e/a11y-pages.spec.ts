@@ -60,12 +60,16 @@ test("axe : toutes les pages de l'application", async ({ page, browser, baseURL 
   await page.goto("/benevoles?statut=ACTIVE");
   const personHref =
     (await page.locator('a[href^="/benevoles/P-"]').first().getAttribute("href")) ?? "";
+  await page.goto("/parcours/stagiaires");
+  const traineeHref =
+    (await page.locator('a[href^="/parcours/stagiaires/P-"]').first().getAttribute("href")) ?? "";
   await page.goto("/formations");
   const sessionHref =
     (await page.locator('a[href^="/formations/sessions/"]').first().getAttribute("href")) ?? "";
   for (const route of routes) {
     const url = route
       .replace("/benevoles/[ref]", personHref.split("?")[0] ?? "")
+      .replace("/parcours/stagiaires/[ref]", traineeHref)
       .replace("/formations/sessions/[id]", sessionHref)
       .replace("/benevoles/missions/[id]", "/benevoles/missions/seed_ms_next_poste")
       // TOPAZE owns the seed project « Forum des associations ».

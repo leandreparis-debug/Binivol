@@ -38,7 +38,8 @@ test.describe("Navigation (TOPAZE)", () => {
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(/^Candidats \d+$/);
     await sectionNav(page).getByRole("link", { name: "Stagiaires" }).click();
     await expect(page).toHaveURL(/\/parcours\/stagiaires$/);
-    await expect(page.getByText("Aucun stagiaire suivi pour l'instant.")).toBeVisible();
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(/^Stagiaires \d+$/);
+    await expect(page.getByRole("heading", { name: "Tous les stagiaires" })).toBeVisible();
   });
 
   test("le menu bas remplace celui du bandeau sous 1024 px", async ({ page }) => {
