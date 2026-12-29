@@ -163,14 +163,26 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           person: { select: { id: true, ref: true, firstName: true, lastName: true } },
         },
       });
-      return rows.map((f) => ({
-        personId: f.person.id,
-        title: `${name(f.person)} : point de suivi à faire`,
-        body: f.scheduledAt ? `Prévu le ${formatDate(f.scheduledAt)}.` : null,
-        href: personHref(f.person.ref, "suivi"),
-        dedupeKey: `${rule.key}:${f.id}`,
-        topic: "integration" as const,
-      }));
+      // Keys had no date before: a point notified then, and not moved since, keeps its key.
+      const undated = (id: string) => `${rule.key}:${id}`;
+      const former = await db.notification.findMany({
+        where: { dedupeKey: { in: rows.map((f) => undated(f.id)) } },
+        select: { dedupeKey: true, body: true },
+      });
+      const told = new Set(former.map((n) => `${n.dedupeKey} ${n.body ?? ""}`));
+      return rows.map((f) => {
+        const key = undated(f.id);
+        const body = f.scheduledAt ? `Prévu le ${formatDate(f.scheduledAt)}.` : null;
+        const sameDate = told.has(`${key} ${body ?? ""}`);
+        return {
+          personId: f.person.id,
+          title: `${name(f.person)} : point de suivi à faire`,
+          body,
+          href: personHref(f.person.ref, "suivi"),
+          dedupeKey: sameDate || !f.scheduledAt ? key : `${key}:${iso(f.scheduledAt)}`,
+          topic: "integration" as const,
+        };
+      });
     }
     case "PERSON_INACTIVE": {
       const since = addDays(day, -offset);

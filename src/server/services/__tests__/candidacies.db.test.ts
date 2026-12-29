@@ -7,6 +7,7 @@ import {
   newCandidateSchema,
   stageChangeSchema,
 } from "@/lib/candidacyForms";
+import { statusChangeSchema } from "@/lib/personForms";
 import { loadActor } from "@/server/auth/loadActor";
 import { isOpenStage } from "@/server/candidacy/machine";
 import { loadPersonFactsMany } from "@/server/policy/facts";
@@ -25,6 +26,7 @@ import {
   reengagePerson,
   updateCandidacy,
 } from "@/server/services/candidacies";
+import { changePersonStatus } from "@/server/services/personWrites";
 import { makeUser } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
@@ -449,6 +451,52 @@ describe("finalisation", () => {
       leftReason: null,
       purgeEligibleAt: null,
     });
+  });
+
+  it("leave, re-engage, finalise: one open point, the former one cancelled with its reason", async () => {
+    const { candidacyId, personId } = await created();
+    const finalise = (id: string) =>
+      finalizeCandidacy(
+        db,
+        who("diamant"),
+        finalizeSchema.parse({
+          candidacyId: id,
+          nivol: "00099770005E",
+          entryDate: "2026-11-05",
+        }),
+      );
+    await toGaia(candidacyId);
+    const first = await finalise(candidacyId);
+    await changePersonStatus(
+      db,
+      who("topaze"),
+      statusChangeSchema.parse({
+        personId,
+        status: "LEFT",
+        leftAt: "2026-11-05",
+        leftReason: "MOVED",
+      }),
+      day,
+    );
+    const again = await reengagePerson(
+      db,
+      who("topaze"),
+      { personId, source: null, interest: null, note: null },
+      day,
+    );
+    await toGaia(again.candidacyId);
+    const second = await finalise(again.candidacyId);
+    const open = await db.followUp.findMany({
+      where: { personId, doneAt: null, cancelledAt: null },
+    });
+    expect(open.map((f) => f.id)).toEqual([second.followUpId]);
+    expect(await db.followUp.findUniqueOrThrow({ where: { id: first.followUpId } })).toMatchObject({
+      cancelReason: "Nouvelle intégration",
+      cancelledById: who("diamant").userId,
+    });
+    expect(
+      await db.auditLog.findMany({ where: { entityId: first.followUpId, action: "CANCEL" } }),
+    ).toMatchObject([{ entity: "FollowUp", newValue: { reason: "Nouvelle intégration" } }]);
   });
 });
 

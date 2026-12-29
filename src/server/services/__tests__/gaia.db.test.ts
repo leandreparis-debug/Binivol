@@ -17,6 +17,7 @@ import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor, PersonFacts } from "@/server/policy/types";
 import { changeStage, createCandidate, finalizeCandidacy } from "@/server/services/candidacies";
 import { createDossierLink } from "@/server/services/dossiers";
+import { completeFollowUp } from "@/server/services/followUps";
 import {
   gaiaBlock,
   readGaiaSheet,
@@ -337,6 +338,59 @@ describe("undo of a closure", () => {
     expect(followUp.cancelReason).toContain("Mauvaise fiche");
     // A new closure is possible again.
     await finalize(g, nivol());
+  });
+
+  it("undo, then a new closure: one open point, even when the first was completed", async () => {
+    const g = await atGaia();
+    const { followUpId } = await finalize(g, nivol());
+    // Completing plans an annual point, which the undo leaves open.
+    await completeFollowUp(
+      db,
+      who("diamant"),
+      { followUpId, doneAt: day, conductedById: null, summary: null, nextDate: null },
+      day,
+    );
+    const facts = await loadPersonFacts(db, g.personId, day);
+    if (!facts) throw new Error("facts");
+    await undoFinalize(db, who("topaze"), facts, {
+      candidacyId: g.candidacyId,
+      reason: "Erreur (fictif)",
+    });
+    const again = await finalize(g, nivol());
+    const open = await db.followUp.findMany({
+      where: { personId: g.personId, doneAt: null, cancelledAt: null },
+    });
+    expect(open.map((f) => f.id)).toEqual([again.followUpId]);
+  });
+
+  it("the closure and its undo wait for the follow-up lock before locking any row", async () => {
+    const g = await atGaia();
+    /** Holds the lock while `run` starts, and writes the rows `run` would write. */
+    async function whileLocked(run: () => Promise<unknown>) {
+      let running: Promise<unknown> = Promise.resolve();
+      await db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`followup:${g.personId}`}))`;
+        running = run();
+        const first = await Promise.race([
+          running.then(() => "finished"),
+          new Promise((resolve) => setTimeout(resolve, 500, "waiting")),
+        ]);
+        expect(first).toBe("waiting");
+        await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
+        await tx.$executeRaw`SELECT id FROM persons WHERE id = ${g.personId} FOR UPDATE`;
+        await tx.$executeRaw`SELECT id FROM candidacies WHERE id = ${g.candidacyId} FOR UPDATE`;
+      });
+      await running;
+    }
+    await whileLocked(() => finalize(g, nivol()));
+    const facts = await loadPersonFacts(db, g.personId, day);
+    if (!facts) throw new Error("facts");
+    await whileLocked(() =>
+      undoFinalize(db, who("topaze"), facts, {
+        candidacyId: g.candidacyId,
+        reason: "Erreur (fictif)",
+      }),
+    );
   });
 
   it("is refused after 7 days", async () => {
