@@ -66,7 +66,6 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                       <StatusDot
                         status="soon"
                         label={`${String(ind.expiring)} expire${ind.expiring > 1 ? "nt" : ""} sous 60 jours`}
-                        className={i === 0 ? "text-white" : undefined}
                       />
                     ) : undefined
                   }

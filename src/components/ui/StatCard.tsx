@@ -67,8 +67,8 @@ function deltaClasses(variant: StatCardVariant, tone: NonNullable<StatCardProps[
 }
 
 /**
- * Key figure card (direction « Galet »): label, icon or arrow disc, big value
- * in Inter Tight, footer with a variation pill.
+ * Key figure card: label, icon or arrow disc, big value in the display font,
+ * footer with a variation pill.
  */
 export function StatCard({
   label,

@@ -125,7 +125,7 @@ describe("colour contrast (WCAG AA)", () => {
     expect(contrast(T.white, T.action)).toBeLessThan(4.5);
   });
 
-  it("keeps field borders and focus rings at 3:1 or more", () => {
+  it("keeps ink, the focus ring colour, at 3:1 or more on white and on the band", () => {
     expect(contrast(T.ink, T.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(T.ink, T.band)).toBeGreaterThanOrEqual(3);
   });
