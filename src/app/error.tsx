@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { HomeLink } from "@/components/layout/HomeLink";
 import { Logo } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 
@@ -32,9 +32,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button onClick={reset}>Réessayer</Button>
-          <Button asChild variant="outline">
-            <Link href="/">Retour à l'accueil</Link>
-          </Button>
+          <HomeLink variant="outline" />
         </div>
       </div>
     </div>

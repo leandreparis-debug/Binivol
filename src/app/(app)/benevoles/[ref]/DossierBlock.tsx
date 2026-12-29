@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
-import { StatusDot } from "@/components/ui/StatusDot";
+import { dotToneClasses, StatusDot } from "@/components/ui/StatusDot";
+import { cn } from "@/lib/cn";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import type { SignatureStatus } from "@/server/dossier/signing";
 import type { DossierBlock as DossierBlockData } from "@/server/services/dossiers";
@@ -234,9 +235,10 @@ function Step({ done, label, date }: { done: boolean; label: string; date: Date 
     <li className="flex items-center gap-2 text-small">
       <span
         aria-hidden="true"
-        className={
-          done ? "size-2.5 shrink-0 rounded-pill bg-ok" : "size-2.5 shrink-0 rounded-pill bg-muted"
-        }
+        className={cn(
+          "size-2.5 shrink-0 rounded-pill",
+          done ? dotToneClasses.ok : dotToneClasses.neutral,
+        )}
       />
       <span className="text-ink">
         {label}
@@ -455,7 +457,8 @@ export function DossierBlock({
         )}
         {block.mailDriver === "log" && (
           <p className="text-small text-muted">
-            Les e-mails ne partent pas : ils sont consignés dans Administration › Courriels.
+            Les e-mails ne partent pas : ils sont consignés dans Administration, page E-mails
+            envoyés.
           </p>
         )}
       </CardContent>

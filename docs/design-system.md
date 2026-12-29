@@ -135,7 +135,7 @@ Pas de petites capitales décoratives.
 
 - `bg-hatch-accent`, `bg-hatch-ink`, `bg-hatch-track` : hachures avec du noir, parce que les
   verts seuls sont trop pâles sur blanc. Pour les données seulement.
-- `animate-rise`, `animate-grow`, `animate-grow-x`, `hover-lift`, `press`. Tout est neutralisé
+- `animate-grow`, `animate-grow-x`, `hover-lift`, `press`. Tout est neutralisé
   sous `prefers-reduced-motion`.
 
 ## Logo
@@ -157,7 +157,7 @@ Pas de petites capitales décoratives.
 | `Card`, `CardHeader`, `CardTitle`, `CardContent` | blanc, rayon 24, filet vert, sans ombre                                                                                 |
 | `StatCard`                                       | `default` (vert pâle) ou `highlight` (vert) ; icône ou flèche dans une encoche blanche en haut à droite                 |
 | `Chip`                                           | étiquette arrondie, toujours avec un texte                                                                              |
-| `StatusDot`                                      | point **et** libellé ; statuts dans `src/lib/status.ts`                                                                 |
+| `StatusDot`                                      | point cerné de noir **et** libellé ; statuts dans `src/lib/status.ts`                                                   |
 | `SectionTabs`                                    | onglets sur un rail vert pâle, défilement horizontal si la place manque                                                 |
 | `Field`, `Input`, `Textarea`, `Select`           | libellé obligatoire, aide et erreur reliées par `aria-describedby`                                                      |
 | `SearchInput`, `Checkbox`                        | champ avec loupe ; case à bord noir, coche noire sur vert                                                               |

@@ -9,10 +9,6 @@ import { SteadyLabel, tabClasses } from "./Chosen";
 export interface SectionTabItem {
   href: string;
   label: string;
-  /** Optional icon shown before the label. */
-  icon?: React.ReactNode;
-  /** Count shown as a danger badge after the label (0 hides it), with its spoken meaning. */
-  badge?: { count: number; label: string };
   /** Active on this exact path only (a section's first tab, whose sub-routes are other tabs). */
   exact?: boolean;
 }
@@ -50,21 +46,7 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
                 aria-current={active ? "page" : undefined}
                 className={tabClasses(active)}
               >
-                {item.icon && (
-                  <span className="inline-flex shrink-0 [&>svg]:size-4">{item.icon}</span>
-                )}
                 <SteadyLabel>{item.label}</SteadyLabel>
-                {item.badge && item.badge.count > 0 && (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-danger px-1.5 text-[11px] font-semibold text-white"
-                    >
-                      {item.badge.count > 99 ? "99+" : item.badge.count}
-                    </span>
-                    <span className="sr-only">, {item.badge.label}</span>
-                  </>
-                )}
               </Link>
             </li>
           );

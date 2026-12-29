@@ -192,7 +192,6 @@ export function DeclaredField({
           maxLength={def.maxLength}
           autoComplete={def.autoComplete}
           inputMode={def.kind === "postal" ? "numeric" : undefined}
-          placeholder={def.placeholder}
           onChange={onChange}
           onPick={onPick}
           suggest={suggest}
@@ -207,7 +206,6 @@ export function DeclaredField({
         value={value}
         maxLength={def.maxLength}
         autoComplete={def.autoComplete ?? "off"}
-        placeholder={def.placeholder}
         inputMode={def.kind === "postal" ? "numeric" : undefined}
         min={def.kind === "date" ? `${String(Number(today.slice(0, 4)) - 100)}-01-01` : undefined}
         max={def.kind === "date" ? today : undefined}

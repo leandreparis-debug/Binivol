@@ -71,6 +71,20 @@ test.describe("Navigation (TOPAZE)", () => {
     await expect(page).toHaveURL(/\/admin\/comptes$/);
   });
 
+  test("la première tabulation atteint « Aller au contenu », Entrée y place le focus", async ({
+    page,
+  }) => {
+    await page.goto("/benevoles");
+    const skip = page.getByRole("link", { name: "Aller au contenu" });
+    await expect(skip).not.toBeInViewport();
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
+    await expect(page.locator("main#contenu")).toBeFocused();
+    await expect(skip).not.toBeInViewport();
+  });
+
   test("la recherche ouvre l'annuaire", async ({ page }, testInfo) => {
     if (isMobileProject(testInfo)) {
       await page.getByRole("link", { name: "Chercher un bénévole" }).click();
@@ -87,6 +101,8 @@ test.describe("Navigation (TOPAZE)", () => {
     const response = await page.goto("/cette-page-n-existe-pas");
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
+    await page.getByRole("link", { name: "Retour à Aujourd'hui" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Aujourd'hui" })).toBeVisible();
   });
 
   test("une erreur dans une page affiche error.tsx sans pile technique", async ({ page }) => {
@@ -113,4 +129,10 @@ test("sans session, une page de l'app renvoie vers /connexion", async ({ page })
     await page.goto(path);
     await expect(page).toHaveURL(/\/connexion$/);
   }
+});
+
+test("sans session, la 404 mène à la connexion", async ({ page }) => {
+  expect((await page.goto("/acces/inconnu"))?.status()).toBe(404);
+  await page.getByRole("link", { name: "Aller à la connexion" }).click();
+  await expect(page).toHaveURL(/\/connexion$/);
 });

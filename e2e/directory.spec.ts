@@ -276,4 +276,21 @@ test.describe("Annuaire et fiche (mobile 390 px)", () => {
     await expectNoHorizontalScroll(page);
     await expectNoSeriousViolation(page);
   });
+
+  test("à 320 px, aucun onglet de la fiche ne dépasse de l'écran", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await loginAs(page, "topaze");
+    await page.goto("/benevoles?statut=ACTIVE");
+    await page.locator("a[href^='/benevoles/P-']:visible").first().click();
+    await page.waitForURL(/\/benevoles\/P-\d+/);
+    const tabs = page.getByRole("navigation", { name: "Sections de la fiche" }).getByRole("link");
+    await expect(tabs.first()).toBeVisible();
+    const hrefs = await tabs.evaluateAll((all) => all.map((a) => a.getAttribute("href") ?? ""));
+    expect(hrefs.length).toBeGreaterThan(4);
+    for (const href of hrefs) {
+      await page.goto(href);
+      await expect(page.locator("main h1")).toBeVisible();
+      await expectNoHorizontalScroll(page);
+    }
+  });
 });

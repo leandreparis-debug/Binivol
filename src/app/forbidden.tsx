@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { ShieldOff } from "lucide-react";
+import { HomeLink } from "@/components/layout/HomeLink";
 import { Logo } from "@/components/ui/Logo";
-import { Button } from "@/components/ui/Button";
 
 /** 403: shown by `forbidden()` when the policy refuses a page. */
 export default function Forbidden() {
@@ -21,9 +20,7 @@ export default function Forbidden() {
           Tes profils ne permettent pas d'afficher cette page. Si tu penses que c'est une erreur,
           contacte le DLUS.
         </p>
-        <Button asChild className="mt-6">
-          <Link href="/">Retour à l'accueil</Link>
-        </Button>
+        <HomeLink className="mt-6" />
       </div>
     </div>
   );

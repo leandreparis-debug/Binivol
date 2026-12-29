@@ -25,6 +25,16 @@ describe("Button", () => {
     },
   );
 
+  it("wraps a label wider than its container on a phone", () => {
+    render(<Button>Ajouter une compétence annexe</Button>);
+    expect(screen.getByRole("button")).toHaveClass(
+      "max-sm:max-w-full",
+      "max-sm:h-auto",
+      "max-sm:min-h-[46px]",
+      "max-sm:whitespace-normal",
+    );
+  });
+
   it("small buttons keep a 44 px target", () => {
     render(<Button size="sm">Rouvrir</Button>);
     expect(screen.getByRole("button")).toHaveClass("h-11");

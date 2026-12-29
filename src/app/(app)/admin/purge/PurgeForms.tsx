@@ -98,8 +98,14 @@ export function EarlyPurgeForm() {
         );
       }}
     >
-      <Field label="Référence de la fiche" htmlFor="early-ref" error={errorOf("ref")} required>
-        <Input id="early-ref" name="ref" placeholder="P-00012" autoComplete="off" />
+      <Field
+        label="Référence de la fiche"
+        htmlFor="early-ref"
+        hint="Par exemple : P-00012."
+        error={errorOf("ref")}
+        required
+      >
+        <Input id="early-ref" name="ref" autoComplete="off" />
       </Field>
       <Field
         label="Motif"

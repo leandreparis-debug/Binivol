@@ -11,7 +11,7 @@ import { listSessions, waitingLists } from "@/server/services/trainings";
 import { FormationsHeader } from "../FormationsHeader";
 import { ScheduleWish } from "../../TrainingForms";
 
-export const metadata: Metadata = { title: "Listes d'attente" };
+export const metadata: Metadata = { title: "À inscrire" };
 export const dynamic = "force-dynamic";
 
 /** Wishes by training, priority then seniority; « Inscrire » turns one into a registration. */

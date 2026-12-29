@@ -13,7 +13,7 @@ import { RestoreList } from "./RestoreList";
 import { TodoList } from "./TodoList";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 
-export const metadata: Metadata = { title: "À faire" };
+export const metadata: Metadata = { title: "Ma liste" };
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

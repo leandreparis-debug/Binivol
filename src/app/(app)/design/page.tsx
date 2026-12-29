@@ -261,8 +261,8 @@ export default function DesignPage() {
           description="Label obligatoire, aide et erreur reliées par aria-describedby."
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Prénom" hint="Tel qu'il figure sur la pièce d'identité." required>
-              <Input placeholder="Camille" autoComplete="off" />
+            <Field label="Prénom" hint="Par exemple : Camille." required>
+              <Input autoComplete="off" />
             </Field>
             <Field label="Adresse e-mail" error="Cette adresse n'est pas valide.">
               <Input type="email" defaultValue="camille@exemple" autoComplete="off" />
@@ -310,7 +310,7 @@ export default function DesignPage() {
               label="Exemple d'onglets de rubrique"
               items={[
                 { href: "/design", label: "Design system" },
-                { href: "/rappels", label: "Rappels", badge: { count: 2, label: "2 non lus" } },
+                { href: "/rappels", label: "Rappels" },
                 { href: "/benevoles", label: "Bénévoles" },
               ]}
             />

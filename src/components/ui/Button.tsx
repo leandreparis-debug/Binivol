@@ -30,18 +30,19 @@ export const buttonVariantClasses: Record<ButtonVariant, string> = {
 };
 
 export const buttonSizeClasses: Record<ButtonSize, string> = {
-  sm: "h-11 px-4 text-small gap-1.5",
-  md: "h-[46px] px-5 text-body gap-2",
-  lg: "h-12 px-6 text-body gap-2",
+  sm: "h-11 max-sm:h-auto max-sm:min-h-11 px-4 text-small gap-1.5",
+  md: "h-[46px] max-sm:h-auto max-sm:min-h-[46px] px-5 text-body gap-2",
+  lg: "h-12 max-sm:h-auto max-sm:min-h-12 px-6 text-body gap-2",
 };
 
 export const buttonBaseClasses =
-  "focus-ring inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-control font-semibold whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 press disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none";
+  "focus-ring inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-control font-semibold text-center whitespace-nowrap max-sm:max-w-full max-sm:py-1 max-sm:whitespace-normal transition-[color,background-color,border-color,transform] duration-150 press disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none";
 
 /**
  * A pill: `primary` black on the action green, `soft` on the pale green band,
  * `outline` white with a 1 px black border, `ghost` bare. Pressed: scale 0.97
- * (none under reduced motion). Supports `asChild` to render a link.
+ * (none under reduced motion). On a phone, a label wider than its container
+ * wraps. Supports `asChild` to render a link.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {

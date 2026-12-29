@@ -1,6 +1,5 @@
-import Link from "next/link";
+import { HomeLink } from "@/components/layout/HomeLink";
 import { Logo } from "@/components/ui/Logo";
-import { Button } from "@/components/ui/Button";
 
 export default function NotFound() {
   return (
@@ -12,9 +11,7 @@ export default function NotFound() {
         <p className="mt-2 max-w-md text-body text-muted">
           L'adresse demandée n'existe pas ou a été déplacée.
         </p>
-        <Button asChild className="mt-6">
-          <Link href="/">Retour à l'accueil</Link>
-        </Button>
+        <HomeLink className="mt-6" />
       </div>
     </div>
   );

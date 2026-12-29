@@ -27,7 +27,6 @@ export interface InputDef extends BaseDef {
   kind: "text" | "email" | "tel" | "date" | "postal";
   autoComplete?: string;
   maxLength: number;
-  placeholder?: string;
   /**
    * Address suggestions while typing (step 16): `address` fills number and
    * street, postal code, city and country; `postalCode` proposes the communes;
@@ -135,7 +134,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "birthCountry",
       label: "Pays de naissance",
-      placeholder: "France",
+      hint: "Par exemple : France.",
       maxLength: 60,
       required: true,
     },
@@ -196,7 +195,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       name: "country",
       label: "Pays de résidence",
       autoComplete: "country-name",
-      placeholder: "France",
+      hint: "Par exemple : France.",
       maxLength: 60,
       required: true,
     },
