@@ -51,6 +51,7 @@ import {
 const refresh = () => {
   revalidatePath("/formations", "layout");
   revalidatePath("/benevoles/[ref]", "page");
+  revalidatePath("/benevoles/competences");
 };
 
 /** « Ajouter une date »: `existed` when the day was already known. */
