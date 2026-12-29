@@ -134,8 +134,8 @@ déploiement repart de cette branche.
 
 Lis aussi la partie du lot concerné dans `docs/mise-en-service.md` : après le lot 2, un retour en
 arrière rend leurs anciens droits aux fonctions ; après le lot 4, il interdit les purges et les exports
-RGPD tant qu'il dure ; après le lot 10, il interdit « Reporter dans la fiche ». Pour le lot 5, lis la
-partie suivante.
+RGPD tant qu'il dure ; après le lot 10, il interdit « Reporter dans la fiche ». Pour les lots 5 et 6, lis les
+parties suivantes.
 
 Restaurer la base est un autre geste, bien plus lourd : tout ce qui a été saisi depuis la sauvegarde
 est perdu (`docs/sauvegarde.md`). Ne le fais que si les données sont abîmées.
@@ -163,6 +163,30 @@ déplacés avant. C'est voulu. Un point rappelé et jamais déplacé n'est pas r
 
 **Après la mise en ligne**, ouvre une ancienne adresse de chaque sorte (`?onglet=integration`,
 `fonctions`, `suivi`, `documents`, `historique`) : chacune mène au bon bloc.
+
+## Lot 6 : parcours des stagiaires
+
+Une seule migration, `20270101100000_trainee_tracks`. Elle ajoute une table vide et fonctionne avec la
+version précédente. Aucun script n'y met personne.
+
+**Après la mise en ligne** :
+
+- La page **Parcours**, onglet **Stagiaires**, est vide. C'est normal : le prochain NIVOL ajouté ouvre le
+  premier parcours. Pour quelqu'un qui est déjà bénévole, ouvre sa fiche, « Toutes les actions », « Suivre
+  jusqu'au PSE ». Fais-le aussi pour une arrivée finalisée pendant le déploiement.
+- Vérifie dans **Administration**, « Paramètres de l'unité locale », que le tronc commun contient CRB, GQS,
+  TCAU et TCAS. Un module absent n'est demandé à personne.
+- Ouvre `/candidats?retard=1` : la page mène à `/parcours/candidats?retard=1`.
+
+**Pendant un retour en arrière** :
+
+- La table reste. La version précédente ne ferme aucun parcours et n'applique pas la règle du PSE.
+- **Aucun export RGPD** : le sien oublie le parcours. **Aucune purge** non plus : elle supprime le parcours
+  avec la personne, mais laisse ses lignes d'audit reliées à elle.
+- Les adresses `/parcours` n'existent plus. `/candidats` fonctionne.
+- Quand la nouvelle version revient, une personne partie ou qui a eu son PSE entre-temps n'apparaît pas dans
+  la liste. Son parcours se ferme à la prochaine modification qui la concerne. Une arrivée finalisée
+  entre-temps n'a pas de parcours : « Suivre jusqu'au PSE ».
 
 ## Variables de production
 

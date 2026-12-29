@@ -15,8 +15,7 @@ services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePers
   Un point déjà complété ne peut pas l'être deux fois (écriture conditionnelle).
 - Le compte rendu n'est **pas sensible** mais n'apparaît **dans aucune liste** (ADR-055). Il reste avec
   son point. Le journal de la fiche est un autre texte (ci-dessous).
-- **Page « Suivi »** : `/benevoles/suivi`, onglet de la rubrique « Bénévoles » (aussi le bouton « Suivi
-  des bénévoles » de `/candidats`). `/candidats/suivi` y mène, avec `?responsable=moi`.
+- **Page « Suivi »** : `/benevoles/suivi`, onglet de la rubrique « Bénévoles ». `/candidats/suivi` y mène, avec `?responsable=moi`.
 - **Trois cartes** filtrent la page (`?voir=retard`, `mois`, `relancer`) : « En retard », « Ce mois »
   (dans les 31 jours, `MONTH_DAYS`) et « À relancer ». Un second clic montre à nouveau tout.
   « Seulement avec moi » (`?responsable=moi`) garde les points dont la personne connectée est
@@ -47,6 +46,7 @@ Onglet Dossier de la fiche (`journal.write`, ADR-079, `src/server/services/journ
 
 - Commentaire de 1 à 2 000 caractères, signé et daté par le serveur, sur toute personne, candidate ou
   archivée comprise. Les 20 derniers s'affichent ; « Voir plus » montre les autres.
+- C'est le même journal sur la page d'un stagiaire (`docs/integration.md`, « Stagiaires »).
 - Il ne se modifie pas : « Retirer », puis un nouveau commentaire. Tout responsable peut retirer.
 - Ni information de santé, ni casier judiciaire, ni nom d'une autre personne : l'écran le rappelle.
 - Le texte est masqué dans l'audit. Il reste dans l'export RGPD, même retiré, et part avec la purge
@@ -85,6 +85,8 @@ transitions sont décidées par `decideStatusChange` :
 | `PAUSED` → `ACTIVE` | reprise : dates de pause effacées, tracée                                                                                                                                                      |
 | → `LEFT`            | date et motif ; nominations terminées à cette date (case cochée par défaut) et parrainages clos, dans la même transaction ; `purgeEligibleAt` = départ + `RETENTION_YEARS_AFTER_LEAVE` ans (5) |
 | `LEFT` → `ACTIVE`   | « Retour d'un ancien », motif obligatoire ; `purgeEligibleAt` effacé. Changement de statut, ou bouton « Retour d'un ancien » (`person.return`)                                                 |
+
+Un départ ferme le parcours de stagiaire, un retour le reprend (`docs/integration.md`).
 
 Une personne candidate ne change de statut que par son intégration ; un retour au statut
 candidat est refusé. La reprise prévue d'une pause donne une alerte une
