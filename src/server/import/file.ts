@@ -23,7 +23,7 @@ export function checkXlsxFile(buffer: Buffer): FileCheck {
     return {
       ok: false,
       message:
-        "Le fichier est protégé par mot de passe (ou au format .xls ancien). Exportez le classeur en .xlsx sans mot de passe.",
+        "Le fichier est protégé par mot de passe (ou au format .xls ancien). Exporte le classeur en .xlsx sans mot de passe.",
     };
   }
   if (!buffer.subarray(0, 4).equals(ZIP_SIGNATURE)) {

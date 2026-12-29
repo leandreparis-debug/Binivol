@@ -1,11 +1,6 @@
-/** Bare layout of the sign-in page: canvas only, no navigation. */
+import { PlainShell } from "@/components/layout/PlainShell";
+
+/** Sign-in and access link: no navigation. */
 export default function AuthLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <main
-      id="contenu"
-      className="flex min-h-dvh items-center justify-center bg-canvas px-gutter py-10"
-    >
-      {children}
-    </main>
-  );
+  return <PlainShell className="max-w-md">{children}</PlainShell>;
 }

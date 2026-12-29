@@ -19,7 +19,7 @@ export interface MailService {
 export class MailUnavailableError extends Error {
   constructor(options?: { cause?: unknown }) {
     super(
-      "L'e-mail n'a pas pu être envoyé pour le moment. Le lien reste valable : copiez-le pour le transmettre.",
+      "L'e-mail n'a pas pu être envoyé pour le moment. Le lien reste valable : copie-le pour le transmettre.",
       options,
     );
     this.name = "MailUnavailableError";

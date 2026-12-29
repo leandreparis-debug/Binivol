@@ -95,10 +95,10 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage("bad_credentials")).toBe("Identifiant ou mot de passe incorrect.");
     expect(signInErrorMessage("rate_limited")).toMatch(/Trop de tentatives/);
     expect(signInErrorMessage("unknown")).toBe(
-      "Ce compte n'a pas encore accès à Binivol. Demandez-le au DLUS.",
+      "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS.",
     );
-    expect(signInErrorMessage("inactive")).toBe("Ce compte est désactivé. Contactez le DLUS.");
-    expect(signInErrorMessage("no_profile")).toBe("Ce compte est désactivé. Contactez le DLUS.");
+    expect(signInErrorMessage("inactive")).toBe("Ce compte est désactivé. Contacte le DLUS.");
+    expect(signInErrorMessage("no_profile")).toBe("Ce compte est désactivé. Contacte le DLUS.");
     expect(signInErrorMessage("OAuthAccountNotLinked")).toMatch(/La connexion a échoué/);
     expect(signInErrorMessage(undefined)).toBeNull();
   });

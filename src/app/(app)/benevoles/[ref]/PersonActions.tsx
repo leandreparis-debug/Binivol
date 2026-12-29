@@ -54,7 +54,6 @@ export interface PersonActionsProps {
   personRef: string;
 }
 
-const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
@@ -96,7 +95,6 @@ function StatusDialog({ personId, status, nivol, legacyImport }: PersonActionsPr
       <DialogContent
         title="Changer le statut"
         description="Le changement est enregistré dans l'historique de la fiche."
-        className={DIALOG_CLASS}
       >
         <form
           noValidate
@@ -244,7 +242,6 @@ function ReturnDialog({ personId }: { personId: string }) {
       <DialogContent
         title="Retour d'un ancien bénévole"
         description="La personne redevient active ; sa date de purge est effacée. Le retour est tracé."
-        className={DIALOG_CLASS}
       >
         <form
           noValidate
@@ -305,7 +302,6 @@ function IdentityDialog({ personId, identity }: PersonActionsProps) {
       <DialogContent
         title="Modifier l'identité et les coordonnées"
         description="Le NIVOL et l'e-mail Croix-Rouge sont gérés avec Gaia."
-        className={DIALOG_CLASS}
       >
         <form
           noValidate
@@ -407,7 +403,6 @@ function NivolDialog({ personId, nivol }: PersonActionsProps) {
       <DialogContent
         title="Corriger le NIVOL"
         description="Réservé aux erreurs de saisie. Le motif est enregistré dans le journal d'audit."
-        className={DIALOG_CLASS}
       >
         <form
           noValidate

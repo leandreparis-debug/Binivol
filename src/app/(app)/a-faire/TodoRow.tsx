@@ -117,9 +117,7 @@ export function TodoRow({
           aria-hidden="true"
           className={cn(
             "inline-flex size-6 items-center justify-center rounded-pill border-2 transition-colors duration-200 motion-reduce:transition-none",
-            done
-              ? "border-ink bg-ink text-white"
-              : "border-line bg-surface text-transparent hover:border-ink",
+            done ? "border-ink bg-action text-ink" : "border-ink bg-surface text-transparent",
             justDone && "motion-safe:animate-[todo-tick_0.35s_var(--ease-swiss)]",
           )}
         >

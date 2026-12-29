@@ -1,8 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { CheckboxBox } from "./Checkbox";
+import { ScrollRegion } from "./ScrollRegion";
 
 export interface DataTableColumn<Row> {
   key: string;
@@ -63,19 +64,14 @@ function Checkbox({ checked, onChange, label }: CheckboxProps) {
         onChange={onChange}
         aria-label={label}
       />
-      <span
-        aria-hidden="true"
-        className="inline-flex size-5 items-center justify-center rounded-[6px] border border-line bg-surface text-white transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 motion-reduce:transition-none"
-      >
-        {checked && <Check className="size-3.5" strokeWidth={3} />}
-      </span>
+      <CheckboxBox />
     </label>
   );
 }
 
 /**
- * Presentational data table (no sorting logic). Veil header, hairline rows,
- * selected rows on veil, mono cells for NIVOL and dates, and a card list
+ * Presentational data table (no sorting logic). White header, hairline rows,
+ * selected rows on pale green, mono cells for NIVOL and dates, and a card list
  * layout under 640 px.
  */
 export function DataTable<Row extends Record<string, unknown>>({
@@ -115,7 +111,7 @@ export function DataTable<Row extends Record<string, unknown>>({
   return (
     <div className={cn("w-full", className)} {...rest}>
       {/* Table, from 640 px */}
-      <div className="hidden overflow-x-auto rounded-inner border border-line sm:block">
+      <ScrollRegion label={caption} className="hidden rounded-inner border border-line sm:block">
         <table className="w-full border-collapse text-body" aria-labelledby={captionId}>
           <caption id={captionId} className="sr-only">
             {caption}
@@ -192,7 +188,7 @@ export function DataTable<Row extends Record<string, unknown>>({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
 
       {/* Card list, under 640 px */}
       <ul className="flex flex-col gap-3 sm:hidden" aria-label={caption}>
@@ -226,13 +222,15 @@ export function DataTable<Row extends Record<string, unknown>>({
                   />
                 )}
               </div>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small">
                 {columns
                   .filter((col) => col !== primary && !col.hideOnMobile)
                   .map((col) => (
                     <div key={col.key} className="contents">
                       <dt className="text-muted">{col.header}</dt>
-                      <dd className={cn("text-ink", col.mono && "font-mono text-mono")}>
+                      <dd
+                        className={cn("wrap-anywhere text-ink", col.mono && "font-mono text-mono")}
+                      >
                         {render(row, col)}
                       </dd>
                     </div>

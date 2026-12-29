@@ -69,12 +69,7 @@ export function Field({
       <div className={cn("flex flex-col gap-1.5", className)} {...rest}>
         <label htmlFor={id} className="text-small font-medium text-ink">
           {label}
-          {required && (
-            <span className="text-danger" aria-hidden="true">
-              {" "}
-              *
-            </span>
-          )}
+          {required && <span aria-hidden="true"> *</span>}
         </label>
         {children}
         {hint && (
@@ -83,7 +78,7 @@ export function Field({
           </p>
         )}
         {error && (
-          <p id={errorId} className="text-small font-medium text-danger-ink" role="alert">
+          <p id={errorId} className={fieldErrorClasses} role="alert">
             {error}
           </p>
         )}
@@ -92,19 +87,23 @@ export function Field({
   );
 }
 
+/** Error message under a control: black on salmon. */
+export const fieldErrorClasses =
+  "rounded-inner bg-danger-soft px-3 py-2 text-small font-semibold text-ink";
+
 export const controlClasses =
-  "focus-ring w-full rounded-field border border-line bg-surface px-4 text-[16px] leading-6 text-ink placeholder:text-muted disabled:cursor-not-allowed disabled:bg-veil disabled:opacity-60 aria-invalid:border-danger sm:text-body";
+  "focus-ring w-full rounded-field border border-ink bg-surface px-4 text-[16px] leading-6 text-ink placeholder:text-muted disabled:cursor-not-allowed disabled:bg-veil disabled:opacity-60 aria-invalid:border-2 aria-invalid:border-danger";
 
 export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
 
-/** Text input, 16 px radius, 44 px tall. 16 px font on mobile prevents iOS zoom. */
+/** Text input, 16 px radius, 48 px tall. The 16 px font prevents the iOS zoom. */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { className, ...props },
   ref,
 ) {
   const wiring = useFieldControl(props);
   return (
-    <input ref={ref} {...props} {...wiring} className={cn(controlClasses, "h-11", className)} />
+    <input ref={ref} {...props} {...wiring} className={cn(controlClasses, "h-12", className)} />
   );
 });
 
@@ -122,7 +121,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
       rows={rows}
       {...props}
       {...wiring}
-      className={cn(controlClasses, "min-h-11 resize-y py-2.5", className)}
+      className={cn(controlClasses, "min-h-12 resize-y py-2.5", className)}
     />
   );
 });
@@ -141,7 +140,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         ref={ref}
         {...props}
         {...wiring}
-        className={cn(controlClasses, "h-11 appearance-none pr-10", className)}
+        className={cn(controlClasses, "h-12 appearance-none pr-10", className)}
       >
         {children}
       </select>
@@ -161,7 +160,7 @@ export interface SearchInputProps extends Omit<
   "aria-label": string;
 }
 
-/** Pill-shaped search field with a magnifier icon. */
+/** Search field with a magnifier icon. */
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
   { className, ...props },
   ref,
@@ -172,12 +171,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted"
       />
-      <input
-        ref={ref}
-        type="search"
-        {...props}
-        className={cn(controlClasses, "h-11 rounded-field pl-11")}
-      />
+      <input ref={ref} type="search" {...props} className={cn(controlClasses, "h-12 pl-11")} />
     </span>
   );
 });

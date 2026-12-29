@@ -200,8 +200,8 @@ export async function addAttachment(
     throw new DomainError(
       "STORAGE_UNAVAILABLE",
       error instanceof StorageUnavailableError
-        ? "L'envoi des pièces jointes n'est pas disponible pour le moment. Votre dossier est enregistré : vous pourrez ajouter la pièce plus tard."
-        : "L'envoi des pièces jointes n'est pas disponible pour le moment. Votre dossier est enregistré.",
+        ? "L'envoi des pièces jointes n'est pas disponible pour le moment. Ton dossier est enregistré : tu pourras ajouter la pièce plus tard."
+        : "L'envoi des pièces jointes n'est pas disponible pour le moment. Ton dossier est enregistré.",
       { cause: error },
     );
   }

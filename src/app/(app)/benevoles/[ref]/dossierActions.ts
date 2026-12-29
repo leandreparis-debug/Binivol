@@ -129,7 +129,7 @@ export const applyDossierAction = defineAction({
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
     if (input.keys.length === 0) {
-      throw new DomainError("INVALID_DATA", "Cochez au moins un champ à reporter.");
+      throw new DomainError("INVALID_DATA", "Coche au moins un champ à reporter.");
     }
     const written = await applyDossier(getDb(), actor, input);
     refresh();
@@ -144,7 +144,7 @@ async function onSite(personId: string | undefined, actor: Actor) {
   if (!context) {
     throw new DomainError(
       "DOSSIER_SESSION_EXPIRED",
-      "Le mode sur place n'est plus ouvert pour cette personne. Rouvrez-le depuis l'onglet Intégration.",
+      "Le mode sur place n'est plus ouvert pour cette personne. Rouvre-le depuis l'onglet Intégration.",
     );
   }
   return { context, audit: formActor(context, actor) };

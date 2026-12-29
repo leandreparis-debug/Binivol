@@ -25,7 +25,6 @@ import {
   updateCandidacyAction,
 } from "../../candidats/actions";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
 const get = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
@@ -89,7 +88,7 @@ function TransitionDialog({
       <DialogTrigger asChild>
         <Button variant={transition.kind === "advance" ? "primary" : "outline"}>{label}</Button>
       </DialogTrigger>
-      <DialogContent title={label} className={DIALOG}>
+      <DialogContent title={label}>
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -196,7 +195,6 @@ function FinalizeDialog({
       <DialogContent
         title="Finaliser l'intégration"
         description="La personne devient bénévole active, et un point de suivi à 3 mois est planifié."
-        className={DIALOG}
       >
         <form
           noValidate
@@ -278,7 +276,7 @@ function EditDialog({ candidacy, tab }: { candidacy: CandidacyView; tab: Integra
           Modifier le suivi
         </Button>
       </DialogTrigger>
-      <DialogContent title="Modifier le suivi de la candidature" className={DIALOG}>
+      <DialogContent title="Modifier le suivi de la candidature">
         <form
           noValidate
           className="grid grid-cols-1 gap-4 sm:grid-cols-2"
@@ -474,7 +472,6 @@ function MentorDialog({
       <DialogContent
         title="Attribuer un parrain"
         description="Bénévoles actifs et majeurs, ceux qui ont le moins de filleuls en premier."
-        className={DIALOG}
       >
         {tab.mentorSuggestions.length === 0 ? (
           <p className="text-body text-muted">Aucun parrain disponible.</p>
@@ -552,7 +549,7 @@ export function EndMentorship({
           Terminer
         </Button>
       </DialogTrigger>
-      <DialogContent title="Terminer le parrainage" className={DIALOG}>
+      <DialogContent title="Terminer le parrainage">
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -631,7 +628,7 @@ export function IntegrationPanel({
     <div className="flex flex-col gap-6">
       {finalized && (
         <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
+          <CardContent className="flex flex-col gap-3">
             <p role="status" className="text-body font-medium text-ok-ink">
               Intégration finalisée : la personne est bénévole active, et un point de suivi à 3 mois
               est planifié.
@@ -706,7 +703,7 @@ export function IntegrationPanel({
         </Card>
       ) : (
         <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
+          <CardContent className="flex flex-col gap-3">
             <p className="text-body text-muted">Aucune candidature en cours.</p>
             {tab.canReengage && <ReengageButton personId={personId} />}
           </CardContent>
@@ -714,7 +711,7 @@ export function IntegrationPanel({
       )}
 
       {tab.past.length > 0 && (
-        <details className="rounded-card bg-surface p-6">
+        <details className="rounded-card bg-surface p-6 card-edge">
           <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-control text-section text-ink focus-ring">
             Candidatures passées ({tab.past.length})
           </summary>

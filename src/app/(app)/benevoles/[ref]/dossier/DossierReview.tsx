@@ -96,7 +96,7 @@ export function DossierReview({ personId }: { personId: string }) {
   if (!review) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-start gap-3 pt-6">
+        <CardContent className="flex flex-col items-start gap-3">
           <p className="text-body text-ink-2">
             Le dossier contient des données sensibles (naissance, adresse, personne à prévenir). Sa
             consultation est journalisée.
@@ -158,7 +158,7 @@ export function DossierReview({ personId }: { personId: string }) {
     <div className="flex flex-col gap-6">
       <section
         aria-label="Copier le dossier"
-        className="flex flex-col gap-3 rounded-card bg-surface p-4 sm:flex-row sm:flex-wrap sm:items-end"
+        className="flex flex-col gap-3 rounded-card bg-surface p-4 card-edge sm:flex-row sm:flex-wrap sm:items-end"
       >
         <CopyAllButton
           variant="primary"
@@ -265,7 +265,7 @@ export function DossierReview({ personId }: { personId: string }) {
           </CardContent>
         </Card>
       )}
-      <div className="flex flex-col gap-2 rounded-card bg-surface p-4">
+      <div className="flex flex-col gap-2 rounded-card bg-surface p-4 card-edge">
         {error && (
           <p role="alert" className="text-small font-medium text-danger-ink">
             {error}

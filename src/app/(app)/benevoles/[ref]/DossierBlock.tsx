@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
-import { StatusDot } from "@/components/ui/StatusDot";
+import { dotToneClasses, StatusDot } from "@/components/ui/StatusDot";
+import { cn } from "@/lib/cn";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import type { SignatureStatus } from "@/server/dossier/signing";
 import type { DossierBlock as DossierBlockData } from "@/server/services/dossiers";
@@ -20,8 +21,6 @@ import {
   revokeDossierLinkAction,
   sendDossierLinkAction,
 } from "./dossierActions";
-
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
 
 interface Created {
   linkId: string;
@@ -72,10 +71,9 @@ function CreateLinkDialog({
         title={created ? "Lien créé" : "Créer un lien de dossier"}
         description={
           created
-            ? "Ce lien ne sera plus affiché : copiez-le ou envoyez-le maintenant."
+            ? "Ce lien ne sera plus affiché : copie-le ou envoie-le maintenant."
             : "Le candidat remplit son dossier sur son téléphone, sans compte. Le lien reste utilisable jusqu'à l'envoi du dossier."
         }
-        className={DIALOG}
       >
         {created ? (
           <div className="flex flex-col gap-4">
@@ -127,7 +125,7 @@ function CreateLinkDialog({
             </div>
             {!hasEmail && (
               <p className="text-small text-muted">
-                Aucun e-mail sur la fiche : copiez le lien pour le transmettre.
+                Aucun e-mail sur la fiche : copie le lien pour le transmettre.
               </p>
             )}
             {sent && (
@@ -237,9 +235,10 @@ function Step({ done, label, date }: { done: boolean; label: string; date: Date 
     <li className="flex items-center gap-2 text-small">
       <span
         aria-hidden="true"
-        className={
-          done ? "size-2.5 shrink-0 rounded-pill bg-ok" : "size-2.5 shrink-0 rounded-pill bg-muted"
-        }
+        className={cn(
+          "size-2.5 shrink-0 rounded-pill",
+          done ? dotToneClasses.ok : dotToneClasses.neutral,
+        )}
       />
       <span className="text-ink">
         {label}
@@ -357,7 +356,7 @@ export function DossierBlock({
               block.status.submittedAt &&
               `Envoyé le ${formatDateTime(block.status.submittedAt)} : à relire avant le report dans la fiche.`}
             {block.status.state === "none" &&
-              "Créez un lien pour que le candidat remplisse son dossier, ou remplissez-le avec lui sur place."}
+              "Crée un lien pour que le candidat remplisse son dossier, ou remplis-le avec lui sur place."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -458,7 +457,8 @@ export function DossierBlock({
         )}
         {block.mailDriver === "log" && (
           <p className="text-small text-muted">
-            Les e-mails ne partent pas : ils sont consignés dans Administration › Courriels.
+            Les e-mails ne partent pas : ils sont consignés dans Administration, page E-mails
+            envoyés.
           </p>
         )}
       </CardContent>

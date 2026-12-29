@@ -8,13 +8,16 @@ export interface StatusDotProps extends React.HTMLAttributes<HTMLSpanElement> {
   label?: string;
 }
 
+/** Drawn outside the dot, whose size does not change: the pale tones show on white. */
+const DOT_OUTLINE = "ring-1 ring-ink";
+
 export const dotToneClasses: Record<Tone, string> = {
-  neutral: "bg-muted",
-  accent: "bg-accent",
-  ok: "bg-ok",
-  warn: "bg-warn",
-  danger: "bg-danger",
-  ink: "bg-ink",
+  neutral: `${DOT_OUTLINE} bg-muted`,
+  accent: `${DOT_OUTLINE} bg-accent`,
+  ok: `${DOT_OUTLINE} bg-ok`,
+  warn: `${DOT_OUTLINE} bg-warn`,
+  danger: `${DOT_OUTLINE} bg-danger`,
+  ink: `${DOT_OUTLINE} bg-ink`,
 };
 
 /**

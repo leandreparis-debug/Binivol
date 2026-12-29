@@ -7,6 +7,7 @@ import { can, ForbiddenError } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { isValidState } from "@/server/qualification";
+import { candidacyBoard } from "@/server/services/candidacies";
 import { dashboardFor } from "@/server/services/dashboard";
 import { directoryExport, matrixExport, prefectureExport } from "@/server/services/exports";
 import { parseDirectoryQuery } from "@/server/services/directory";
@@ -88,6 +89,21 @@ describe("home page by profile", () => {
     expect(block?.funnel?.length).toBe(5);
     expect(block?.funnel?.some((s) => s.count > 0)).toBe(true);
     expect(block?.cohorts?.length).toBe(8);
+  });
+
+  it("« Relances échues » opens the list of the candidates it counts", async () => {
+    const [block] = await dashboardFor(db, who("diamant"), day);
+    const stat = block?.stats.find((s) => s.label === "Relances échues");
+    expect(stat?.href).toBe("/candidats?responsable=tous&retard=1");
+    const board = await candidacyBoard(
+      db,
+      who("diamant"),
+      { owner: "all", overdueOnly: true, source: null, showAbandoned: false },
+      day,
+    );
+    expect(stat?.value).toBeGreaterThan(0);
+    expect(board.cards).toHaveLength(stat?.value ?? 0);
+    expect(board.cards.every((c) => c.followUp === "overdue")).toBe(true);
   });
 });
 

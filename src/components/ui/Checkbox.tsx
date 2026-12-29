@@ -10,6 +10,21 @@ export interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputE
 }
 
 /**
+ * The drawn box, right after a `peer` input it follows: black border, then a
+ * black tick on the action green.
+ */
+export function CheckboxBox() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded-[8px] border border-ink bg-surface text-ink transition-colors peer-checked:bg-action peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 motion-reduce:transition-none [&>svg]:hidden peer-checked:[&>svg]:block"
+    >
+      <Check className="size-4" strokeWidth={3} />
+    </span>
+  );
+}
+
+/**
  * Form checkbox: a real input, visually replaced, with its label. The whole
  * row is the click target (at least 44 px high).
  */
@@ -26,12 +41,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
       )}
     >
       <input ref={ref} type="checkbox" className="peer sr-only" disabled={disabled} {...props} />
-      <span
-        aria-hidden="true"
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-[6px] border border-line bg-surface text-white peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 [&>svg]:hidden peer-checked:[&>svg]:block"
-      >
-        <Check className="size-3.5" strokeWidth={3} />
-      </span>
+      <CheckboxBox />
       <span className="flex flex-col">
         <span className="text-body text-ink">{label}</span>
         {hint && <span className="text-small text-muted">{hint}</span>}

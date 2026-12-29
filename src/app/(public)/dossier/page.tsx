@@ -15,7 +15,7 @@ import {
 } from "./actions";
 
 export const metadata: Metadata = {
-  title: "Votre dossier de bénévole",
+  title: "Dossier de bénévole",
   robots: { index: false, follow: false },
 };
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function DossierPage() {
     const state = await signingState(db, session.context.submissionId);
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-title text-ink">Votre dossier de bénévole</h1>
+        <h1 className="text-title text-ink">Dossier de bénévole</h1>
         <SigningFlow
           initial={state}
           actions={{ sign: signDossierAction }}
@@ -45,7 +45,7 @@ export default async function DossierPage() {
   const view = await dossierFormView(db, session.context);
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-title text-ink">Votre dossier de bénévole</h1>
+      <h1 className="text-title text-ink">Ton dossier de bénévole</h1>
       <DossierForm
         view={view}
         actions={{

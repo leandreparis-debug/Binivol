@@ -65,14 +65,14 @@ export function accountDenial(user: KnownUser): "inactive" | "no_profile" | null
 /** French message of each refusal, shown on /connexion. */
 export const SIGN_IN_DENIAL_MESSAGES: Record<SignInDenial, string> = {
   domain: "Ce compte ne peut pas se connecter ici.",
-  unknown: "Ce compte n'a pas encore accès à Binivol. Demandez-le au DLUS.",
-  inactive: "Ce compte est désactivé. Contactez le DLUS.",
-  no_profile: "Ce compte est désactivé. Contactez le DLUS.",
+  unknown: "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS.",
+  inactive: "Ce compte est désactivé. Contacte le DLUS.",
+  no_profile: "Ce compte est désactivé. Contacte le DLUS.",
   bad_credentials: "Identifiant ou mot de passe incorrect.",
-  rate_limited: "Trop de tentatives en peu de temps. Réessayez dans quelques minutes.",
+  rate_limited: "Trop de tentatives en peu de temps. Réessaie dans quelques minutes.",
 };
 
-export const GENERIC_SIGN_IN_ERROR = "La connexion a échoué. Réessayez ou contactez le DLUS.";
+export const GENERIC_SIGN_IN_ERROR = "La connexion a échoué. Réessaie ou contacte le DLUS.";
 
 /** Message for the `error` query parameter of /connexion (ours or Auth.js's). */
 export function signInErrorMessage(error: string | null | undefined): string | null {

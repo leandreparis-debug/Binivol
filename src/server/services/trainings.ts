@@ -429,7 +429,7 @@ export async function recordTrainingGroup(
   today: Date = toParisDay(),
 ): Promise<GroupEntryResult> {
   const ids = [...new Set(input.personIds)];
-  if (ids.length === 0) throw new DomainError("INVALID_DATA", "Choisissez au moins une personne.");
+  if (ids.length === 0) throw new DomainError("INVALID_DATA", "Choisis au moins une personne.");
   if (ids.length > 60) throw new DomainError("INVALID_DATA", "60 personnes au plus par saisie.");
   const facts = await loadPersonFactsMany(db, ids, today);
   for (const id of ids) {
@@ -444,7 +444,7 @@ export async function recordTrainingGroup(
     },
   });
   if (reference.kind !== "TRAINING") {
-    throw new DomainError("INVALID_DATA", "Choisissez une formation (pas une fonction).");
+    throw new DomainError("INVALID_DATA", "Choisis une formation (pas une fonction).");
   }
   const session = input.sessionId
     ? await db.trainingSession.findUnique({
@@ -1004,7 +1004,7 @@ export async function createAppointment(
   authorize(actor, "appointment.write", { person: f, function: fn });
   const reference = await db.referenceItem.findUniqueOrThrow({ where: { id: input.referenceId } });
   if (reference.kind !== "FUNCTION")
-    throw new DomainError("APPOINTMENT_NOT_A_FUNCTION", "Choisissez une fonction.");
+    throw new DomainError("APPOINTMENT_NOT_A_FUNCTION", "Choisis une fonction.");
   const age = (await agesOf(db, [input.personId], today)).get(input.personId) ?? null;
   if (reference.forbiddenForMinors && age !== null && age < 18) {
     throw new DomainError(

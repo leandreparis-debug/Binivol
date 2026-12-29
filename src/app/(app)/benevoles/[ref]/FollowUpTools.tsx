@@ -54,10 +54,7 @@ export function CompleteFollowUpDialog({
           Compléter le point
         </Button>
       </DialogTrigger>
-      <DialogContent
-        title={`Compléter : ${label}`}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-      >
+      <DialogContent title={`Compléter : ${label}`}>
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -145,7 +142,7 @@ export function B3Dialog({ personId, today }: { personId: string; today: string 
       </DialogTrigger>
       <DialogContent
         title="Vérification du B3"
-        description="Binivol ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
+        description="Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
       >
         <form
           noValidate

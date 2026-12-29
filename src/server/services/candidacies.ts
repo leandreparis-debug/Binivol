@@ -57,7 +57,7 @@ import { numericSettings } from "../settings";
  */
 
 const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name });
-export const STALE_MESSAGE = "La candidature a changé entre-temps : rechargez la page.";
+export const STALE_MESSAGE = "La candidature a changé entre-temps : recharge la page.";
 
 // ---------------------------------------------------------------------------
 // Owners and sources

@@ -1,32 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter, Inter_Tight } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { getEnv } from "@/lib/env";
 import "./globals.css";
 
 const appName = getEnv().NEXT_PUBLIC_APP_NAME;
 
 /*
- * Fonts of the direction « Suisse » (ADR-064). next/font downloads them at
- * build time and serves them from the application: no request to Google at
- * run time (the CSP allows `font-src 'self'` only).
+ * One family for everything. next/font downloads it at build time and serves it
+ * from the application: no request to Google at run time (the CSP allows
+ * `font-src 'self'` only).
  */
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const interTight = Inter_Tight({
-  subsets: ["latin"],
-  weight: ["700"],
-  variable: "--font-inter-tight",
-  display: "swap",
-});
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-geist-mono",
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-jakarta",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   title: {
     default: appName,
-    template: `%s · ${appName}`,
+    template: `%s, ${appName}`,
   },
   description:
     "Gestion des bénévoles de l'unité locale de Versailles de la Croix-Rouge française. Outil interne.",
@@ -37,12 +30,15 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f4f4f2",
+  // Android: the page shrinks above the on-screen keyboard, so the buttons at
+  // the bottom of a sheet stay in reach. Zoom is not restricted.
+  interactiveWidget: "resizes-content",
+  themeColor: "#d6f2e5",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" className={`${inter.variable} ${interTight.variable} ${geistMono.variable}`}>
+    <html lang="fr" className={jakarta.variable}>
       <body>{children}</body>
     </html>
   );

@@ -110,7 +110,7 @@ export const REFERENCE_ITEMS: ReferenceSeed[] = [
   },
   {
     code: "TCAS",
-    label: "Tronc commun des acteurs de la solidarité (eTCAS)",
+    label: "Module du tronc commun",
     category: "TRONC_COMMUN",
     kind: "TRAINING",
     forbiddenForMinors: false,

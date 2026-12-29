@@ -298,8 +298,8 @@ export async function renderTemplate(input: RenderInput): Promise<Uint8Array> {
   }
 
   doc.setTitle(input.title, { showInWindowTitleBar: true });
-  doc.setProducer("Binivol");
-  doc.setCreator("Binivol");
+  doc.setProducer("Binivole");
+  doc.setCreator("Binivole");
   doc.setCreationDate(input.producedAt);
   doc.setModificationDate(input.producedAt);
   return doc.save({ useObjectStreams: false });

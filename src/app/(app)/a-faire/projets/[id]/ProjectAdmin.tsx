@@ -54,18 +54,18 @@ export function ProjectAdmin({
   return (
     <aside
       aria-labelledby="project-members"
-      className="flex flex-col gap-4 self-start rounded-card bg-surface p-4 sm:p-6"
+      className="flex flex-col gap-4 self-start rounded-card bg-surface p-4 card-edge sm:p-6"
     >
-      <h3 id="project-members" className="text-section text-ink">
+      <h2 id="project-members" className="text-section text-ink">
         Membres
-      </h3>
+      </h2>
       <ul className="flex flex-col divide-y divide-line">
         {project.members.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="flex flex-col">
               <span className="text-body text-ink">
                 {m.name}
-                {m.userId === actorId ? " (vous)" : ""}
+                {m.userId === actorId ? " (toi)" : ""}
               </span>
               {!project.isOwner && (
                 <span className="text-small text-muted">{TODO_PROJECT_ROLE_LABELS[m.role]}</span>

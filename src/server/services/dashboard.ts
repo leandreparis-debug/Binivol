@@ -152,7 +152,12 @@ async function diamantBlock(
     profile: "DIAMANT",
     title: BLOCK_TITLES.DIAMANT,
     stats: [
-      { label: "Relances échues", value: overdue, href: "/candidats?relance=1" },
+      {
+        label: "Relances échues",
+        value: overdue,
+        // Counted for every owner: the list is too (its default is « Moi »).
+        href: "/candidats?responsable=tous&retard=1",
+      },
       { label: "Dossiers à contresigner", value: toCountersign, href: "/candidats" },
       {
         label: "Points de suivi à venir",

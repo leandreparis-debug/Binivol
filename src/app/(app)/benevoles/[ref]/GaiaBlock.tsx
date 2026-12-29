@@ -207,7 +207,7 @@ export function GaiaBlock({
         {block.stage === "GAIA" ? (
           <>
             <p className="text-body text-ink-2">
-              Crée la personne dans Gaia, l&apos;outil national, avec la fiche ci-dessous. Binivol
+              Crée la personne dans Gaia, l&apos;outil national, avec la fiche ci-dessous. Binivole
               ne s&apos;y connecte jamais. Ensuite, « Finaliser l&apos;intégration » enregistre le
               NIVOL et l&apos;e-mail Croix-Rouge que Gaia a attribués.
             </p>

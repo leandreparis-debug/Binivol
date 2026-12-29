@@ -43,7 +43,7 @@ export async function GET(
       },
     });
   } catch (error) {
-    if (error instanceof ForbiddenError) return text(403, "Vous n'avez pas accès à ce document.");
+    if (error instanceof ForbiddenError) return text(403, "Tu n'as pas accès à ce document.");
     if (error instanceof DomainError) {
       if (error.code === "STORAGE_UNAVAILABLE") return text(503, error.message);
       return text(404, error.code === "FILE_MISSING" ? "Fichier absent." : "Document introuvable.");

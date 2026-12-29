@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, TriangleAlert } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { getEnv } from "@/lib/env";
 import { requirePageAccess } from "@/server/auth/page";
 import { automationSettings } from "@/server/automationSettings";
 import { getDb } from "@/server/db";
@@ -13,7 +12,7 @@ export const metadata: Metadata = { title: "Exports" };
 export const dynamic = "force-dynamic";
 
 const DOWNLOAD =
-  "inline-flex min-h-11 items-center gap-2 self-start rounded-control bg-ink px-5 text-body font-medium text-white focus-ring hover:bg-ink-2";
+  "inline-flex min-h-11 items-center gap-2 self-start rounded-control press bg-action px-5 text-body font-semibold text-ink focus-ring hover:bg-action-hover";
 
 /**
  * Exports (step 13, TOPAZE, docs/exports.md). Every download is written to
@@ -24,10 +23,10 @@ export default async function ExportsPage() {
   const { prefectureCodes } = await automationSettings(getDb());
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Exports"
         subtitle="Fichiers CSV pour Excel. Chaque export est enregistré dans le journal des accès."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

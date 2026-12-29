@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field, Select } from "@/components/ui/Field";
 import { StatusDot } from "@/components/ui/StatusDot";
-import { getEnv } from "@/lib/env";
 import { alertKey } from "@/lib/status";
 import {
   ALERT_CODES,
@@ -20,8 +18,6 @@ import {
 import { requireActor } from "@/server/auth/actor";
 import { getDb } from "@/server/db";
 import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
-import { remindersNavItems } from "../rappels/navItems";
-import { RemindersNav } from "../rappels/RemindersNav";
 
 export const metadata: Metadata = { title: "Alertes" };
 export const dynamic = "force-dynamic";
@@ -50,14 +46,12 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
   return (
     <>
       <PageHeader
-        title="Alertes"
+        title="Aujourd'hui"
         subtitle="Contrôles calculés sur les données du moment : une alerte disparaît dès que la donnée est corrigée."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
-      <RemindersNav items={remindersNavItems(true)} />
-      <div className="mt-6 flex flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <form
               method="get"
               className="flex flex-wrap items-end gap-3"
@@ -149,7 +143,9 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
                             {ALERT_RULES[a.code].label} · {a.message}
                           </span>
                         </span>
-                        <StatusDot status={alertKey(a.priority)} />
+                        <span className="inline-flex min-h-11 items-center">
+                          <StatusDot status={alertKey(a.priority)} />
+                        </span>
                       </li>
                     ))}
                   </ul>

@@ -40,7 +40,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
   const context = await onSiteContext(db, personId);
   const banner = (
     <div
-      className="flex flex-col gap-3 rounded-card bg-surface p-4"
+      className="flex flex-col gap-3 rounded-card bg-surface p-4 card-edge"
       role="region"
       aria-label="Mode sur place"
     >
@@ -80,10 +80,10 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
           <DossierSubmitted exitHref={exitHref} />
         ) : (
           <Card>
-            <CardContent className="flex flex-col gap-3 pt-6">
+            <CardContent className="flex flex-col gap-3">
               <h1 className="text-title text-ink">Le mode sur place n&apos;est pas ouvert</h1>
               <p className="text-body text-ink-2">
-                Ouvrez-le depuis l&apos;onglet Intégration de la fiche (« Remplir sur place »).
+                Ouvre-le depuis l&apos;onglet Intégration de la fiche (« Remplir sur place »).
               </p>
             </CardContent>
           </Card>

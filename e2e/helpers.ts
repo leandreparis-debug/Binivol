@@ -42,7 +42,7 @@ export async function loginAs(page: Page, key = "topaze"): Promise<DemoAccount> 
 
 export const isMobileProject = (testInfo: TestInfo) => testInfo.project.name.includes("mobile");
 
-/** The main navigation of the current viewport (pills on desktop, bottom bar on mobile). */
+/** The main navigation of the current viewport (header from 1024 px, floating bar below). */
 export function mainNav(page: Page, testInfo: TestInfo) {
   return isMobileProject(testInfo)
     ? page.getByRole("navigation", { name: "Navigation principale (mobile)" })
@@ -50,4 +50,9 @@ export function mainNav(page: Page, testInfo: TestInfo) {
         .getByRole("navigation", { name: "Navigation principale", exact: true })
         .locator("visible=true")
         .first();
+}
+
+/** The tabs of the open section, at the top of the page. */
+export function sectionNav(page: Page) {
+  return page.getByRole("navigation", { name: "Dans cette rubrique" });
 }

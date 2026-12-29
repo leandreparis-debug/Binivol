@@ -65,7 +65,7 @@ beforeEach(async () => {
 });
 
 const EXPECTED_COUNTS = {
-  Referentiel: { created: 0, updated: 0, unchanged: 21, conflicts: 0, rejected: 0, warnings: 1 },
+  Referentiel: { created: 0, updated: 0, unchanged: 21, conflicts: 0, rejected: 0, warnings: 2 },
   Parametres: { created: 0, updated: 1, unchanged: 4, conflicts: 0, rejected: 0, warnings: 6 },
   Benevoles: { created: 20, updated: 0, unchanged: 0, conflicts: 0, rejected: 2, warnings: 4 },
   Prospects: { created: 5, updated: 0, unchanged: 0, conflicts: 0, rejected: 0, warnings: 1 },
@@ -94,9 +94,10 @@ describe("simulation", () => {
       true,
     );
     // Legacy labels « Formation IS », « Tronc commun », « Secours », « Formation », « Fonction »:
-    // translated, so only the OPR label differs.
-    expect(issues(report).filter((i) => i.sheet === "Referentiel")).toHaveLength(1);
+    // translated, so only the OPR label and the renamed TCAS label differ.
+    expect(issues(report).filter((i) => i.sheet === "Referentiel")).toHaveLength(2);
     expect(has("warning", "Colonne perso", /Colonne inconnue/)).toBe(true);
+    expect(has("warning", "TCAS", /Binivole : « Module du tronc commun »/)).toBe(true);
     expect(has("warning", "OPR", /libellé « Opérateur radio \(OPR\) »/)).toBe(true);
     expect(has("warning", "EDITEURS", /comptes à créer depuis l'administration/)).toBe(true);
     expect(issues(report).some((i) => /editeur\.fictif|second\.editeur/.test(i.message))).toBe(
@@ -443,7 +444,7 @@ describe("blocking errors and failures", () => {
     release();
     expect(second).toMatchObject({
       ok: false,
-      error: "Un autre import est déjà en cours. Réessayez dans quelques minutes.",
+      error: "Un autre import est déjà en cours. Réessaie dans quelques minutes.",
     });
     expect((await first).ok).toBe(true);
   });

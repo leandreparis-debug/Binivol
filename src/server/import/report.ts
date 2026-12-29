@@ -82,7 +82,7 @@ const csvCell = (value: string | number | null) => {
  */
 export function reportToCsv(report: ImportReport, meta: { date: string; author: string }): string {
   const lines: (string | number | null)[][] = [
-    ["Rapport d'import Binivol"],
+    ["Rapport d'import Binivole"],
     ["Fichier", report.file.name],
     ["Empreinte SHA-256", report.file.sha256],
     ["Date", meta.date],

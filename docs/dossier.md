@@ -41,7 +41,7 @@ responsable suivi de « (sur place) ».
 | 7   | Représentant légal        | **Mineurs seulement** : nom, prénom, qualité, téléphone                                          |
 | 8   | Pièces jointes            | Autorisation parentale (mineurs), demande d'adhésion ; pas de copie de diplôme (Pegass, ADR-049) |
 | 9   | Relecture et consentement | Résumé par étape (« Modifier »), points à compléter, information RGPD, envoi                     |
-| —   | Confirmation              | « Votre dossier a bien été envoyé »                                                              |
+| —   | Confirmation              | « Ton dossier a bien été envoyé »                                                                |
 
 Le B3 et le permis de conduire ne sont **jamais** demandés : le profil ne demande que les
 catégories de permis, et l'étape Pièces jointes le rappelle.
@@ -96,14 +96,14 @@ Un envoi incomplet est refusé, avec le message à l'étape concernée.
 - **En-têtes** `/dossier*` (et le mode sur place) : `Referrer-Policy: no-referrer`,
   `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`.
 - **Refus neutre** : jeton inconnu, expiré, révoqué ou utilisé → une seule page, « Ce lien
-  n'est plus valable. Contactez l'unité locale. » La tentative est journalisée
+  n'est plus valable. Contacte l'unité locale. » La tentative est journalisée
   (`LOGIN_DENIED`, entité `DossierLink`, raison), **sans le jeton**.
 - **Usage** (ADR-039, ADR-044) : le lien reste réutilisable pour reprendre le brouillon jusqu'à
   l'envoi. Entre l'envoi et la signature, il ne rouvre que les **écrans de signature** (le
   formulaire ne se modifie plus) ; `usedAt` le ferme à la **signature complète** (le bénévole, et
   le représentant légal pour un mineur). Un nouveau lien révoque les précédents ; le dossier en
   cours (brouillon ou envoyé non signé) est **rattaché au nouveau lien**.
-- **Session expirée** : les actions répondent « Votre session a expiré… » ; ce qui est à l'écran
+- **Session expirée** : les actions répondent « Ta session a expiré… » ; ce qui est à l'écran
   reste affiché, et rouvrir le lien (s'il est valable) relance la session.
 - **Actions publiques** : `src/app/(public)/dossier/actions.ts`, cinq actions par
   `definePublicAction` (échanger le jeton, enregistrer, ajouter et retirer une pièce, envoyer). Chacune relit le

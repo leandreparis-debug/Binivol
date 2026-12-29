@@ -17,8 +17,16 @@ const postgresUrl = z
  * invalid raises an explicit error naming the variable (never its value).
  */
 export const envObject = z.object({
-  /** Display name of the application. Defaults to « Binivol ». */
-  NEXT_PUBLIC_APP_NAME: z.string().trim().min(1).default("Binivol"),
+  /**
+   * Display name of the application. Defaults to « Binivole ». The former
+   * default « Binivol », still set on some servers, is read as the new name.
+   */
+  NEXT_PUBLIC_APP_NAME: z
+    .string()
+    .trim()
+    .min(1)
+    .default("Binivole")
+    .transform((name) => (name === "Binivol" ? "Binivole" : name)),
   /** Public URL of the application, without trailing slash. */
   APP_URL: z.url().optional(),
   /**
@@ -55,7 +63,7 @@ export const envObject = z.object({
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_USER: z.string().trim().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
-  /** Sender, e.g. « Binivol <no-reply@exemple.org> ». */
+  /** Sender, e.g. « Binivole <no-reply@exemple.org> ». */
   SMTP_FROM: z.string().trim().min(3).optional(),
 
   // --- Address suggestions of the online dossier (docs/dossier.md) ----------

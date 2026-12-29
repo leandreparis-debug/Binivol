@@ -50,7 +50,7 @@ test.describe("RGPD et administration", () => {
     expect(before).toBeGreaterThan(0);
     // Without the typed confirmation, nothing happens.
     await page.getByRole("button", { name: /^Purger \d+ fiches?$/ }).click();
-    await expect(page.getByText("Tapez PURGER pour confirmer.").first()).toBeVisible();
+    await expect(page.getByText("Tape PURGER pour confirmer.").first()).toBeVisible();
     await page.getByLabel("Confirmation").first().fill("PURGER");
     await page.getByRole("button", { name: /^Purger \d+ fiches?$/ }).click();
     // The emptied list replaces the form (and its message): the purge happened.

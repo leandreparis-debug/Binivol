@@ -88,7 +88,7 @@ export async function enforceRateLimit(db: DbOrTx, bucket: RateBucket): Promise<
   if (!(await hitRateLimit(db, key, RATE_RULES[bucket]))) {
     throw new DomainError(
       "RATE_LIMITED",
-      "Trop de tentatives en peu de temps. Réessayez dans quelques minutes.",
+      "Trop de tentatives en peu de temps. Réessaie dans quelques minutes.",
     );
   }
 }

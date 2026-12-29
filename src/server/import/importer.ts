@@ -90,7 +90,7 @@ class Collector {
       row,
       key,
       level: "conflict",
-      message: `Modifiée dans Binivol depuis le dernier import : non écrasée (champs ${fields.join(", ")}).`,
+      message: `Modifiée dans Binivole depuis le dernier import : non écrasée (champs ${fields.join(", ")}).`,
     });
     this.counts[sheet].conflicts += 1;
   }
@@ -286,7 +286,7 @@ async function importReference(
     const item = items.get(code);
 
     if (!item) {
-      out.warn(S, row, code, "Code absent de Binivol : créé inactif, à vérifier.");
+      out.warn(S, row, code, "Code absent de Binivole : créé inactif, à vérifier.");
       if (ctx.apply) {
         const created = await db.referenceItem.create({
           data: {
@@ -310,18 +310,19 @@ async function importReference(
     }
     const diffs: string[] = [];
     if (label && label !== item.label)
-      diffs.push(`libellé « ${label} » (Binivol : « ${item.label} »)`);
+      diffs.push(`libellé « ${label} » (Binivole : « ${item.label} »)`);
     if (categoryText && category !== item.category)
-      diffs.push(`catégorie « ${categoryText} » (Binivol : ${item.category})`);
-    if (kindText && kind !== item.kind) diffs.push(`type « ${kindText} » (Binivol : ${item.kind})`);
+      diffs.push(`catégorie « ${categoryText} » (Binivole : ${item.category})`);
+    if (kindText && kind !== item.kind)
+      diffs.push(`type « ${kindText} » (Binivole : ${item.kind})`);
     if (endOfYear !== null && endOfYear !== item.expiresEndOfYear) {
       diffs.push(
-        `échéance au 31/12 ${endOfYear ? "OUI" : "NON"} (Binivol : ${item.expiresEndOfYear ? "OUI" : "NON"})`,
+        `échéance au 31/12 ${endOfYear ? "OUI" : "NON"} (Binivole : ${item.expiresEndOfYear ? "OUI" : "NON"})`,
       );
     }
     if (minors !== null && minors !== item.forbiddenForMinors) {
       diffs.push(
-        `interdite aux mineurs ${minors ? "OUI" : "NON"} (Binivol : ${item.forbiddenForMinors ? "OUI" : "NON"})`,
+        `interdite aux mineurs ${minors ? "OUI" : "NON"} (Binivole : ${item.forbiddenForMinors ? "OUI" : "NON"})`,
       );
     }
     if (diffs.length > 0)
@@ -329,7 +330,7 @@ async function importReference(
         S,
         row,
         code,
-        `Différent du référentiel de Binivol, non écrasé : ${diffs.join(" ; ")}.`,
+        `Différent du référentiel de Binivole, non écrasé : ${diffs.join(" ; ")}.`,
       );
     out.done(S, "unchanged");
   }
@@ -349,10 +350,10 @@ const PARAMETERS: Record<string, { key: string; type: "int" | "text" | "bool" }>
 
 export const NOT_IMPORTED_PARAMETERS: Record<string, string> = {
   EMAILS_ALERTES:
-    "non repris : les destinataires des rappels sont définis par profil dans Binivol.",
+    "non repris : les destinataires des rappels sont définis par profil dans Binivole.",
   EDITEURS: "non repris : comptes à créer depuis l'administration.",
-  DOSSIER_SAUVEGARDE_ID: "non repris : dossier Google Drive, remplacé par le stockage de Binivol.",
-  DOSSIER_BENEVOLES_ID: "non repris : dossier Google Drive, remplacé par le stockage de Binivol.",
+  DOSSIER_SAUVEGARDE_ID: "non repris : dossier Google Drive, remplacé par le stockage de Binivole.",
+  DOSSIER_BENEVOLES_ID: "non repris : dossier Google Drive, remplacé par le stockage de Binivole.",
   VERSION: "non repris : version de l'ancien outil.",
 };
 
@@ -925,7 +926,7 @@ async function importTrainings(
         S,
         row,
         id,
-        `NIVOL inconnu ${nivol} (absent de l'onglet Benevoles et de Binivol).`,
+        `NIVOL inconnu ${nivol} (absent de l'onglet Benevoles et de Binivole).`,
       );
       continue;
     }
@@ -1092,7 +1093,7 @@ async function importAppointments(
         S,
         row,
         id,
-        `NIVOL inconnu ${nivol} (absent de l'onglet Benevoles et de Binivol).`,
+        `NIVOL inconnu ${nivol} (absent de l'onglet Benevoles et de Binivole).`,
       );
       continue;
     }

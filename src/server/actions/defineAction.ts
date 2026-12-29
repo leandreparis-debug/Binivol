@@ -20,8 +20,8 @@ export type ActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: string; fieldErrors?: Record<string, string[]> };
 
-export const FORBIDDEN_MESSAGE = "Vous n'avez pas le droit de faire cette action.";
-export const UNAUTHENTICATED_MESSAGE = "Votre session a expiré. Reconnectez-vous.";
+export const FORBIDDEN_MESSAGE = "Tu n'as pas le droit de faire cette action.";
+export const UNAUTHENTICATED_MESSAGE = "Ta session a expiré. Reconnecte-toi.";
 
 function invalidInput(error: z.ZodError): ActionResult<never> {
   const fieldErrors: Record<string, string[]> = {};

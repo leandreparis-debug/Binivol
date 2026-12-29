@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { formatDateTime } from "@/lib/dates";
-import { getEnv } from "@/lib/env";
 import { ACCESS_SCOPE_LABELS, AUDIT_ACTION_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -54,10 +54,10 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
   };
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Journaux"
         subtitle="Qui a fait quoi, qui a consulté quoi. Les valeurs sensibles restent masquées."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <nav aria-label="Journaux">
         <ul className="flex flex-wrap gap-2">
@@ -77,13 +77,9 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
               <Link
                 href={t.href}
                 aria-current={journal === t.key ? "page" : undefined}
-                className={
-                  journal === t.key
-                    ? "inline-flex min-h-11 items-center rounded-control bg-ink px-4 text-body text-white focus-ring"
-                    : "inline-flex min-h-11 items-center rounded-control bg-surface px-4 text-body text-ink focus-ring hover:bg-veil"
-                }
+                className={filterClasses(journal === t.key)}
               >
-                {t.label}
+                <SteadyLabel>{t.label}</SteadyLabel>
               </Link>
             </li>
           ))}
@@ -91,10 +87,10 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
       </nav>
       <div className="mt-6 flex flex-col gap-4">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <form
               method="get"
-              className="flex flex-wrap items-end gap-3"
+              className="flex flex-wrap items-start gap-3"
               role="search"
               aria-label="Filtrer le journal"
             >
@@ -119,23 +115,23 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
                   ))}
                 </Select>
               </Field>
-              <Field label="Personne" htmlFor="log-person" className="w-36">
-                <Input
-                  id="log-person"
-                  name="personne"
-                  placeholder="P-00012"
-                  defaultValue={raw.personne ?? ""}
-                />
+              <Field
+                label="Personne"
+                htmlFor="log-person"
+                hint="Par exemple : P-00012."
+                className="w-44"
+              >
+                <Input id="log-person" name="personne" defaultValue={raw.personne ?? ""} />
               </Field>
               {journal === "audit" ? (
                 <>
-                  <Field label="Type d'objet" htmlFor="log-entity" className="w-40">
-                    <Input
-                      id="log-entity"
-                      name="objet"
-                      placeholder="Person"
-                      defaultValue={raw.objet ?? ""}
-                    />
+                  <Field
+                    label="Type d'objet"
+                    htmlFor="log-entity"
+                    hint="Par exemple : Person."
+                    className="w-44"
+                  >
+                    <Input id="log-entity" name="objet" defaultValue={raw.objet ?? ""} />
                   </Field>
                   <Field label="Action" htmlFor="log-action" className="min-w-40">
                     <Select id="log-action" name="action" defaultValue={raw.action ?? ""}>
@@ -160,14 +156,17 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
                   </Select>
                 </Field>
               )}
-              <Button type="submit">Filtrer</Button>
-              <a
-                href={`/api/exports/journal?${query({ page: "" })}`}
-                download
-                className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
-              >
-                <Download aria-hidden="true" className="size-4" /> Exporter (CSV)
-              </a>
+              {/* Level with the fields, under their labels. */}
+              <div className="flex flex-wrap items-center gap-3 sm:mt-[26px]">
+                <Button type="submit">Filtrer</Button>
+                <a
+                  href={`/api/exports/journal?${query({ page: "" })}`}
+                  download
+                  className="inline-flex min-h-11 items-center gap-2 rounded-control border border-ink bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
+                >
+                  <Download aria-hidden="true" className="size-4" /> Exporter (CSV)
+                </a>
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -289,7 +288,7 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
             {filters.page > 1 && (
               <Link
                 href={`/admin/journaux?${query({ page: String(filters.page - 1) })}`}
-                className="inline-flex min-h-11 items-center rounded-control bg-surface px-4 text-body text-ink focus-ring"
+                className="inline-flex min-h-11 items-center rounded-control border border-ink bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
               >
                 Page précédente
               </Link>
@@ -297,7 +296,7 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
             {filters.page < pages && (
               <Link
                 href={`/admin/journaux?${query({ page: String(filters.page + 1) })}`}
-                className="inline-flex min-h-11 items-center rounded-control bg-surface px-4 text-body text-ink focus-ring"
+                className="inline-flex min-h-11 items-center rounded-control border border-ink bg-surface px-4 text-small font-medium text-ink focus-ring hover:bg-veil"
               >
                 Page suivante
               </Link>

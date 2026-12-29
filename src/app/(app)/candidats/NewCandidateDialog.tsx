@@ -105,10 +105,9 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
         title={matches ? "Personnes déjà connues" : "Nouveau candidat"}
         description={
           matches
-            ? "Ces fiches ressemblent au candidat saisi. Vérifiez avant de créer une nouvelle fiche."
+            ? "Ces fiches ressemblent au candidat saisi. Vérifie avant de créer une nouvelle fiche."
             : "Prénom, nom, et un e-mail ou un téléphone suffisent."
         }
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         {matches && draft ? (
           <div className="flex flex-col gap-4">
@@ -165,7 +164,7 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
                     </div>
                   ) : (
                     <p className="text-small text-ink-2">
-                      Une fiche existe déjà avec ces informations, mais elle ne relève pas de vos
+                      Une fiche existe déjà avec ces informations, mais elle ne relève pas de tes
                       profils.
                     </p>
                   )}

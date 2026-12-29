@@ -10,6 +10,28 @@ describe("IconButton", () => {
       </IconButton>,
     );
     const button = screen.getByRole("button", { name: "Rechercher" });
-    expect(button).toHaveClass("size-11", "rounded-control", "bg-ink");
+    expect(button).toHaveClass("size-11", "rounded-control", "bg-action", "text-ink", "press");
+  });
+
+  it("draws the outline in ink, visible on white", () => {
+    render(
+      <IconButton aria-label="Fermer">
+        <svg />
+      </IconButton>,
+    );
+    expect(screen.getByRole("button")).toHaveClass("border-ink");
+  });
+
+  it("puts black on the action green for the accent variant", () => {
+    render(
+      <IconButton aria-label="Ajouter" variant="accent">
+        <svg />
+      </IconButton>,
+    );
+    expect(screen.getByRole("button")).toHaveClass(
+      "bg-action",
+      "text-ink",
+      "hover:bg-action-hover",
+    );
   });
 });
