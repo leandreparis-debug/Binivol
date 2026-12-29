@@ -67,7 +67,7 @@ export function AlertRulesForm({
       <Field
         label="Tronc commun"
         htmlFor="core-codes"
-        hint="Codes du référentiel, séparés par des virgules."
+        hint="Codes du référentiel, séparés par des virgules. Le GQS n'est demandé qu'aux stagiaires."
         error={errorOf("coreCodes")}
       >
         <Input id="core-codes" name="coreCodes" defaultValue={coreCodes.join(", ")} />

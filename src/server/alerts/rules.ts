@@ -4,6 +4,7 @@ import { NIVOL_PATTERN } from "@/lib/nivol";
 import type { AlertTopic } from "../policy/alerts";
 import { isValidState, trainingState, type RecordFact, type TrainingState } from "../qualification";
 import { b3Due } from "../statusRules";
+import { coreCodesFor } from "../trainees";
 
 /**
  * Alert engine, pure part (step 12, docs/alertes.md). An alert is a quality
@@ -206,6 +207,8 @@ export interface AlertPerson {
   /** Date of the last B3 check (never the outcome). */
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
+  /** Has an open trainee pathway (`../trainees.ts`). */
+  trainee: boolean;
   /** Not cancelled. */
   records: readonly AlertRecord[];
   /** Not cancelled. */
@@ -219,7 +222,7 @@ export interface AlertPerson {
 export interface AlertConfig {
   day: Date;
   alertDays: number;
-  /** `CORE_TRAINING_CODES` (CRB, TCAU, TCAS). */
+  /** `CORE_TRAINING_CODES` (CRB, GQS, TCAU, TCAS); the GQS is asked of trainees only. */
   coreCodes: readonly string[];
   /** `REQUIRED_COMPANIONS`: competence code → codes it requires (PSE → OPR, ECG). */
   companions: Readonly<Record<string, readonly string[]>>;
@@ -398,7 +401,7 @@ export function personAlerts(
     );
   }
   if (person.status === "ACTIVE" || person.status === "PAUSED") {
-    const missing = config.coreCodes
+    const missing = coreCodesFor(config.coreCodes, person.trainee)
       .filter((code) => !valid(byCode.get(code)?.id))
       .map((code) => {
         const ref = byCode.get(code);

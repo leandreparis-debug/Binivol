@@ -10,6 +10,7 @@ import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
 import { alertSensitiveFacts } from "../sensitive";
 import { numericSettings } from "../settings";
+import { openTraineeIds } from "../trainees";
 import {
   personAlerts,
   referenceAlerts,
@@ -140,6 +141,7 @@ export async function loadAlertPeople(
     }),
     alertSensitiveFacts(db, list, day),
   ]);
+  const trainees = await openTraineeIds(db, list);
 
   const group = <T extends { personId: string }>(rows: T[]) => {
     const map = new Map<string, T[]>();
@@ -167,6 +169,7 @@ export async function loadAlertPeople(
       age: facts?.age ?? null,
       b3CheckedAt: facts?.b3CheckedAt ?? null,
       parentalAuthorization: facts?.parentalAuthorization ?? false,
+      trainee: trainees.has(p.id),
       records: (recordsBy.get(p.id) ?? []).map((r) => ({
         referenceId: r.referenceId,
         result: r.result,

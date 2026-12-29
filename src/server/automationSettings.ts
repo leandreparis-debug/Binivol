@@ -79,7 +79,7 @@ export interface AutomationSettings {
 
 export const AUTOMATION_DEFAULTS: AutomationSettings = {
   alertRulesDisabled: [],
-  coreTrainingCodes: ["CRB", "TCAU", "TCAS"],
+  coreTrainingCodes: ["CRB", "GQS", "TCAU", "TCAS"],
   requiredCompanions: { PSE: ["OPR", "ECG"] },
   digestFrequency: "MONTHLY",
   urgenceNotifyCodes: ["TCAU"],

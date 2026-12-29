@@ -1,0 +1,405 @@
+import { describe, expect, it } from "vitest";
+import type { PersonStatus } from "@/generated/prisma/enums";
+import { coreCodesFor } from "@/server/trainees";
+import {
+  trainingNeeds,
+  type NeedPerson,
+  type NeedRecord,
+  type NeedTraining,
+  type NeedWish,
+} from "@/server/trainingNeeds";
+
+const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const day = d("2026-11-06");
+const config = { day, alertDays: 60 };
+
+/** An instant when a date was cancelled, and another one. */
+const CANCELLED = new Date("2026-10-01T09:00:00.000Z");
+const OTHER = new Date("2026-09-20T09:00:00.000Z");
+
+const line = (extra: Partial<NeedRecord>): NeedRecord => ({
+  result: "REGISTERED",
+  date: null,
+  expiresAt: null,
+  cancelledAt: null,
+  createdAt: d("2026-01-01"),
+  session: null,
+  ...extra,
+});
+const passed = (date: string | null, expires: string | null = null, extra = {}) =>
+  line({
+    result: "PASSED",
+    date: date ? d(date) : null,
+    expiresAt: expires ? d(expires) : null,
+    ...extra,
+  });
+const failed = (date: string | null) => line({ result: "FAILED", date: date ? d(date) : null });
+const absent = (date: string | null) => line({ result: "ABSENT", date: date ? d(date) : null });
+const toConfirm = (date: string | null) =>
+  line({ result: "TO_CONFIRM", date: date ? d(date) : null });
+/** A registration on a date; `session` and `own`: when each was cancelled. */
+const registered = (
+  date: string | null,
+  { session = null, own = null }: { session?: Date | null; own?: Date | null } = {},
+) =>
+  line({
+    date: date ? d(date) : null,
+    cancelledAt: own,
+    session: date ? { startDate: d(date), cancelledAt: session } : null,
+  });
+/** A registration cancelled together with its date. */
+const dateCancelled = (date: string, at = CANCELLED) => registered(date, { session: at, own: at });
+/** The old version cancelled the date and left the line. */
+const leftBehind = (date: string) => registered(date, { session: CANCELLED });
+
+const wish = (extra: Partial<NeedWish> = {}): NeedWish => ({
+  id: "w1",
+  status: "OPEN",
+  priority: 0,
+  comment: null,
+  createdAt: d("2026-05-01"),
+  ...extra,
+});
+
+function person(
+  training: Partial<NeedTraining>,
+  { id = "p1", status = "ACTIVE" }: { id?: string; status?: PersonStatus } = {},
+): NeedPerson {
+  return {
+    id,
+    status,
+    trainings: [
+      { referenceId: "pse", referenceActive: true, records: [], wishes: [], ...training },
+    ],
+  };
+}
+
+/** Kind and day of each reason. */
+function reasons(p: NeedPerson): string[] {
+  return trainingNeeds([p], config).flatMap((n) =>
+    n.reasons.map((r) =>
+      "at" in r ? `${r.kind} ${r.at?.toISOString().slice(0, 10) ?? "?"}` : r.kind,
+    ),
+  );
+}
+
+const WISH = "WISH 2026-05-01";
+
+describe("trainingNeeds, the table of the rule", () => {
+  it.each<[string, Partial<NeedTraining>, string[]]>([
+    ["nothing known", {}, []],
+
+    // Requests
+    ["an open request", { wishes: [wish()] }, [WISH]],
+    ["a waiting request", { wishes: [wish({ status: "WAITLISTED" })] }, [WISH]],
+    ["a planned request without registration", { wishes: [wish({ status: "SCHEDULED" })] }, [WISH]],
+    [
+      "a planned request whose registration was cancelled alone",
+      {
+        wishes: [wish({ status: "SCHEDULED" })],
+        records: [registered("2026-12-01", { own: OTHER })],
+      },
+      [WISH],
+    ],
+    ["a request that is done", { wishes: [wish({ status: "DONE" })] }, []],
+    ["a request withdrawn", { wishes: [wish({ status: "CANCELLED" })] }, []],
+    [
+      "a request withdrawn, then made again",
+      { wishes: [wish({ id: "w0", status: "CANCELLED" }), wish()] },
+      [WISH],
+    ],
+    [
+      "a request for a renewal, the training being valid",
+      { wishes: [wish()], records: [passed("2026-01-10", "2027-12-31")] },
+      [WISH],
+    ],
+
+    // Registered on a date: out, whatever the other reasons are
+    [
+      "registered on a date to come",
+      { wishes: [wish()], records: [registered("2026-12-01"), passed("2024-01-10", "2025-12-31")] },
+      [],
+    ],
+    ["registered today", { wishes: [wish()], records: [registered("2026-11-06")] }, []],
+    [
+      "a past date that waits for its result",
+      { wishes: [wish()], records: [registered("2026-10-10"), failed("2026-06-01")] },
+      [],
+    ],
+    [
+      "an imported line: a date and no session",
+      { wishes: [wish()], records: [line({ date: d("2026-12-01") })] },
+      [],
+    ],
+    [
+      "one date cancelled, registered on another",
+      { records: [dateCancelled("2026-11-20"), registered("2026-12-01")] },
+      [],
+    ],
+
+    // Failed, absent
+    ["failed", { records: [failed("2026-06-01")] }, ["FAILED 2026-06-01"]],
+    ["absent", { records: [absent("2026-06-01")] }, ["ABSENT 2026-06-01"]],
+    [
+      "only the latest result counts",
+      { records: [absent("2026-08-01"), failed("2026-06-01")] },
+      ["ABSENT 2026-08-01"],
+    ],
+    ["failed, then passed", { records: [failed("2026-06-01"), passed("2026-08-01")] }, []],
+    [
+      "failed and passed the same day",
+      { records: [failed("2026-06-01"), passed("2026-06-01")] },
+      [],
+    ],
+    [
+      "passed, then absent from the renewal",
+      { records: [passed("2024-06-01", "2027-12-31"), absent("2026-06-01")] },
+      ["ABSENT 2026-06-01"],
+    ],
+    ["failed, and a pass without date", { records: [failed("2026-06-01"), passed(null)] }, []],
+    [
+      "failed, then a result to confirm",
+      { records: [failed("2026-06-01"), toConfirm("2026-08-01")] },
+      [],
+    ],
+    ["failed without date", { records: [failed(null)] }, []],
+    [
+      "failed one day less than 12 months ago",
+      { records: [failed("2025-11-07")] },
+      ["FAILED 2025-11-07"],
+    ],
+    ["failed exactly 12 months ago", { records: [failed("2025-11-06")] }, []],
+    ["absent more than 12 months ago", { records: [absent("2025-11-05")] }, []],
+    [
+      "a failure entered by mistake, cancelled",
+      { records: [{ ...failed("2026-06-01"), cancelledAt: OTHER }] },
+      [],
+    ],
+
+    // Date cancelled
+    [
+      "date cancelled with its lines",
+      { records: [dateCancelled("2026-11-20")] },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "date cancelled by the old version",
+      { records: [leftBehind("2026-11-20")] },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "date cancelled by the old version, request still planned",
+      { records: [leftBehind("2026-11-20")], wishes: [wish({ status: "SCHEDULED" })] },
+      [WISH, "DATE_CANCELLED 2026-11-20"],
+    ],
+    ["line cancelled alone", { records: [registered("2026-11-20", { own: OTHER })] }, []],
+    [
+      "line cancelled alone before the date was",
+      { records: [registered("2026-11-20", { own: OTHER, session: CANCELLED })] },
+      [],
+    ],
+    [
+      "two dates cancelled: the latest one",
+      { records: [dateCancelled("2026-10-20"), dateCancelled("2026-11-20")] },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "two dates cancelled, a result replaced the latest only",
+      {
+        records: [
+          dateCancelled("2026-11-20", new Date("2026-03-01T09:00:00.000Z")),
+          passed("2026-03-15", "2027-12-31"),
+          dateCancelled("2026-10-10"),
+        ],
+      },
+      ["DATE_CANCELLED 2026-10-10"],
+    ],
+    [
+      "date cancelled, passed later",
+      { records: [dateCancelled("2026-10-10"), passed("2026-10-20")] },
+      [],
+    ],
+    [
+      "date cancelled, passed on another date before the planned day",
+      { records: [dateCancelled("2026-11-20"), passed("2026-10-15")] },
+      [],
+    ],
+    [
+      "date of a renewal cancelled, passed long before",
+      { records: [dateCancelled("2026-11-20"), passed("2024-10-15", "2027-12-31")] },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "date cancelled, a pass without date entered since",
+      {
+        records: [
+          dateCancelled("2026-11-20"),
+          passed(null, null, { createdAt: new Date("2026-10-02T09:00:00.000Z") }),
+        ],
+      },
+      [],
+    ],
+    [
+      "date of a renewal cancelled, a pass without date known before",
+      { records: [dateCancelled("2026-11-20"), passed(null)] },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "failed, then the next date was cancelled",
+      { records: [failed("2026-06-01"), dateCancelled("2026-11-20")] },
+      ["FAILED 2026-06-01", "DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "failed, then the next date was cancelled by the old version",
+      { records: [failed("2026-06-01"), leftBehind("2026-11-20")] },
+      ["FAILED 2026-06-01", "DATE_CANCELLED 2026-11-20"],
+    ],
+    [
+      "date cancelled, then absent from another one",
+      { records: [dateCancelled("2026-10-10"), absent("2026-10-20")] },
+      ["ABSENT 2026-10-20"],
+    ],
+
+    // Expired, expiring
+    ["expired", { records: [passed("2024-01-10", "2025-12-31")] }, ["EXPIRED 2025-12-31"]],
+    [
+      "last day of validity today",
+      { records: [passed("2024-01-10", "2026-11-06")] },
+      ["EXPIRING 2026-11-06"],
+    ],
+    [
+      "expired yesterday",
+      { records: [passed("2024-01-10", "2026-11-05")] },
+      ["EXPIRED 2026-11-05"],
+    ],
+    [
+      "expires at the end of the delay",
+      { records: [passed("2024-01-10", "2027-01-05")] },
+      ["EXPIRING 2027-01-05"],
+    ],
+    ["expires after the delay", { records: [passed("2024-01-10", "2027-01-06")] }, []],
+    [
+      "expired, then renewed",
+      { records: [passed("2024-01-10", "2025-12-31"), passed("2026-01-10", "2027-12-31")] },
+      [],
+    ],
+    [
+      "expired, and the date of the renewal was cancelled by the old version",
+      { records: [passed("2024-01-10", "2025-12-31"), leftBehind("2026-11-20")] },
+      ["DATE_CANCELLED 2026-11-20", "EXPIRED 2025-12-31"],
+    ],
+    [
+      "expired, a result to confirm",
+      { records: [passed("2024-01-10", "2025-12-31"), toConfirm("2026-10-01")] },
+      [],
+    ],
+
+    // Registered without a date
+    ["registered without a date", { records: [registered(null)] }, ["NO_DATE"]],
+    [
+      "a planned request, registered without a date",
+      { records: [registered(null)], wishes: [wish({ status: "SCHEDULED" })] },
+      ["NO_DATE"],
+    ],
+    [
+      "expired, registered without a date",
+      { records: [registered(null), passed("2024-01-10", "2025-12-31")] },
+      ["EXPIRED 2025-12-31", "NO_DATE"],
+    ],
+    ["undated registration cancelled", { records: [registered(null, { own: OTHER })] }, []],
+  ])("%s", (_name, training, expected) => {
+    expect(reasons(person(training))).toEqual(expected);
+  });
+
+  it("a cancellation late in the evening belongs to the next day in Paris", () => {
+    // 23:30 UTC on 14/10 is 01:30 on 15/10 in Paris: a pass of the 14th is older.
+    const late = new Date("2026-10-14T23:30:00.000Z");
+    const cancelled = dateCancelled("2026-11-20", late);
+    expect(reasons(person({ records: [cancelled, passed("2026-10-14")] }))).toEqual([
+      "DATE_CANCELLED 2026-11-20",
+    ]);
+    expect(reasons(person({ records: [cancelled, passed("2026-10-15")] }))).toEqual([]);
+  });
+});
+
+describe("trainingNeeds, who and what", () => {
+  const everything: Partial<NeedTraining> = {
+    wishes: [wish()],
+    records: [passed("2024-01-10", "2025-12-31"), failed("2026-06-01"), registered(null)],
+  };
+
+  it.each<[PersonStatus, string[]]>([
+    ["ACTIVE", [WISH, "FAILED 2026-06-01", "EXPIRED 2025-12-31", "NO_DATE"]],
+    ["PAUSED", [WISH, "FAILED 2026-06-01", "EXPIRED 2025-12-31", "NO_DATE"]],
+    ["CANDIDATE", [WISH, "FAILED 2026-06-01", "NO_DATE"]],
+    ["SUSPENDED", []],
+    ["INACTIVE", []],
+    ["LEFT", []],
+  ])("%s", (status, expected) => {
+    expect(reasons(person(everything, { status }))).toEqual(expected);
+  });
+
+  it("an inactive item of the reference list keeps its requests only", () => {
+    expect(reasons(person({ ...everything, referenceActive: false }))).toEqual([WISH]);
+    expect(reasons(person({ ...everything, referenceActive: false, wishes: [] }))).toEqual([]);
+  });
+
+  it("one line per person and training, with every reason and the request to act on", () => {
+    const [need, ...others] = trainingNeeds(
+      [
+        person({
+          wishes: [wish({ id: "w7", priority: 2, comment: "Le samedi" })],
+          records: [passed("2024-01-10", "2025-12-31")],
+        }),
+      ],
+      config,
+    );
+    expect(others).toEqual([]);
+    expect(need).toEqual({
+      personId: "p1",
+      referenceId: "pse",
+      wishId: "w7",
+      reasons: [
+        { kind: "WISH", at: d("2026-05-01"), priority: 2, comment: "Le samedi" },
+        { kind: "EXPIRED", at: d("2025-12-31") },
+      ],
+    });
+  });
+
+  it("no request, no `wishId`", () => {
+    const [need] = trainingNeeds([person({ records: [failed("2026-06-01")] })], config);
+    expect(need?.wishId).toBeNull();
+  });
+
+  it("orders by priority, then expired, then oldest; equal lines keep their order", () => {
+    const people = [
+      person({ records: [registered(null)] }, { id: "no-date" }),
+      person({ records: [failed("2026-06-01")] }, { id: "failed-b" }),
+      person({ records: [failed("2026-06-01")] }, { id: "failed-a" }),
+      person({ wishes: [wish()] }, { id: "asked-in-may" }),
+      person({ records: [passed("2024-01-10", "2026-06-30")] }, { id: "expired-june" }),
+      person({ records: [passed("2023-01-10", "2025-12-31")] }, { id: "expired-december" }),
+      person({ wishes: [wish({ priority: 1 })] }, { id: "priority-1" }),
+      person({ wishes: [wish({ priority: 3 })] }, { id: "priority-3" }),
+    ];
+    expect(trainingNeeds(people, config).map((n) => n.personId)).toEqual([
+      "priority-3",
+      "priority-1",
+      "expired-december",
+      "expired-june",
+      "asked-in-may",
+      "failed-b",
+      "failed-a",
+      "no-date",
+    ]);
+  });
+});
+
+describe("coreCodesFor", () => {
+  it("asks the GQS of trainees only, and keeps the order", () => {
+    const codes = ["CRB", "GQS", "TCAU", "TCAS"];
+    expect(coreCodesFor(codes, false)).toEqual(["CRB", "TCAU", "TCAS"]);
+    expect(coreCodesFor(codes, true)).toEqual(codes);
+    expect(coreCodesFor(["CRB"], true)).toEqual(["CRB"]);
+  });
+});

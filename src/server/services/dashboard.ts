@@ -21,6 +21,7 @@ import type { VisibilityContext } from "../policy/visibility";
 import { isValidState, type TrainingState } from "../qualification";
 import { addMonthsUtc } from "../reference";
 import { numericSettings } from "../settings";
+import { coreCodesFor } from "../trainees";
 import { PROFILE_ORDER } from "./accounts";
 import { followUpBoard } from "./followUps";
 
@@ -228,7 +229,7 @@ async function trainingBlock(
   if (profile === "ACTION") {
     const soon = expiring(["PSE"]);
     const coreMissing = states.filter((p) =>
-      settings.coreTrainingCodes.some((c) => {
+      coreCodesFor(settings.coreTrainingCodes, p.person.trainee).some((c) => {
         const s = p.byCode.get(c);
         return !s || !isValidState(s.status);
       }),
