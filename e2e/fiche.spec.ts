@@ -293,6 +293,13 @@ async function withBusyVolunteer(tag: string, run: (person: string) => Promise<v
         [`${id}_${String(i)}`, id],
       );
     }
+    await db.query(
+      `INSERT INTO person_comments (id, person_id, author_id, body, created_at)
+       SELECT $1 || '_' || n, $1, (SELECT id FROM users ORDER BY id LIMIT 1),
+              'Remarque fictive ' || n || '.', now() - n * interval '1 day'
+         FROM generate_series(1, 23) n`,
+      [id],
+    );
     await run(`/benevoles/${rows[0]?.ref ?? ""}`);
   } finally {
     await clean();
@@ -351,6 +358,19 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await page.getByRole("link", { name: "Voir plus de missions" }).click();
     await expect(missions).toHaveCount(12);
     await expect(page.getByRole("link", { name: "Voir plus de missions" })).toHaveCount(0);
+    await expectNoSeriousViolation(page);
+    await expectNoHorizontalScroll(page);
+
+    await page.goto(`${person}?onglet=dossier`);
+    const remarks = page.getByText(/^Remarque fictive \d+\.$/);
+    await expect(page.getByText(/^Les \d+ derniers sur 23 commentaires\.$/)).toBeVisible();
+    const shown = await remarks.count();
+    expect(shown).toBeLessThan(23);
+    await page.getByRole("link", { name: "Voir plus", exact: true }).click();
+    await expect(remarks).toHaveCount(23);
+    await expect(page.getByRole("link", { name: "Voir plus", exact: true })).toHaveCount(0);
+    // The focus goes to the first comment that was not there before.
+    await expect(page.locator(":focus")).toContainText(`Remarque fictive ${String(shown + 1)}.`);
     await expectNoSeriousViolation(page);
     await expectNoHorizontalScroll(page);
   });

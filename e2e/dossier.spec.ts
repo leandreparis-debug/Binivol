@@ -199,12 +199,13 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     // Back on the page: « Arrivée » is open, the documents are one tap away.
     await page.getByRole("link", { name: "Retour à la fiche" }).last().click();
     await expect(page).toHaveURL(`/benevoles/${ref}?onglet=dossier&voir=arrivee#arrivee`);
-    await expect(page.getByRole("button", { name: "Finaliser l'intégration" })).toBeVisible();
+    const arrival = page.getByRole("region", { name: "Arrivée" });
+    await expect(arrival.getByRole("button", { name: "Passer à « Rencontre »" })).toBeVisible();
+    await expect(arrival.getByText(/^Contresigné pour la Croix-Rouge/)).toBeVisible();
+    // Still at the first step: nothing to finalize yet.
+    await expect(page.getByRole("button", { name: "Finaliser l'intégration" })).toHaveCount(0);
     await expect(
-      page
-        .locator("#documents")
-        .getByText(/Charte/)
-        .first(),
+      page.locator("#documents").getByRole("link", { name: /^Télécharger Charte du bénévole/ }),
     ).toBeVisible();
   });
 

@@ -206,7 +206,9 @@ test.describe("Formations (bureau)", () => {
     await expect(dialog.getByTestId("warnings")).toContainText("qui l'a autorisée");
     await dialog.getByRole("button", { name: "Enregistrer quand même" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByText(/^CI — Chef d'intervention/).first()).toBeVisible();
+    const functions = page.getByRole("region", { name: "Fonctions", exact: true });
+    const line = functions.getByRole("listitem").filter({ hasText: "Chef d'intervention" });
+    await expect(line.first()).toContainText(/Depuis le \d\d\/\d\d\/\d{4}/);
   });
 
   test("TOPAZE ajoute, modifie puis supprime une formation depuis une case de la matrice", async ({
