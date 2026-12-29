@@ -4,6 +4,7 @@ import {
   ALERT_CODES,
   ALERT_RULES,
   personAlerts,
+  recordProblems,
   referenceAlerts,
   sortAlerts,
   type AlertCode,
@@ -358,5 +359,49 @@ describe("alert rules", () => {
     expect(ALERT_RULES.TRAINING_EXPIRED.priority).toBe("HIGH");
     expect(ALERT_RULES.CORE_INCOMPLETE.priority).toBe("MEDIUM");
     expect(ALERT_RULES.RESULT_PENDING.priority).toBe("LOW");
+  });
+});
+
+describe("recordProblems (« Fiche à corriger »)", () => {
+  it("finds nothing on a complete record", () => {
+    expect(recordProblems(clean())).toEqual([]);
+  });
+
+  it("names each problem, the most urgent first", () => {
+    const wrong = clean({
+      nivol: null,
+      email: null,
+      age: 16,
+      records: [passed("PSE", null, null)],
+    });
+    expect(recordProblems(wrong)).toEqual([
+      "NIVOL_MISSING",
+      "NO_PARENTAL_AUTH",
+      "NO_EMAIL",
+      "UNDATED_PASS",
+    ]);
+    expect(recordProblems(clean({ nivol: "123" }))).toEqual(["NIVOL_INVALID"]);
+    expect(recordProblems(clean({ age: 16, parentalAuthorization: true }))).toEqual([]);
+  });
+
+  it("asks for the birth date only without a valid NIVOL, unlike the alert", () => {
+    expect(recordProblems(clean({ age: null }))).toEqual([]);
+    expect(recordProblems(clean({ age: null, nivol: null }))).toEqual([
+      "NIVOL_MISSING",
+      "NO_BIRTH_DATE",
+    ]);
+    expect(codes(clean({ age: null }))).toContain("PROFILE_INCOMPLETE");
+  });
+
+  it("does not ask a candidate for a NIVOL", () => {
+    expect(recordProblems(clean({ status: "CANDIDATE", nivol: null }))).toEqual([]);
+    expect(recordProblems(clean({ status: "CANDIDATE", nivol: null, age: null }))).toEqual([
+      "NO_BIRTH_DATE",
+    ]);
+  });
+
+  it("does not count a planned training without a date", () => {
+    const planned = { ...passed("PSE", null, null), result: "REGISTERED" as const };
+    expect(recordProblems(clean({ records: [planned] }))).toEqual([]);
   });
 });

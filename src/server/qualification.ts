@@ -8,7 +8,8 @@ import { classifyDeadline } from "@/lib/deadlines";
  *
  * Trainings:
  * - cancelled lines are ignored;
- * - the **most recent PASSED** line counts (dated before undated);
+ * - the **most recent PASSED** line counts (dated before undated), as in SQL
+ *   (`heldSql`, `skillSql.ts`);
  * - `VALID` (dated, not expired), `EXPIRING` (within the alert delay),
  *   `VALID_UNDATED` (passed, obtention date unknown), `EXPIRED`;
  * - without a valid pass: `REGISTERED` (a future session), then
@@ -78,6 +79,9 @@ export interface TrainingState {
 
 const time = (d: Date | null | undefined) => (d ? d.getTime() : Number.NEGATIVE_INFINITY);
 
+/** Last valid day, a pass without expiry coming after any date. */
+const lastDay = (r: RecordFact) => r.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+
 export function trainingState(
   records: readonly RecordFact[],
   day: Date,
@@ -97,7 +101,8 @@ export function trainingState(
 
   const passed = live
     .filter((r) => r.result === "PASSED")
-    .sort((a, b) => time(b.date) - time(a.date));
+    // Two passes of the same day: the one valid the longest.
+    .sort((a, b) => time(b.date) - time(a.date) || lastDay(b) - lastDay(a));
   const best = passed[0];
   if (best) {
     if (best.date === null) {

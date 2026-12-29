@@ -28,6 +28,7 @@ import {
 import { computeExpiresAt } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
+import { heldSql } from "../skillSql";
 import { directoryTerms, termSql } from "./directory";
 import type { Returns } from "../trainingNeeds";
 import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from "../warnings";
@@ -996,21 +997,6 @@ export interface FoundPerson {
   phone: string | null;
   email: string | null;
   states: { code: string; status: QualificationStatus }[];
-}
-
-/**
- * The person holds the competence `code` on `day` (valid state): a pass not
- * expired (dated or not), or an active appointment for a function.
- */
-function heldSql(code: string, day: Date): Prisma.Sql {
-  return Prisma.sql`(
-      EXISTS (SELECT 1 FROM training_records t JOIN reference_items r ON r.id = t.reference_id
-              WHERE t.person_id = p.id AND r.code = ${code} AND t.result = 'PASSED'::"TrainingResult"
-                AND t.cancelled_at IS NULL AND (t.expires_at IS NULL OR t.expires_at >= ${day}::date))
-      OR EXISTS (SELECT 1 FROM appointments a JOIN reference_items r ON r.id = a.reference_id
-              WHERE a.person_id = p.id AND r.code = ${code} AND a.cancelled_at IS NULL
-                AND (a.start_date IS NULL OR a.start_date <= ${day}::date)
-                AND (a.end_date IS NULL OR a.end_date >= ${day}::date)))`;
 }
 
 /**

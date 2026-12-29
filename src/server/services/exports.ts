@@ -109,15 +109,24 @@ export async function importReportExport(
   return { fileName: `rapport-import-${day}-${run.id}.csv`, csv, rows };
 }
 
-/** The directory as filtered on screen, non-sensitive columns only. */
+/**
+ * The directory as filtered on screen, non-sensitive columns only. `refs`
+ * (`personnes=`) keeps the chosen people among them, never anybody else.
+ */
 export async function directoryExport(
   db: DbOrTx,
   actor: Actor,
   query: DirectoryQuery,
   day: Date = toParisDay(),
+  refs: readonly string[] | null = null,
 ): Promise<CsvExport> {
   authorize(actor, "person.export");
-  const page = await listDirectory(db, actor, { ...query, apres: null }, { day, pageSize: 5000 });
+  const page = await listDirectory(
+    db,
+    actor,
+    { ...query, apres: null },
+    { day, pageSize: 5000, refs },
+  );
   const csv = toCsv(page.rows, [
     { header: "Référence", value: (r) => r.ref },
     { header: "Nom", value: (r) => r.lastName },
@@ -126,10 +135,7 @@ export async function directoryExport(
     { header: "Statut", value: (r) => PERSON_STATUS_LABELS[r.status] },
     { header: "E-mail", value: (r) => r.email },
     { header: "Téléphone", value: (r) => r.phone },
-    {
-      header: "Compétences",
-      value: (r) => r.training?.qualifications.join(", ") ?? "",
-    },
+    { header: "Compétences", value: (r) => r.skills.join(", ") },
   ]);
   await logExport(db, actor, "annuaire", page.rows.length);
   return { fileName: csvFileName("annuaire", day), csv, rows: page.rows.length };

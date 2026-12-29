@@ -1,8 +1,8 @@
 import { contentDisposition } from "@/lib/fileNames";
+import { parseDirectoryQuery, parseSelection } from "@/lib/directoryFilters";
 import { getActor } from "@/server/auth/actor";
 import { getDb } from "@/server/db";
 import { ForbiddenError } from "@/server/policy/can";
-import { parseDirectoryQuery } from "@/server/services/directory";
 import { directoryExport, matrixExport, prefectureExport } from "@/server/services/exports";
 import { logExport, parseLogFilters } from "@/server/services/logs";
 import { MATRIX_CATEGORIES } from "@/server/services/matrix";
@@ -20,7 +20,7 @@ function text(status: number, message: string): Response {
 
 /**
  * CSV exports (step 13, docs/exports.md): `prefecture`, `annuaire` (the
- * directory filters of the query string), `matrice` (`?categorie=`). The
+ * directory filters of the query string, and `?personnes=` for a selection), `matrice` (`?categorie=`). The
  * policy is checked and the export written to the access log by the service.
  */
 export async function GET(
@@ -41,7 +41,13 @@ export async function GET(
         const values = url.searchParams.getAll(key);
         raw[key] = values.length > 1 ? values : (values[0] ?? "");
       }
-      result = await directoryExport(db, actor, parseDirectoryQuery(raw));
+      result = await directoryExport(
+        db,
+        actor,
+        parseDirectoryQuery(raw),
+        undefined,
+        parseSelection(url.searchParams.get("personnes")),
+      );
     } else if (kind === "matrice") {
       const category = url.searchParams.get("categorie");
       result = await matrixExport(db, actor, MATRIX_CATEGORIES.find((c) => c === category) ?? null);
