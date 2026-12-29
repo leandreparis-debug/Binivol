@@ -92,13 +92,16 @@ export function BellMenu({ unread }: { unread: number }) {
         )}
         {items?.length === 0 && <p className="px-3 py-2 text-small text-muted">Aucun rappel.</p>}
         {items?.map((n) => (
-          <DropdownMenuItem key={n.id} asChild>
+          <DropdownMenuItem
+            key={n.id}
+            asChild
+            className="flex-col items-start gap-0.5 rounded-inner py-2"
+          >
             <Link
               href={n.href ?? "/rappels"}
               onClick={() => {
                 if (!n.read) void markReadAction({ id: n.id });
               }}
-              className="flex-col items-start gap-0.5 rounded-inner py-2"
             >
               <span
                 className={n.read ? "text-small text-ink-2" : "text-small font-semibold text-ink"}

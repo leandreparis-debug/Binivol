@@ -9,10 +9,7 @@ const shown = (dot: string) =>
   new RegExp(`--${dot.replace("bg-", "")}: (#[0-9a-f]{6});`).exec(css)?.[1];
 
 it("names each project colour for what the screen shows, all different", () => {
-  const colours = PROJECT_COLORS.map((c) => [
-    PROJECT_COLOR_LABELS[c],
-    shown(PROJECT_COLOR_DOT[c]),
-  ]);
+  const colours = PROJECT_COLORS.map((c) => [PROJECT_COLOR_LABELS[c], shown(PROJECT_COLOR_DOT[c])]);
   expect(colours).toEqual([
     ["Noir", "#000000"],
     ["Bleu clair", "#bee8f9"],

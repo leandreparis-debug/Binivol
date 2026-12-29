@@ -28,10 +28,12 @@ it.each(ALL_PROFILES.filter((profile) => profile !== "TOPAZE"))(
   },
 );
 
-it("asks for each page the action that the page itself checks", () => {
+it("asks for each page the action that the page itself checks; each leads back to /admin", () => {
   for (const { href, access } of ADMIN_GROUPS.flatMap((group) => group.pages)) {
     const file = join(process.cwd(), "src/app/(app)", href, "page.tsx");
     expect(existsSync(file), href).toBe(true);
-    expect(readFileSync(file, "utf8"), href).toContain(`requirePageAccess("${access}")`);
+    const source = readFileSync(file, "utf8");
+    expect(source, href).toContain(`requirePageAccess("${access}")`);
+    expect(source, href).toContain('<BackLink href="/admin">Retour à Administration</BackLink>');
   }
 });

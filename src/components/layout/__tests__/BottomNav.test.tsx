@@ -18,6 +18,10 @@ it("names its five links, even those whose word is hidden", () => {
 it("marks the open section only", () => {
   render(<BottomNav sections={sections} />);
   expect(screen.getByRole("link", { name: "Bénévoles" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Bénévoles" })).toHaveClass(
+    "inset-ring-ink",
+    "font-bold",
+  );
   expect(screen.getByRole("link", { name: "Aujourd'hui" })).not.toHaveAttribute("aria-current");
 });
 

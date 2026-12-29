@@ -25,7 +25,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     <AppShell
       user={{
         name: actor.name,
-        email: actor.email,
         canAdmin: adminGroups(actor, getEnv().MAIL_DRIVER).length > 0,
       }}
       sections={sections}

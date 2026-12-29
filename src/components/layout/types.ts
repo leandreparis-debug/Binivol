@@ -3,7 +3,6 @@ import type { AllowedSection, SectionKey } from "./sections";
 /** What the shell shows about the signed-in responsible (serialisable). */
 export interface ShellUser {
   name: string;
-  email: string;
   /** At least one line of /admin is allowed. */
   canAdmin: boolean;
 }

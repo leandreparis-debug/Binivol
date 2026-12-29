@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { chosenMark } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
 import { SectionIcon } from "./SectionIcon";
 import { badgeLabel, sectionOf, type AllowedSection } from "./sections";
@@ -38,7 +39,9 @@ export function BottomNav({
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-[46px] min-w-[46px] press items-center justify-center gap-2 rounded-control text-small font-semibold whitespace-nowrap text-ink focus-ring",
-                  active ? "bg-action min-[360px]:pr-[18px] min-[360px]:pl-3.5" : "hover:bg-band",
+                  active
+                    ? [chosenMark, "bg-action min-[360px]:pr-[18px] min-[360px]:pl-3.5"]
+                    : "hover:bg-band",
                 )}
               >
                 <SectionIcon section={key} count={count} />

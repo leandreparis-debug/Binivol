@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, TriangleAlert } from "lucide-react";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { requirePageAccess } from "@/server/auth/page";
@@ -22,6 +23,7 @@ export default async function ExportsPage() {
   const { prefectureCodes } = await automationSettings(getDb());
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Exports"
         subtitle="Fichiers CSV pour Excel. Chaque export est enregistré dans le journal des accès."

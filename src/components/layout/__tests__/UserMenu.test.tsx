@@ -5,7 +5,7 @@ import { UserMenu } from "../UserMenu";
 
 vi.mock("@/app/(app)/actions", () => ({ signOutAction: vi.fn() }));
 
-const user = { name: "Alex Dupont", email: "alex@binivol.test" };
+const user = { name: "Alex Dupont" };
 
 async function openMenu(canAdmin: boolean) {
   render(<UserMenu user={{ ...user, canAdmin }} />);

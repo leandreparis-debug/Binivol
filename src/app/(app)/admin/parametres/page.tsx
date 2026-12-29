@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { requirePageAccess } from "@/server/auth/page";
@@ -20,6 +21,7 @@ export default async function ParametersPage() {
   const values = await parametersOverview(getDb(), actor);
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Paramètres de l'UL"
         subtitle="Chaque modification est validée et tracée dans le journal d'audit."

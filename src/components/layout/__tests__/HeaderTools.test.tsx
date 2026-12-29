@@ -10,7 +10,7 @@ vi.mock("@/app/(app)/rappels/actions", () => ({
   recentNotificationsAction: vi.fn(),
 }));
 
-const user = { name: "Alex Dupont", email: "alex@binivol.test", canAdmin: false };
+const user = { name: "Alex Dupont", canAdmin: false };
 
 it("sends the typed text to the directory", () => {
   render(<HeaderTools user={user} unreadNotifications={0} canSearch />);

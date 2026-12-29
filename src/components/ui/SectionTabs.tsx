@@ -27,7 +27,7 @@ export interface SectionTabsProps extends React.HTMLAttributes<HTMLElement> {
  * Horizontal sub-navigation of a section (Formations, Rappels…): items on a
  * pale green rail, the active one white, outlined in ink, with `aria-current="page"`. On a phone
  * the tabs share the full width. Scrolls horizontally when space is short. The main
- * navigation is `SideNav` (computer, tablet) and `BottomNav` (phone).
+ * navigation is `MainNav` (from 1024 px) and `BottomNav` (below).
  */
 export function SectionTabs({ items, label, className, ...rest }: SectionTabsProps) {
   const pathname = usePathname();

@@ -17,8 +17,8 @@ export interface ToastProps {
 }
 
 /**
- * A short confirmation at the bottom of the screen, above the phone's bottom
- * navigation, with an optional action (« Annuler », 5 s). Ink pill, white
+ * A short confirmation at the bottom of the screen, above the floating
+ * menu (under 1024 px), with an optional action (« Annuler », 5 s). Ink pill, white
  * text, white button; `role="status"` so it is announced without moving the focus.
  */
 export function Toast({
@@ -40,7 +40,7 @@ export function Toast({
       role="status"
       aria-live="polite"
       className={cn(
-        "fixed inset-x-4 bottom-20 z-50 mx-auto flex min-h-12 max-w-md items-center justify-between gap-3 rounded-control bg-ink py-1 pr-1 pl-5 text-body text-white shadow-pop sm:bottom-6",
+        "fixed inset-x-4 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 mx-auto flex min-h-12 max-w-md items-center justify-between gap-3 rounded-control bg-ink py-1 pr-1 pl-5 text-body text-white shadow-pop lg:bottom-6",
         className,
       )}
     >

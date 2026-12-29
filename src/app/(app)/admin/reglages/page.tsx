@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -30,6 +31,7 @@ export default async function SettingsPage() {
   const profiles = PROFILE_ORDER.map((p) => ({ value: p, label: PROFILE_LABELS[p] }));
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Réglages"
         subtitle="Alertes, rappels et e-mails automatiques. Chaque modification est tracée."

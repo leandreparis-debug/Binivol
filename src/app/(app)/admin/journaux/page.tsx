@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -53,6 +54,7 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
   };
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Journaux"
         subtitle="Qui a fait quoi, qui a consulté quoi. Les valeurs sensibles restent masquées."

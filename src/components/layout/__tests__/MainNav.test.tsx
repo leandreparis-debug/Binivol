@@ -48,3 +48,10 @@ it("shows a badge with its meaning, and none at zero", () => {
   ).toBeInTheDocument();
   expect(nav.getByRole("link", { name: "Parcours" })).toBeInTheDocument();
 });
+
+it("marks the open section by an outline and a bolder word, not by colour alone", () => {
+  pathname.current = "/candidats";
+  render(<MainNav sections={sections} />);
+  expect(screen.getByRole("link", { name: "Parcours" })).toHaveClass("inset-ring-ink", "font-bold");
+  expect(screen.getByRole("link", { name: "Chiffres" })).not.toHaveClass("inset-ring-ink");
+});

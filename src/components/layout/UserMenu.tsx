@@ -20,7 +20,8 @@ function splitName(name: string): [string, string] {
   return [first, rest.join(" ")];
 }
 
-const ITEM = "group min-h-14 gap-3.5 rounded-inner px-2 py-1";
+// The item sets the size and colour of a direct icon: the chevron takes its own.
+const ITEM = "group min-h-14 gap-3.5 rounded-inner px-2 py-1 [&>svg]:size-[18px] [&>svg]:text-ink";
 
 /** Account button (initials) and its menu: my account, Administration, help, sign-out. */
 export function UserMenu({ user }: { user: ShellUser }) {

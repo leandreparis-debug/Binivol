@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { chosenMark, SteadyLabel } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
 import { SectionIcon } from "./SectionIcon";
 import { badgeLabel, sectionOf, type AllowedSection } from "./sections";
 import type { SectionBadges } from "./types";
 
-/** Menu of the header, from 1024 px: a white pill, the open section in green. */
+/** Menu of the header, from 1024 px: a white pill, the open section in green, outlined and bolder. */
 export function MainNav({
   sections,
   badges,
@@ -28,11 +29,11 @@ export function MainNav({
                 aria-current={key === open ? "page" : undefined}
                 className={cn(
                   "inline-flex h-[46px] items-center gap-2 rounded-control px-2 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none xl:px-[18px] xl:text-body xl:font-semibold",
-                  key === open ? "bg-action" : "hover:bg-band",
+                  key === open ? [chosenMark, "bg-action"] : "hover:bg-band",
                 )}
               >
                 <SectionIcon section={key} count={count} />
-                <span>{label}</span>
+                <SteadyLabel>{label}</SteadyLabel>
                 {count > 0 && <span className="sr-only">, {badgeLabel(key, count)}</span>}
               </Link>
             </li>

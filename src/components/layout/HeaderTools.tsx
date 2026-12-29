@@ -59,7 +59,7 @@ export function HeaderTools({
               name="q"
               aria-label="Nom, prénom ou NIVOL"
               placeholder="Chercher"
-              className={`${SEARCH_SHAPE} w-[126px] pl-[38px] text-[16px] placeholder:text-ink xl:w-[170px]`}
+              className={`${SEARCH_SHAPE} w-[clamp(126px,calc(100vw-898px),170px)] pr-3.5 pl-[38px] text-[16px] placeholder:text-ink`}
             />
           </form>
           <Connector />
