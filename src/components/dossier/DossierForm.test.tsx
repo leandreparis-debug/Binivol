@@ -1,13 +1,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DossierDraft } from "@/lib/dossierSchema";
 import type { DossierFormView } from "@/server/services/dossierForm";
 import { DossierForm, type DossierFormActions } from "./DossierForm";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 beforeEach(() => {
+  router.refresh.mockClear();
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 });
 
@@ -48,38 +50,35 @@ const authorisation = {
   sizeBytes: 2048,
 };
 
+const formActions = () => ({
+  save: vi.fn<DossierFormActions["save"]>(() =>
+    Promise.resolve({ ok: true, data: { savedAt: "2026-11-05T10:00:00.000Z" } }),
+  ),
+  addAttachment: vi.fn<DossierFormActions["addAttachment"]>(),
+  removeAttachment: vi.fn<DossierFormActions["removeAttachment"]>(() =>
+    Promise.resolve({ ok: true, data: null }),
+  ),
+  submit: vi.fn<DossierFormActions["submit"]>(() =>
+    Promise.resolve({ ok: true, data: { submitted: true } }),
+  ),
+});
+const formView = (data: DossierDraft, view: Partial<DossierFormView> = {}): DossierFormView => ({
+  mode: "REMOTE",
+  data,
+  warnings: [],
+  attachments: [],
+  today: "2026-11-05",
+  savedAt: "2026-11-05T09:00:00.000Z",
+  ulName: "UL",
+  rgpdNotice: "Information.",
+  diplomaCatalog: [],
+  attachmentsEnabled: true,
+  ...view,
+});
+
 function show(data: DossierDraft, view: Partial<DossierFormView> = {}, personId?: string) {
-  const actions = {
-    save: vi.fn<DossierFormActions["save"]>(() =>
-      Promise.resolve({ ok: true, data: { savedAt: "2026-11-05T10:00:00.000Z" } }),
-    ),
-    addAttachment: vi.fn<DossierFormActions["addAttachment"]>(),
-    removeAttachment: vi.fn<DossierFormActions["removeAttachment"]>(() =>
-      Promise.resolve({ ok: true, data: null }),
-    ),
-    submit: vi.fn<DossierFormActions["submit"]>(() =>
-      Promise.resolve({ ok: true, data: { submitted: true } }),
-    ),
-  };
-  render(
-    <DossierForm
-      personId={personId}
-      actions={actions}
-      view={{
-        mode: "REMOTE",
-        data,
-        warnings: [],
-        attachments: [],
-        today: "2026-11-05",
-        savedAt: "2026-11-05T09:00:00.000Z",
-        ulName: "UL",
-        rgpdNotice: "Information.",
-        diplomaCatalog: [],
-        attachmentsEnabled: true,
-        ...view,
-      }}
-    />,
-  );
+  const actions = formActions();
+  render(<DossierForm personId={personId} actions={actions} view={formView(data, view)} />);
   return actions;
 }
 
@@ -400,5 +399,100 @@ describe("a file being sent", () => {
     expect(
       await screen.findByText(/n'a pas été envoyé\. Vérifie ta connexion/),
     ).toBeInTheDocument();
+  });
+});
+
+/*
+ * A save sent while the page goes away lands after the reloaded page was made:
+ * the form asks the server again, and never touches what was typed meanwhile.
+ */
+describe("reload just after typing", () => {
+  const navigation = (type: string) => {
+    vi.stubGlobal("performance", {
+      now: () => Date.now(),
+      getEntriesByType: () => [{ type }],
+    });
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const latest = { identity: { ...identity, birthCity: "Rennes" }, contact, emergency };
+
+  it("asks the server again after a reload only", () => {
+    navigation("navigate");
+    show({ identity });
+    expect(router.refresh).not.toHaveBeenCalled();
+    navigation("reload");
+    show({ identity });
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the answers that landed meanwhile", async () => {
+    const actions = formActions();
+    const { rerender } = render(<DossierForm actions={actions} view={formView({ identity })} />);
+    rerender(<DossierForm actions={actions} view={formView(latest)} />);
+    await click(/^Ton identité/);
+    expect(screen.getByLabelText(/^Ville de naissance/)).toHaveValue("Rennes");
+    expect(actions.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is typed in this page", async () => {
+    const actions = formActions();
+    const { rerender } = render(<DossierForm actions={actions} view={formView({ identity })} />);
+    await click(/^Ton identité/);
+    await userEvent.type(screen.getByLabelText(/^Ville de naissance/), " Sud");
+    rerender(<DossierForm actions={actions} view={formView(latest)} />);
+    expect(screen.getByLabelText(/^Ville de naissance/)).toHaveValue("Versailles Sud");
+  });
+
+  it("a page rendered again by a save does not cancel the next save", async () => {
+    const actions = formActions();
+    const { rerender } = render(<DossierForm actions={actions} view={formView({ identity })} />);
+    await click(/^Ton identité/);
+    await userEvent.type(screen.getByLabelText(/^Ville de naissance/), " Sud");
+    // The server answers an earlier save: same actions, new object.
+    rerender(<DossierForm actions={{ ...actions }} view={formView({ identity })} />);
+    await waitFor(
+      () => {
+        expect(actions.save).toHaveBeenCalled();
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it("does not say « Enregistré » while something typed is still waiting", async () => {
+    const actions = formActions();
+    let answer: () => void = () => undefined;
+    actions.save.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ ok: true, data: { savedAt: "2026-11-05T10:00:00.000Z" } });
+          };
+        }),
+    );
+    render(<DossierForm actions={actions} view={formView({ identity })} />);
+    await click(/^Ton identité/);
+    const city = screen.getByLabelText(/^Ville de naissance/);
+    await userEvent.type(city, " Sud");
+    await waitFor(
+      () => {
+        expect(actions.save).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 3000 },
+    );
+    await userEvent.type(city, "-Est");
+    await act(async () => {
+      answer();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("dossier-save-status")).toHaveTextContent("Enregistrement…");
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("dossier-save-status")).toHaveTextContent(/Enregistré à/);
+      },
+      { timeout: 3000 },
+    );
+    expect(actions.save.mock.lastCall?.[0].data.identity?.birthCity).toBe("Versailles Sud-Est");
   });
 });

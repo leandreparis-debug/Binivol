@@ -156,8 +156,10 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     const run = (async () => {
       try {
         const result = await actions.save({ ...scope, data: draftRef.current });
-        if (result.ok) setSave({ status: "saved", at: result.data.savedAt });
-        else if (result.code === "DOSSIER_SESSION_EXPIRED") {
+        // Something typed meanwhile is still to be saved: not « Enregistré » yet.
+        if (result.ok) {
+          if (!dirty.current) setSave({ status: "saved", at: result.data.savedAt });
+        } else if (result.code === "DOSSIER_SESSION_EXPIRED") {
           expired.current = true;
           dirty.current = true;
           setSave({ status: "expired", message: result.error });
@@ -185,11 +187,41 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("online", onOnline);
-      window.clearTimeout(timer.current);
     };
   }, [flush]);
+  // Apart from the listeners: `flush` changes each time a save renders the page
+  // again, and the next save, already waiting, must survive it.
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  // --- Reload just after typing -------------------------------------------
+  // The last save leaves with the old page and lands once this one is made:
+  // ask the server again, and take its answers as long as nothing is typed here.
+  const touched = useRef(false);
+  useEffect(() => {
+    const [entry] = performance.getEntriesByType("navigation");
+    if ((entry as PerformanceNavigationTiming | undefined)?.type !== "reload") return;
+    router.refresh();
+    const again = window.setTimeout(() => {
+      if (!touched.current) router.refresh();
+    }, 2000);
+    return () => {
+      window.clearTimeout(again);
+    };
+  }, [router]);
+  useEffect(() => {
+    if (touched.current || draftRef.current === view.data) return;
+    draftRef.current = view.data;
+    setDraft(view.data);
+    setSave({ status: "saved", at: view.savedAt });
+  }, [view]);
 
   const change = (next: DossierDraft) => {
+    touched.current = true;
     draftRef.current = next;
     setDraft(next);
     setServerIssues(null);
