@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Mail, Phone } from "lucide-react";
+import { CopyEmails } from "@/components/person/CopyEmails";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -10,7 +11,6 @@ import { qualificationKey } from "@/lib/status";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { findTeam, referenceOptions } from "@/server/services/trainings";
-import { CopyEmails } from "../../TeamTools";
 
 export const metadata: Metadata = { title: "Trouver une équipe" };
 export const dynamic = "force-dynamic";
