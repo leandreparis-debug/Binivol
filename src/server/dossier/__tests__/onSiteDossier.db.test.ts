@@ -145,4 +145,16 @@ describe("the dossier named by an on-site page", () => {
       ok: true,
     });
   });
+
+  it("signed twice at once: one signature, and an answer in words for the second", async () => {
+    const { personId, submissionId } = await candidate();
+    await submitOnSiteDossierAction({ personId, submissionId, data: complete });
+    const answers = await Promise.all([
+      signOnSiteAction(signature(personId, submissionId)),
+      signOnSiteAction(signature(personId, submissionId)),
+    ]);
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+    expect(answers.find((a) => !a.ok)).toMatchObject({ code: "SIGNATURE_STATE" });
+    expect(await db.signature.count({ where: { submissionId } })).toBe(1);
+  });
 });

@@ -200,6 +200,55 @@ describe("signature without a code (ADR-072)", () => {
     await expect(signVolunteer(s.submissionId)).rejects.toThrow(/pas le moment/);
   });
 
+  it("the same signature sent twice at once is recorded once, and the second is told so", async () => {
+    const s = await submitted();
+    // Each call waits here for the other: both have found the dossier still to be signed.
+    const storage = memoryStorage();
+    const put = storage.put.bind(storage);
+    const keys: string[] = [];
+    let open: () => void = () => undefined;
+    const both = new Promise<void>((resolve) => (open = resolve));
+    storage.put = async (key, ...rest) => {
+      await put(key, ...rest);
+      if (keys.push(key) === 2) open();
+      await both;
+    };
+    const lines = () => db.auditLog.count({ where: { entity: "Signature" } });
+    const before = await lines();
+
+    const results = await Promise.allSettled([
+      signVolunteer(s.submissionId, storage),
+      signVolunteer(s.submissionId, storage),
+    ]);
+    expect(keys).toHaveLength(2);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected")?.reason as unknown;
+    expect(refused).toBeInstanceOf(DomainError);
+    expect(refused).toMatchObject({
+      code: "SIGNATURE_STATE",
+      message: "Cette signature a déjà été enregistrée.",
+    });
+
+    const [signature, ...others] = await db.signature.findMany({
+      where: { submissionId: s.submissionId },
+    });
+    expect(others).toEqual([]);
+    // The image of the second call is not left behind.
+    expect([...storage.files.keys()]).toEqual([signature?.imageKey]);
+    expect((await lines()) - before).toBe(1);
+    const signed = { entityId: s.submissionId, field: "status", newValue: { equals: "SIGNED" } };
+    expect(await db.auditLog.count({ where: signed })).toBe(1);
+
+    storage.put = put;
+    await countersign(db, storage, inbox(), who("diamant"), {
+      submissionId: s.submissionId,
+      signature: { kind: "drawn", png },
+      quality: "",
+    });
+    const documents = await db.document.findMany({ where: { submissionId: s.submissionId } });
+    expect(documents.map((d) => d.kind).sort()).toEqual(["APTITUDE", "CHARTE", "DOSSIER", "OTHER"]);
+  }, 60_000);
+
   it("on site, the in-person check must be ticked", async () => {
     const s = await submitted();
     await expect(

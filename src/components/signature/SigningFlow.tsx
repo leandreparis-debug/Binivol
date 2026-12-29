@@ -73,7 +73,8 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
   const signer = state.nextSigner;
 
   const sign = () => {
-    if (!role || !signature) return;
+    // The button stays reachable while it sends: a second click must not sign again.
+    if (pending || !role || !signature) return;
     const form = new FormData();
     if (onSite) form.set("personId", onSite.personId);
     form.set("submissionId", state.submissionId);

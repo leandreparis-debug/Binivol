@@ -155,6 +155,35 @@ describe("the candidate signs", () => {
     expect(button("Signer")).toBeEnabled();
   });
 
+  it.each([
+    ["from the link", undefined],
+    ["on site", ON_SITE],
+  ])(
+    "a double click signs once, and « Signer » is free again after a refusal (%s)",
+    async (_, onSite) => {
+      let answer: (value: Awaited<ReturnType<SigningActions["sign"]>>) => void = () => undefined;
+      const sign = signAction().mockImplementation(
+        () => new Promise((resolve) => (answer = resolve)),
+      );
+      show("VOLUNTEER", { sign, onSite });
+      await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
+      if (onSite) await userEvent.click(identityCheck());
+      await userEvent.dblClick(button("Signer"));
+      expect(sign).toHaveBeenCalledTimes(1);
+
+      answer({ ok: false, code: "STORAGE_UNAVAILABLE", error: "Refus fictif." });
+      expect(await screen.findByRole("alert")).toHaveTextContent("Refus fictif.");
+      await waitFor(() => {
+        expect(button("Signer")).not.toHaveAttribute("aria-busy");
+      });
+      await userEvent.click(button("Signer"));
+      expect(sign).toHaveBeenCalledTimes(2);
+      // Answered too: a call left open would keep the forms of the next tests busy.
+      answer({ ok: true, data: state(null) });
+      await expectTitle("C'est signé, merci");
+    },
+  );
+
   it("already recorded (the answer was lost): the page is asked again, and moves on", async () => {
     const error = "Ce n'est pas le moment de cette signature.";
     const sign = signAction().mockResolvedValue({ ok: false, code: "SIGNATURE_STATE", error });
