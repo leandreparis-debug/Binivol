@@ -84,11 +84,16 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     });
   };
 
+  // The guardian's signature is placed on the charte only.
+  const accepted = parentTurn
+    ? `la ${state.documents.find((d) => d.key === "charte")?.label ?? "charte"}`
+    : `tes trois documents : ${new Intl.ListFormat("fr").format(state.documents.map((d) => d.label))}`;
+
   const titles: Record<Step, string> = {
-    overview: parentTurn ? "Au tour du représentant légal" : "Signature de ton dossier",
-    trace: parentTurn ? "Signature du représentant légal" : "Ta signature",
+    overview: parentTurn ? "Au tour du parent ou tuteur" : "Signe tes trois documents",
+    trace: parentTurn ? "Signature du parent ou tuteur" : "Ta signature",
     confirm: onSite ? "Vérification" : "Confirmation",
-    done: "C'est signé !",
+    done: "C'est signé, merci",
   };
 
   return (
@@ -122,8 +127,8 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
               )}
               <p className="text-body text-ink-2">
                 {parentTurn
-                  ? `${signer?.fullName ?? "Le représentant légal"} signe à son tour la charte${onSite ? ", après une vérification en présence" : ""}.`
-                  : "Ton dossier est envoyé. Il reste à le signer : tu traces ta signature, puis tu confirmes."}
+                  ? `${signer?.fullName ?? "Le parent ou tuteur"} lit les documents, puis signe la charte sur ${onSite ? "cet appareil, après la vérification de son identité" : "ce téléphone"}.`
+                  : "Ton dossier est envoyé. Une seule signature suffit pour les trois."}
               </p>
               <section aria-labelledby="signing-docs" className="flex flex-col gap-2">
                 <h3 id="signing-docs" className="text-body font-semibold text-ink">
@@ -160,7 +165,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
                   go("trace");
                 }}
               >
-                {parentTurn ? "Signer en tant que représentant légal" : "Commencer la signature"}
+                {parentTurn ? "Signer en tant que parent ou tuteur" : "Commencer la signature"}
               </Button>
             </>
           )}
@@ -209,8 +214,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
               ) : (
                 <p className="text-body text-ink-2">
                   En signant, tu confirmes être{" "}
-                  <strong className="text-ink">{signer.fullName}</strong> et accepter les documents
-                  ci-dessus.
+                  <strong className="text-ink">{signer.fullName}</strong> et accepter {accepted}.
                 </p>
               )}
               {message && (
@@ -251,9 +255,8 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
             <div className="flex flex-col items-start gap-4">
               <CircleCheck className="size-10 text-ink" aria-hidden="true" />
               <p className="text-body text-ink-2">
-                Merci ! Le dossier est signé. L&apos;unité locale va contresigner la charte, puis
-                les documents seront envoyés par e-mail, avec le règlement du bénévolat et le code
-                de conduite.
+                L&apos;unité locale relit et signe à son tour. Les documents signés arrivent ensuite
+                par e-mail.
               </p>
               {onSite && (
                 <Button asChild size="lg">
