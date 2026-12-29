@@ -261,7 +261,7 @@ export async function savePersonListItem(db: Db, actor: Actor, input: ListItem):
         }
         case "skill":
         case "language": {
-          const data = { label: input.label, level: input.level };
+          // The form requires a level: whatever was there, it is now declared.
           if (!input.id) {
             const row =
               input.list === "skill"
@@ -287,11 +287,21 @@ export async function savePersonListItem(db: Db, actor: Actor, input: ListItem):
             input.list === "skill"
               ? await tx.personSkill.update({
                   where: { id: input.id },
-                  data: { label: data.label, level: input.level, updatedById: actor.userId },
+                  data: {
+                    label: input.label,
+                    level: input.level,
+                    levelDeclared: true,
+                    updatedById: actor.userId,
+                  },
                 })
               : await tx.personLanguage.update({
                   where: { id: input.id },
-                  data: { label: data.label, level: input.level, updatedById: actor.userId },
+                  data: {
+                    label: input.label,
+                    level: input.level,
+                    levelDeclared: true,
+                    updatedById: actor.userId,
+                  },
                 });
           audit.updated(entity, input.id, before, after);
           return;

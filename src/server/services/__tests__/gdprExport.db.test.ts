@@ -4,6 +4,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { gdprExport } from "@/server/services/gdprExport";
+import { makePerson } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 import { pdfText } from "@/test/pdfText";
 
@@ -79,6 +80,29 @@ describe("GDPR export of a person", () => {
       expect([...names(result.zip).keys()]).toContain("donnees.json");
       expect(await db.accessLog.count({ where })).toBe(before + 1);
     }
+  });
+
+  it("the export says null for a level that nobody declared", async () => {
+    const { topaze } = actors;
+    if (!topaze) throw new Error("topaze");
+    const { id: personId } = await makePerson(db);
+    await db.personSkill.create({
+      data: { personId, label: "Cuisine", level: "BEGINNER", levelDeclared: false },
+    });
+    await db.personSkill.create({ data: { personId, label: "Dessin", level: "EXPERT" } });
+    await db.personLanguage.create({
+      data: { personId, label: "Anglais", level: "NOTIONS", levelDeclared: false },
+    });
+    const files = names((await gdprExport(db, null, topaze, personId)).zip);
+    const json = JSON.parse(files.get("donnees.json")?.toString("utf8") ?? "{}") as {
+      competences_declarees: { competences: { libelle: string }[]; langues: unknown[] };
+    };
+    const { competences, langues } = json.competences_declarees;
+    expect(competences.sort((a, b) => a.libelle.localeCompare(b.libelle))).toEqual([
+      { libelle: "Cuisine", niveau: null },
+      { libelle: "Dessin", niveau: "EXPERT" },
+    ]);
+    expect(langues).toEqual([{ langue: "Anglais", niveau: null }]);
   });
 
   const PRIVATE_TASKS_NOTICE =

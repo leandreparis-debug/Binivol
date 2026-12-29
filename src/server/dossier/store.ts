@@ -495,6 +495,11 @@ function isoToDay(value: string | undefined): Date | null {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
+/** The label offered today for a wished activity, only to compare it: it is never stored. */
+function activityToday(label: string): string {
+  return modernizeDraft({ crf: { activities: [label.trim()] } }).crf?.activities?.[0] ?? label;
+}
+
 /**
  * Writes the chosen fields of the submitted dossier into the person's page,
  * in **one audited transaction**: identity and contact (`persons`), birth and
@@ -651,7 +656,14 @@ export async function applyDossier(
       for (const s of p.skills ?? []) {
         if (existing.some((x) => same(x.label, s.label))) continue;
         const row = await tx.personSkill.create({
-          data: { personId: input.personId, label: s.label, level: s.level ?? "BEGINNER", ...who },
+          data: {
+            personId: input.personId,
+            label: s.label,
+            // The column is compulsory: a default is stored, marked as not declared.
+            level: s.level ?? "BEGINNER",
+            levelDeclared: s.level !== undefined,
+            ...who,
+          },
         });
         audit.created("PersonSkill", row.id, row);
         written += 1;
@@ -664,7 +676,13 @@ export async function applyDossier(
       for (const l of p.languages ?? []) {
         if (existing.some((x) => same(x.label, l.label))) continue;
         const row = await tx.personLanguage.create({
-          data: { personId: input.personId, label: l.label, level: l.level ?? "NOTIONS", ...who },
+          data: {
+            personId: input.personId,
+            label: l.label,
+            level: l.level ?? "NOTIONS",
+            levelDeclared: l.level !== undefined,
+            ...who,
+          },
         });
         audit.created("PersonLanguage", row.id, row);
         written += 1;
@@ -720,10 +738,11 @@ export async function applyDossier(
         where: { personId: input.personId },
       });
       for (const label of data.crf?.activities ?? []) {
-        if (existing.some((x) => same(x.label, label))) continue;
+        if (existing.some((x) => same(activityToday(x.label), activityToday(label)))) continue;
         const row = await tx.personWishedActivity.create({
           data: { personId: input.personId, label, ...who },
         });
+        existing.push(row);
         audit.created("PersonWishedActivity", row.id, row);
         written += 1;
       }
