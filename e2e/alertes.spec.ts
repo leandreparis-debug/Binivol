@@ -35,6 +35,8 @@ test.describe("Alertes, rappels et réglages", () => {
     await page.goto("/rappels");
     await sectionNav(page).getByRole("link", { name: "Alertes", exact: true }).click();
     await expect(page).toHaveURL(/\/alertes$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Alertes");
     const high = page.getByTestId("alerts-high");
     await expect(high).toBeVisible();
     await expectNoSeriousViolation(page);

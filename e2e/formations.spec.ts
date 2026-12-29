@@ -47,10 +47,15 @@ test.describe("Formations (bureau)", () => {
       page.getByRole("status").filter({ hasText: "5 lignes enregistrées." }),
     ).toBeVisible();
 
-    // « Trouver » belongs to Bénévoles: the menu comes back to Formations afterwards.
-    const local = page.getByRole("navigation", { name: "Sections des formations" });
-    for (const tab of ["Listes d'attente", "Référentiel", "Trouver", "Sessions"]) {
-      await local.getByRole("link", { name: tab, exact: true }).click();
+    for (const [tab, url] of [
+      ["À inscrire", /\/formations\/attente$/],
+      ["Référentiel", /\/formations\/referentiel$/],
+      ["Inscriptions", /\/formations\/sessions$/],
+    ] as const) {
+      await sectionNav(page).getByRole("link", { name: tab, exact: true }).click();
+      await expect(page).toHaveURL(url);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Formations");
+      await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(tab);
       await expectNoSeriousViolation(page);
     }
     await page
@@ -58,7 +63,9 @@ test.describe("Formations (bureau)", () => {
       .filter({ hasText: /^PSE — / })
       .first()
       .click();
-    await expect(page.getByRole("heading", { name: /PSE — / })).toBeVisible();
+    // A session keeps its own title: the only h1 of the page.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^PSE — /);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
     await expectNoSeriousViolation(page);
   });
 

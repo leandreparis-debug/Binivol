@@ -21,8 +21,8 @@ import {
   matrixCellAction,
   recordForPersonAction,
   updateRecordForPersonAction,
-} from "../actions";
-import { useGroupEntry, WarningsBox } from "../TrainingForms";
+} from "../../actions";
+import { useGroupEntry, WarningsBox } from "../../TrainingForms";
 
 const DIALOG = "max-w-xl";
 

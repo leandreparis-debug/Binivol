@@ -10,7 +10,7 @@ import { qualificationKey } from "@/lib/status";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { findTeam, referenceOptions } from "@/server/services/trainings";
-import { CopyEmails } from "../TeamTools";
+import { CopyEmails } from "../../TeamTools";
 
 export const metadata: Metadata = { title: "Trouver une équipe" };
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ export default async function FindPage({ searchParams }: { searchParams: SearchP
   return (
     <>
       <Card>
-        <CardContent className="pt-6">
+        <CardContent>
           <form
             method="get"
             className="flex flex-wrap items-end gap-3"
@@ -96,7 +96,7 @@ export default async function FindPage({ searchParams }: { searchParams: SearchP
             {result.people.map((p) => (
               <li key={p.id}>
                 <Card>
-                  <CardContent className="flex flex-col gap-2 pt-6">
+                  <CardContent className="flex flex-col gap-2">
                     <Link
                       href={`/benevoles/${p.ref}`}
                       className="text-body font-semibold text-ink underline-offset-4 hover:underline"

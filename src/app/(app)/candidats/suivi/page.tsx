@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
@@ -57,9 +56,8 @@ function FollowUpList({ rows }: { rows: BoardFollowUp[] }) {
 
 /**
  * Follow-up of the volunteers (step 11, DIAMANT and TOPAZE): points overdue,
- * this week, this month; mentorships in progress; B3 to check (TOPAZE). A
- * section of /candidats: same people in charge, no new entry in the main
- * navigation (docs/suivi.md).
+ * this week, this month; mentorships in progress; B3 to check (TOPAZE). A tab
+ * of « Bénévoles »; the address stays under /candidats (docs/suivi.md).
  */
 export default async function FollowUpPage({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("followUp.manage");
@@ -75,31 +73,23 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
   const todayIso = day.toISOString().slice(0, 10);
   return (
     <>
-      <PageHeader title="Suivi des bénévoles" subtitle="Points de suivi, parrainages et B3." />
-      <div className="mb-6 flex flex-wrap items-center gap-4">
+      <PageHeader title="Bénévoles" subtitle="Points de suivi, parrainages et B3." />
+      <nav aria-label="Filtre des points" className="mb-6 flex flex-wrap gap-2">
         <Link
-          href="/candidats"
-          className="inline-flex min-h-11 items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
+          href="/candidats/suivi"
+          aria-current={owner !== "moi" ? "page" : undefined}
+          className={filterClasses(owner !== "moi")}
         >
-          <ArrowLeft aria-hidden="true" className="size-4" /> Candidats
+          <SteadyLabel>Tous les responsables</SteadyLabel>
         </Link>
-        <nav aria-label="Filtre des points" className="flex flex-wrap gap-2">
-          <Link
-            href="/candidats/suivi"
-            aria-current={owner !== "moi" ? "page" : undefined}
-            className={filterClasses(owner !== "moi")}
-          >
-            <SteadyLabel>Tous les responsables</SteadyLabel>
-          </Link>
-          <Link
-            href="/candidats/suivi?responsable=moi"
-            aria-current={owner === "moi" ? "page" : undefined}
-            className={filterClasses(owner === "moi")}
-          >
-            <SteadyLabel>Mes candidats</SteadyLabel>
-          </Link>
-        </nav>
-      </div>
+        <Link
+          href="/candidats/suivi?responsable=moi"
+          aria-current={owner === "moi" ? "page" : undefined}
+          className={filterClasses(owner === "moi")}
+        >
+          <SteadyLabel>Mes candidats</SteadyLabel>
+        </Link>
+      </nav>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-testid="follow-up-board">
         {BUCKETS.map((b) => (
           <Card key={b.key}>

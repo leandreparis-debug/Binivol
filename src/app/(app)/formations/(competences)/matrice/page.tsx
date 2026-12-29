@@ -85,7 +85,7 @@ export default async function MatrixPage({ searchParams }: { searchParams: Searc
           return (
             <li key={r.id}>
               <Card>
-                <CardContent className="flex flex-col gap-2 pt-6">
+                <CardContent className="flex flex-col gap-2">
                   <Link
                     href={`/benevoles/${r.ref}?onglet=formations`}
                     className="inline-flex min-h-11 items-center text-body font-semibold text-ink underline-offset-4 focus-ring hover:underline"

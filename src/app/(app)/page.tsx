@@ -1,8 +1,11 @@
-import { BellOff } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { EmptyState } from "@/components/ui/EmptyState";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Bell, BellOff, ListChecks, TriangleAlert } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { StatCard } from "@/components/ui/StatCard";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDayWithWeekday } from "@/lib/dates";
 import { alertKey } from "@/lib/status";
@@ -10,63 +13,111 @@ import { ALERT_PRIORITIES, ALERT_PRIORITY_LABELS } from "@/server/alerts/rules";
 import { requireActor } from "@/server/auth/actor";
 import { getDb } from "@/server/db";
 import { alertsFor, canSeeAlerts } from "@/server/services/alerts";
-import { dashboardFor } from "@/server/services/dashboard";
-import { listNotifications } from "@/server/services/notifications";
-import { ARRIVAL_PERIODS, type ArrivalPeriod } from "@/server/dashboard/aggregates";
-import { canSome } from "@/server/policy/can";
-import { dlusDashboard } from "@/server/services/dlusDashboard";
-import { DashboardBlocks } from "./DashboardBlocks";
-import { DlusDashboard } from "./DlusDashboard";
+import { countUnreadNotifications, listNotifications } from "@/server/services/notifications";
+import { urgentTodos } from "@/server/services/todos";
 import { MyTodosCard } from "./MyTodosCard";
+
+export const metadata: Metadata = { title: "Aujourd'hui" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+/**
+ * Aujourd'hui, « En bref »: how many tasks, reminders and alerts wait for the
+ * actor, then the first ones of each. The figures of the unit are on /chiffres:
+ * a former address with their period (`?periode=`) leads there.
+ */
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requireActor();
-  const firstName = actor.name.trim().split(/\s+/)[0] ?? actor.name;
+  const [period] = [(await searchParams).periode].flat();
+  if (period !== undefined) redirect(`/chiffres?periode=${encodeURIComponent(period)}`);
+
   const db = getDb();
-  const rawPeriod = (await searchParams).periode;
-  const period: ArrivalPeriod = (ARRIVAL_PERIODS as readonly string[]).includes(String(rawPeriod))
-    ? (rawPeriod as ArrivalPeriod)
-    : "12mois";
-  const showDlus = canSome(actor, "dashboard.dlus.read");
-  const [blocks, notifications, alerts, dlus] = await Promise.all([
-    dashboardFor(db, actor),
+  const [todos, notifications, unread, alerts] = await Promise.all([
+    urgentTodos(db, actor, { limit: 5 }),
     listNotifications(db, actor.userId, 5),
-    canSeeAlerts(actor) ? alertsFor(db, actor) : Promise.resolve(null),
-    showDlus ? dlusDashboard(db, actor, { period }) : Promise.resolve(null),
+    countUnreadNotifications(db, actor.userId),
+    canSeeAlerts(actor) ? alertsFor(db, actor) : null,
   ]);
-  const alertCounts = alerts
-    ? Object.fromEntries(
-        ALERT_PRIORITIES.map((p) => [p, alerts.filter((a) => a.priority === p).length]),
-      )
-    : null;
+  const figures = [
+    {
+      href: "/a-faire",
+      label: "Tâches",
+      value: todos.count,
+      footer: "en retard ou du jour",
+      icon: <ListChecks />,
+      iconTone: "yellow",
+    },
+    ...(alerts
+      ? ([
+          {
+            href: "/alertes",
+            label: "Alertes",
+            value: alerts.length,
+            footer: "dans ton périmètre",
+            icon: <TriangleAlert />,
+            iconTone: "salmon",
+          },
+        ] as const)
+      : []),
+    {
+      href: "/rappels",
+      label: "Rappels",
+      value: unread,
+      footer: unread > 1 ? "non lus" : "non lu",
+      icon: <Bell />,
+      iconTone: "lilac",
+    },
+  ] as const;
   return (
     <>
-      <PageHeader
-        title={`Bonjour ${firstName}`}
-        overline={formatDayWithWeekday(new Date())}
-        subtitle="Voici l'état de l'unité locale aujourd'hui."
-      />
-
-      {dlus && <DlusDashboard data={dlus} />}
-      {blocks.length > 0 && (
-        <div className={dlus ? "mt-8" : undefined}>
-          {/* One highlighted figure per screen: the DLUS one when it is shown. */}
-          <DashboardBlocks blocks={blocks} highlightFirst={!dlus} />
+      <PageHeader title="Aujourd'hui" overline={formatDayWithWeekday(new Date())} />
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <ul className="grid grid-cols-2 gap-3 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
+            {figures.map(({ href, ...figure }, i) => (
+              <li key={href} className="max-sm:last:odd:col-span-2">
+                <Link href={href} className="block h-full hover-lift rounded-card focus-ring">
+                  <StatCard
+                    className="h-full"
+                    variant={i === 0 ? "highlight" : "default"}
+                    {...figure}
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <MyTodosCard items={todos.items} />
+          {alerts && (
+            <Card>
+              <CardHeader>
+                <CardTitle as="h2">Alertes de ton périmètre</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="flex flex-col divide-y divide-line">
+                  {ALERT_PRIORITIES.map((p) => (
+                    <li key={p} className="flex items-center justify-between gap-2 py-2">
+                      <Link
+                        href={`/alertes?priorite=${p}`}
+                        className="inline-flex min-h-11 items-center text-body text-ink underline-offset-4 focus-ring hover:underline"
+                      >
+                        Priorité {ALERT_PRIORITY_LABELS[p].toLowerCase()}
+                      </Link>
+                      <span className="flex items-center gap-3">
+                        <span className="text-body font-semibold text-ink tabular-nums">
+                          {alerts.filter((a) => a.priority === p).length}
+                        </span>
+                        <StatusDot status={alertKey(p)} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
         </div>
-      )}
-
-      <section aria-labelledby="mes-taches" className="mt-8">
-        <MyTodosCard actor={actor} />
-      </section>
-
-      <section aria-labelledby="rappels" className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle as="h2" id="rappels">
-              Derniers rappels
-            </CardTitle>
+            <CardTitle as="h2">Derniers rappels</CardTitle>
           </CardHeader>
           <CardContent>
             {notifications.length === 0 ? (
@@ -76,12 +127,9 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
                 description="Les rappels d'échéances et de points de suivi arrivent chaque matin."
               />
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col divide-y divide-line">
                 {notifications.map((n) => (
-                  <li
-                    key={n.id}
-                    className="flex items-center justify-between gap-3 rounded-inner bg-veil/60 px-4 py-1"
-                  >
+                  <li key={n.id} className="flex items-center justify-between gap-3 py-2">
                     <Link
                       href={n.href ?? "/rappels"}
                       className="inline-flex min-h-11 items-center text-body text-ink underline-offset-4 focus-ring hover:underline"
@@ -95,34 +143,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             )}
           </CardContent>
         </Card>
-        {alertCounts && (
-          <Card>
-            <CardHeader>
-              <CardTitle as="h2">Alertes de ton périmètre</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <ul className="flex flex-col divide-y divide-line">
-                {ALERT_PRIORITIES.map((p) => (
-                  <li key={p} className="flex items-center justify-between gap-2 py-3">
-                    <Link
-                      href={`/alertes?priorite=${p}`}
-                      className="inline-flex min-h-11 items-center text-body text-ink underline-offset-4 focus-ring hover:underline"
-                    >
-                      Priorité {ALERT_PRIORITY_LABELS[p].toLowerCase()}
-                    </Link>
-                    <span className="flex items-center gap-3">
-                      <span className="text-body font-semibold text-ink tabular-nums">
-                        {alertCounts[p]}
-                      </span>
-                      <StatusDot status={alertKey(p)} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        )}
-      </section>
+      </div>
     </>
   );
 }

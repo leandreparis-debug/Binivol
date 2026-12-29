@@ -4,7 +4,8 @@ import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { referenceOptions } from "@/server/services/trainings";
-import { ReferenceEditor } from "../TeamTools";
+import { FormationsHeader } from "../FormationsHeader";
+import { ReferenceEditor } from "../../TeamTools";
 
 export const metadata: Metadata = { title: "Référentiel des formations" };
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export default async function ReferencePage() {
       .join(" · ") || "sans échéance";
   return (
     <>
+      <FormationsHeader />
       {(["TRAINING", "FUNCTION"] as const).map((kind) => (
         <Card key={kind}>
           <CardHeader>
