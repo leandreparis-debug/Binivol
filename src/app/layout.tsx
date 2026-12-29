@@ -26,7 +26,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: {
     default: appName,
-    template: `%s · ${appName}`,
+    template: `%s, ${appName}`,
   },
   description:
     "Gestion des bénévoles de l'unité locale de Versailles de la Croix-Rouge française. Outil interne.",

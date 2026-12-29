@@ -22,7 +22,7 @@ export function TopBar({ user, unreadNotifications, allowedHrefs }: ShellProps) 
         <Link
           href="/"
           className="inline-flex h-11 shrink-0 items-center rounded-control focus-ring sm:hidden"
-          aria-label="Binivol, accueil"
+          aria-label="Binivole, accueil"
         >
           <Logo size={22} decorative />
         </Link>

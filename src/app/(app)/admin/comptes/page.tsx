@@ -15,7 +15,7 @@ export default async function AccountsPage() {
     <>
       <PageHeader
         title="Comptes"
-        subtitle="Les responsables qui peuvent se connecter à Binivol, et leurs profils."
+        subtitle="Les responsables qui peuvent se connecter à Binivole, et leurs profils."
       />
       <AccountsManager
         currentUserId={actor.userId}

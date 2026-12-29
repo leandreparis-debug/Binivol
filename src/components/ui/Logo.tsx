@@ -2,7 +2,7 @@ import { cn } from "@/lib/cn";
 import { markShape, wordmarkShape } from "@/components/brand/logoGeometry";
 
 export interface LogoProps extends Omit<React.SVGProps<SVGSVGElement>, "children"> {
-  /** `full`: the wordmark « binivol » and its blue square; `mark`: the square icon. */
+  /** `full`: the wordmark « binivole » and its red square; `mark`: the square icon. */
   variant?: "full" | "mark";
   /** `ink` (default) or `white`, for the wordmark on an ink background. */
   tone?: "ink" | "white";
@@ -13,7 +13,7 @@ export interface LogoProps extends Omit<React.SVGProps<SVGSVGElement>, "children
 }
 
 /**
- * The Binivol logo (piste A « Point », ADR-065), inline SVG from the glyph
+ * The Binivole logo (piste A « Point », ADR-065), inline SVG from the glyph
  * paths of Inter Tight 700: it never depends on a font being loaded. Never a
  * red cross.
  *
@@ -40,7 +40,7 @@ export function Logo({
       className={cn("shrink-0", className)}
       {...(decorative
         ? { "aria-hidden": true, focusable: false }
-        : { role: "img", "aria-label": "Binivol" })}
+        : { role: "img", "aria-label": "Binivole" })}
       {...rest}
     >
       {shape.background && (

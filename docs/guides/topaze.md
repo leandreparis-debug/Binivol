@@ -7,7 +7,7 @@ les fiches à purger.
 
 ## Se connecter
 
-1. Ouvre Binivol et saisis ton identifiant et ton mot de passe.
+1. Ouvre Binivole et saisis ton identifiant et ton mot de passe.
 2. Seuls les comptes invités par TOPAZE entrent. Pour ajouter un responsable : menu du compte →
    **Gérer les comptes** → **Inviter**, puis transmets-lui le lien affiché (usage unique, 7 jours).
    Mot de passe oublié : **Lien de nouveau mot de passe** sur sa ligne (24 h).

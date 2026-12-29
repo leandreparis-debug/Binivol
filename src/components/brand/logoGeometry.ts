@@ -1,15 +1,15 @@
 import { LETTER_B, WORDMARK } from "./logoPaths";
 
 /**
- * Geometry of the logo « Point » (ADR-065): the wordmark « binivol » in
- * Inter Tight 700 followed by a solid blue square (side 0.22 × the text
- * size, on the baseline, 0.07 em away); the icon is an ink square (radius 8
- * on 48) with a white « b » and a small blue square at its bottom right.
+ * Geometry of the logo « Point » (ADR-065): the wordmark « binivole » in
+ * Inter Tight 700 followed by a solid red square (side 0.22 × the text
+ * size, on the baseline, 0.07 em away); the icon is a black square (radius 8
+ * on 48) with a white « b » and a small red square at its bottom right.
  * Shared by `Logo.tsx` (React) and `scripts/generate-icons.ts` (files).
  */
 
-export const LOGO_INK = "#0F0F0F";
-export const LOGO_BLUE = "#1F5BFF";
+export const LOGO_INK = "#000000";
+export const LOGO_RED = "#E30613";
 export const LOGO_WHITE = "#FFFFFF";
 
 export interface LogoShape {
@@ -38,11 +38,11 @@ export function wordmarkShape(tone: "ink" | "white" = "ink"): LogoShape {
     width,
     height,
     glyphs: { d: WORDMARK.d, fill: tone === "ink" ? LOGO_INK : LOGO_WHITE },
-    square: { x: squareX, y: -SQUARE, size: SQUARE, fill: LOGO_BLUE },
+    square: { x: squareX, y: -SQUARE, size: SQUARE, fill: LOGO_RED },
   };
 }
 
-/** The icon: 48 × 48 ink square, white « b », small blue square. */
+/** The icon: 48 × 48 ink square, white « b », small red square. */
 export function markShape(): LogoShape {
   const size = 48;
   const scale = 0.36;
@@ -64,7 +64,7 @@ export function markShape(): LogoShape {
       fill: LOGO_WHITE,
       transform: `translate(${fmt(tx)} ${fmt(baseline)}) scale(${String(scale)})`,
     },
-    square: { x: left + bWidth + gap, y: baseline - square, size: square, fill: LOGO_BLUE },
+    square: { x: left + bWidth + gap, y: baseline - square, size: square, fill: LOGO_RED },
   };
 }
 

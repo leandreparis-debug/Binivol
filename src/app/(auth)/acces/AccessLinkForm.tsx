@@ -121,7 +121,7 @@ export function AccessLinkForm() {
       <p className="text-body text-ink-2">
         Bonjour {state.name}.{" "}
         {invite
-          ? "Choisissez vos identifiants pour vous connecter à Binivol."
+          ? "Choisissez vos identifiants pour vous connecter à Binivole."
           : "Choisissez un nouveau mot de passe."}{" "}
         Ce lien ne sert qu'une fois ; il expire le{" "}
         <span className="font-mono text-mono">{formatDateTime(state.expiresAt)}</span>.

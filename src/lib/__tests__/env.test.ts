@@ -36,13 +36,20 @@ describe("parseEnv: storage", () => {
 describe("parseEnv", () => {
   it("applies defaults when variables are absent", () => {
     const env = parseEnv({});
-    expect(env.NEXT_PUBLIC_APP_NAME).toBe("Binivol");
+    expect(env.NEXT_PUBLIC_APP_NAME).toBe("Binivole");
     expect(env.APP_URL).toBeUndefined();
     expect(env.ENABLE_DESIGN_PAGE).toBe(false);
   });
 
   it("treats empty strings as absent", () => {
     expect(parseEnv({ APP_URL: "", NEXT_PUBLIC_APP_NAME: "  " }).APP_URL).toBeUndefined();
+  });
+
+  it("reads the former default name, still set on a server, as the new one", () => {
+    expect(parseEnv({ NEXT_PUBLIC_APP_NAME: "Binivol" }).NEXT_PUBLIC_APP_NAME).toBe("Binivole");
+    expect(parseEnv({ NEXT_PUBLIC_APP_NAME: "Binivol test" }).NEXT_PUBLIC_APP_NAME).toBe(
+      "Binivol test",
+    );
   });
 
   it("reads valid values", () => {

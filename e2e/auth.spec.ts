@@ -26,7 +26,7 @@ test.describe("Connexion", () => {
 
 for (const [reason, message] of [
   ["bad_credentials", "Identifiant ou mot de passe incorrect."],
-  ["unknown", "Ce compte n'a pas encore accès à Binivol. Demandez-le au DLUS."],
+  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demandez-le au DLUS."],
   ["inactive", "Ce compte est désactivé. Contactez le DLUS."],
   ["no_profile", "Ce compte est désactivé. Contactez le DLUS."],
 ] as const) {

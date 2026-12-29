@@ -145,7 +145,7 @@ export function B3Dialog({ personId, today }: { personId: string; today: string 
       </DialogTrigger>
       <DialogContent
         title="Vérification du B3"
-        description="Binivol ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
+        description="Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
       >
         <form
           noValidate

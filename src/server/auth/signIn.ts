@@ -65,7 +65,7 @@ export function accountDenial(user: KnownUser): "inactive" | "no_profile" | null
 /** French message of each refusal, shown on /connexion. */
 export const SIGN_IN_DENIAL_MESSAGES: Record<SignInDenial, string> = {
   domain: "Ce compte ne peut pas se connecter ici.",
-  unknown: "Ce compte n'a pas encore accès à Binivol. Demandez-le au DLUS.",
+  unknown: "Ce compte n'a pas encore accès à Binivole. Demandez-le au DLUS.",
   inactive: "Ce compte est désactivé. Contactez le DLUS.",
   no_profile: "Ce compte est désactivé. Contactez le DLUS.",
   bad_credentials: "Identifiant ou mot de passe incorrect.",

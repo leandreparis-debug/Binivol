@@ -78,11 +78,11 @@ export function accessLinkMail(input: {
   const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
   const invite = input.purpose === "INVITE";
   const subject = invite
-    ? `${input.ulName} : votre accès à Binivol`
-    : `${input.ulName} : nouveau mot de passe Binivol`;
+    ? `${input.ulName} : votre accès à Binivole`
+    : `${input.ulName} : nouveau mot de passe Binivole`;
   const intro = invite
-    ? "Un accès à Binivol vous a été ouvert. Pour choisir votre identifiant et votre mot de passe, ouvrez ce lien personnel :"
-    : "Pour choisir un nouveau mot de passe Binivol, ouvrez ce lien personnel :";
+    ? "Un accès à Binivole vous a été ouvert. Pour choisir votre identifiant et votre mot de passe, ouvrez ce lien personnel :"
+    : "Pour choisir un nouveau mot de passe Binivole, ouvrez ce lien personnel :";
   const text = [
     `Bonjour ${input.name},`,
     "",

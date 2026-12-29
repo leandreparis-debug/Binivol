@@ -1,5 +1,5 @@
 /**
- * Generates the icons of the logo « Point » (ADR-065) from the shared
+ * Generates the icons of the logo « binivole. » (ADR-065, red dot) from the shared
  * geometry: `src/app/icon.svg` (favicon), `src/app/apple-icon.png` (180),
  * `public/icons/icon-192.png` and `icon-512.png` (web manifest) and
  * `public/brand/binivol-email.png` (wordmark for HTML e-mails, 2× for

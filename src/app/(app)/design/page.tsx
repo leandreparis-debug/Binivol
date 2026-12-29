@@ -37,7 +37,7 @@ export default function DesignPage() {
     <>
       <PageHeader
         title="Design system"
-        subtitle="Tokens, typographie et composants de Binivol. Tout ce qui est affiché ici est fictif."
+        subtitle="Tokens, typographie et composants de Binivole. Tout ce qui est affiché ici est fictif."
         actions={<FakeDataBanner />}
       />
 

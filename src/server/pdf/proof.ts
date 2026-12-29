@@ -45,7 +45,7 @@ const METHOD: Record<SignatureMethod, string> = {
   OTP_EMAIL: "Code à 6 chiffres reçu par e-mail",
   DOSSIER_LINK: "Lien personnel du dossier (sans code)",
   IN_PERSON: "Identité vérifiée en présence d'un responsable",
-  SESSION: "Session du responsable (compte Binivol)",
+  SESSION: "Session du responsable (compte Binivole)",
 };
 
 const parisDateTime = (d: Date) =>
@@ -147,7 +147,7 @@ export async function renderProof(input: ProofInput): Promise<Uint8Array> {
     w.y -= 4;
   }
   w.y -= 6;
-  w.line(`Preuve produite par Binivol le ${parisDateTime(input.producedAt)}.`, 8, { color: 0.35 });
+  w.line(`Preuve produite par Binivole le ${parisDateTime(input.producedAt)}.`, 8, { color: 0.35 });
   w.line(
     "L'adresse IP n'est pas conservée : seule son empreinte (HMAC-SHA256) l'est. Les fichiers signés sont aplatis (aucun champ modifiable) ; toute modification change leur empreinte.",
     8,
@@ -155,8 +155,8 @@ export async function renderProof(input: ProofInput): Promise<Uint8Array> {
   );
 
   doc.setTitle("Preuve de signature");
-  doc.setProducer("Binivol");
-  doc.setCreator("Binivol");
+  doc.setProducer("Binivole");
+  doc.setCreator("Binivole");
   doc.setCreationDate(input.producedAt);
   doc.setModificationDate(input.producedAt);
   return doc.save({ useObjectStreams: false });

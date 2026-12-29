@@ -31,7 +31,7 @@ export function SideNav({
     <aside className="fixed top-5 bottom-5 left-5 z-40 hidden w-20 flex-col gap-6 overflow-y-auto rounded-panel bg-surface py-5 sm:flex lg:w-60 lg:px-3">
       <Link
         href="/"
-        aria-label="Binivol, accueil"
+        aria-label="Binivole, accueil"
         className="flex h-12 shrink-0 items-center justify-center rounded-inner focus-ring lg:justify-start lg:px-3"
       >
         <Logo variant="mark" size={40} decorative className="lg:hidden" />

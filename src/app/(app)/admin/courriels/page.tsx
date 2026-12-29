@@ -43,7 +43,7 @@ export default async function OutboundMailsPage() {
     <>
       <PageHeader
         title="Courriels"
-        subtitle="Les e-mails que Binivol aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."
+        subtitle="Les e-mails que Binivole aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."
         actions={env.AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       {env.MAIL_DRIVER !== "log" ? (

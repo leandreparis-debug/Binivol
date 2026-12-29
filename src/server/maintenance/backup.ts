@@ -32,7 +32,7 @@ export function encryptBackup(plain: Buffer, key: Buffer): Buffer {
 
 export function decryptBackup(file: Buffer, key: Buffer): Buffer {
   if (!file.subarray(0, MAGIC.length).equals(MAGIC)) {
-    throw new Error("Ce fichier n'est pas une sauvegarde Binivol.");
+    throw new Error("Ce fichier n'est pas une sauvegarde Binivole.");
   }
   const iv = file.subarray(6, 18);
   const tag = file.subarray(18, 34);

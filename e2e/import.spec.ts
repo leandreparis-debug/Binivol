@@ -70,7 +70,7 @@ test.describe("Import du classeur (TOPAZE)", () => {
       .click();
     const file = await (await download).path();
     const csv = readFileSync(file, "utf8");
-    expect(csv).toContain("Rapport d'import Binivol");
+    expect(csv).toContain("Rapport d'import Binivole");
     expect(csv).toContain("Bénévoles;20;0;0;0;2;4");
     expect(csv).toContain("NIVOL invalide");
 
