@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { FollowUpKind, Profile } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { withAudit } from "../audit";
-import type { Db, DbOrTx } from "../db";
+import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { authorize, canSome } from "../policy/can";
 import { topicFunctionSql } from "../policy/concern";
@@ -28,6 +28,71 @@ const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name 
 
 export const SUMMARY_MAX = 2000;
 
+/** One writer at a time on the points of a person: taken first in the transaction. */
+const lockFollowUps = (tx: Tx, personId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`followup:${personId}`}))`;
+
+/**
+ * Plans the next point of a person: moves the open one (its kind stays; the
+ * earliest when old data holds several), otherwise creates one. `seenDate` is
+ * the date of the open point on the screen, null when it showed none: a point
+ * changed meanwhile is refused, never overwritten.
+ */
+export async function planFollowUp(
+  db: Db,
+  actor: Actor,
+  input: { personId: string; date: Date; seenDate: Date | null },
+  today: Date = toParisDay(),
+): Promise<{ id: string; moved: boolean }> {
+  const { personId, date, seenDate } = input;
+  const facts = (await loadPersonFactsMany(db, [personId], today)).get(personId);
+  if (!facts) throw new DomainError("INVALID_DATA", "Personne introuvable.");
+  authorize(actor, "followUp.manage", { person: facts });
+  if (date.getTime() < today.getTime()) {
+    throw new DomainError("INVALID_DATA", "Choisis une date à partir d'aujourd'hui.");
+  }
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockFollowUps(tx, personId);
+    const person = await tx.person.findUniqueOrThrow({
+      where: { id: personId },
+      select: { status: true, archivedAt: true },
+    });
+    if (person.archivedAt || (person.status !== "ACTIVE" && person.status !== "PAUSED")) {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Un suivi se planifie pour une personne active ou en pause.",
+      );
+    }
+    const open = await tx.followUp.findFirst({
+      where: { personId, doneAt: null, cancelledAt: null },
+      orderBy: [{ scheduledAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    });
+    if ((open?.scheduledAt?.getTime() ?? null) !== (seenDate?.getTime() ?? null)) {
+      throw new DomainError("INVALID_DATA", "Le point a changé. Recharge la page.");
+    }
+    if (open) {
+      const after = await tx.followUp.update({
+        where: { id: open.id },
+        data: { scheduledAt: date, updatedById: actor.userId },
+      });
+      audit.updated("FollowUp", open.id, open, after);
+      return { id: open.id, moved: true };
+    }
+    const kind: FollowUpKind = "OTHER";
+    const created = await tx.followUp.create({
+      data: {
+        personId,
+        kind,
+        scheduledAt: date,
+        createdById: actor.userId,
+        updatedById: actor.userId,
+      },
+    });
+    audit.created("FollowUp", created.id, created);
+    return { id: created.id, moved: false };
+  });
+}
+
 /**
  * Completes a planned point: date, conducted by, short report, next date
  * (by default the next entry anniversary). The next point is planned as an
@@ -45,16 +110,18 @@ export async function completeFollowUp(
   },
   today: Date = toParisDay(),
 ): Promise<{ nextFollowUpId: string | null }> {
-  const row = await db.followUp.findUniqueOrThrow({ where: { id: input.followUpId } });
-  const facts = (await loadPersonFactsMany(db, [row.personId], today)).get(row.personId);
+  const { personId } = await db.followUp.findUniqueOrThrow({
+    where: { id: input.followUpId },
+    select: { personId: true },
+  });
+  const facts = (await loadPersonFactsMany(db, [personId], today)).get(personId);
   if (!facts) throw new DomainError("INVALID_DATA", "Personne introuvable.");
   authorize(actor, "followUp.manage", { person: facts });
-  if (row.cancelledAt) throw new DomainError("INVALID_DATA", "Ce point de suivi est annulé.");
   if ((input.summary ?? "").length > SUMMARY_MAX) {
     throw new DomainError("INVALID_DATA", "Le compte rendu fait 2 000 caractères au plus.");
   }
   const person = await db.person.findUniqueOrThrow({
-    where: { id: row.personId },
+    where: { id: personId },
     select: { entryDate: true },
   });
   const next = input.nextDate ?? nextAnniversary(person.entryDate, input.doneAt);
@@ -62,6 +129,9 @@ export async function completeFollowUp(
     throw new DomainError("INVALID_DATA", "La prochaine date est avant le point.");
   }
   return withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockFollowUps(tx, personId);
+    const row = await tx.followUp.findUniqueOrThrow({ where: { id: input.followUpId } });
+    if (row.cancelledAt) throw new DomainError("INVALID_DATA", "Ce point de suivi est annulé.");
     const { count } = await tx.followUp.updateMany({
       where: { id: row.id, doneAt: null },
       data: {
@@ -76,13 +146,13 @@ export async function completeFollowUp(
     const after = await tx.followUp.findUniqueOrThrow({ where: { id: row.id } });
     audit.updated("FollowUp", row.id, row, after);
     const planned = await tx.followUp.count({
-      where: { personId: row.personId, doneAt: null, cancelledAt: null, id: { not: row.id } },
+      where: { personId, doneAt: null, cancelledAt: null, id: { not: row.id } },
     });
     if (planned > 0) return { nextFollowUpId: null };
     const kind: FollowUpKind = "ANNUAL";
     const created = await tx.followUp.create({
       data: {
-        personId: row.personId,
+        personId,
         kind,
         scheduledAt: next,
         createdById: actor.userId,

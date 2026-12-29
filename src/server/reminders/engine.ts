@@ -1,5 +1,6 @@
 import type { Perimeter, Profile, ReminderTrigger } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
+import { personHref } from "@/lib/personTabs";
 import { loadActor } from "../auth/loadActor";
 import type { DbOrTx } from "../db";
 import { signedDossierPersonIds } from "../dossier/store";
@@ -83,7 +84,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
             personId: c.person.id,
             title: `${name(c.person)} : candidature sans action`,
             body: `Dernière action le ${formatDate(lastDay)}.`,
-            href: `/benevoles/${c.person.ref}?onglet=integration`,
+            href: personHref(c.person.ref, "arrivee"),
             dedupeKey: `${rule.key}:${c.id}:${iso(lastDay)}`,
             topic: "integration" as const,
           },
@@ -96,7 +97,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         personId: l.person.id,
         title: `${name(l.person)} : dossier non signé`,
         body: `Lien créé le ${formatDate(l.createdAt)}.`,
-        href: `/benevoles/${l.person.ref}?onglet=integration`,
+        href: personHref(l.person.ref, "arrivee"),
         dedupeKey: `${rule.key}:${l.id}`,
         topic: "integration" as const,
       }));
@@ -139,7 +140,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           personId: first.personId,
           title: `${name(first.person)} : ${first.reference.code} arrive à échéance`,
           body: `Échéance le ${formatDate(state.expiresAt)}.`,
-          href: `/benevoles/${first.person.ref}?onglet=formations`,
+          href: personHref(first.person.ref, "formations"),
           dedupeKey: `${rule.key}:${first.personId}:${first.referenceId}:${iso(state.expiresAt)}`,
           topic: "training" as const,
           referencePerimeters: first.reference.perimeters,
@@ -166,7 +167,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         personId: f.person.id,
         title: `${name(f.person)} : point de suivi à faire`,
         body: f.scheduledAt ? `Prévu le ${formatDate(f.scheduledAt)}.` : null,
-        href: `/benevoles/${f.person.ref}?onglet=suivi`,
+        href: personHref(f.person.ref, "suivi"),
         dedupeKey: `${rule.key}:${f.id}`,
         topic: "integration" as const,
       }));
@@ -204,7 +205,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
             personId: p.id,
             title: `${name(p)} : sans activité depuis 6 mois`,
             body: last ? `Dernière activité le ${formatDate(last)}.` : "Aucune activité connue.",
-            href: `/benevoles/${p.ref}`,
+            href: personHref(p.ref),
             dedupeKey: `${rule.key}:${p.id}:${last ? iso(last) : "none"}`,
             topic: "person" as const,
           },
@@ -236,7 +237,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           personId: p.id,
           title: `${name(p)} : B3 à vérifier cette année`,
           body: null,
-          href: `/benevoles/${p.ref}?onglet=suivi`,
+          href: personHref(p.ref, "suivi"),
           dedupeKey: `${rule.key}:${p.id}:${String(day.getUTCFullYear())}`,
           topic: "admin" as const,
         }));
@@ -250,7 +251,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         personId: p.id,
         title: `${name(p)} : reprise de pause`,
         body: p.pauseUntil ? `Reprise prévue le ${formatDate(p.pauseUntil)}.` : null,
-        href: `/benevoles/${p.ref}`,
+        href: personHref(p.ref),
         dedupeKey: `${rule.key}:${p.id}:${p.pauseUntil ? iso(p.pauseUntil) : ""}`,
         topic: "integration" as const,
       }));

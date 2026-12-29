@@ -67,6 +67,7 @@ import { ArchivedBanner } from "./ArchivedBanner";
 import { IntegrationPanel } from "./IntegrationPanel";
 import { ListEditor } from "./ListEditor";
 import { PersonActions } from "./PersonActions";
+import { presentTab } from "./presentTab";
 import { PersonTodos } from "./PersonTodos";
 import { DeclaredDiplomas } from "./DeclaredDiplomas";
 import { diplomaProposals } from "@/server/services/declaredDiplomas";
@@ -938,12 +939,13 @@ export default async function Page({
     alertCountsFor(getDb(), actor, [lookup.personId]),
   ]);
   const tabs = allowedTabs(header);
-  const requested = (await searchParams).onglet;
+  const { onglet, voir } = await searchParams;
+  const requested = presentTab(onglet, voir);
   // A candidate's page opens on « Intégration » when it is allowed.
   const fallback: TabKey =
     header.person.status === "CANDIDATE" && tabs.includes("integration") ? "integration" : "apercu";
   const active: TabKey =
-    typeof requested === "string" && (tabs as string[]).includes(requested)
+    requested !== undefined && (tabs as string[]).includes(requested)
       ? (requested as TabKey)
       : fallback;
   const links: TabLink[] = TABS.filter((t) => tabs.includes(t.key)).map((t) => ({
@@ -965,6 +967,12 @@ export default async function Page({
       )}
       {active === "integration" && <IntegrationTabView {...props} />}
       {active === "formations" && <TrainingsTab {...props} />}
+      {/* « #fonctions » : the server does not see it, so the functions follow the trainings. */}
+      {active === "formations" && tabs.includes("fonctions") && (
+        <section id="fonctions" aria-label="Fonctions" className="mt-6">
+          <AppointmentsTab {...props} />
+        </section>
+      )}
       {active === "fonctions" && <AppointmentsTab {...props} />}
       {active === "suivi" && <FollowUpTab {...props} />}
       {active === "documents" && <DocumentsTab {...props} />}
