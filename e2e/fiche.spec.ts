@@ -342,7 +342,7 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await expect(todo.getByRole("button", { name: "Vérifier le B3" })).toHaveCount(0);
 
     await todo.getByRole("button", { name: "Faire le point" }).click();
-    const point = page.getByRole("dialog", { name: "Compléter : Autre point" });
+    const point = page.getByRole("dialog", { name: "Compléter : Point de suivi" });
     await point.getByLabel("Compte rendu").fill("Point fictif : tout va bien.");
     await expectNoSeriousViolation(page);
     await point.getByRole("button", { name: "Enregistrer le point" }).click();
