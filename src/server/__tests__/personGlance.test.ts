@@ -27,6 +27,7 @@ const line = (code: string, patch: Partial<TrainingLine> = {}): TrainingLine => 
   deadline: "ok",
   place: null,
   cancelled: false,
+  dateCancelledAt: null,
   ...patch,
 });
 const waiting = (code: string, at: Date | null, patch: Partial<TrainingLine> = {}) =>
@@ -174,8 +175,88 @@ describe("handleItems", () => {
       { lines: [waiting("PSC", null)], needs: [need("PSC", { kind: "NO_DATE" })] },
       ["REGISTER PSC"],
     ],
+    [
+      "an old result to confirm does not hide an expired training",
+      {
+        lines: [
+          line("PSE", { date: day("2022-03-01"), expiresAt: day("2025-12-31") }),
+          waiting("PSE", day("2021-01-01"), { result: "TO_CONFIRM" }),
+        ],
+        needs: [need("PSE")],
+      },
+      ["REGISTER PSE"],
+    ],
+    [
+      "nor the alert of a person who is not in « À inscrire »",
+      {
+        lines: [waiting("PSE", day("2021-01-01"), { result: "TO_CONFIRM" })],
+        alerts: [alert("TRAINING_EXPIRED", "PSE")],
+      },
+      ["ALERT TRAINING_EXPIRED"],
+    ],
+    [
+      "an old or undated result to confirm says nothing next to a valid pass",
+      {
+        lines: [
+          line("PSE"),
+          waiting("PSE", day("2021-01-01"), { result: "TO_CONFIRM" }),
+          line("PSC", { date: null }),
+          waiting("PSC", null, { result: "TO_CONFIRM" }),
+        ],
+      },
+      [],
+    ],
+    [
+      "otherwise it comes last, after the trainings planned later",
+      {
+        lines: [waiting("PSE", day("2021-01-01"), { result: "TO_CONFIRM" }), waiting("PSC", LATER)],
+        alerts: [alert("B3_DUE")],
+      },
+      ["ALERT B3_DUE", "VALIDATE PSC", "VALIDATE PSE"],
+    ],
+    [
+      "a recent result to confirm is still first",
+      {
+        lines: [waiting("PSE", PAST, { result: "TO_CONFIRM" })],
+        alerts: [alert("NIVOL_INVALID")],
+      },
+      ["VALIDATE PSE", "ALERT NIVOL_INVALID"],
+    ],
+    [
+      "a registration on a cancelled date is to do again",
+      {
+        lines: [waiting("PSE", PAST, { dateCancelledAt: PAST })],
+        needs: [need("PSE", { kind: "DATE_CANCELLED", at: PAST })],
+      },
+      ["REGISTER PSE"],
+    ],
+    [
+      "a cancelled date that has passed waits for no result",
+      {
+        lines: [waiting("PSE", PAST, { dateCancelledAt: PAST })],
+        alerts: [alert("RESULT_PENDING", "PSE")],
+      },
+      [],
+    ],
   ])("%s", (_, input, expected) => {
     expect(told(input)).toEqual(expected);
+  });
+
+  it("only an old, coming or undated result to confirm is « À confirmer »", () => {
+    const lines = [
+      waiting("PSE", PAST, { result: "TO_CONFIRM" }),
+      waiting("PSC", null, { result: "TO_CONFIRM" }),
+      waiting("CRB", LATER),
+    ];
+    const items = handleItems(
+      { lines, needs: [], alerts: [], core: [], references: REFERENCES },
+      TODAY,
+    );
+    expect(items.map((i) => i.kind === "VALIDATE" && [i.line.code, i.toConfirm])).toEqual([
+      ["PSE", false],
+      ["CRB", false],
+      ["PSC", true],
+    ]);
   });
 
   it("the training of two days is past after its last day", () => {
@@ -234,6 +315,11 @@ describe("coreModules", () => {
     ],
     ["planned", [waiting("CRB", LATER)], { code: "CRB", state: "PLANNED", date: LATER }],
     ["expired", [line("CRB", { expiresAt: PAST })], { code: "CRB", state: "EXPIRED", date: PAST }],
+    [
+      "planned on a cancelled date",
+      [waiting("CRB", LATER, { dateCancelledAt: PAST })],
+      { code: "CRB", state: "MISSING", date: null },
+    ],
     [
       "expired, planned again",
       [line("CRB", { expiresAt: PAST }), waiting("CRB", LATER)],

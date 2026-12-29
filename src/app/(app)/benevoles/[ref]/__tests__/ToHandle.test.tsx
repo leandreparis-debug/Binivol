@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HandleItem } from "@/server/personGlance";
 import type { Actor } from "@/server/policy/types";
+import { completeFollowUpAction, recordB3Action } from "../followUpActions";
 import type { TrainingLine } from "@/server/services/personProfile";
 import { ToHandle } from "../ToHandle";
 
@@ -136,6 +137,38 @@ describe("« À traiter »", () => {
     expect(row("NIVOL manquant ou invalide")).toHaveTextContent(
       "À corriger dans « Toutes les actions », « Corriger le NIVOL ».",
     );
+  });
+
+  it("a result that no date explains is to confirm", async () => {
+    await show([
+      { kind: "VALIDATE", line: line("PSE", "2021-01-01"), toConfirm: true },
+      { kind: "VALIDATE", line: line("OPR", null), toConfirm: true },
+    ]);
+    expect(row("PSE")).toHaveTextContent("À confirmer, date du 01/01/2021");
+    expect(row("PSE")).not.toHaveTextContent("Prévue");
+    expect(row("OPR")).toHaveTextContent("À confirmer, date inconnue");
+  });
+
+  it.each([
+    ["FOLLOW_UP_OVERDUE", "Faire le point", "Enregistrer le point", completeFollowUpAction],
+    ["B3_DUE", "Vérifier le B3", "Enregistrer", recordB3Action],
+  ])("%s: once saved, the focus stays on « À traiter »", async (code, button, save, action) => {
+    vi.mocked<(input: unknown) => Promise<unknown>>(action).mockResolvedValue({
+      ok: true,
+      data: null,
+    });
+    await show([alert(code, "Alerte")]);
+    await userEvent.click(screen.getByRole("button", { name: button }));
+    await userEvent.click(screen.getByRole("button", { name: save }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "À traiter" })).toHaveFocus();
+  });
+
+  it("closed without saving, the focus goes back to the button", async () => {
+    await show([alert("B3_DUE", "Alerte")]);
+    await userEvent.click(screen.getByRole("button", { name: "Vérifier le B3" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Vérifier le B3" })).toHaveFocus();
   });
 
   it("without the rights: the lines, without their buttons", async () => {

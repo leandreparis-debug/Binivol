@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { formatDate } from "@/lib/dates";
+import { useFocusAfter } from "../../formations/formTools";
 import { useDialogState, type DialogControl } from "./dialogControl";
 import { completeFollowUpAction, planFollowUpAction, recordB3Action } from "./followUpActions";
 
@@ -41,6 +42,7 @@ export function CompleteFollowUpDialog({
   short?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
   return (
     <Dialog
@@ -52,7 +54,9 @@ export function CompleteFollowUpDialog({
     >
       <DialogTrigger asChild>
         {short ? (
-          <Button size="sm">Faire le point</Button>
+          <Button ref={trigger} size="sm">
+            Faire le point
+          </Button>
         ) : (
           <Button
             variant="outline"
@@ -63,7 +67,7 @@ export function CompleteFollowUpDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent title={`Compléter : ${label}`}>
+      <DialogContent title={`Compléter : ${label}`} onCloseAutoFocus={onCloseAutoFocus}>
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -80,6 +84,7 @@ export function CompleteFollowUpDialog({
                 }),
               {
                 onSuccess: () => {
+                  markSaved();
                   setOpen(false);
                 },
               },
@@ -229,6 +234,7 @@ export function B3Dialog({
   control?: DialogControl;
 }) {
   const [open, setOpen] = useDialogState(control);
+  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
     <Dialog
@@ -241,7 +247,7 @@ export function B3Dialog({
       {!control && (
         <DialogTrigger asChild>
           {short ? (
-            <Button size="sm" aria-label="Vérifier le B3">
+            <Button ref={trigger} size="sm" aria-label="Vérifier le B3">
               Vérifier
             </Button>
           ) : (
@@ -256,7 +262,7 @@ export function B3Dialog({
         </DialogTrigger>
       )}
       <DialogContent
-        onCloseAutoFocus={control?.onCloseAutoFocus}
+        onCloseAutoFocus={control?.onCloseAutoFocus ?? onCloseAutoFocus}
         title="Vérification du B3"
         description="Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
       >
@@ -275,6 +281,7 @@ export function B3Dialog({
                 }),
               {
                 onSuccess: () => {
+                  markSaved();
                   setOpen(false);
                 },
               },

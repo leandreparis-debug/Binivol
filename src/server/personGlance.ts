@@ -3,7 +3,7 @@ import { isValidState, trainingState } from "./qualification";
 import type { TrainingLine } from "./services/personProfile";
 import type { ReferenceOption } from "./services/trainings";
 import { coreCodesFor } from "./trainees";
-import type { NeedReason, TrainingNeed } from "./trainingNeeds";
+import { awaitsConfirmation, type NeedReason, type TrainingNeed } from "./trainingNeeds";
 
 /**
  * « À traiter » and « Tronc commun » of a person page. Pure: the table of
@@ -11,7 +11,12 @@ import type { NeedReason, TrainingNeed } from "./trainingNeeds";
  */
 
 export type HandleItem =
-  | { kind: "VALIDATE"; line: TrainingLine }
+  | {
+      kind: "VALIDATE";
+      line: TrainingLine;
+      /** An imported or declared result that « Résultats à saisir » does not show. */
+      toConfirm?: boolean;
+    }
   /** No reason: a core module she never had. */
   | {
       kind: "REGISTER";
@@ -30,13 +35,15 @@ export interface CoreModule {
 }
 
 const time = (day: Date | null) => day?.getTime() ?? Number.POSITIVE_INFINITY;
+/** Waits for its day or its result; a cancelled date waits for neither. */
+const stands = (l: TrainingLine) => l.pending && l.dateCancelledAt === null;
 /** Waiting lines, the earliest day first. */
 const byDay = (a: TrainingLine, b: TrainingLine) => time(a.lastDay) - time(b.lastDay);
 
 /**
  * What to handle, in order: trainings whose day has passed without a result,
  * alerts of high priority, trainings to register, other alerts, trainings
- * planned later. One line per training: an alert about a training that has a
+ * planned later, results to confirm. One line per training: an alert about a training that has a
  * line is dropped, except the one about its reference, which no line tells.
  */
 export function handleItems(
@@ -50,7 +57,15 @@ export function handleItems(
   today: Date,
 ): HandleItem[] {
   const references = new Map(input.references.map((r) => [r.id, r]));
-  const waiting = input.lines.filter((l) => l.pending).sort(byDay);
+  // Too old, coming or undated: it replaces no need, as in « À inscrire ».
+  const isDoubtful = (l: TrainingLine) =>
+    l.result === "TO_CONFIRM" &&
+    !awaitsConfirmation(
+      { result: l.result, date: l.lastDay, cancelledAt: null, session: null },
+      today,
+    );
+  const standing = input.lines.filter(stands).sort(byDay);
+  const waiting = standing.filter((l) => !isDoubtful(l));
   const isPast = (l: TrainingLine) => time(l.lastDay) < today.getTime();
 
   /** Trainings with a line, by id. */
@@ -60,8 +75,10 @@ export function handleItems(
     told.add(referenceId);
     return first;
   };
-  const validate = (lines: TrainingLine[]): HandleItem[] =>
-    lines.filter((l) => claim(l.referenceId)).map((line) => ({ kind: "VALIDATE", line }));
+  const validate = (lines: TrainingLine[], toConfirm = false): HandleItem[] =>
+    lines
+      .filter((l) => claim(l.referenceId))
+      .map((line) => ({ kind: "VALIDATE", line, toConfirm }));
   const register = (reference: ReferenceOption, reasons: NeedReason[]): HandleItem => ({
     kind: "REGISTER",
     referenceId: reference.id,
@@ -75,8 +92,18 @@ export function handleItems(
     const reference = references.get(need.referenceId);
     return reference && claim(need.referenceId) ? [register(reference, need.reasons)] : [];
   });
-  // Before the core modules: a result to confirm without a date is not a missing module.
   const planned = validate(waiting.filter((l) => !isPast(l)));
+  const covered = (referenceId: string) =>
+    input.alerts.some((a) => a.code === "TRAINING_EXPIRED" && a.referenceId === referenceId) ||
+    holds(
+      input.lines.filter((l) => l.referenceId === referenceId),
+      today,
+    );
+  // Before the core modules: a result to confirm is not a missing module.
+  const toConfirm = validate(
+    standing.filter((l) => isDoubtful(l) && !covered(l.referenceId)),
+    true,
+  );
   const lacking = input.core
     .filter((m) => m.state !== "HELD")
     .map((m) => input.references.find((r) => r.code === m.code));
@@ -86,6 +113,8 @@ export function handleItems(
 
   const alerts = input.alerts.filter((a) => {
     if (a.code === "INACTIVE_REFERENCE") return true;
+    // Told by the line of its date, unless that date was cancelled.
+    if (a.code === "RESULT_PENDING") return false;
     if (a.code === "CORE_INCOMPLETE") return !lacking.every((r) => r && told.has(r.id));
     return a.referenceId === null || !told.has(a.referenceId);
   });
@@ -103,8 +132,21 @@ export function handleItems(
     ...toRegister,
     ...alertItems(alerts.filter((a) => a.priority !== "HIGH")),
     ...planned,
+    ...toConfirm,
   ];
 }
+
+/** State of one training, from its lines. */
+const stateOf = (lines: readonly TrainingLine[], today: Date, alertDays: number) =>
+  trainingState(
+    lines.filter((l) => !l.cancelled).map((l) => ({ ...l, cancelledAt: null })),
+    today,
+    alertDays,
+  );
+
+/** A valid pass; the alert delay only tells « expire bientôt », still valid. */
+const holds = (lines: readonly TrainingLine[], today: Date) =>
+  isValidState(stateOf(lines, today, 0).status);
 
 /** The core modules asked of her, plus those not asked (the GQS) that she holds. */
 export function coreModules(
@@ -117,14 +159,10 @@ export function coreModules(
   const asked = new Set(coreCodesFor(codes, trainee));
   return [...new Set(codes)].flatMap((code): CoreModule[] => {
     const own = lines.filter((l) => l.code === code && !l.cancelled);
-    const { status, obtainedAt, expiresAt } = trainingState(
-      own.map((l) => ({ ...l, cancelledAt: null })),
-      today,
-      alertDays,
-    );
+    const { status, obtainedAt, expiresAt } = stateOf(own, today, alertDays);
     if (isValidState(status)) return [{ code, state: "HELD", date: obtainedAt }];
     if (!asked.has(code)) return [];
-    const [planned] = own.filter((l) => l.pending && l.lastDay && l.lastDay >= today).sort(byDay);
+    const [planned] = own.filter((l) => stands(l) && l.lastDay && l.lastDay >= today).sort(byDay);
     if (planned) return [{ code, state: "PLANNED", date: planned.date ?? planned.lastDay }];
     if (own.some((l) => l.result === "PASSED"))
       return [{ code, state: "EXPIRED", date: expiresAt }];

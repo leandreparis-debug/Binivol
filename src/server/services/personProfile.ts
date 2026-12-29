@@ -279,6 +279,8 @@ export interface TrainingLine {
   deadline: DeadlineClass | null;
   place: string | null;
   cancelled: boolean;
+  /** Its date was cancelled: the line no longer waits for a day nor a result. */
+  dateCancelledAt: Date | null;
 }
 
 export interface PersonTrainings {
@@ -406,6 +408,7 @@ export async function personTrainings(
               : null,
           place: r.place,
           cancelled: r.cancelledAt !== null,
+          dateCancelledAt: r.session?.cancelledAt ?? null,
         };
       });
     return lines.length > 0 ? [{ category, lines }] : [];

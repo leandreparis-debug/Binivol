@@ -41,6 +41,10 @@ function plannedText({ lastDay }: TrainingLine, today: Date): string {
   return `Prévue le ${formatDate(lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
 }
 
+function toConfirmText({ lastDay }: TrainingLine): string {
+  return `À confirmer, ${lastDay ? `date du ${formatDate(lastDay)}` : "date inconnue"}`;
+}
+
 /** « À traiter »: one line per thing to do, each with the button that does it. */
 export async function ToHandle({
   actor,
@@ -60,7 +64,7 @@ export async function ToHandle({
       const { line } = item;
       return {
         title: line.code,
-        texts: [plannedText(line, day)],
+        texts: [item.toConfirm ? toConfirmText(line) : plannedText(line, day)],
         tool: can.train && (
           <ValidateTraining
             recordId={line.id}

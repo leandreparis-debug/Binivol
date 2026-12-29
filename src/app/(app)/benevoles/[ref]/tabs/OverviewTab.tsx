@@ -77,7 +77,7 @@ function FollowUpCard({
   const today = isoDay(day);
   if (!followUp) {
     return (
-      <Section title="Suivi">
+      <Section title="Suivi" tabIndex={-1} data-focus-after="" className="focus-ring">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>Aucun point prévu.</p>
           {plan && <PlanFollowUpDialog personId={personId} today={today} open={openPoint(null)} />}
@@ -87,7 +87,7 @@ function FollowUpCard({
   }
   const { id, kind, date } = followUp;
   return (
-    <Section title="Suivi">
+    <Section title="Suivi" tabIndex={-1} data-focus-after="" className="focus-ring">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="font-semibold">{date ? formatLongDate(date) : "Date non fixée"}</p>

@@ -33,6 +33,10 @@ it("tells which lines wait for « Valider », with the last day of their date", 
       sessionId: "s1",
       session: { startDate: day("2026-12-12"), endDate: day("2026-12-13") },
     }),
+    line("date-cancelled", {
+      sessionId: "s2",
+      session: { startDate: day("2027-01-12"), endDate: null, cancelledAt: day("2026-12-20") },
+    }),
     line("imported", { result: "TO_CONFIRM" }),
     line("undated", { date: null }),
     line("cancelled", { cancelledAt: day("2026-12-01") }),
@@ -57,11 +61,15 @@ it("tells which lines wait for « Valider », with the last day of their date", 
       .map((l) => [l.id, l.pending, l.lastDay?.toISOString().slice(0, 10)]),
   ).toEqual([
     ["two-days", true, "2026-12-13"],
+    ["date-cancelled", true, "2027-01-12"],
     ["imported", true, "2026-12-12"],
     ["undated", true, undefined],
     ["cancelled", false, "2026-12-12"],
     ["passed", false, "2026-12-12"],
     ["absent", false, "2026-12-12"],
+  ]);
+  expect(groups.flatMap((g) => g.lines).flatMap((l) => (l.dateCancelledAt ? [l.id] : []))).toEqual([
+    "date-cancelled",
   ]);
 });
 
