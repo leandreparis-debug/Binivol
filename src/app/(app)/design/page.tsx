@@ -427,6 +427,19 @@ export default function DesignPage() {
               ]}
             />
           </Row>
+          <Row label="MonthChart (un mois très bas)">
+            <MonthChart
+              className="w-full max-w-xl"
+              title="Heures par type et par mois (fictif)"
+              unit={["heure", "heures"]}
+              series={["Postes", "Réseaux", "Urgences", "Autres"]}
+              months={[
+                { label: "oct. 2026", values: [160, 96, 24, 20] },
+                { label: "nov. 2026", values: [8, 3, 0, 1] },
+                { label: "déc. 2026", values: [64, 36, 0, 0], current: true },
+              ]}
+            />
+          </Row>
           <Row label="MonthChart (une série)">
             <MonthChart
               className="w-full max-w-xl"
@@ -434,9 +447,18 @@ export default function DesignPage() {
               unit={["heure", "heures"]}
               series={["Heures"]}
               months={[
-                { label: "oct. 2026", values: [124.5] },
-                { label: "nov. 2026", values: [96] },
-                { label: "déc. 2026", values: [32], current: true },
+                { label: "janv. 2026", values: [1124.5] },
+                { label: "févr. 2026", values: [1096] },
+                { label: "mars 2026", values: [1310] },
+                { label: "avr. 2026", values: [1452] },
+                { label: "mai 2026", values: [1688] },
+                { label: "juin 2026", values: [1540.5] },
+                { label: "juil. 2026", values: [820] },
+                { label: "août 2026", values: [96] },
+                { label: "sept. 2026", values: [1204] },
+                { label: "oct. 2026", values: [1377] },
+                { label: "nov. 2026", values: [1019] },
+                { label: "déc. 2026", values: [432], current: true },
               ]}
             />
           </Row>

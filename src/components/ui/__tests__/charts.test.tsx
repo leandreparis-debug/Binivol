@@ -167,6 +167,56 @@ describe("MonthChart", () => {
     expect(rows()[1]?.[1]).toBe((1234.5).toLocaleString("fr-FR"));
   });
 
+  it("keeps a low bar high enough for its segments and gaps, below its total", () => {
+    const { container } = chart({
+      months: [
+        { label: "sept. 2026", values: [300, 0, 0, 0] },
+        { label: "oct. 2026", values: [8, 3, 0, 1] },
+        { label: "nov. 2026", values: [0, 0, 0, 0] },
+      ],
+    });
+    const heights = [...container.querySelectorAll<HTMLElement>("[data-month] > div")].map(
+      (bar) => bar.style.minHeight,
+    );
+    // 4 px per segment and 2 px per gap.
+    expect(heights).toEqual(["4px", "16px", "0px"]);
+  });
+
+  it("fills the bar even when the values add up to less than 1", () => {
+    const { container } = chart({ months: [{ label: "oct. 2026", values: [0.25, 0.25, 0, 0] }] });
+    const grow = [...container.querySelectorAll<HTMLElement>("[data-month] [data-pattern]")].map(
+      (mark) => Number(mark.style.flexGrow),
+    );
+    expect(grow).toEqual([50, 50]);
+  });
+
+  it("shortens the totals from 1 000 on a phone only, the table and the sentence stay exact", () => {
+    const { container } = chart({
+      series: ["Heures"],
+      unit: ["heure", "heures"],
+      months: [
+        { label: "sept. 2026", values: [1234.5] },
+        { label: "oct. 2026", values: [12345] },
+        { label: "nov. 2026", values: [999.7] },
+        { label: "déc. 2026", values: [320] },
+      ],
+    });
+    const totals = [...container.querySelectorAll("[data-month]")];
+    const shown = (hidden: string) =>
+      totals.map((t) => t.querySelector(`.${CSS.escape(hidden)}`)?.textContent);
+    expect(shown("sm:hidden")).toEqual(["1,2\u00a0k", "12\u00a0k", "1\u00a0k", undefined]);
+    expect(shown("max-sm:hidden")).toEqual([
+      ...[1235, 12345, 1000].map((n) => n.toLocaleString("fr-FR")),
+      undefined,
+    ]);
+    expect(totals[3]).toHaveTextContent(/^320$/);
+    const exact = (12345).toLocaleString("fr-FR");
+    expect(rows()[2]?.[1]).toBe(exact);
+    expect(container.querySelector("figcaption")?.textContent).toContain(
+      `oct. 2026, ${exact} heures`,
+    );
+  });
+
   it("names the months by their initial on a phone, the current one in bold", () => {
     chart();
     expect(screen.getByText("S")).toHaveClass("sm:hidden");
