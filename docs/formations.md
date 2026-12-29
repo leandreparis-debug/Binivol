@@ -62,14 +62,14 @@ nouveaux avertissements s'affichent au lieu d'enregistrer.
 Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la matrice (onglet
 « Compétences ») sont dans la rubrique **Bénévoles**. Chaque page vérifie son action :
 
-| Page         | Adresse                     | Qui                      | Contenu                                                                                        |
-| ------------ | --------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| Inscriptions | `/formations`               | `trainingSession.manage` | résultats à saisir, dates à venir, dates passées ou annulées ; « Ajouter une date »            |
-| Une date     | `/formations/sessions/<id>` | idem                     | inscrits, « Valider », résultats en lot, inscription, « Modifier », « Cette date est annulée » |
-| À inscrire   | `/formations/a-inscrire`    | idem                     | par formation, qui attend et pourquoi ; cocher, choisir une date, « Inscrire »                 |
-| Trouver      | `/formations/trouver`       | `training.read`          | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom                |
-| Compétences  | `/formations/matrice`       | `training.read`          | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)             |
-| Référentiel  | `/formations/referentiel`   | `reference.manage`       | ajout, libellé, catégorie, validité, 31/12, mineurs, prérequis, `managedBy`, actif             |
+| Page         | Adresse                     | Qui                      | Contenu                                                                                    |
+| ------------ | --------------------------- | ------------------------ | ------------------------------------------------------------------------------------------ |
+| Inscriptions | `/formations`               | `trainingSession.manage` | résultats à saisir, dates à venir, dates passées ou annulées ; « Ajouter une date »        |
+| Une date     | `/formations/sessions/<id>` | idem                     | inscrits, « Valider », résultats en lot, inscription, « Modifier », « Annuler cette date » |
+| À inscrire   | `/formations/a-inscrire`    | idem                     | par formation, qui attend et pourquoi ; cocher, choisir une date, « Inscrire »             |
+| Trouver      | `/formations/trouver`       | `training.read`          | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom            |
+| Compétences  | `/formations/matrice`       | `training.read`          | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)         |
+| Référentiel  | `/formations/referentiel`   | `reference.manage`       | ajout, libellé, catégorie, validité, 31/12, mineurs, prérequis, `managedBy`, actif         |
 
 `/formations/sessions` et `/formations/saisie` mènent à `/formations`, `/formations/attente` à
 `/formations/a-inscrire`. L'accès est vérifié avant de rediriger.

@@ -127,7 +127,7 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
   await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectNoSeriousViolation(page);
-  await page.getByRole("button", { name: "Cette date est annulée" }).click();
+  await page.getByRole("button", { name: "Annuler cette date" }).click();
   await dialog.getByLabel(/^Motif/).fill("Salle prise (fictif)");
   await dialog.getByRole("button", { name: "Annuler cette date" }).click();
   await expect(page.getByText("Date annulée : Salle prise (fictif)")).toBeVisible();

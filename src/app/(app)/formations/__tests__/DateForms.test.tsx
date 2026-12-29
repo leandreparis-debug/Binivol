@@ -331,7 +331,7 @@ it("a typed day that can no longer be saved is dropped on « Recharger », and s
   );
 });
 
-describe("« Cette date est annulée »", () => {
+describe("« Annuler cette date »", () => {
   const who = (...back: boolean[]) =>
     back.map((comesBack, i) => ({ name: `Personne ${i + 1}`, comesBack }));
   const show = async (people = who(true, true, true)) => {

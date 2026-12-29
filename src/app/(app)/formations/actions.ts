@@ -74,7 +74,7 @@ export const editTrainingDateAction = defineAction({
   },
 });
 
-/** « Cette date est annulée »: how many people go back to « À inscrire ». */
+/** « Annuler cette date »: how many people go back to « À inscrire ». */
 export const cancelTrainingDateAction = defineAction({
   action: "trainingSession.manage",
   input: cancelSchema,

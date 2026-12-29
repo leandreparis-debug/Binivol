@@ -341,7 +341,7 @@ export async function editTrainingDate(
 }
 
 /**
- * « Cette date est annulée »: the date and its registrations are cancelled at
+ * « Annuler cette date »: the date and its registrations are cancelled at
  * the same instant (`loadTrainingNeeds` recognises it), the requests reopen.
  * A date cancelled by the old version, with registrations still live, passes
  * again: only its lines and requests change.

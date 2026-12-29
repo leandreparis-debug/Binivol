@@ -448,7 +448,7 @@ function whereTheyGo(people: readonly Registered[]): string {
 }
 
 /**
- * « Cette date est annulée ». With `cancelled`: a date cancelled by the old
+ * « Annuler cette date ». With `cancelled`: a date cancelled by the old
  * version, whose registrations are still there; the same action treats them.
  */
 export function CancelDateDialog({
@@ -467,7 +467,7 @@ export function CancelDateDialog({
   const [open, setOpen] = useState(false);
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const title = !cancelled
-    ? "Cette date est annulée"
+    ? "Annuler cette date"
     : people.every((p) => p.comesBack)
       ? "Remettre les inscrits dans À inscrire"
       : "Retirer les inscrits de cette date";
@@ -482,7 +482,7 @@ export function CancelDateDialog({
         <CancelDateForm
           sessionId={sessionId}
           text={whereTheyGo(people)}
-          confirm={cancelled ? title : "Annuler cette date"}
+          confirm={title}
           knownReason={cancelled?.reason ?? null}
           onDone={() => {
             markSaved();

@@ -225,7 +225,7 @@ describe("the page of a date", () => {
     const { container } = await open();
     expect(screen.getByRole("button", { name: "Valider PSE, Anne Exemple" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Modifier la date" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cette date est annulée" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Annuler cette date" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Inscrire des personnes" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Saisir plusieurs résultats" })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\bplaces?\b|session|[·→]/i);
@@ -241,7 +241,7 @@ describe("the page of a date", () => {
     ["TO_CONFIRM", "Un résultat est à confirmer. Saisis-le avant d'annuler cette date."],
   ])("with a %s line, no cancel button, and says why", async (r, why) => {
     await open({ lines: [line("r1", "Anne", "REGISTERED"), line("r2", "Zoé", r)] });
-    expect(screen.queryByRole("button", { name: "Cette date est annulée" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Annuler cette date" })).toBeNull();
     expect(screen.getByText(why)).toBeInTheDocument();
   });
 
@@ -255,7 +255,7 @@ describe("the page of a date", () => {
     expect(
       screen.getByRole("button", { name: "Remettre les inscrits dans À inscrire" }),
     ).toBeInTheDocument();
-    for (const name of [/^Valider/, "Modifier la date", "Cette date est annulée"])
+    for (const name of [/^Valider/, "Modifier la date", "Annuler cette date"])
       expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Inscrire des personnes" })).toBeNull();
   });
@@ -273,7 +273,7 @@ describe("the page of a date", () => {
     expect(screen.getByRole("link", { name: "Anne Exemple" }).closest("li")).not.toHaveTextContent(
       "Fiche archivée",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Cette date est annulée" }));
+    await userEvent.click(screen.getByRole("button", { name: "Annuler cette date" }));
     expect(
       screen.getByText(
         "1 inscrit sur 2 revient dans À inscrire. Pas dans la liste ensuite : Zoé Exemple.",
