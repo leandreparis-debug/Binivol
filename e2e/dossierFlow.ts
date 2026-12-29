@@ -45,6 +45,26 @@ export async function createCandidate(
   return /\/benevoles\/(P-\d+)/.exec(page.url())?.[1] ?? "";
 }
 
+async function move(page: Page, button: string) {
+  await page.getByRole("button", { name: button }).click();
+  const dialog = page.getByRole("dialog", { name: button });
+  await dialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** From the first contact to the NIVOL. */
+export async function finishArrival(page: Page, ref: string, lastName: string) {
+  await page.goto(`/benevoles/${ref}?onglet=dossier&voir=arrivee`);
+  await move(page, "Passer à « Engagement confirmé »");
+  await move(page, "Passer à « Dossier »");
+  await move(page, "Passer à « Création Gaia »");
+  await page.getByRole("button", { name: "Finaliser l'intégration" }).click();
+  const finalize = page.getByRole("dialog", { name: "Finaliser l'intégration" });
+  await finalize.getByLabel("NIVOL").fill(`00097${lastName.slice(-6)}E`);
+  await finalize.getByRole("button", { name: "Finaliser" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /Intégration finalisée/ })).toBeVisible();
+}
+
 /** Creates a link from « Arrivée », returns it: shown once, and copied (no e-mail leaves here). */
 export async function createLink(page: Page): Promise<string> {
   await page.getByRole("button", { name: /Créer un (nouveau )?lien/ }).click();

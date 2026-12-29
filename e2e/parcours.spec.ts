@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { formatDate, toParisDay } from "../src/lib/dates";
 import { isoDay } from "../src/lib/todos";
-import { createCandidate, expectNoSeriousViolation, fictitious } from "./dossierFlow";
+import {
+  createCandidate,
+  expectNoSeriousViolation,
+  fictitious,
+  finishArrival,
+} from "./dossierFlow";
 import { expectNoHorizontalScroll, isMobileProject, loginAs, openAction } from "./helpers";
 
 /*
@@ -12,13 +17,6 @@ import { expectNoHorizontalScroll, isMobileProject, loginAs, openAction } from "
 /** Paris day, `offset` days from today. */
 const day = (offset: number) => new Date(toParisDay().getTime() + offset * 86_400_000);
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-
-async function move(page: Page, button: string) {
-  await page.getByRole("button", { name: button }).click();
-  const dialog = page.getByRole("dialog", { name: button });
-  await dialog.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(dialog).toBeHidden();
-}
 
 /** Fills the open window of a registration with another day, and sends it. */
 async function registerOn(page: Page, title: string, on: Date) {
@@ -45,19 +43,6 @@ async function setGear(page: Page, button: RegExp, save: "Enregistrer" | "Efface
   if (save === "Enregistrer") await gear.getByRole("radio", { name: "Faite" }).check();
   await gear.getByRole("button", { name: save }).click();
   await expect(gear).toBeHidden();
-}
-
-/** From the first contact to the NIVOL. */
-async function finishArrival(page: Page, ref: string, lastName: string) {
-  await page.goto(`/benevoles/${ref}?onglet=dossier&voir=arrivee`);
-  await move(page, "Passer à « Engagement confirmé »");
-  await move(page, "Passer à « Dossier »");
-  await move(page, "Passer à « Création Gaia »");
-  await page.getByRole("button", { name: "Finaliser l'intégration" }).click();
-  const finalize = page.getByRole("dialog", { name: "Finaliser l'intégration" });
-  await finalize.getByLabel("NIVOL").fill(`00097${lastName.slice(-6)}E`);
-  await finalize.getByRole("button", { name: "Finaliser" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /Intégration finalisée/ })).toBeVisible();
 }
 
 test("candidat, NIVOL, stagiaire, puis PSE", async ({ page, context }, info) => {

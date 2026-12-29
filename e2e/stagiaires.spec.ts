@@ -1,10 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { createCandidate, fictitious, finishArrival } from "./dossierFlow";
 import { expectNoHorizontalScroll, isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * Lot 6: the list of the trainees and the page of one of them, at 390 px and
- * on desktop. Each project writes on its own trainee of the seed.
+ * on desktop. What writes creates its own person.
  */
 
 const LIST = "/parcours/stagiaires";
@@ -58,11 +59,13 @@ test("le PSE attend les deux parcours, le poste attend le matériel", async ({ p
 });
 
 test("matériel, poste, tronc commun, puis journal d'un stagiaire", async ({ page }, info) => {
+  test.setTimeout(90_000);
   const mobile = isMobileProject(info);
-  await page.goto(LIST);
-  // The two trainees who have not discovered the gear.
-  const who = row(page, mobile ? /TCAS le .*GQS le / : /CRB, GQS, TCAU et TCAS à programmer/);
-  await who.getByRole("rowheader").getByRole("link").click();
+  // Its own person, not one of the seed: a second try starts from the beginning too.
+  const who = fictitious("Etapes");
+  const ref = await createCandidate(page, who);
+  await finishArrival(page, ref, who.lastName);
+  await page.goto(`${LIST}/${ref}`);
   const field = page.getByRole("region", { name: "Terrain" });
 
   await field.getByRole("button", { name: /^Fixer une date/ }).click();
