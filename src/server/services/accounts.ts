@@ -233,8 +233,9 @@ export async function setActive(
 }
 
 /**
- * `pnpm admin:grant`: creates the account if needed, sets exactly these
- * functions (none given: none left) and activates it. Same guards as the screen.
+ * `pnpm admin:grant`: creates the account if needed, activates it and sets
+ * exactly these functions. None given: an existing account keeps its own (it
+ * is the rescue command). Same guards as the screen.
  */
 export async function grantAccount(
   db: DbOrTx,
@@ -254,7 +255,8 @@ export async function grantAccount(
       created: true,
     };
   }
-  await setActive(db, actor, { userId: existing.id, active: true });
+  const account = await setActive(db, actor, { userId: existing.id, active: true });
+  if (input.profiles.length === 0) return { account, created: false };
   return {
     account: await setProfiles(db, actor, { userId: existing.id, profiles: input.profiles }),
     created: false,

@@ -45,7 +45,7 @@ import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 
 /**
- * Candidates and integration (profile DIAMANT, step 6). Every change of
+ * Candidates and integration (step 6). Every change of
  * stage is checked by the state machine (`../candidacy/machine.ts`), guarded
  * by the stage the screen showed (`expectedStage`, a concurrent change is
  * refused), and written with a `CandidacyEvent` and its audit entries in the

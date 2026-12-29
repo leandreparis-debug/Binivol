@@ -269,6 +269,25 @@ describe("notice to the owner of the account", () => {
     expect(await db.notification.count()).toBe(0);
   });
 
+  it("no link without its notice: when the notice fails, the previous link still works", async () => {
+    const account = await activated();
+    const author = await dlus();
+    const previous = await issueAccessLink(db, author, account.id, { baseUrl: BASE, mail: null });
+    const before = await db.accountToken.findMany({ orderBy: { id: "asc" } });
+    const audits = await db.auditLog.count();
+    await db.$executeRaw`ALTER TABLE notifications ADD CONSTRAINT test_refuse CHECK (false) NOT VALID`;
+    try {
+      await expect(
+        issueAccessLink(db, author, account.id, { baseUrl: BASE, mail: null }),
+      ).rejects.toThrow(/test_refuse/);
+    } finally {
+      await db.$executeRaw`ALTER TABLE notifications DROP CONSTRAINT test_refuse`;
+    }
+    expect(await db.accountToken.findMany({ orderBy: { id: "asc" } })).toEqual(before);
+    expect(await db.auditLog.count()).toBe(audits);
+    expect(await inspectAccessLink(db, tokenOf(previous.url))).toMatchObject({ ok: true });
+  });
+
   it("no notice when the link is refused", async () => {
     const account = await activated();
     await setActive(db, cli, { userId: account.id, active: false });

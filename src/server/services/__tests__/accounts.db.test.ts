@@ -193,6 +193,21 @@ describe("grantAccount and revokeAccount (pnpm admin:*)", () => {
     });
   });
 
+  it("without any function listed, an existing account keeps its own", async () => {
+    await topaze();
+    const email = "sacha@croix-rouge.fr";
+    await createAccount(db, cli, { email, name: "Sacha", profiles: ["ACTION", "LASER"] });
+    await revokeAccount(db, cli, email);
+    expect(await grantAccount(db, cli, { email, profiles: [] })).toMatchObject({
+      created: false,
+      account: { active: true, profiles: ["ACTION", "LASER"] },
+    });
+    // Listed: exactly these.
+    expect(await grantAccount(db, cli, { email, profiles: ["FORMAT"] })).toMatchObject({
+      account: { active: true, profiles: ["FORMAT"] },
+    });
+  });
+
   it("accepts no function at all, for a new and for an existing account", async () => {
     await topaze();
     const input = { email: "sacha@croix-rouge.fr", profiles: [] };

@@ -22,7 +22,7 @@ import {
 } from "./actions";
 
 const FUNCTIONS_HELP =
-  "Elles servent à répartir les alertes et les rappels. Elles ne donnent aucun droit.";
+  "Elles servent à répartir les alertes et les rappels. Dans Binivole, elles ne donnent aucun droit. Dans Binitenue, TOPAZE ouvre encore l'accès.";
 
 const PROFILES: Profile[] = ["TOPAZE", "ACTION", "LASER", "FORMAT", "FORMAT_GP", "DIAMANT"];
 

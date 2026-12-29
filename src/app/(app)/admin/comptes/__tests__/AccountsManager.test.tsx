@@ -12,7 +12,8 @@ const actions = vi.hoisted(() => ({
 vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-const HELP = "Elles servent à répartir les alertes et les rappels. Elles ne donnent aucun droit.";
+const HELP =
+  "Elles servent à répartir les alertes et les rappels. Dans Binivole, elles ne donnent aucun droit. Dans Binitenue, TOPAZE ouvre encore l'accès.";
 const account: AccountItem = {
   id: "u1",
   email: "noa@exemple.org",

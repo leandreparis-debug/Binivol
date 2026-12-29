@@ -5,11 +5,11 @@
  *   pnpm admin:grant <email> [FONCTION...] [--name "Prénom Nom"] [--username identifiant]
  *   pnpm admin:revoke <email>
  *
- * `grant` creates the account if needed, sets exactly these functions (none
- * given: none left; they give no right), activates it and prints a single-use
- * access link: an invitation while no password is set, a new-password link
- * afterwards. The link is built on APP_URL (or AUTH_URL) and is printed only
- * on the terminal.
+ * `grant` creates the account if needed, activates it, sets exactly these
+ * functions (none given: an existing account keeps its own) and prints a
+ * single-use access link: an invitation while no password is set, a
+ * new-password link afterwards. The link is built on APP_URL (or AUTH_URL) and
+ * is printed only on the terminal.
  *
  * Reads DIRECT_URL (or DATABASE_URL). Entries are audited with actorLabel
  * « CLI ». The last active account cannot be revoked.
@@ -25,7 +25,7 @@ import { grantAccount, revokeAccount } from "../src/server/services/accounts";
 
 const PROFILES = Object.values(Profile);
 const USAGE =
-  'Usage : pnpm admin:grant <email> [FONCTION...] [--name "Nom"] [--username identifiant] | pnpm admin:revoke <email>';
+  'Usage : pnpm admin:grant <email> [FONCTION...] [--name "Nom"] [--username identifiant] | pnpm admin:revoke <email>\nSans fonction indiquée, un compte existant garde les siennes.';
 
 /** Extracts `--flag value` options; the rest are positional arguments. */
 function parseArgs(argv: string[]) {
