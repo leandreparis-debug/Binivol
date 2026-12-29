@@ -5,7 +5,9 @@ import type { DbOrTx } from "../db";
 import { authorize, canSome } from "../policy/can";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
+import { automationSettings } from "../automationSettings";
 import { numericSettings } from "../settings";
+import { coreCodesFor } from "../trainees";
 import {
   NEED_STATUSES,
   trainingNeeds,
@@ -17,6 +19,7 @@ import {
   type Returns,
   type TrainingNeed,
 } from "../trainingNeeds";
+import { openTraineeIds, PSE_CODES, pseGate } from "./trainees";
 
 /**
  * « À inscrire »: loads what the pure rule (`../trainingNeeds.ts`) needs, one
@@ -46,9 +49,12 @@ type LoadedTraining = NeedTraining & { records: NeedLine[]; wishes: NeedWish[] }
 async function loadTrainings(
   db: DbOrTx,
   where: { personId: { in: string[] }; referenceId?: { in: string[] } },
-  references: readonly { id: string; active: boolean }[],
-): Promise<Map<string, Map<string, LoadedTraining>>> {
-  const [records, wishes] = await Promise.all([
+  references: readonly { id: string; code: string; active: boolean }[],
+  day: Date,
+): Promise<{ byPerson: Map<string, Map<string, LoadedTraining>>; trainees: Set<string> }> {
+  const [{ coreTrainingCodes }, trainees, records, wishes] = await Promise.all([
+    automationSettings(db),
+    openTraineeIds(db, where.personId.in, day),
     db.trainingRecord.findMany({
       where,
       select: {
@@ -93,7 +99,12 @@ async function loadTrainings(
   };
   for (const r of records) bucket(r).records.push(r);
   for (const w of wishes) bucket(w).wishes.push(w);
-  return byPerson;
+  // The modules of a trainee, those without any line included.
+  const codes = coreCodesFor(coreTrainingCodes, true);
+  const modules = references.filter((r) => codes.includes(r.code));
+  for (const personId of trainees)
+    for (const { id } of modules) bucket({ personId, referenceId: id }).core = true;
+  return { byPerson, trainees };
 }
 
 /**
@@ -117,10 +128,15 @@ export async function loadReturns(
     }),
     db.referenceItem.findMany({
       where: { id: referenceId },
-      select: { id: true, active: true },
+      select: { id: true, code: true, active: true },
     }),
   ]);
-  const trainings = await loadTrainings(db, { personId, referenceId }, references);
+  const { byPerson: trainings } = await loadTrainings(
+    db,
+    { personId, referenceId },
+    references,
+    day,
+  );
   const personOf = new Map(persons.map((p) => [p.id, p]));
   return new Map(
     lines.map((line) => {
@@ -162,11 +178,50 @@ export async function loadTrainingNeeds(
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     select: { id: true, code: true, label: true, active: true },
   });
-  const byPerson = await loadTrainings(
+  const { byPerson, trainees } = await loadTrainings(
     db,
     { personId: { in: persons.map((p) => p.id) } },
     references,
+    day,
   );
+
+  // Who may be registered for the PSE: asked once, for those it concerns.
+  const pse = references.filter((r) => PSE_CODES.includes(r.code));
+  const pseOf = (personId: string) => pse.flatMap((r) => byPerson.get(personId)?.get(r.id) ?? []);
+  const concerned = persons
+    .map((p) => p.id)
+    .filter((id) => trainees.has(id) || pseOf(id).length > 0);
+  const blocked = new Map((await pseGate(db, concerned, day)).map((b) => [b.personId, b.missing]));
+  const target = pse.find((r) => r.code === "PSE" && r.active);
+  for (const personId of trainees) {
+    const own = pseOf(personId);
+    const live = own.flatMap((t) => t.records).filter((r) => r.cancelledAt === null);
+    const registered = live.some(
+      (r) =>
+        r.result === "REGISTERED" &&
+        !r.session?.cancelledAt &&
+        (r.session?.startDate ?? r.date) !== null,
+    );
+    if (blocked.has(personId) || registered) continue;
+    // One line: on the PSE she asked for or already has a line for, if any.
+    const known =
+      own.find((t) => t.referenceActive && t.wishes.length > 0) ??
+      own.find((t) => t.referenceActive && t.records.some((r) => r.cancelledAt === null));
+    if (known) known.pseReady = true;
+    else if (target) {
+      const mine = byPerson.get(personId) ?? new Map<string, LoadedTraining>();
+      byPerson.set(personId, mine);
+      mine.set(target.id, {
+        ...(mine.get(target.id) ?? {
+          referenceId: target.id,
+          referenceActive: true,
+          records: [],
+          wishes: [],
+        }),
+        pseReady: true,
+      });
+    }
+  }
 
   const needs = trainingNeeds(
     persons.map((p) => ({
@@ -177,12 +232,19 @@ export async function loadTrainingNeeds(
     { day, alertDays },
   );
   const personOf = new Map(persons.map((p) => [p.id, p]));
+  const pseIds = new Set(pse.map((r) => r.id));
   const people = new Map<string, NeedGroup["people"]>();
   for (const need of needs) {
     const p = personOf.get(need.personId);
     if (!p) continue;
     const list = people.get(need.referenceId) ?? [];
-    list.push({ ...need, ref: p.ref, name: `${p.firstName} ${p.lastName}` });
+    const missing = pseIds.has(need.referenceId) ? blocked.get(p.id) : undefined;
+    list.push({
+      ...need,
+      ...(missing && { blocked: missing }),
+      ref: p.ref,
+      name: `${p.firstName} ${p.lastName}`,
+    });
     people.set(need.referenceId, list);
   }
   return references.flatMap((r) => {

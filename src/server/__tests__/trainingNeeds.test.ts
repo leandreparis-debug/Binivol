@@ -4,6 +4,7 @@ import { coreCodesFor } from "@/server/trainees";
 import { isValidState, trainingState } from "@/server/qualification";
 import {
   awaitsConfirmation,
+  returnsAfter,
   trainingNeeds,
   type NeedPerson,
   type NeedRecord,
@@ -746,6 +747,72 @@ describe("nobody is lost", () => {
     expect(lost).toEqual([]);
     // No exception kept without need.
     expect([...used].sort()).toEqual(Object.keys(ACCEPTED[status]).sort());
+  });
+});
+
+describe("a module of a trainee, and her PSE", () => {
+  it.each<[string, Partial<NeedTraining>, string[]]>([
+    ["never had", { core: true }, ["CORE_MODULE"]],
+    ["asked too: one line", { core: true, wishes: [wish()] }, [WISH, "CORE_MODULE"]],
+    ["valid", { core: true, records: [passed("2026-01-10")] }, []],
+    [
+      "expired",
+      { core: true, records: [passed("2024-01-10", "2025-12-31")] },
+      ["EXPIRED 2025-12-31", "CORE_MODULE"],
+    ],
+    ["registered", { core: true, records: [registered("2026-12-01")] }, []],
+    ["past, waits for its result", { core: true, records: [registered("2025-01-01")] }, []],
+    [
+      "past, then an absence later",
+      { core: true, records: [registered("2025-01-01"), failed("2025-03-01")] },
+      ["CORE_MODULE"],
+    ],
+    [
+      "registered without a date",
+      { core: true, records: [registered(null)] },
+      ["NO_DATE", "CORE_MODULE"],
+    ],
+    ["failed long ago", { core: true, records: [failed("2024-01-10")] }, ["CORE_MODULE"]],
+    [
+      "to confirm on a date that stands",
+      { core: true, records: [toConfirmOver("2026-11-01", "2026-11-02")] },
+      [],
+    ],
+    [
+      "to confirm on a cancelled date",
+      { core: true, records: [toConfirmOnCancelledDate("2026-10-20")] },
+      ["CORE_MODULE"],
+    ],
+    ["not in the list any more", { core: true, referenceActive: false }, []],
+    ["the PSE, tracks in order", { pseReady: true }, ["PSE_READY"]],
+    ["asked for too: one line", { pseReady: true, wishes: [wish()] }, [WISH, "PSE_READY"]],
+    ["registered for the PSE", { pseReady: true, records: [registered("2026-12-01")] }, []],
+  ])("%s", (_, training, expected) => {
+    expect(reasons(person(training))).toEqual(expected);
+  });
+
+  it("nothing for somebody suspended", () => {
+    expect(reasons(person({ core: true }, { status: "SUSPENDED" }))).toEqual([]);
+  });
+
+  it("she comes back once an old date is cancelled", () => {
+    const own = { ...registered("2025-01-01"), id: "l1", sessionId: "s1" };
+    const training = {
+      referenceId: "tcas",
+      referenceActive: true,
+      records: [own],
+      wishes: [],
+    };
+    const on = {
+      id: "l1",
+      date: { sessionId: "s1", startDate: d("2025-01-01"), endDate: null, cancelledAt: null },
+    };
+    const someone = { id: "p1", status: "ACTIVE" as const };
+    expect(returnsAfter(someone, training, on, config).comesBack).toBe(false);
+    expect(returnsAfter(someone, { ...training, core: true }, on, config)).toEqual({
+      comesBack: true,
+      comesBackAfterMiss: true,
+    });
   });
 });
 

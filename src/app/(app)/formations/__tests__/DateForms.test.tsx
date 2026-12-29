@@ -3,12 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddDateDialog, CancelDateDialog, EditDateDialog, OpenDateButton } from "../DateForms";
+import { RegisterBoard } from "../RegisterForm";
 
 const actions = vi.hoisted(() => ({
   addTrainingDateAction: vi.fn(),
   editTrainingDateAction: vi.fn(),
   cancelTrainingDateAction: vi.fn(),
   recordGroupAction: vi.fn(),
+  removeWishAction: vi.fn(),
 }));
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("../actions", () => actions);
@@ -57,6 +59,26 @@ describe("« Ajouter une date »", () => {
     });
     expect(actions.recordGroupAction).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("somebody not ready for the PSE cannot be ticked, for the PSE only", async () => {
+    const [anne, benoit] = people;
+    if (!anne || !benoit) throw new Error("people");
+    render(
+      <AddDateDialog
+        trainings={trainings.map((t) => ({ ...t, pse: t.code === "PSE" }))}
+        people={[{ ...anne, pseMissing: [{ kind: "GEAR" }] }, benoit]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter une date" }));
+    const box = () => screen.getByRole("checkbox", { name: /Anne Exemple/ });
+    await userEvent.click(box());
+    expect(box()).toBeChecked();
+    await userEvent.selectOptions(screen.getByLabelText(/^Formation/), "t2");
+    expect(box()).toBeDisabled();
+    expect(box()).not.toBeChecked();
+    expect(box()).toHaveAccessibleName(/Il manque : matériel\./);
+    expect(screen.getByRole("button", { name: "Ajouter la date" })).toBeInTheDocument();
   });
 
   it("goes to the first missing field and sends nothing", async () => {
@@ -340,7 +362,10 @@ describe("« Annuler cette date »", () => {
   };
 
   it("says who goes back, asks for a reason, then cancels", async () => {
-    actions.cancelTrainingDateAction.mockResolvedValue({ ok: true, data: { people: 3 } });
+    actions.cancelTrainingDateAction.mockResolvedValue({
+      ok: true,
+      data: { people: 3, pseToCheck: 0 },
+    });
     await show();
     expect(screen.getByText("Les 3 inscrits reviennent dans À inscrire.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Annuler cette date" }));
@@ -373,8 +398,32 @@ describe("« Annuler cette date »", () => {
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
+  it.each([
+    [1, "La date est annulée. 1 personne est inscrite au PSE : vérifie son parcours."],
+    [2, "La date est annulée. 2 personnes sont inscrites au PSE : vérifie leur parcours."],
+  ])("says that %i registered for the PSE must be checked", async (pseToCheck, text) => {
+    actions.cancelTrainingDateAction.mockResolvedValue({
+      ok: true,
+      data: { people: 3, pseToCheck },
+    });
+    render(
+      <RegisterBoard>
+        <CancelDateDialog sessionId="s1" label="TCAS du 12/01/2027" people={who(true)} />
+      </RegisterBoard>,
+    );
+    await userEvent.click(screen.getByRole("button"));
+    await userEvent.type(screen.getByLabelText(/Motif/), "Salle fermée");
+    await userEvent.click(screen.getByRole("button", { name: "Annuler cette date" }));
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(text);
+    });
+  });
+
   it("the focus stays on the date once it is cancelled", async () => {
-    actions.cancelTrainingDateAction.mockResolvedValue({ ok: true, data: { people: 1 } });
+    actions.cancelTrainingDateAction.mockResolvedValue({
+      ok: true,
+      data: { people: 1, pseToCheck: 0 },
+    });
     render(
       <div role="group" aria-label="PSE" tabIndex={-1} data-focus-after="">
         <CancelDateDialog sessionId="s1" label="PSE du 12/01/2027" people={who(true)} />
@@ -389,7 +438,10 @@ describe("« Annuler cette date »", () => {
   });
 
   it("puts back the people left on a date already cancelled, with its own reason", async () => {
-    actions.cancelTrainingDateAction.mockResolvedValue({ ok: true, data: { people: 3 } });
+    actions.cancelTrainingDateAction.mockResolvedValue({
+      ok: true,
+      data: { people: 3, pseToCheck: 0 },
+    });
     render(
       <CancelDateDialog
         sessionId="s1"

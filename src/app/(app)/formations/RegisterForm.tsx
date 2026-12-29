@@ -16,7 +16,7 @@ import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
 import { personHref } from "@/lib/personTabs";
 import { removeWishAction } from "./actions";
-import { needReasonText } from "./dateText";
+import { needReasonText, pseMissingText } from "./dateText";
 import { ignoreEnter, Message, peopleError, peopleText, refusal, useReload } from "./formTools";
 import { useGroupEntry, WarningsBox } from "./TrainingForms";
 
@@ -38,6 +38,9 @@ interface Board {
 }
 
 const BoardContext = createContext<Board>({ announce: () => undefined, focus: () => undefined });
+
+/** To say something at page level, inside a `RegisterBoard`. */
+export const useBoard = () => useContext(BoardContext);
 
 /** Around the cards of « À inscrire »: the confirmation stays when a card leaves. */
 export function RegisterBoard({ children }: { children: React.ReactNode }) {
@@ -312,8 +315,10 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
   };
   const date = useDateChoice(dates, change);
   const onDay = date.chosenDay ? ` le ${formatDate(date.chosenDay)}` : "";
+  // Not ready for the PSE: listed, without a box.
+  const free = group.people.filter((p) => !p.blocked);
   // Somebody who left the list since is not sent.
-  const personIds = group.people.map((p) => p.personId).filter((p) => ticked.has(p));
+  const personIds = free.map((p) => p.personId).filter((p) => ticked.has(p));
   const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
 
   const save = () => {
@@ -359,24 +364,31 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
               className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-3"
             >
               <div className="flex min-w-0 flex-col">
-                <Checkbox
-                  label={person.name}
-                  aria-describedby={why}
-                  data-wrong={errorOf("personIds") ? true : undefined}
-                  onKeyDown={ignoreEnter}
-                  checked={ticked.has(person.personId)}
-                  onChange={(e) => {
-                    const next = new Set(ticked);
-                    if (e.target.checked) next.add(person.personId);
-                    else next.delete(person.personId);
-                    setTicked(next);
-                    change();
-                  }}
-                />
+                {person.blocked ? (
+                  <p className="flex min-h-11 items-center pl-11 text-body text-ink">
+                    {person.name}
+                  </p>
+                ) : (
+                  <Checkbox
+                    label={person.name}
+                    aria-describedby={why}
+                    data-wrong={errorOf("personIds") ? true : undefined}
+                    onKeyDown={ignoreEnter}
+                    checked={ticked.has(person.personId)}
+                    onChange={(e) => {
+                      const next = new Set(ticked);
+                      if (e.target.checked) next.add(person.personId);
+                      else next.delete(person.personId);
+                      setTicked(next);
+                      change();
+                    }}
+                  />
+                )}
                 <ul id={why} className="flex flex-col pl-11 text-small break-words text-ink-2">
                   {person.reasons.map((reason) => (
                     <li key={reason.kind}>{needReasonText(reason)}</li>
                   ))}
+                  {person.blocked && <li className="text-ink">{pseMissingText(person.blocked)}</li>}
                 </ul>
               </div>
               <div className="flex flex-wrap items-center gap-2 max-sm:pl-9">
@@ -405,25 +417,29 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
           {errorOf("personIds")}
         </p>
       )}
-      <DateChoice id={id} choice={date} errorOf={errorOf} />
-      <StickyBar floating={personIds.length > 0 && !entry.warnings}>
-        {entry.warnings && (
-          <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />
-        )}
-        {/* A success is said at page level. */}
-        <Message
-          feedback={entry.message?.tone === "danger" ? entry.message : null}
-          reload={reload}
-          reloading={reloading}
-        />
-        {!entry.warnings && (
-          <Button className="w-full" loading={entry.pending} onClick={save}>
-            {personIds.length === 0
-              ? "Inscrire"
-              : `Inscrire ${peopleText(personIds.length)}${onDay}`}
-          </Button>
-        )}
-      </StickyBar>
+      {free.length > 0 && (
+        <>
+          <DateChoice id={id} choice={date} errorOf={errorOf} />
+          <StickyBar floating={personIds.length > 0 && !entry.warnings}>
+            {entry.warnings && (
+              <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />
+            )}
+            {/* A success is said at page level. */}
+            <Message
+              feedback={entry.message?.tone === "danger" ? entry.message : null}
+              reload={reload}
+              reloading={reloading}
+            />
+            {!entry.warnings && (
+              <Button className="w-full" loading={entry.pending} onClick={save}>
+                {personIds.length === 0
+                  ? "Inscrire"
+                  : `Inscrire ${peopleText(personIds.length)}${onDay}`}
+              </Button>
+            )}
+          </StickyBar>
+        </>
+      )}
     </form>
   );
 }

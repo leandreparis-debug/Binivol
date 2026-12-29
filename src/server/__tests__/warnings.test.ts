@@ -51,6 +51,18 @@ describe("training warnings (never blocking)", () => {
     );
   });
 
+  it("names the modules planned after the PSE, for a registration only", () => {
+    const entry = { reference: pse2, date: new Date("2026-12-01T00:00:00Z"), today };
+    const people = [person({ laterModules: ["TCAS", "TCAU"] })];
+    expect(trainingWarnings({ ...entry, result: "REGISTERED" }, people)).toEqual([
+      {
+        code: "MODULE_AFTER_PSE",
+        personId: "p1",
+        message: "Camille Fictive : TCAS, TCAU sont prévus après le PSE.",
+      },
+    ]);
+  });
+
   it("a future date is fine for a registration", () => {
     expect(
       trainingWarnings(

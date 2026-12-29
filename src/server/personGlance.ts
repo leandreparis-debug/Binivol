@@ -24,6 +24,8 @@ export type HandleItem =
       code: string;
       label: string;
       reasons: NeedReason[];
+      /** What is missing before the PSE: no « Inscrire » yet. */
+      blocked?: TrainingNeed["blocked"];
     }
   | { kind: "ALERT"; code: AlertCode; label: string; message: string; href: string };
 
@@ -81,19 +83,28 @@ export function handleItems(
     lines
       .filter((l) => claim(l.referenceId))
       .map((line) => ({ kind: "VALIDATE", line, toConfirm }));
-  const register = (reference: ReferenceOption, reasons: NeedReason[]): HandleItem => ({
+  const register = (
+    reference: ReferenceOption,
+    reasons: NeedReason[],
+    blocked?: TrainingNeed["blocked"],
+  ): HandleItem => ({
     kind: "REGISTER",
     referenceId: reference.id,
     code: reference.code,
     label: reference.label,
     reasons,
+    ...(blocked && { blocked }),
   });
 
   const past = validate(waiting.filter(isPast));
   const toRegister = input.needs.flatMap((need) => {
     const reference = references.get(need.referenceId);
-    return reference && claim(need.referenceId) ? [register(reference, need.reasons)] : [];
+    return reference && claim(need.referenceId)
+      ? [register(reference, need.reasons, need.blocked)]
+      : [];
   });
+  // A module only missing, like those below: it does not tell an old result to confirm.
+  const missingOnly = input.needs.filter((n) => n.reasons.every((r) => r.kind === "CORE_MODULE"));
   const planned = validate(waiting.filter((l) => !isPast(l)));
   const covered = (referenceId: string) =>
     input.alerts.some((a) => a.code === "TRAINING_EXPIRED" && a.referenceId === referenceId) ||
@@ -116,7 +127,8 @@ export function handleItems(
   });
   // After the alerts and the core modules: an old result to confirm hides no need,
   // and has its own line next to a module to register.
-  for (const { id } of modules) told.delete(id);
+  for (const id of [...modules.map((r) => r.id), ...missingOnly.map((n) => n.referenceId)])
+    told.delete(id);
   const toConfirm = validate(
     standing.filter((l) => isDoubtful(l) && !covered(l.referenceId)),
     true,

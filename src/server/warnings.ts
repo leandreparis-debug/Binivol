@@ -16,7 +16,8 @@ export type WarningCode =
   | "DUPLICATE_SESSION"
   | "NO_AUTHORIZER"
   | "NOT_PRESENT"
-  | "ALREADY_REGISTERED";
+  | "ALREADY_REGISTERED"
+  | "MODULE_AFTER_PSE";
 
 export interface Warning {
   code: WarningCode;
@@ -40,6 +41,8 @@ export interface TrainingCandidate {
   sameTrainingDates: readonly string[];
   /** Among them, the dates she is registered on (no result yet). */
   registeredDates: readonly string[];
+  /** For the PSE: her modules planned only after this day. */
+  laterModules?: readonly string[];
 }
 
 export interface TrainingEntry {
@@ -92,6 +95,14 @@ export function trainingWarnings(
         code: "ALREADY_REGISTERED",
         personId: p.id,
         message: `${p.name} est déjà inscrit(e) en ${entry.reference.code} le ${fr(new Date(registeredOn))}.`,
+      });
+    }
+    const later = entry.result === "REGISTERED" ? (p.laterModules ?? []) : [];
+    if (later.length > 0) {
+      out.push({
+        code: "MODULE_AFTER_PSE",
+        personId: p.id,
+        message: `${p.name} : ${later.join(", ")} ${later.length > 1 ? "sont prévus" : "est prévu"} après le PSE.`,
       });
     }
     if (entry.date && registeredOn !== entryDay && p.sameTrainingDates.includes(day(entry.date))) {

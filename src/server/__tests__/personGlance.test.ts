@@ -325,6 +325,34 @@ describe("handleItems", () => {
   });
 });
 
+describe("a trainee", () => {
+  it("a module gives one line, next to an old result to confirm", () => {
+    expect(
+      told({
+        needs: [need("TCAS", { kind: "CORE_MODULE" })],
+        core: [coreModule("TCAS", "MISSING")],
+        lines: [line("TCAS", { result: "TO_CONFIRM", pending: true, date: null, lastDay: null })],
+        alerts: [alert("CORE_INCOMPLETE")],
+      }),
+    ).toEqual(["REGISTER TCAS", "VALIDATE TCAS"]);
+  });
+
+  it("the PSE line keeps what is missing", () => {
+    const missing = [{ kind: "GEAR" as const }];
+    const [item] = handleItems(
+      {
+        lines: [],
+        needs: [{ ...need("PSE"), blocked: missing }],
+        alerts: [],
+        core: [],
+        references: REFERENCES,
+      },
+      TODAY,
+    );
+    expect(item).toMatchObject({ kind: "REGISTER", code: "PSE", blocked: missing });
+  });
+});
+
 describe("coreModules", () => {
   const CODES = ["CRB", "GQS", "TCAU"];
   const states = (lines: TrainingLine[], trainee = false) =>

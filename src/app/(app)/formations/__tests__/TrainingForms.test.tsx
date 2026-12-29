@@ -304,3 +304,39 @@ describe("« Inscrire des personnes » on a date", () => {
     );
   });
 });
+
+describe("somebody not ready for the PSE, on the page of a date", () => {
+  const people = [
+    {
+      id: "p1",
+      ref: "P-00001",
+      firstName: "Anne",
+      lastName: "Exemple",
+      status: "ACTIVE",
+      pseMissing: [{ kind: "GEAR" as const }, { kind: "POST" as const }],
+    },
+    { id: "p2", ref: "P-00002", firstName: "Benoît", lastName: "Test", status: "ACTIVE" },
+  ];
+  const day = { start: "2026-12-12", last: "2026-12-12", today: "2026-12-29", dayCame: true };
+  const show = (pse: boolean) =>
+    render(<GroupEntryForm referenceId="t1" sessionId="s1" people={people} date={day} pse={pse} />);
+  const box = () => screen.getByRole("checkbox", { name: /Anne Exemple/ });
+
+  it("her box is disabled with what is missing, a result can still be entered", async () => {
+    show(true);
+    expect(box()).toBeDisabled();
+    expect(box()).toHaveAccessibleName(/Il manque : matériel, poste de secours\./);
+    expect(screen.getByRole("checkbox", { name: /Benoît Test/ })).toBeEnabled();
+    await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "ABSENT");
+    expect(box()).toBeEnabled();
+    await userEvent.click(box());
+    await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "REGISTERED");
+    expect(box()).not.toBeChecked();
+  });
+
+  it("another training does not look at it", () => {
+    show(false);
+    expect(box()).toBeEnabled();
+    expect(box()).not.toHaveAccessibleName(/manque/);
+  });
+});

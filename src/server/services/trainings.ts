@@ -6,7 +6,9 @@ import type {
   TrainingResult,
 } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
+import { skillLabel } from "@/lib/skillLabel";
 import { withAudit, type Actor as AuditActor } from "../audit";
+import { automationSettings } from "../automationSettings";
 import type { Db, DbOrTx } from "../db";
 import { DomainError } from "../errors";
 import { notifyUrgence, type UrgenceOutcome } from "./urgence";
@@ -29,31 +31,38 @@ import { computeExpiresAt } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { heldSql } from "../skillSql";
+import { coreCodesFor } from "../trainees";
 import { directoryTerms, termSql } from "./directory";
 import type { Returns } from "../trainingNeeds";
 import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from "../warnings";
 import {
   assertCanRegister,
   assertMissPossible,
+  assertPlacesAllowed,
+  assertPseAllowed,
   attachLines,
   attachOrphans,
+  awaitsItsDay,
   closeWish,
   covers,
   DATE_CANCELLED,
   DATE_CHANGED,
   ensureTrainingDate,
   hasMoved,
+  isPending,
   liveSessionId,
   lockLines,
   lockPersons,
   lockTrainings,
   LINE_NOT_FOUND,
   placeOnDate,
+  settlePseTracks,
   settleWish,
   writableLine,
   writeResult,
   type TrainingLineRow,
 } from "./trainingDates";
+import { openTraineeIds, PSE_CODES } from "./trainees";
 import { loadReturns } from "./trainingNeeds";
 
 /**
@@ -236,6 +245,7 @@ export async function updateReferenceItem(
     /** The page may be old: refused when the item is no longer as shown. */
     seen?: SeenReference;
   },
+  today: Date = toParisDay(),
 ): Promise<void> {
   authorize(actor, "reference.manage");
   if (input.prerequisiteIds.includes(input.id)) {
@@ -322,7 +332,7 @@ export async function updateReferenceItem(
       );
       const records = await tx.trainingRecord.findMany({
         where: passed,
-        select: { id: true, date: true },
+        select: { id: true, date: true, personId: true },
       });
       for (const r of records) {
         await tx.trainingRecord.update({
@@ -330,6 +340,13 @@ export async function updateReferenceItem(
           data: { expiresAt: computeExpiresAt(after, r.date) },
         });
       }
+      await settlePseTracks(
+        tx,
+        audit,
+        actor,
+        records.map(({ personId }) => ({ personId, code: after.code })),
+        today,
+      );
     }
   });
 }
@@ -511,12 +528,57 @@ async function validCodesOf(
 }
 
 /**
+ * Modules of the trainees among these people whose dates all come after `date`,
+ * the day of the PSE. A module still valid that day (`valid`) is not one.
+ */
+async function modulesAfter(
+  tx: DbOrTx,
+  personIds: readonly string[],
+  date: Date,
+  valid: ReadonlyMap<string, ReadonlySet<string>>,
+  today: Date,
+): Promise<Map<string, string[]>> {
+  const trainees = await openTraineeIds(tx, personIds, today);
+  if (trainees.size === 0) return new Map();
+  const codes = coreCodesFor((await automationSettings(tx)).coreTrainingCodes, true);
+  const lines = await tx.trainingRecord.findMany({
+    where: {
+      personId: { in: [...trainees] },
+      reference: { code: { in: codes }, active: true },
+      result: "REGISTERED",
+      cancelledAt: null,
+    },
+    select: {
+      personId: true,
+      date: true,
+      reference: { select: { code: true, label: true } },
+      session: { select: { startDate: true, cancelledAt: true } },
+    },
+  });
+  const later = new Map<string, string[]>();
+  for (const personId of trainees)
+    for (const code of codes) {
+      if (valid.get(personId)?.has(code)) continue;
+      const days = lines.flatMap((l) => {
+        if (l.personId !== personId || l.reference.code !== code || l.session?.cancelledAt)
+          return [];
+        const day = l.session?.startDate ?? l.date;
+        return day ? [{ day, name: skillLabel(code, l.reference.label) }] : [];
+      });
+      const [first] = days;
+      if (first && days.every((d) => d.day.getTime() > date.getTime()))
+        later.set(personId, [...(later.get(personId) ?? []), first.name]);
+    }
+  return later;
+}
+
+/**
  * Records one training for a group (« saisie de groupe »): the warnings of
  * the whole group are computed at once; if any, nothing is written until the
  * same warnings are accepted. Everything happens in one transaction, under the
  * lock of the training, so the warnings describe what is really written. The
  * codes of the accepted ones go to the audit. Real errors (a person not visible, archived,
- * a cancelled date) block.
+ * a cancelled date, the PSE rule of the trainees and candidates) block.
  *
  * With `REGISTERED` and a date, the people join the live date of that day
  * (created when needed), their request follows, an undated registration gets
@@ -612,6 +674,18 @@ export async function recordTrainingGroup(
           : "Ces personnes sont déjà inscrites.",
       );
     }
+    // Not a warning: accepting them does not lift it.
+    if (registering || awaitsItsDay(input.result, date, today))
+      await assertPseAllowed(
+        tx,
+        reference.code,
+        ids.filter((id) => !already.has(id)),
+        today,
+      );
+    const laterModules =
+      registering && date && PSE_CODES.includes(reference.code)
+        ? await modulesAfter(tx, ids, date, valid, today)
+        : new Map<string, string[]>();
     const daysOf = (rows: typeof lines, personId: string) =>
       rows.flatMap((l) => {
         const at = l.personId === personId ? dayOf(l) : null;
@@ -635,6 +709,7 @@ export async function recordTrainingGroup(
         validCodes: valid.get(p.id) ?? new Set(),
         sameTrainingDates: daysOf(lines, p.id),
         registeredDates: daysOf(registrations, p.id),
+        laterModules: laterModules.get(p.id) ?? [],
       })),
     );
     const key = warningsKey(warnings);
@@ -714,6 +789,14 @@ export async function recordTrainingGroup(
       else if (registering && target)
         await settleWish(tx, audit, actor, personId, reference.id, target.id);
     }
+    if (!registering)
+      await settlePseTracks(
+        tx,
+        audit,
+        actor,
+        ids.map((personId) => ({ personId, code: reference.code })),
+        today,
+      );
     return { saved: true as const, recordIds, warnings, reference, date };
   });
   if (!outcome.saved) return outcome;
@@ -805,19 +888,39 @@ export async function setTrainingResults(
       date: Date | null;
       silent?: boolean;
     }[] = [];
+    const pseLines = rows.map((r) => ({ personId: r.personId, code: r.reference.code }));
     if (result !== "REGISTERED") {
       // An unclear result would leave her on a date that no longer stands.
       if (result === "TO_CONFIRM" && rows.some((r) => r.session?.cancelledAt))
         throw new DomainError("INVALID_DATA", DATE_CANCELLED);
+      const waiting = rows.filter((r) => {
+        const day = input.date ?? r.date ?? r.session?.startDate ?? null;
+        const same = isPending(r.result) && !(input.date && hasMoved(r, input.date));
+        return awaitsItsDay(result, day, today) && !same;
+      });
+      for (const code of new Set(waiting.map((r) => r.reference.code)))
+        await assertPseAllowed(
+          tx,
+          code,
+          waiting.filter((r) => r.reference.code === code).map((r) => r.personId),
+          today,
+        );
       await attachLines(tx, audit, actor, rows);
       for (const r of rows) {
         const date = await writeResult(tx, audit, actor, r.id, { result, date: input.date }, today);
         done.push({ id: r.id, reference: r.reference, date });
       }
+      await settlePseTracks(tx, audit, actor, pseLines, today);
       return done;
     }
+    const dayOf = (r: TrainingLineRow) => input.date ?? r.session?.startDate ?? r.date;
+    await assertPlacesAllowed(
+      tx,
+      rows.map((row) => ({ row, day: dayOf(row) })),
+      today,
+    );
     for (const r of rows) {
-      const day = input.date ?? r.session?.startDate ?? r.date;
+      const day = dayOf(r);
       if (!input.date && r.session?.cancelledAt)
         throw new DomainError("INVALID_DATA", DATE_CANCELLED);
       if (day) await placeOnDate(tx, audit, actor, r, day);
@@ -832,6 +935,7 @@ export async function setTrainingResults(
       const silent = r.result === "REGISTERED" || r.result === "TO_CONFIRM";
       done.push({ id: r.id, reference: r.reference, date: day, silent });
     }
+    await settlePseTracks(tx, audit, actor, pseLines, today);
     return done;
   });
   // One notice per training of the batch, after the transaction.
@@ -890,6 +994,8 @@ export async function cancelTrainingRecord(
     audit.cancelled("TrainingRecord", row.id, input.reason);
     if (row.result === "REGISTERED")
       await settleWish(tx, audit, actor, row.personId, row.referenceId);
+    const line = { personId: row.personId, code: row.reference.code };
+    await settlePseTracks(tx, audit, actor, [line], today);
   });
 }
 

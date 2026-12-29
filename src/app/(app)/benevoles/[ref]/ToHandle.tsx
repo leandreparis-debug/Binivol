@@ -10,7 +10,7 @@ import type { Actor } from "@/server/policy/types";
 import type { TrainingLine } from "@/server/services/personProfile";
 import { trainingDates } from "@/server/services/trainingDates";
 import { nextAnniversary } from "@/server/statusRules";
-import { isoDay, knownDates, needReasonText } from "../../formations/dateText";
+import { isoDay, knownDates, needReasonText, pseMissingText } from "../../formations/dateText";
 import { RegisterPersonDialog } from "../../formations/RegisterPersonDialog";
 import { ValidateTraining } from "../../formations/ValidateTraining";
 import { B3Dialog, CompleteFollowUpDialog } from "./FollowUpTools";
@@ -57,7 +57,7 @@ export async function ToHandle({
   onTrainings = false,
 }: ToHandleProps) {
   const today = isoDay(day);
-  const registering = can.train && items.some((i) => i.kind === "REGISTER");
+  const registering = can.train && items.some((i) => i.kind === "REGISTER" && !i.blocked);
   const upcoming = registering ? (await trainingDates(getDb(), actor, day)).upcoming : [];
 
   const row = (item: HandleItem): { title: string; texts: string[]; tool: React.ReactNode } => {
@@ -84,9 +84,13 @@ export async function ToHandle({
       const code = skillLabel(item.code, item.label);
       return {
         title: code,
-        texts:
-          item.reasons.length > 0 ? item.reasons.map(needReasonText) : ["Module du tronc commun"],
-        tool: can.train && (
+        texts: [
+          ...(item.reasons.length > 0 ? item.reasons : [{ kind: "CORE_MODULE" as const }]).map(
+            needReasonText,
+          ),
+          ...(item.blocked ? [pseMissingText(item.blocked)] : []),
+        ],
+        tool: can.train && !item.blocked && (
           <RegisterPersonDialog
             personId={person.id}
             name={person.name}

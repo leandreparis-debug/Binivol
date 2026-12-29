@@ -18,6 +18,7 @@ import {
   recordGroupAction,
 } from "./actions";
 import {
+  chosenIds,
   type EntryPerson,
   ignoreEnter,
   Message,
@@ -29,6 +30,7 @@ import {
   useFocusAfter,
   useReload,
 } from "./formTools";
+import { useBoard } from "./RegisterForm";
 import { type TrainingOption, useGroupEntry, WarningsBox } from "./TrainingForms";
 
 /** What is known of a date; days as `AAAA-MM-JJ`, « » when empty. */
@@ -175,7 +177,7 @@ function AddDateForm({
     adding.reset();
   });
   // Somebody who left the list since is not sent.
-  const chosen = people.filter((p) => selected.has(p.id)).map((p) => p.id);
+  const chosen = chosenIds(people, selected, training?.pse === true);
   const count = chosen.length;
   const save = () => {
     if (busy) return;
@@ -261,6 +263,7 @@ function AddDateForm({
         legend={added ? "Personnes à inscrire" : "Personnes à inscrire, facultatif"}
         people={people}
         limitReached={limitReached}
+        pse={training?.pse === true}
         selected={new Set(chosen)}
         onChange={(next) => {
           setSelected(next);
@@ -466,6 +469,7 @@ export function CancelDateDialog({
 }) {
   const [open, setOpen] = useState(false);
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
+  const board = useBoard();
   const title = !cancelled
     ? "Annuler cette date"
     : people.every((p) => p.comesBack)
@@ -484,7 +488,8 @@ export function CancelDateDialog({
           text={whereTheyGo(people)}
           confirm={title}
           knownReason={cancelled?.reason ?? null}
-          onDone={() => {
+          onDone={({ pseToCheck }) => {
+            if (pseToCheck > 0) board.announce(`La date est annulée. ${pseText(pseToCheck)}`);
             markSaved();
             setOpen(false);
           }}
@@ -492,6 +497,17 @@ export function CancelDateDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A module they no longer have, though registered for the PSE: nothing else changes. */
+const pseText = (n: number) =>
+  n === 1
+    ? "1 personne est inscrite au PSE : vérifie son parcours."
+    : `${n} personnes sont inscrites au PSE : vérifie leur parcours.`;
+
+interface Cancelled {
+  people: number;
+  pseToCheck: number;
 }
 
 function CancelDateForm({
@@ -506,9 +522,9 @@ function CancelDateForm({
   confirm: string;
   /** The date was cancelled with it: it is kept, not asked again. */
   knownReason: string | null;
-  onDone: () => void;
+  onDone: (cancelled: Cancelled) => void;
 }) {
-  const { pending, feedback, errorOf, corrected, run } = useFieldsAction<{ people: number }>();
+  const { pending, feedback, errorOf, corrected, run } = useFieldsAction<Cancelled>();
   const [typed, setTyped] = useState("");
   const form = useRefusalFocus(feedback, !pending);
   const known = knownReason !== null && knownReason.trim().length >= 3;
