@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeMission, makePerson, makeReference, makeUser, testNivol } from "./factories";
+import {
+  makeComment,
+  makeMission,
+  makePerson,
+  makeReference,
+  makeUser,
+  testNivol,
+} from "./factories";
 import { getTestDb, resetDatabase } from "./testDatabase";
 
 /**
@@ -66,7 +73,7 @@ describe("binivol_share", () => {
     expect(accounts).toEqual([{ id: user.id, active: true, profiles: [] }]);
   });
 
-  it("keeps the same views and columns, and gives no mission to the reader", async () => {
+  it("keeps the same views and columns, and gives no mission nor comment to the reader", async () => {
     const columns = await db.$queryRaw<{ view: string; columns: string[] }[]>`
       SELECT table_name::text AS view, array_agg(column_name::text ORDER BY ordinal_position) AS columns
       FROM information_schema.columns WHERE table_schema = 'binivol_share'
@@ -88,6 +95,10 @@ describe("binivol_share", () => {
     );
     await expect(
       asReader((tx) => tx.$queryRaw`SELECT id FROM public.mission_attendances`),
+    ).rejects.toThrow(/42501|permission denied/);
+    await makeComment(db, { personId: person.id, authorId: (await makeUser(db)).id });
+    await expect(
+      asReader((tx) => tx.$queryRaw`SELECT id FROM public.person_comments`),
     ).rejects.toThrow(/42501|permission denied/);
   });
 

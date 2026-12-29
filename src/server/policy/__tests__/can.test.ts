@@ -72,6 +72,13 @@ describe("same rights for every active account", () => {
       expect(can({ userId: "u0", profiles }, "mission.manage").allowed).toBe(true);
   });
 
+  it("journal.write needs no function, only a person", () => {
+    expect(POLICY_ACTIONS).toContain("journal.write");
+    for (const profiles of PROFILE_SETS)
+      for (const person of [candidate, volunteer, archived])
+        expect(can({ userId: "u0", profiles }, "journal.write", { person }).allowed).toBe(true);
+  });
+
   it("the person page is always the full one", () => {
     for (const profiles of PROFILE_SETS)
       for (const person of [candidate, volunteer, archived])
@@ -99,6 +106,7 @@ describe("a missing resource still refuses", () => {
     "dossier.manage",
     "mentorship.manage",
     "followUp.manage",
+    "journal.write",
     "document.read",
     "document.upload",
     "document.archived.read",

@@ -42,6 +42,7 @@ const PERSON_ACTIONS: PolicyAction[] = [
   "dossier.manage",
   "mentorship.manage",
   "followUp.manage",
+  "journal.write",
   "document.read",
   "document.upload",
   "document.archived.read",

@@ -114,6 +114,11 @@ export async function gdprExport(
       attendances: { include: { mission: true }, orderBy: { mission: { date: "asc" } } },
       candidacies: { include: { events: true } },
       followUps: true,
+      // Comments taken off included. The author is not named, as for the follow-up reports.
+      comments: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { createdAt: true, body: true, archivedAt: true },
+      },
       menteeships: {
         include: { mentor: { select: { firstName: true, lastName: true } } },
       },
@@ -244,6 +249,11 @@ export async function gdprExport(
       fait_le: iso(f.doneAt),
       compte_rendu: f.summary,
     })),
+    journal: person.comments.map((c) => ({
+      ecrit_le: iso(toParisDay(c.createdAt)),
+      texte: c.body,
+      retire_le: c.archivedAt ? iso(toParisDay(c.archivedAt)) : null,
+    })),
     parrainages: [
       ...person.menteeships.map((m) => ({
         role: "filleul",
@@ -339,6 +349,13 @@ export async function gdprExport(
             `${FOLLOW_UP_KIND_LABELS[f.kind]} : ${f.doneAt ? `fait le ${formatDate(f.doneAt)}` : "prévu"}`,
         ),
       ],
+    },
+    {
+      heading: "Journal",
+      lines: person.comments.map(
+        (c) =>
+          `Le ${formatDate(c.createdAt)}${c.archivedAt ? ` (retiré le ${formatDate(c.archivedAt)})` : ""} : ${c.body}`,
+      ),
     },
     {
       heading: "Documents",

@@ -1621,6 +1621,44 @@ export async function seedDemo(
           .map((p) => p.id),
       });
 
+      // -- Journal: comments on one active volunteer and on one candidate (no `faker` call) --
+      const commented = required(
+        people.find((p) => p.status === "ACTIVE" && !p.recentlyIntegrated),
+        "bénévole actif",
+      ).id;
+      await save<Prisma.PersonCommentUncheckedCreateInput>(tx.personComment, [
+        {
+          id: "seed_pc_1",
+          personId: commented,
+          authorId: userId("topaze"),
+          body: "Disponible surtout le week-end. Préfère les postes de la journée (fictif).",
+          createdAt: addDays(today, -40),
+        },
+        {
+          id: "seed_pc_2",
+          personId: commented,
+          authorId: userId("diamant"),
+          body: "Peut conduire dès le mois prochain (fictif).",
+          createdAt: addDays(today, -20),
+          archivedAt: addDays(today, -19),
+          archivedById: userId("topaze"),
+        },
+        {
+          id: "seed_pc_3",
+          personId: commented,
+          authorId: userId("diamant"),
+          body: "Très à l'aise avec le public.\nVeut aider à l'accueil des nouveaux (fictif).",
+          createdAt: addDays(today, -6),
+        },
+        {
+          id: "seed_pc_4",
+          personId: candidateAt("MEETING").id,
+          authorId: userId("diamant"),
+          body: "Joignable après 18 h. Motivation claire (fictif).",
+          createdAt: addDays(today, -3),
+        },
+      ]);
+
       // -- Reminder rules and notifications ---------------------------------------------
       const someone = required(
         people.find((p) =>
@@ -1776,6 +1814,7 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     accessLogs,
     missions,
     missionAttendances,
+    personComments,
   ] = await Promise.all([
     db.person.count(),
     db.personSensitive.count(),
@@ -1810,6 +1849,7 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     db.accessLog.count(),
     db.mission.count(),
     db.missionAttendance.count(),
+    db.personComment.count(),
   ]);
   return {
     users,
@@ -1845,6 +1885,7 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     access_logs: accessLogs,
     missions,
     mission_attendances: missionAttendances,
+    person_comments: personComments,
   };
 }
 

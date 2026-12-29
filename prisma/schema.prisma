@@ -276,6 +276,7 @@ model User {
   ownedTodos         Todo[]              @relation("TodoOwner")
   todoAssignments    TodoAssignee[]      @relation("TodoAssigneeUser")
   todoComments       TodoComment[]
+  personComments     PersonComment[]
   ownedTodoProjects  TodoProject[]
   todoMemberships    TodoProjectMember[] @relation("TodoProjectMemberUser")
   accessTokens       AccountToken[]      @relation("AccountTokenUser")
@@ -435,6 +436,7 @@ model Person {
   notifications     Notification[]
   todos             Todo[]
   attendances       MissionAttendance[]
+  comments          PersonComment[]
 
   @@index([lastName])
   @@index([status])
@@ -1495,4 +1497,21 @@ model MissionAttendance {
   @@unique([missionId, personId])
   @@index([personId])
   @@map("mission_attendances")
+}
+
+/// Dated comment about a person. Never edited; « Retirer » fills archivedAt. The body is masked in the audit log.
+model PersonComment {
+  id           String    @id @default(cuid(2))
+  personId     String    @map("person_id")
+  authorId     String    @map("author_id")
+  body         String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(3)
+  archivedById String?   @map("archived_by_id")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([personId, createdAt])
+  @@map("person_comments")
 }

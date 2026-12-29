@@ -55,6 +55,7 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Gérer les dossiers en ligne (`dossier.manage`) | une personne | Tout compte actif : oui |
 | Gérer les parrainages (`mentorship.manage`) | une personne | Tout compte actif : oui |
 | Gérer les points de suivi (`followUp.manage`) | une personne | Tout compte actif : oui |
+| Écrire dans le journal (`journal.write`) | une personne | Tout compte actif : oui |
 | Consulter les documents (`document.read`) | une personne | Tout compte actif : oui |
 | Déposer et archiver des documents (`document.upload`) | une personne | Tout compte actif : oui |
 | Consulter les documents archivés (`document.archived.read`) | une personne | Tout compte actif : oui |

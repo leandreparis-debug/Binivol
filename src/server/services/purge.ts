@@ -108,11 +108,13 @@ async function footprint(tx: Tx, personId: string) {
     tx.personWishedActivity.findMany({ where, select: { id: true } }),
     tx.personAnnex.findMany({ where, select: { id: true } }),
   ]);
-  const [sensitive, dossier, attendances] = await Promise.all([
+  const [sensitive, dossier, attendances, comments] = await Promise.all([
     sensitiveFootprint(tx, personId),
     dossierFootprint(tx, personId),
     // Removed lines too: their entries name her as well.
     tx.missionAttendance.findMany({ where, select: { id: true } }),
+    // Comments taken off too.
+    tx.personComment.findMany({ where, select: { id: true } }),
   ]);
   const ids = [
     personId,
@@ -132,6 +134,7 @@ async function footprint(tx: Tx, personId: string) {
       ...activities,
       ...annexes,
       ...attendances,
+      ...comments,
     ].map((r) => r.id),
     ...sensitive.rowIds,
     ...dossier.rowIds,

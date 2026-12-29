@@ -3,6 +3,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import { withAudit } from "@/server/audit";
 import type { Actor } from "@/server/policy/types";
+import { addComment, archiveComment } from "@/server/services/journal";
 import {
   purgeCandidates,
   purgePeople,
@@ -10,7 +11,7 @@ import {
   runPurge,
 } from "@/server/services/purge";
 import type { StorageService } from "@/server/storage/types";
-import { makeMission, makePerson, testNivol } from "@/test/db/factories";
+import { makeComment, makeMission, makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -224,6 +225,48 @@ describe("GDPR purge", () => {
     expect(await naming(other.id)).toEqual(otherEntries);
     for (const id of missionIds)
       expect(await db.auditLog.count({ where: { entity: "Mission", entityId: id } })).toBe(1);
+  });
+
+  it("erases her comments, live and taken off, and their logs; those of others stay", async () => {
+    const actor = who("topaze");
+    const target = await makePerson(db, {
+      status: "LEFT",
+      leftAt: new Date("2021-01-15T00:00:00.000Z"),
+      purgeEligibleAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+    const other = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const add = async (personId: string) =>
+      (await addComment(db, actor, { personId, body: "Avis fictif" })).id;
+    const live = await add(target.id);
+    const takenOff = await add(target.id);
+    await archiveComment(db, actor, { commentId: takenOff });
+    const kept = [
+      await add(other.id),
+      (await makeComment(db, { personId: other.id, authorId: actor.userId })).id,
+    ];
+    const naming = (id: string) => db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM audit_logs WHERE strpos(audit_logs::text, ${id}) > 0 ORDER BY id`;
+    // Two creations and one withdrawal: all three have to be anonymised.
+    expect(await naming(target.id)).toHaveLength(2);
+    expect(await naming(takenOff)).toHaveLength(2);
+    const keptRows = await db.personComment.findMany({
+      where: { id: { in: kept } },
+      orderBy: { id: "asc" },
+    });
+    const keptEntries = await naming(other.id);
+    expect(keptEntries).toHaveLength(1);
+
+    const outcome = await purgePeople(db, storage(), actor, { personIds: [target.id] }, day);
+    expect(outcome).toEqual({ purged: 1, orphans: 0 });
+
+    expect(await remaining(target.id)).toEqual({});
+    for (const id of [target.id, live, takenOff]) expect(await naming(id)).toEqual([]);
+    expect(await db.personComment.count({ where: { id: { in: [live, takenOff] } } })).toBe(0);
+    expect(
+      await db.personComment.findMany({ where: { id: { in: kept } }, orderBy: { id: "asc" } }),
+    ).toEqual(keptRows);
+    expect(keptRows).toHaveLength(2);
+    expect(await naming(other.id)).toEqual(keptEntries);
   });
 
   it("waits for a line being added to her, then anonymises its entry too", async () => {

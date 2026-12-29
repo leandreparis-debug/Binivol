@@ -58,3 +58,13 @@ export function makeUser(db: Db, data: Partial<Prisma.UserUncheckedCreateInput> 
     data: { email: `user${counter}@binivol.test`, name: `Utilisateur ${counter}`, ...data },
   });
 }
+
+/** A live comment of the journal of a person. */
+export function makeComment(
+  db: DbOrTx,
+  data: Pick<Prisma.PersonCommentUncheckedCreateInput, "personId" | "authorId"> &
+    Partial<Prisma.PersonCommentUncheckedCreateInput>,
+) {
+  counter += 1;
+  return db.personComment.create({ data: { body: `Commentaire fictif ${counter}`, ...data } });
+}

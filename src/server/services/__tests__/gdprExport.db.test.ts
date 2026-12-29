@@ -4,7 +4,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { gdprExport } from "@/server/services/gdprExport";
-import { makeMission, makePerson, testNivol } from "@/test/db/factories";
+import { makeComment, makeMission, makePerson, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 import { pdfText } from "@/test/pdfText";
 
@@ -293,6 +293,60 @@ describe("GDPR export of a person", () => {
     const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
     const result = await exportedMissions(person.id);
     expect(result.missions).toEqual([]);
+    expect(result.section).toBe("Aucune donnée.");
+  });
+
+  async function exportedJournal(personId: string) {
+    const topaze = actors.topaze;
+    if (!topaze) throw new Error("topaze");
+    const files = names((await gdprExport(db, null, topaze, personId)).zip);
+    const raw = files.get("donnees.json")?.toString("utf8") ?? "";
+    const pdf = await pdfText(files.get("resume.pdf") ?? Buffer.alloc(0));
+    return {
+      raw,
+      pdf,
+      journal: (JSON.parse(raw) as { journal: unknown }).journal,
+      section: /\sJournal\s+(.*?)\s+Documents/s.exec(pdf)?.[1] ?? "",
+    };
+  }
+
+  it("holds her journal, comments taken off included, without naming the author", async () => {
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const other = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const author = await makeUser(db, { name: "Zénobie Autrice" });
+    const line = { personId: person.id, authorId: author.id };
+    // 22:30 UTC in summer: already the next day in Paris.
+    await makeComment(db, {
+      ...line,
+      body: "Second avis fictif",
+      createdAt: new Date("2026-07-02T22:30:00Z"),
+      archivedAt: new Date("2026-07-04T22:30:00Z"),
+      archivedById: author.id,
+    });
+    await makeComment(db, {
+      ...line,
+      body: "Premier avis\nsur deux lignes",
+      createdAt: new Date("2026-06-01T10:00:00Z"),
+    });
+    await makeComment(db, { ...line, personId: other.id, body: "Avis sur une autre" });
+
+    const result = await exportedJournal(person.id);
+    expect(result.journal).toEqual([
+      { ecrit_le: "2026-06-01", texte: "Premier avis\nsur deux lignes", retire_le: null },
+      { ecrit_le: "2026-07-03", texte: "Second avis fictif", retire_le: "2026-07-05" },
+    ]);
+    expect(result.section).toContain("Le 01/06/2026 : Premier avis sur deux lignes");
+    expect(result.section).toContain("Le 03/07/2026 (retiré le 05/07/2026) : Second avis fictif");
+    for (const text of [result.raw, result.pdf]) {
+      expect(text).not.toContain("Autrice");
+      expect(text).not.toContain(author.id);
+      expect(text).not.toContain("Avis sur une autre");
+    }
+  });
+
+  it("says « Aucune donnée. » without a comment", async () => {
+    const result = await exportedJournal((await makePerson(db)).id);
+    expect(result.journal).toEqual([]);
     expect(result.section).toBe("Aucune donnée.");
   });
 

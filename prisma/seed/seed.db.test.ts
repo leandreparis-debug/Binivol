@@ -424,3 +424,24 @@ describe("seed: missions", () => {
     expect(firstCounts.mission_attendances).toBeGreaterThan(8);
   });
 });
+
+describe("seed: journal", () => {
+  it("has three comments by two authors on an active person, one taken off, and one on a candidate", async () => {
+    const comments = await db.personComment.findMany({
+      orderBy: { id: "asc" },
+      include: { person: { select: { status: true } } },
+    });
+    expect(comments).toHaveLength(4);
+    expect(comments.every((c) => c.id.startsWith("seed_pc_"))).toBe(true);
+    expect(comments.every((c) => c.createdAt <= today)).toBe(true);
+    const active = comments.filter((c) => c.person.status === "ACTIVE");
+    expect(active).toHaveLength(3);
+    expect(new Set(active.map((c) => c.personId)).size).toBe(1);
+    expect(new Set(active.map((c) => c.authorId)).size).toBe(2);
+    expect(active.filter((c) => c.archivedAt !== null)).toHaveLength(1);
+    const others = comments.filter((c) => c.person.status !== "ACTIVE");
+    expect(others.map((c) => [c.person.status, c.archivedAt])).toEqual([["CANDIDATE", null]]);
+    // Compared with a second run by the idempotence test above.
+    expect(firstCounts.person_comments).toBe(4);
+  });
+});

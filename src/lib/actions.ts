@@ -25,6 +25,7 @@ export const POLICY_ACTIONS = [
   "dossier.manage",
   "mentorship.manage",
   "followUp.manage",
+  "journal.write",
   "document.read",
   "document.upload",
   "document.archived.read",

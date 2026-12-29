@@ -377,6 +377,7 @@ export const POLICY_ACTION_LABELS: Record<PolicyAction, string> = {
   "dossier.manage": "Gérer les dossiers en ligne",
   "mentorship.manage": "Gérer les parrainages",
   "followUp.manage": "Gérer les points de suivi",
+  "journal.write": "Écrire dans le journal",
   "document.read": "Consulter les documents",
   "document.upload": "Déposer et archiver des documents",
   "document.archived.read": "Consulter les documents archivés",

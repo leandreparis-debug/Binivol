@@ -37,6 +37,8 @@ export const SENSITIVE_FIELDS: Record<string, "*" | readonly string[]> = {
   Todo: ["title", "note"],
   TodoComment: ["body"],
   TodoProject: ["description"],
+  // Journal of a person: the text never reaches the audit log.
+  PersonComment: ["body"],
   DossierSubmission: ["data"],
   DossierAttachment: ["fileName", "storageKey", "sha256"],
   OtpChallenge: ["codeHash", "email"],

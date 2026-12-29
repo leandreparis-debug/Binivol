@@ -15,6 +15,7 @@ erDiagram
   User ||--o{ Candidacy : "suit (owner)"
   User ||--o{ CandidacyEvent : "auteur"
   User ||--o{ FollowUp : "mène"
+  User ||--o{ PersonComment : "écrit"
   User ||--o{ Document : "dépose"
   User ||--o{ DossierLink : "crée"
   User ||--o{ Notification : "reçoit"
@@ -34,6 +35,7 @@ erDiagram
   Person ||--o{ Mentorship : "filleul"
   Person ||--o{ Mentorship : "parrain"
   Person ||--o{ FollowUp : "points de suivi"
+  Person ||--o{ PersonComment : "journal"
   Person ||--o{ DossierLink : "liens de dossier"
   Person ||--o{ DossierSubmission : "dossiers"
   Person ||--o{ Document : "documents"
@@ -209,6 +211,8 @@ migrations futures.
 | `mission_attendances_mission_id_person_id_key` (unique)              | mission_attendances          | une ligne par personne et par mission, même retirée                     |
 | `mission_attendances_minutes`                                        | mission_attendances          | `minutes` nul, ou état PRESENT et 1 à 10 080                            |
 | `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
+| `person_comments_body_length`                                        | person_comments              | commentaire 1 à 2 000 caractères, non vide après `btrim`                |
+| `person_comments_archived_complete`                                  | person_comments              | `archived_at` et `archived_by_id` nuls ou remplis ensemble              |
 
 Les violations connues sont traduites en `DomainError` avec un message français par
 `translateDbError()` (`src/server/errors.ts`).
@@ -278,6 +282,19 @@ d'après `reference_items.perimeters`.
 | `candidacy_events` | Historique des étapes, un par passage, dans la transaction du passage                                                  | `from_stage`, `to_stage`, `at`, `author_id`, `note`                                                                                                                                                         | N     |
 | `mentorships`      | Parrainage                                                                                                             | `mentee_id`, `mentor_id`, dates                                                                                                                                                                             | N     |
 | `follow_ups`       | Points de suivi (3 mois, annuel)                                                                                       | `kind`, `scheduled_at`, `done_at`, `conducted_by_id`, `next_date`                                                                                                                                           | N     |
+
+### Journal
+
+| Table             | Rôle                                       | Champs clés                                                                     | Sens. |
+| ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | ----- |
+| `person_comments` | Commentaire daté et signé sur une personne | `person_id`, `author_id`, `body`, `created_at`, `archived_at`, `archived_by_id` | N     |
+
+- Un commentaire ne se modifie pas : on le retire et on en écrit un autre. « Retirer » remplit
+  `archived_at` et `archived_by_id` ; le texte quitte l'écran, reste dans l'export RGPD et part
+  avec la purge.
+- `body` est masqué dans le journal d'audit. L'auteur garde son nom même si son compte est
+  désactivé (`ON DELETE RESTRICT`).
+- `persons.notes` est autre chose : une seule note, sans auteur ni date.
 
 ### Missions et présences
 
