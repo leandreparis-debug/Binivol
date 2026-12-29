@@ -6,6 +6,7 @@ import { parisMidnight } from "../import/values";
 import { addMonthsUtc } from "../reference";
 import { periodRange, rangeMonths, type DayRange } from "../services/missionActivity";
 import {
+  ARRIVAL_ACTIVITIES,
   ARRIVAL_ACTIVITY_LABELS,
   ARRIVAL_PERIOD_LABELS,
   ARRIVAL_PERIODS,
@@ -287,49 +288,67 @@ export function figureSql(q: FigureQuery, ctx: FigureContext): Prisma.Sql {
   }
 }
 
-/** The title of a list. `functionLabel`: the function of `cle`, for `nomination`. */
+export const UNKNOWN_LIST = "Liste inconnue";
+export const OUTSIDE_PERIOD = "Hors de cette période";
+
+/**
+ * The title of a list. An unknown key and a month outside the period say so:
+ * their empty list is not a figure of zero. `functionLabel`: the function of
+ * `cle`, for `nomination`.
+ */
 export function figureTitle(
   q: FigureQuery,
   ctx: Pick<FigureContext, "day" | "alertDays" | "indicators">,
   functionLabel?: string,
 ): string {
+  /** « Départs, Mutation »: nothing more without a key. */
+  const about = (title: string, label: string | undefined) =>
+    q.cle === null ? title : label === undefined ? UNKNOWN_LIST : `${title}, ${label}`;
   const labelOf = (items: readonly { key: string; label: string }[]) =>
     items.find((i) => i.key === q.cle)?.label;
-  const month = rangeMonths(periodRange(q.periode, ctx.day), ctx.day).find(
-    (m) => m.month === q.mois,
-  );
-  const when = month?.label ?? ARRIVAL_PERIOD_LABELS[q.periode].toLowerCase();
-  const title = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
+  const during = (title: string) => {
+    if (title === UNKNOWN_LIST) return title;
+    if (q.mois === null) return `${title}, ${ARRIVAL_PERIOD_LABELS[q.periode].toLowerCase()}`;
+    const months = rangeMonths(periodRange(q.periode, ctx.day), ctx.day);
+    const month = months.find((m) => m.month === q.mois);
+    return month ? `${title}, ${month.label}` : OUTSIDE_PERIOD;
+  };
   switch (q.voir) {
     case "expire": {
-      const label = figureIndicator(q.cle, ctx.indicators)?.label ?? "Compétences";
-      return `${label} : expirent sous ${String(ctx.alertDays)} jours`;
+      const def = figureIndicator(q.cle, ctx.indicators);
+      return def ? `${def.label} : expirent sous ${String(ctx.alertDays)} jours` : UNKNOWN_LIST;
     }
     case "evolution": {
       const label =
         q.cle === STRENGTH_KEY ? "Effectif" : figureIndicator(q.cle, ctx.indicators)?.label;
+      if (label === undefined) return UNKNOWN_LIST;
       const day = trendDay(q.mois, ctx.day);
-      return `${label ?? "Évolution"}${day ? ` le ${formatDate(day)}` : ""}`;
+      return day ? `${label} le ${formatDate(day)}` : OUTSIDE_PERIOD;
     }
-    case "arrivees":
-      return title(
-        "Arrivées",
-        (ARRIVAL_ACTIVITY_LABELS as Partial<Record<string, string>>)[q.cle ?? ""],
-        when,
-      );
+    case "arrivees": {
+      const activity = ARRIVAL_ACTIVITIES.find((a) => a === q.cle);
+      return during(about("Arrivées", activity && ARRIVAL_ACTIVITY_LABELS[activity]));
+    }
     case "departs":
-      return title("Départs", labelOf(REASON_GROUPS), when);
+      return during(about("Départs", labelOf(REASON_GROUPS)));
     case "anciennete":
-      return title("Ancienneté", labelOf(SENIORITY_BANDS));
+      return about("Ancienneté", labelOf(SENIORITY_BANDS));
     case "fidelisation": {
       const { quarters, stayed } = cohortOf(q.cle, ctx.day);
-      const quarter = quarters.length === 1 ? quarters[0]?.label : undefined;
-      return title(stayed ? "Restés un an" : "Fidélisation", quarter && `arrivées ${quarter}`);
+      const title = stayed ? "Restés un an" : "Fidélisation";
+      if (q.cle === null || q.cle === STAYED) return title;
+      return quarters[0] ? `${title}, arrivées ${quarters[0].label}` : UNKNOWN_LIST;
     }
     case "integration":
-      return title(q.cle === CLOSED ? "Candidatures terminées" : "Intégrations", when);
+      return during(
+        q.cle === null
+          ? "Intégrations"
+          : q.cle === CLOSED
+            ? "Candidatures terminées"
+            : UNKNOWN_LIST,
+      );
     case "nomination":
-      return title("Nominations en cours", functionLabel);
+      return about("Nominations en cours", functionLabel);
     case "contresigner":
       return "Dossiers à contresigner";
     case "entree-inconnue":

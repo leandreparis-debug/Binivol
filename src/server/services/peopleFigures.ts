@@ -113,6 +113,7 @@ export async function countFigures<const T extends readonly FigureQuery[]>(
   ctx: PeopleContext,
 ): Promise<{ -readonly [K in keyof T]: Figure }> {
   authorize(actor, "dashboard.dlus.read");
+  if (queries.length === 0) return [] as { -readonly [K in keyof T]: Figure };
   const counts = queries.map(
     (q) => Prisma.sql`count(*) FILTER (WHERE ${countedSql(q, actor, ctx)})::int`,
   );
@@ -189,16 +190,16 @@ async function detailsOf(
     case "fidelisation":
       return (p) => `${arrival(p)}${p.leftAt ? `, départ le ${formatDate(p.leftAt)}` : ""}`;
     case "integration": {
-      // The last one, when she has several.
-      const last = new Map(
-        (await closedCandidacies(db, actor, q, ctx)).map((c) => [c.personId, c]),
-      );
-      return ({ id }) => {
-        const c = last.get(id);
-        if (!c) return "";
-        if (c.stage === "ABANDONED") return `Candidature abandonnée le ${formatDate(c.closedAt)}`;
+      const closed = Map.groupBy(await closedCandidacies(db, actor, q, ctx), (c) => c.personId);
+      const words = (c: ClosedCandidacy) => {
+        if (c.stage === "ABANDONED") return `candidature abandonnée le ${formatDate(c.closedAt)}`;
         const days = integrationDays(c);
-        return `Intégration en ${String(days)} jour${days > 1 ? "s" : ""}`;
+        return `intégration en ${String(days)} jour${days > 1 ? "s" : ""}`;
+      };
+      // Every one, oldest first: the rate counts candidacies, not people.
+      return ({ id }) => {
+        const text = (closed.get(id) ?? []).map(words).join(", puis ");
+        return text.charAt(0).toUpperCase() + text.slice(1);
       };
     }
     case "nomination": {

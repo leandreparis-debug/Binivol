@@ -16,7 +16,7 @@ import type { Actor } from "@/server/policy/types";
 import { candidacyBoard } from "@/server/services/candidacies";
 import { listDirectory, parseDirectoryQuery } from "@/server/services/directory";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
-import { figurePeople } from "@/server/services/peopleFigures";
+import { countFigures, figureContext, figurePeople } from "@/server/services/peopleFigures";
 import { makePerson, makeReference, testNivol } from "@/test/db/factories";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
@@ -166,6 +166,31 @@ describe("a figure and its list", () => {
       expect(await listed(voir, { cle: "inconnu-au-bataillon" }), voir).toEqual([]);
     expect(await listed("arrivees", { mois: "2019-01" })).toEqual([]);
     expect(await listed("evolution", { mois: "2019-01" })).toEqual([]);
+  });
+
+  it("says that a key is unknown, or that a month is outside the period", async () => {
+    const titleOf = async (voir: FigureQuery["voir"], rest: Partial<FigureQuery>) =>
+      (await figurePeople(db, actor, query(voir, rest), TODAY)).title;
+    for (const voir of PEOPLE_FIGURES.filter(
+      (v) => v !== "contresigner" && v !== "entree-inconnue",
+    ))
+      for (const cle of ["inconnu-au-bataillon", "constructor", "toString"])
+        expect(await titleOf(voir, { cle }), `${voir} ${cle}`).toBe("Liste inconnue");
+    for (const voir of ["arrivees", "departs", "integration", "evolution"] as const) {
+      expect(await titleOf(voir, { mois: "2019-01" }), voir).toBe("Hors de cette période");
+    }
+    expect(await titleOf("arrivees", { mois: "2026-03", cle: "secours" })).toBe(
+      "Arrivées, Secours, mars 2026",
+    );
+    expect(await titleOf("fidelisation", { cle: "2025-T3-restes" })).toBe(
+      "Restés un an, arrivées T3 2025",
+    );
+    expect(await titleOf("anciennete", {})).toBe("Ancienneté");
+  });
+
+  it("no question, no figure: a reference list without any function", async () => {
+    const ctx = await figureContext(db, [], TODAY);
+    expect(await countFigures(db, actor, [], ctx)).toEqual([]);
   });
 
   it("stops before reading anything when the policy refuses", async () => {
@@ -551,6 +576,31 @@ describe("integration and appointments", () => {
     expect(all.people.find((p) => p.ref === gaveUp)?.detail).toBe(
       "Candidature abandonnée le 02/02/2031",
     );
+  });
+
+  it("somebody who gave up, then succeeded: both are beside her name", async () => {
+    const later = day("2032-03-10");
+    const ref = await closed("ABANDONED", "2032-01-15T09:00:00Z", null);
+    const { id } = await db.person.findUniqueOrThrow({ where: { ref } });
+    await db.candidacy.create({
+      data: {
+        personId: id,
+        stage: "DONE",
+        firstContactAt: new Date("2032-02-01T09:00:00Z"),
+        closedAt: new Date("2032-02-13T09:00:00Z"),
+      },
+    });
+    const { integration } = await dlusDashboard(db, actor, { day: later, period: "annee" });
+    expect(integration).toMatchObject({ successRate: 50, medianDays: 12 });
+    const detailIn = async (href: string) =>
+      (await figurePeople(db, actor, parseFigureQuery(paramsOf(href)), later)).people.map(
+        (p) => p.detail,
+      );
+    expect(await detailIn(integration.closed.href)).toEqual([
+      "Candidature abandonnée le 15/01/2032, puis intégration en 12 jours",
+    ]);
+    // Only what the duration counts.
+    expect(await detailIn(integration.done.href)).toEqual(["Intégration en 12 jours"]);
   });
 
   it("an appointment counts while it runs, for somebody active or paused", async () => {
