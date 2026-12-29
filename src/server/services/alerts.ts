@@ -16,7 +16,7 @@ export interface AlertFilters {
   code: AlertCode | null;
   /** « Pour moi » or « Toutes » (`?pour=`). */
   scope: AlertScope;
-  /** « moi »: people whose latest candidacy is owned by the actor. */
+  /** « moi »: people whose open (or latest) candidacy is owned by the actor. */
   ownCandidates: boolean;
   /** A person's ref (link from the person page). */
   personRef: string | null;

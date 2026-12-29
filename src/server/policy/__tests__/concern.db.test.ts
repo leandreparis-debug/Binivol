@@ -58,6 +58,10 @@ const tally = (keys: string[]) => {
   return out;
 };
 
+/** In SQL: Prisma would write `updated_at`, which the idle candidacy reminder reads. */
+const setOwner = (candidacyId: string, ownerId: string | null) =>
+  db.$executeRaw`UPDATE candidacies SET owner_id = ${ownerId} WHERE id = ${candidacyId}`;
+
 async function deactivate(...profiles: Profile[]) {
   await db.user.updateMany({
     where: { profiles: { some: { profile: { in: profiles } } } },
@@ -176,16 +180,30 @@ describe("concern in SQL mirrors concernedBy()", () => {
       new Set<Profile>(["DIAMANT", "LASER"]),
       new Set<Profile>(),
     ];
-    for (const staffed of staffings) {
-      for (const actor of actors.values()) {
-        for (const topic of TOPICS) {
-          const rows = await db.$queryRaw<{ id: string }[]>`
-            SELECT p.id FROM persons p WHERE ${concernsSql(actor, topic, staffed, ctx)}`;
-          expect(rows.map((r) => r.id).sort()).toEqual(
-            expected((p) => concernsActor(actor, topic, p, staffed)),
-          );
+    const open = await db.candidacy.findMany({
+      where: { closedAt: null },
+      orderBy: { id: "asc" },
+      select: { id: true, personId: true, ownerId: true },
+    });
+    const own = open[0];
+    if (!own) throw new Error("no open candidacy");
+    const owners = new Map(open.map((c) => [c.personId, c.ownerId]));
+    owners.set(own.personId, who("laser").userId);
+    await setOwner(own.id, who("laser").userId);
+    try {
+      for (const staffed of staffings) {
+        for (const actor of actors.values()) {
+          for (const topic of TOPICS) {
+            const rows = await db.$queryRaw<{ id: string }[]>`
+              SELECT p.id FROM persons p WHERE ${concernsSql(actor, topic, staffed, ctx)}`;
+            expect(rows.map((r) => r.id).sort()).toEqual(
+              expected((p) => concernsActor(actor, topic, p, staffed, owners.get(p.personId))),
+            );
+          }
         }
       }
+    } finally {
+      await setOwner(own.id, own.ownerId);
     }
   });
 });
@@ -385,6 +403,84 @@ describe("reminders", () => {
     expect(after.every((n) => n.readAt !== null)).toBe(true);
     const keys = after.map((n) => `${n.userId}|${n.title}|${n.href ?? ""}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("the owner of an open candidacy, whatever her function", () => {
+  let late: { id: string; personId: string; ownerId: string | null };
+
+  /** Gives the late candidacy of the demo data to an account. */
+  const giveTo = (key: string) => setOwner(late.id, who(key).userId);
+  const aboutHer = async (key: string) =>
+    (await alertsFor(db, who(key), { day, scope: "mine" })).filter(
+      (a) => a.personId === late.personId,
+    );
+  /** Accounts told in December that nothing happens on it, one entry per notification. */
+  async function told() {
+    await db.notification.deleteMany();
+    await runReminders(db, d("2026-12-01"));
+    const rows = await db.notification.findMany({
+      where: { personId: late.personId, rule: { key: "CANDIDACY_IDLE" } },
+      select: { userId: true },
+    });
+    return rows.map((n) => keyOf.get(n.userId)).sort();
+  }
+
+  beforeAll(async () => {
+    const alert = (await alertsFor(db, who("topaze"), { day, scope: "mine" })).find(
+      (a) => a.code === "CANDIDACY_FOLLOW_UP_LATE",
+    );
+    late = await db.candidacy.findFirstOrThrow({
+      where: { personId: alert?.personId ?? "", closedAt: null },
+      select: { id: true, personId: true, ownerId: true },
+    });
+  });
+  afterEach(async () => {
+    await setOwner(late.id, late.ownerId);
+  });
+
+  it("sees its alerts « Pour moi »: « Mes candidats » is never empty while one is overdue", async () => {
+    expect(await aboutHer("laser")).toEqual([]);
+    await giveTo("laser");
+    expect((await aboutHer("laser")).map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
+    // Only the integration of her candidate: nothing of the other topics.
+    expect((await aboutHer("laser")).every((a) => a.topic === "integration")).toBe(true);
+    const page = await alertsPage(db, who("laser"), parseAlertFilters({ responsable: "moi" }), day);
+    expect(page?.alerts.map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
+    // The function that follows the candidate still sees them.
+    expect((await aboutHer("diamant")).map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
+  });
+
+  it("is told by the reminders in addition to DIAMANT, never twice", async () => {
+    const idle = await told();
+    expect(idle).toEqual(["diamant", "format-diamant"]);
+    await giveTo(NO_FUNCTION);
+    expect(await told()).toEqual(["diamant", "format-diamant", NO_FUNCTION]);
+    await giveTo("format-diamant");
+    expect(await told()).toEqual(["diamant", "format-diamant"]);
+  });
+
+  it("inactive, she receives nothing, and the fallback still applies", async () => {
+    await giveTo("laser");
+    await deactivate("LASER");
+    expect(await told()).toEqual(["diamant", "format-diamant"]);
+    await deactivate("DIAMANT");
+    expect(await told()).toEqual(["action", "format", "format-gp", NO_FUNCTION, "topaze"]);
+  });
+
+  it("no longer follows a closed candidacy", async () => {
+    await giveTo("laser");
+    const { stage } = await db.candidacy.findUniqueOrThrow({ where: { id: late.id } });
+    await db.$executeRaw`
+      UPDATE candidacies SET stage = 'ABANDONED', abandon_reason = 'OTHER', closed_at = ${day}
+      WHERE id = ${late.id}`;
+    try {
+      expect(await aboutHer("laser")).toEqual([]);
+    } finally {
+      await db.$executeRaw`
+        UPDATE candidacies SET stage = ${stage}::"CandidacyStage", abandon_reason = NULL, closed_at = NULL
+        WHERE id = ${late.id}`;
+    }
   });
 });
 

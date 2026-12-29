@@ -1219,7 +1219,8 @@ responsable avec un compte actif voit tout et peut tout modifier (voir la spec,
 2. **Les e-mails d'alertes.** Ils étaient filtrés par les droits : chacun aurait reçu les alertes de
    toute l'unité. Le récapitulatif, l'accueil et « Pour moi » suivent maintenant les fonctions. Une
    alerte que personne ne suit arrive à tout le monde. Un rappel sans destinataire va aux comptes
-   qui ont la fonction réglée, sinon à tout le monde.
+   qui ont la fonction réglée, sinon à tout le monde. Le responsable d'une candidature ouverte reçoit
+   en plus les alertes et les rappels d'intégration de son candidat, quelle que soit sa fonction.
 3. **Les blocs de « Chiffres ».** Chaque bloc compte les personnes que sa fonction suit, et non
    celles que le compte peut voir. Le tableau de bord DLUS est montré à tous.
 4. **Les liens d'accès aux comptes.** Celui qui crée un lien de nouveau mot de passe voit ce lien et

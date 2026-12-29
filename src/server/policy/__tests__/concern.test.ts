@@ -105,6 +105,43 @@ describe("concernsActor", () => {
   });
 });
 
+describe("the owner of an open candidacy", () => {
+  it("is concerned by its integration, whatever her function, and by nothing else", () => {
+    const laser = account("laser", "LASER");
+    const by = (topic: "integration" | "admin" | "training", ownerId: string | null) =>
+      concernsActor(laser, topic, candidate, EVERY, ownerId);
+    expect(by("integration", "laser")).toBe(true);
+    expect(by("integration", "other")).toBe(false);
+    expect(by("integration", null)).toBe(false);
+    expect(by("admin", "laser")).toBe(false);
+    expect(by("training", "laser")).toBe(false);
+  });
+
+  const all = [account("diamant", "DIAMANT"), account("laser", "LASER"), account("bare")];
+  const told = (
+    ownerId: string | null,
+    accounts = all,
+    topic: "integration" | "admin" = "integration",
+  ) =>
+    reminderReceivers(accounts, ["DIAMANT"], { topic, person: candidate, ownerId }).map(
+      (a) => a.userId,
+    );
+
+  it("is told in addition to the others, never twice", () => {
+    expect(told("bare")).toEqual(["diamant", "bare"]);
+    expect(told("diamant")).toEqual(["diamant"]);
+    expect(told(null)).toEqual(["diamant"]);
+    expect(told("bare", all, "admin")).toEqual(["diamant"]);
+  });
+
+  it("does not replace the fallback; an inactive one (not among the accounts) is not told", () => {
+    const left = all.slice(1);
+    expect(told("bare", left)).toEqual(["laser", "bare"]);
+    expect(told("gone", left)).toEqual(["laser", "bare"]);
+    expect(told("gone")).toEqual(["diamant"]);
+  });
+});
+
 describe("reminderReceivers", () => {
   const topaze = account("topaze", "TOPAZE");
   const diamant = account("diamant", "DIAMANT");

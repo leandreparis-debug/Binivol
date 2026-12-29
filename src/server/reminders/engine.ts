@@ -15,7 +15,8 @@ import { b3Due } from "../statusRules";
  * (the bell). Run by the daily task. Never twice the same notification: the
  * `dedupeKey` is stable (rule + object + due date) and `(user, dedupeKey)` is
  * unique in the database. A reminder goes to the functions configured for its
- * rule that follow the person (`reminderReceivers`), and is never lost.
+ * rule that follow the person and, for the integration of a candidate, to the
+ * owner of her candidacy (`reminderReceivers`). It is never lost.
  */
 
 const DAY = 86_400_000;
@@ -317,6 +318,18 @@ export async function activeActors(db: DbOrTx): Promise<Actor[]> {
   return actors.filter((a): a is Actor => a !== null);
 }
 
+/** Owner of the open candidacy of each person who has one. */
+async function openCandidacyOwners(
+  db: DbOrTx,
+  personIds: string[],
+): Promise<Map<string, string | null>> {
+  const rows = await db.candidacy.findMany({
+    where: { personId: { in: personIds }, closedAt: null },
+    select: { personId: true, ownerId: true },
+  });
+  return new Map(rows.map((c) => [c.personId, c.ownerId]));
+}
+
 /**
  * Runs every active rule for `day` and writes the new notifications.
  * Returns the number created (duplicates are skipped by the unique key).
@@ -332,7 +345,10 @@ export async function runReminders(db: DbOrTx, day: Date): Promise<number> {
     if (!calendarRuleDue(rule.trigger, day)) continue;
     const items = await itemsOf(db, rule, day);
     const personIds = [...new Set(items.flatMap((i) => (i.personId ? [i.personId] : [])))];
-    const facts = await loadPersonFactsMany(db, personIds, day);
+    const [facts, owners] = await Promise.all([
+      loadPersonFactsMany(db, personIds, day),
+      openCandidacyOwners(db, personIds),
+    ]);
     const data = [];
     for (const item of items) {
       const person = item.personId ? (facts.get(item.personId) ?? null) : null;
@@ -340,6 +356,7 @@ export async function runReminders(db: DbOrTx, day: Date): Promise<number> {
       const receivers = reminderReceivers(actors, rule.recipients, {
         topic: item.topic,
         person,
+        ownerId: owners.get(item.personId ?? "") ?? null,
         ...(item.referencePerimeters ? { trainingPerimeters: item.referencePerimeters } : {}),
       });
       for (const actor of receivers) {
