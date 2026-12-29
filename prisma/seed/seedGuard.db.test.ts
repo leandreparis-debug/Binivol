@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
-import { countRows, RealDataPresentError, SEED_VOLUMES, seedBase, seedDemo } from "./index";
+import {
+  countRows,
+  RealDataPresentError,
+  RGPD_NOTICE_DRAFT,
+  SEED_VOLUMES,
+  seedBase,
+  seedDemo,
+} from "./index";
 
 const db = getTestDb();
 const today = new Date("2026-11-04T00:00:00.000Z");
@@ -33,6 +40,21 @@ describe("seed:base and edited settings", () => {
     expect((await db.setting.findUniqueOrThrow({ where: { key: "UL_NAME" } })).value).toBe(
       "UL modifiée (fictif)",
     );
+  });
+
+  it("never overwrites the GDPR notice already in the database, even an older default", async () => {
+    await seedBase(db);
+    const value = "Ancienne notice enregistrée (fictif), selon leur rôle.";
+    await db.setting.update({ where: { key: "RGPD_NOTICE" }, data: { value } });
+    await seedBase(db);
+    expect((await db.setting.findUniqueOrThrow({ where: { key: "RGPD_NOTICE" } })).value).toBe(
+      value,
+    );
+  });
+
+  it("the default GDPR notice says that every responsible has access (ADR-074)", () => {
+    expect(RGPD_NOTICE_DRAFT).not.toMatch(/selon leur rôle|qui en ont besoin/);
+    expect(RGPD_NOTICE_DRAFT).toContain("Tous les responsables de l'unité locale");
   });
 });
 
