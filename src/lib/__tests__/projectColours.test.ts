@@ -6,7 +6,7 @@ import { PROJECT_COLOR_DOT, PROJECT_COLOR_LABELS, PROJECT_COLORS } from "@/lib/t
 
 const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 const shown = (dot: string) =>
-  new RegExp(`--${dot.replace("bg-", "")}: (#[0-9a-f]{6});`).exec(css)?.[1];
+  new RegExp(`--${/bg-(\w+)/.exec(dot)?.[1]}: (#[0-9a-f]{6});`).exec(css)?.[1];
 
 it("names each project colour for what the screen shows, all different", () => {
   const colours = PROJECT_COLORS.map((c) => [PROJECT_COLOR_LABELS[c], shown(PROJECT_COLOR_DOT[c])]);
@@ -18,4 +18,8 @@ it("names each project colour for what the screen shows, all different", () => {
     ["Rouge", "#e30613"],
     ["Lilas", "#e9e5ff"],
   ]);
+});
+
+it("outlines every dot, so the pale ones show on white", () => {
+  for (const c of PROJECT_COLORS) expect(PROJECT_COLOR_DOT[c]).toContain("ring-1 ring-ink");
 });

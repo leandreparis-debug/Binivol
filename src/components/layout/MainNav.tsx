@@ -28,7 +28,7 @@ export function MainNav({
                 href={href}
                 aria-current={key === open ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-[46px] items-center gap-2 rounded-control px-2 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none xl:px-[18px] xl:text-body xl:font-semibold",
+                  "inline-flex h-[46px] items-center gap-2 rounded-control px-2 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none xl:px-[18px] xl:text-body",
                   key === open ? [chosenMark, "bg-action"] : "hover:bg-band",
                 )}
               >

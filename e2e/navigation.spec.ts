@@ -49,6 +49,19 @@ test.describe("Navigation (TOPAZE)", () => {
     await expect(headerNav).toBeVisible();
   });
 
+  test("la rubrique ouverte est plus grasse que les autres à chaque largeur", async ({ page }) => {
+    const links = page
+      .getByRole("navigation", { name: "Navigation principale", exact: true })
+      .getByRole("link");
+    for (const width of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 768 });
+      const weights = await links.evaluateAll((all) =>
+        all.map((a) => getComputedStyle(a).fontWeight),
+      );
+      expect(weights, `${width} px`).toEqual(["700", "600", "600", "600", "600"]);
+    }
+  });
+
   test("le menu du compte ouvre Administration, puis Comptes", async ({ page }) => {
     await page.getByRole("button", { name: /Menu du compte/ }).click();
     await page.getByRole("menuitem", { name: /Administration/ }).click();

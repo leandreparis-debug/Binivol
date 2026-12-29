@@ -54,6 +54,7 @@ export function HeaderTools({
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2"
             />
+            {/* 898 px: the rest of the header at 1024 px (margins, logo, menu, gaps, bell, account). */}
             <input
               type="search"
               name="q"

@@ -26,14 +26,17 @@ export const PROJECT_COLOR_LABELS: Record<ProjectColor, string> = {
   MUTED: "Lilas",
 };
 
-/** Tailwind class of the project chip's dot (never the only signal: the name is next to it). */
+/** The pale colours need an outline to be seen on white. */
+const DOT_OUTLINE = "ring-1 ring-ink";
+
+/** Tailwind classes of the project chip's dot (never the only signal: the name is next to it). */
 export const PROJECT_COLOR_DOT: Record<ProjectColor, string> = {
-  INK: "bg-ink",
-  ACCENT: "bg-sky",
-  OK: "bg-ok",
-  WARN: "bg-warn",
-  DANGER: "bg-danger",
-  MUTED: "bg-lilac",
+  INK: `${DOT_OUTLINE} bg-ink`,
+  ACCENT: `${DOT_OUTLINE} bg-sky`,
+  OK: `${DOT_OUTLINE} bg-ok`,
+  WARN: `${DOT_OUTLINE} bg-warn`,
+  DANGER: `${DOT_OUTLINE} bg-danger`,
+  MUTED: `${DOT_OUTLINE} bg-lilac`,
 };
 
 // ---------------------------------------------------------------------------
