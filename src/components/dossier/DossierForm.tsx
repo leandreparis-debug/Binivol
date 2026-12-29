@@ -611,7 +611,7 @@ export function DossierSubmitted({
   return (
     <Card>
       <CardContent className="flex flex-col items-start gap-4 pt-6">
-        <CircleCheck className="size-10 text-ok" aria-hidden="true" />
+        <CircleCheck className="size-10 text-ink" aria-hidden="true" />
         <h2 className="text-title text-ink" data-testid="dossier-step-title">
           {signed ? "Votre dossier est signé" : "Votre dossier a bien été envoyé"}
         </h2>

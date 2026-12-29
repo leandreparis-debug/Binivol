@@ -12,4 +12,17 @@ describe("IconButton", () => {
     const button = screen.getByRole("button", { name: "Rechercher" });
     expect(button).toHaveClass("size-11", "rounded-control", "bg-ink");
   });
+
+  it("puts black on the action green for the accent variant", () => {
+    render(
+      <IconButton aria-label="Ajouter" variant="accent">
+        <svg />
+      </IconButton>,
+    );
+    expect(screen.getByRole("button")).toHaveClass(
+      "bg-action",
+      "text-ink",
+      "hover:bg-action-hover",
+    );
+  });
 });

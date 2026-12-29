@@ -62,7 +62,7 @@ export function ChoiceGroup({
             key={option.value}
             className={cn(
               "inline-flex min-h-11 cursor-pointer items-center rounded-control border px-4 text-body",
-              "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent has-[:focus-visible]:ring-offset-2",
+              "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
               value === option.value
                 ? "border-ink bg-ink text-white"
                 : "border-line bg-surface text-ink hover:bg-veil",

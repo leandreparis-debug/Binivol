@@ -45,7 +45,7 @@ export default function DesignPage() {
         <Section
           id="logo"
           title="Logo"
-          description="Piste A « Point » : le mot en Inter Tight 700 et son carré bleu ; l'icône pour les petites tailles."
+          description="Piste A « Point » : le mot en Inter Tight 700 et son carré rouge ; l'icône pour les petites tailles."
         >
           <Row label='variant="full"'>
             <div className="flex flex-wrap items-center gap-6 rounded-inner bg-veil p-4">
@@ -71,7 +71,7 @@ export default function DesignPage() {
         <Section
           id="couleurs"
           title="Couleurs"
-          description="Thème clair. Le noir agit, l'accent signale."
+          description="Thème clair. Texte noir, le vert marque l'action."
         >
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {COLOR_TOKENS.map((token) => (
@@ -114,7 +114,7 @@ export default function DesignPage() {
         <Section
           id="typographie"
           title="Typographie"
-          description="Inter Tight 700 pour les titres, Inter pour le texte, Geist Mono pour les références : auto-hébergées."
+          description="Plus Jakarta Sans pour tout, auto-hébergée. Les références gardent des chiffres alignés."
         >
           <ul className="flex flex-col gap-4">
             {TYPE_SCALE.map((step) => (
@@ -163,7 +163,7 @@ export default function DesignPage() {
           ))}
           <Row label="États simulés : survol, focus">
             <Button className="bg-ink-2">Survol (primary)</Button>
-            <Button className="ring-2 ring-accent ring-offset-2 ring-offset-surface">
+            <Button className="ring-2 ring-ink ring-offset-2 ring-offset-surface">
               Focus (primary)
             </Button>
             <Button variant="outline" className="bg-veil">

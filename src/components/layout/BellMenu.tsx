@@ -61,7 +61,7 @@ export function BellMenu({ unread }: { unread: number }) {
           {unread > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-accent px-1 text-[11px] font-semibold text-white tabular-nums"
+              className="absolute -top-0.5 -right-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-action px-1 text-[11px] font-semibold text-ink tabular-nums"
             >
               {badge}
             </span>

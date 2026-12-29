@@ -38,7 +38,7 @@ export function SideNav({
         <Logo size={28} decorative className="hidden lg:block" />
       </Link>
       <nav aria-label="Navigation principale" className="flex flex-col gap-2 px-2 lg:px-0">
-        <p className="hidden px-4 pb-1 eyebrow text-muted lg:block">Menu</p>
+        <p className="hidden px-4 pb-1 text-muted lg:block">Menu</p>
         <ul className="flex flex-col gap-1">
           {items.map(({ href, label, icon: Icon }) => {
             const active = isActivePath(pathname, href, true);
@@ -77,7 +77,7 @@ export function SideNav({
         <div className="mt-auto hidden flex-col gap-3 rounded-[22px] bg-ink p-5 text-white lg:flex">
           <span
             aria-hidden="true"
-            className="inline-flex size-10 items-center justify-center rounded-[12px] bg-accent text-white"
+            className="inline-flex size-10 items-center justify-center rounded-[12px] bg-action text-ink"
           >
             <FileSpreadsheet className="size-5" />
           </span>

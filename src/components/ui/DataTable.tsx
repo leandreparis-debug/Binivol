@@ -65,7 +65,7 @@ function Checkbox({ checked, onChange, label }: CheckboxProps) {
       />
       <span
         aria-hidden="true"
-        className="inline-flex size-5 items-center justify-center rounded-[6px] border border-line bg-surface text-white transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 motion-reduce:transition-none"
+        className="inline-flex size-5 items-center justify-center rounded-[6px] border border-line bg-surface text-white transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 motion-reduce:transition-none"
       >
         {checked && <Check className="size-3.5" strokeWidth={3} />}
       </span>

@@ -23,7 +23,7 @@ export interface StatCardProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Extra line under the footer (e.g. a status dot « 3 expirent sous 60 j »). */
   extra?: React.ReactNode;
   /**
-   * `default` (white), `dark` (ink) or `highlight` (solid accent).
+   * `default` (white), `dark` (ink) or `highlight` (action green).
    * Rule: **one `highlight` per screen at most** — it marks the single figure that matters.
    */
   variant?: StatCardVariant;
@@ -41,12 +41,12 @@ const variantClasses: Record<
     footer: "text-muted",
   },
   highlight: {
-    // Solid accent: white text at 5.25:1 (a gradient to the pale accent-2 would fail).
-    root: "bg-accent text-white",
-    label: "text-white",
-    icon: "bg-white/15 text-white",
+    // Black on the action green (11.6:1); white would fail.
+    root: "bg-action text-ink",
+    label: "text-ink",
+    icon: "bg-white text-ink",
     arrow: "bg-white text-ink",
-    footer: "text-white",
+    footer: "text-ink",
   },
   dark: {
     root: "bg-ink text-white",
@@ -58,8 +58,8 @@ const variantClasses: Record<
 };
 
 function deltaClasses(variant: StatCardVariant, tone: NonNullable<StatCardProps["deltaTone"]>) {
-  // On the solid accent, a white badge with accent-ink text (7.8:1); on ink, a translucent one.
-  if (variant === "highlight") return "bg-white text-accent-ink";
+  // On the action green, a white badge with black text; on ink, a translucent one.
+  if (variant === "highlight") return "bg-white text-ink";
   if (variant === "dark") return "bg-white/15 text-white";
   if (tone === "up") return "bg-ok-soft text-ok-ink";
   if (tone === "down") return "bg-danger-soft text-danger-ink";

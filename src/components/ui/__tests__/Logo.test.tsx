@@ -24,6 +24,7 @@ describe("Logo « Point »", () => {
     const shape = markShape();
     expect(shape.background).toEqual({ size: 48, radius: 8, fill: "#000000" });
     expect(shape.glyphs.fill).toBe("#FFFFFF");
+    expect(shape.square.fill).toBe("#E30613");
     expect(shape.square.x + shape.square.size).toBeLessThan(48);
     expect(shapeToSvg(shape, 64)).toMatch(
       /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="64" height="64"/,

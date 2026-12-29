@@ -249,7 +249,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
 
           {step === "done" && (
             <div className="flex flex-col items-start gap-4">
-              <CircleCheck className="size-10 text-ok" aria-hidden="true" />
+              <CircleCheck className="size-10 text-ink" aria-hidden="true" />
               <p className="text-body text-ink-2">
                 Merci ! Ton dossier est signé. L&apos;unité locale va contresigner la charte, puis
                 tu recevras tes documents par e-mail, avec le règlement du bénévolat et le code de

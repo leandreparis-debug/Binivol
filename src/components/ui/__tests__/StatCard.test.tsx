@@ -15,11 +15,12 @@ describe("StatCard", () => {
     expect(screen.getByText("+4")).toHaveClass("bg-ok-soft");
   });
 
-  it("renders the highlight variant with the accent gradient", () => {
+  it("renders the highlight variant in black on the action green", () => {
     render(<StatCard variant="highlight" label="Taux" value="92 %" />);
     const card = screen.getByText("Taux").closest("[data-variant]");
     expect(card).toHaveAttribute("data-variant", "highlight");
-    expect(card).toHaveClass("bg-accent", "text-white");
+    expect(card).toHaveClass("bg-action", "text-ink");
+    expect(card?.innerHTML).not.toContain("text-white");
   });
 
   it("renders the dark variant on ink", () => {

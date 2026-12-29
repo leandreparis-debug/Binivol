@@ -11,36 +11,47 @@
 :root {
   color-scheme: light;
 
-  /* Direction « Galet » (ADR-066, after ADR-064): warm grey canvas, white
-     cards, ink that acts, one blue that signals. */
-  --canvas: #f0eee9;
+  /* Light green charter (lot 1 of the redesign): white pages, black text.
+     The greens, yellow, salmon, lilac and sky are backgrounds under black text,
+     never text colours and never under white text (colourUsage.test.ts). */
+  --canvas: #ffffff;
   --surface: #ffffff;
+  /* Header band, green cards, secondary buttons. */
+  --band: #d6f2e5;
   /* Tracks, chips and quiet blocks inside a white card. */
-  --veil: #edebe6;
-  --ink: #0f0f0f;
-  --ink-2: #2b2b2b;
-  /* 5.97:1 on canvas, 5.81:1 on veil, 6.92:1 on white (docs/design-system.md). */
-  --muted: #5a5a57;
-  --line: #e4e2dc;
+  --veil: #d6f2e5;
+  --ink: #000000;
+  --ink-2: #000000;
+  --muted: #000000;
+  --line: #d6f2e5;
 
-  /* Accent: 5.25:1 on white, 4.53:1 on canvas. Text on accent-soft uses accent-ink (6.66:1), never accent. */
-  --accent: #1f5bff;
-  /* Hatches only (data), never text. */
-  --accent-2: #a9c1ff;
-  --accent-soft: #e6edff;
-  --accent-ink: #1a45c4;
+  /* Action and selected item. Black on it: 11.6:1; white on it: 1.81:1. */
+  --action: #78d2aa;
+  --action-hover: #66c79b;
+  /* Icon marks. */
+  --lilac: #e9e5ff;
+  --sky: #bee8f9;
 
-  --ok: #22a06b;
-  --ok-soft: #dff5ea;
-  --ok-ink: #176b48;
+  /* Signals in data: progress fills, dots, hatches. */
+  --accent: #78d2aa;
+  --accent-2: #d6f2e5;
+  --accent-soft: #d6f2e5;
+  --accent-ink: #000000;
 
-  --warn: #e5a100;
-  --warn-soft: #fff3d1;
-  --warn-ink: #8a6200;
+  --ok: #78d2aa;
+  --ok-soft: #d6f2e5;
+  --ok-ink: #000000;
 
-  --danger: #d92d3a;
-  --danger-soft: #fde3e5;
-  --danger-ink: #a81e29;
+  /* Soon. */
+  --warn: #fff787;
+  --warn-soft: #fff787;
+  --warn-ink: #000000;
+
+  /* Logo dot and invalid field border; carries white text only (4.88:1). */
+  --danger: #e30613;
+  /* Late or wrong. */
+  --danger-soft: #f8cbc0;
+  --danger-ink: #000000;
 
   --hatch-ink-2: #3a3a3a;
 
@@ -65,6 +76,12 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
 
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-band: var(--band);
+  --color-lilac: var(--lilac);
+  --color-sky: var(--sky);
+
   --color-accent: var(--accent);
   --color-accent-2: var(--accent-2);
   --color-accent-soft: var(--accent-soft);
@@ -83,20 +100,24 @@
   --color-danger-ink: var(--danger-ink);
 
   /* Fonts (next/font/google, self-hosted at build time, see layout.tsx). */
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-inter-tight), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Same family, with figures of equal width: NIVOL numbers stay aligned. */
+  --font-mono: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono--font-feature-settings: "tnum";
 
   --shadow-pop: var(--shadow-pop);
 }
 
 @theme {
-  /* Radii (direction « Galet », ADR-066): large soft cards, round controls. */
+  /* Radii: large soft cards, round controls. */
   --radius-card: 24px;
   /* Floating side navigation. */
   --radius-panel: 28px;
   --radius-inner: 16px;
-  --radius-field: 12px;
+  --radius-field: 16px;
+  /* Bottom sheets. */
+  --radius-sheet: 32px;
   /* Buttons, navigation items, icon buttons, search: a pill. */
   --radius-control: 9999px;
   /* Marks, chips, tabs and menu items: a pill too. */
@@ -107,33 +128,33 @@
   --radius-pill: 9999px;
 
   /* Type scale: size / line-height / weight / tracking */
-  /* Titles in Inter Tight 700 (font-display, applied to h1–h3 and figures). */
-  --text-display: 46px;
-  --text-display--line-height: 50px;
+  /* Titles in Plus Jakarta Sans 700 (font-display, applied to h1–h3 and figures). */
+  --text-display: 34px;
+  --text-display--line-height: 43px;
   --text-display--font-weight: 700;
-  --text-display--letter-spacing: -0.035em;
+  --text-display--letter-spacing: -0.025em;
 
-  --text-figure: 44px;
-  --text-figure--line-height: 48px;
+  --text-figure: 34px;
+  --text-figure--line-height: 40px;
   --text-figure--font-weight: 700;
-  --text-figure--letter-spacing: -0.04em;
+  --text-figure--letter-spacing: -0.025em;
 
   --text-title: 26px;
-  --text-title--line-height: 32px;
+  --text-title--line-height: 33px;
   --text-title--font-weight: 700;
-  --text-title--letter-spacing: -0.035em;
+  --text-title--letter-spacing: -0.025em;
 
-  --text-section: 19px;
+  --text-section: 18px;
   --text-section--line-height: 26px;
   --text-section--font-weight: 700;
-  --text-section--letter-spacing: -0.02em;
+  --text-section--letter-spacing: -0.025em;
 
   --text-body: 15px;
   --text-body--line-height: 22px;
   --text-body--font-weight: 400;
 
-  --text-small: 13px;
-  --text-small--line-height: 18px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
 
   --text-mono: 12.5px;
   --text-mono--line-height: 18px;
@@ -192,16 +213,6 @@
   }
 }
 
-/* Eyebrow: a small upper-case label above a title or a figure. Colour apart
-   (`eyebrow text-muted` by default) so that a dark card can set its own. */
-@utility eyebrow {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
 /* A card lifts by 3 px on hover (pointer devices); a pressed control shrinks. */
 @utility hover-lift {
   transition: transform 0.25s var(--ease-swiss);
@@ -250,9 +261,10 @@
   background-image: linear-gradient(180deg, var(--accent-2) 0%, var(--accent) 100%);
 }
 
-/* Visible, consistent focus ring for keyboard users. */
+/* Visible focus ring for keyboard users: black, set off by 2 px of white, so it
+   reads on white and on the green band (black ring) and on ink (white gap). */
 @utility focus-ring {
-  @apply outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas;
+  @apply outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-canvas;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -282,8 +294,8 @@
   }
 
   ::selection {
-    background: var(--accent-soft);
-    color: var(--accent-ink);
+    background: var(--action);
+    color: var(--ink);
   }
 
   /* Form controls at 16 px on touch devices prevent the iOS auto-zoom. */

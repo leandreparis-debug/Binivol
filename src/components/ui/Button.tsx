@@ -23,7 +23,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 export const buttonVariantClasses: Record<ButtonVariant, string> = {
   primary: "bg-ink text-white hover:bg-ink-2 active:bg-ink",
-  accent: "bg-accent text-white hover:bg-accent-ink active:bg-accent",
+  accent: "bg-action text-ink hover:bg-action-hover active:bg-action",
   soft: "bg-veil text-ink hover:bg-line active:bg-veil",
   outline: "bg-surface text-ink border border-ink hover:bg-veil active:bg-surface",
   ghost: "bg-transparent text-ink hover:bg-veil active:bg-transparent",

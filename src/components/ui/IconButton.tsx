@@ -23,7 +23,7 @@ const variantClasses: Record<IconButtonVariant, string> = {
   /** White disc without border, on the canvas (top bar). */
   surface: "bg-surface text-ink hover:bg-veil",
   ink: "bg-ink text-white hover:bg-ink-2",
-  accent: "bg-accent text-white hover:bg-accent-ink",
+  accent: "bg-action text-ink hover:bg-action-hover",
 };
 
 /**

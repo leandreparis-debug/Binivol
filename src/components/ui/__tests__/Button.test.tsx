@@ -46,7 +46,7 @@ describe("Button", () => {
     );
     const link = screen.getByRole("link", { name: "Voir les bénévoles" });
     expect(link.tagName).toBe("A");
-    expect(link).toHaveClass("bg-accent");
+    expect(link).toHaveClass("bg-action", "text-ink", "hover:bg-action-hover");
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
