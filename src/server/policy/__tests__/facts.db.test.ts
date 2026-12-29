@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadFunctionFacts, loadPersonFacts } from "@/server/policy/facts";
+import { loadFunctionFacts, loadPersonFacts, loadPersonFactsMany } from "@/server/policy/facts";
+import { diamantScopeSql } from "@/server/policy/visibility";
+import { addMonthsUtc } from "@/server/reference";
 import { makePerson, makeReference, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
@@ -64,6 +66,31 @@ describe("loadPersonFacts", () => {
     expect((await loadPersonFacts(db, mentee.id, day))?.inDiamantScope).toBe(true);
     expect((await loadPersonFacts(db, done.id, day))?.inDiamantScope).toBe(false);
     expect((await loadPersonFacts(db, mentor.id, day))?.inDiamantScope).toBe(false);
+  });
+
+  it("a mentorship nobody ended stops counting after NEW_VOLUNTEER_MONTHS", async () => {
+    const mentor = await makePerson(db, { ...active(), entryDate: d("2015-01-01") });
+    const start = addMonthsUtc(day, -12);
+    const since = async (startDate: Date) => {
+      const mentee = await makePerson(db, { ...active(), entryDate: d("2020-01-01") });
+      await db.mentorship.create({
+        data: { menteeId: mentee.id, mentorId: mentor.id, startDate },
+      });
+      return mentee.id;
+    };
+    const old = await since(start);
+    const recent = await since(new Date(start.getTime() + 24 * 60 * 60 * 1000));
+    const many = await loadPersonFactsMany(db, [old, recent], day);
+    const sql = await db.$queryRaw<{ id: string }[]>`
+      SELECT p.id FROM persons p WHERE ${diamantScopeSql({ day, newVolunteerMonths: 12 })}`;
+    for (const [id, expected] of [
+      [old, false],
+      [recent, true],
+    ] as const) {
+      expect((await loadPersonFacts(db, id, day))?.inDiamantScope).toBe(expected);
+      expect(many.get(id)?.inDiamantScope).toBe(expected);
+      expect(sql.some((p) => p.id === id)).toBe(expected);
+    }
   });
 
   it("reports archives and perimeters (trainer flag included)", async () => {

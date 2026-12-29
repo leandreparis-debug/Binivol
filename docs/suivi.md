@@ -58,8 +58,9 @@ Ni la fiche (ADR-079) ni la page « Suivi » ne les montrent plus. Les données 
 
 - Un parrain ne peut pas être son propre filleul et doit être actif et majeur (`assignMentor`,
   `src/server/services/candidacies.ts`).
-- Après `NEW_VOLUNTEER_MONTHS` mois (12 par défaut), « Fin proposée » s'affiche : la fin n'est
-  jamais imposée (`mentorshipEndSuggested`).
+- Aucun écran ne termine un parrainage. Un départ clôt ceux qui sont en cours.
+- Un parrainage en cours place le filleul dans le périmètre DIAMANT pendant `NEW_VOLUNTEER_MONTHS`
+  mois (12 par défaut) après son début, pas au-delà.
 
 ## Attestation B3 (encadrants réguliers de mineurs)
 

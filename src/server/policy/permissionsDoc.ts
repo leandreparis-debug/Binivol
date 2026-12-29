@@ -77,7 +77,7 @@ export function renderPermissionsDoc(): string {
     "## Lexique",
     "",
     "- **Relève de la fonction** : dit quelles personnes une fonction suit. Une personne archivée ne relève d'aucune fonction. Elle relève d'ACTION, LASER ou FORMAT GP quand elle n'est pas candidate et que son périmètre contient celui de la fonction : formations validées et non expirées, nominations actives et case « Formateur » (FORMAT GP), selon `reference_items.perimeters`. Elle relève de DIAMANT quand elle est dans le périmètre DIAMANT. TOPAZE et FORMAT suivent tout le monde, sans périmètre.",
-    "- **Périmètre DIAMANT** : statut Candidat, ou une candidature ouverte, ou une date d'entrée de moins de `NEW_VOLUNTEER_MONTHS` mois (paramètre, 12 par défaut), ou un parrainage en cours comme filleul.",
+    "- **Périmètre DIAMANT** : statut Candidat, ou une candidature ouverte, ou une date d'entrée de moins de `NEW_VOLUNTEER_MONTHS` mois (paramètre, 12 par défaut), ou un parrainage en cours comme filleul, commencé depuis moins que ce délai.",
     "- **Données sensibles** : naissance, adresse, personnes à prévenir, B3, autorisation parentale et documents. Elles ne se lisent que par `src/server/sensitive.ts`, qui journalise chaque consultation dans `access_logs`.",
     "",
   ].join("\n");

@@ -18,7 +18,7 @@ export interface PersonFacts {
   status: PersonStatus;
   /** From `perimetersOf` (trainings, appointments, `isTrainer`). */
   perimeters: ReadonlySet<Perimeter>;
-  /** Candidate, open candidacy, entered less than NEW_VOLUNTEER_MONTHS ago, or current mentee. */
+  /** Candidate, open candidacy, or entered or current mentee for less than NEW_VOLUNTEER_MONTHS. */
   inDiamantScope: boolean;
   archived: boolean;
 }
