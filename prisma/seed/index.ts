@@ -19,6 +19,7 @@ import { computeExpiresAt } from "../../src/server/reference";
 import { FINAL_MAIL_DEFAULT } from "../../src/server/settings";
 import { seedMissions } from "./missions";
 import { REFERENCE_ITEMS } from "./referenceData";
+import { doneThisYear } from "./yearlyTraining";
 import { AUTOMATION_DEFAULTS, AUTOMATION_KEYS } from "../../src/server/automationSettings";
 import { DEFAULT_REMINDER_RULES } from "../../src/server/reminders/defaults";
 
@@ -871,15 +872,7 @@ export async function seedDemo(
           if (p.index % 5 !== 0) record(p, "PSC", addYears(old, -1));
           if (p.index % 7 === 0) record(p, "PSE", null);
           else record(p, "PSE", old);
-          const fcThisYear = utc(year, 1, 1 + (p.index % 25));
-          if (p.index % 3 === 0)
-            record(
-              p,
-              "FCPSE",
-              fcThisYear.getTime() <= today.getTime()
-                ? fcThisYear
-                : utc(year - 1, 1, 1 + (p.index % 25)),
-            );
+          if (p.index % 3 === 0) record(p, "FCPSE", doneThisYear(today, p.index));
           if (p.index % 3 === 1) record(p, "FCPSE", utc(year - 1, 2, 1 + (p.index % 25)));
           if (p.index % 4 === 0) record(p, "OPR", addDays(addMonths(today, -30), p.index % 40));
           if (p.index % 5 === 1 || p.index % 5 === 2) record(p, "TCAU", addDays(old, 120));
