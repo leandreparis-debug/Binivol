@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { toParisDay } from "../src/lib/dates";
+import { isoDay } from "../src/lib/todos";
+import { expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
 
 /*
  * Step 11: DIAMANT does a 3-month point from « Suivi », LASER postpones one and
- * plans another, TOPAZE records a departure.
+ * plans another, TOPAZE records a departure; then the same on a phone screen.
  * It runs late (a departure changes the directory counts) and serially (the
  * board loses the person who left).
  */
@@ -145,5 +147,52 @@ test.describe("Suivi des bénévoles", () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Parti(e)").first()).toBeVisible();
     await expect(page.getByText(/Départ le .*(Déménagement)/)).toBeVisible();
+  });
+
+  test.describe("à 390 px", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test("LASER planifie un point depuis « À relancer », le reporte, puis le fait", async ({
+      page,
+    }) => {
+      await loginAs(page, "laser");
+      await page.goto("/benevoles/suivi?voir=relancer");
+      const callBack = page.getByRole("region", { name: "À relancer" });
+      const plan = callBack.getByRole("button", { name: /^Planifier un point avec / }).first();
+      const name = ((await plan.getAttribute("aria-label")) ?? "").replace(
+        "Planifier un point avec ",
+        "",
+      );
+      await expectNoHorizontalScroll(page);
+      await plan.click();
+      const dialog = page.getByRole("dialog", { name });
+      await dialog.getByLabel("Date du point").fill(isoDay(toParisDay()));
+      await expectNoHorizontalScroll(page);
+      await dialog.getByRole("button", { name: "Planifier le point" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Point prévu" })).toContainText(name);
+      await expect(callBack.getByRole("link", { name, exact: true })).toHaveCount(0);
+
+      await page.goto("/benevoles/suivi?voir=mois");
+      const month = page.getByRole("region", { name: "Points à venir ce mois" });
+      const start = month.getByRole("button", { name: `Faire le point avec ${name}` });
+      await start.click();
+      await expectNoHorizontalScroll(page);
+      await expectNoSeriousViolation(page);
+      await dialog.getByRole("button", { name: "Reporter d'une semaine" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("status").filter({ hasText: "Point reporté au" })).toBeVisible();
+
+      await start.click();
+      // Already a week away: nothing to postpone.
+      await expect(dialog.getByRole("button", { name: "Reporter d'une semaine" })).toHaveCount(0);
+      await dialog.getByLabel("Ce qui s'est dit").fill("Point fictif sur téléphone.");
+      await dialog.getByRole("button", { name: "Enregistrer le point" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(
+        page.getByRole("status").filter({ hasText: `Point fait avec ${name}` }),
+      ).toBeVisible();
+      await expect(month.getByRole("link", { name })).toHaveCount(0);
+      await expectNoHorizontalScroll(page);
+    });
   });
 });

@@ -53,12 +53,12 @@ export default async function ExportsPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle as="h2">Annuaire et matrice</CardTitle>
+            <CardTitle as="h2">Annuaire et compétences</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-body text-ink-2">
-              L&apos;annuaire s&apos;exporte avec ses filtres, colonnes non sensibles seulement ; la
-              matrice, avec sa catégorie.
+              L&apos;annuaire s&apos;exporte avec ses filtres, colonnes non sensibles seulement ; le
+              tableau des compétences, avec sa catégorie.
             </p>
             <Link
               href="/benevoles"
@@ -67,10 +67,10 @@ export default async function ExportsPage() {
               Ouvrir l&apos;annuaire
             </Link>
             <Link
-              href="/formations/matrice"
+              href="/benevoles/competences?vue=tableau"
               className="inline-flex min-h-11 items-center text-body text-ink underline-offset-4 focus-ring hover:underline"
             >
-              Ouvrir la matrice des compétences
+              Ouvrir le tableau des compétences
             </Link>
           </CardContent>
         </Card>

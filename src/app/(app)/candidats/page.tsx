@@ -78,7 +78,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           <>
             {canFollow && (
               <Button asChild variant="outline">
-                <Link href="/candidats/suivi">Suivi des bénévoles</Link>
+                <Link href="/benevoles/suivi">Suivi des bénévoles</Link>
               </Button>
             )}
             {canCreate && <NewCandidateDialog sources={board.sources} />}

@@ -11,8 +11,11 @@ demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
-- **Trouver une équipe** : **Bénévoles**, onglet **Trouver**. Choisis jusqu'à 3 compétences (par
-  exemple PSE et PSC), puis « Copier les e-mails » pour écrire aux bénévoles.
+- **Trouver une équipe** : **Bénévoles**, onglet **Annuaire**, bouton « Filtres ». Choisis les
+  compétences voulues sous « Avec », et celles à écarter sous « Sans » (par exemple PSE sans ECG).
+  « Copier les e-mails » sert ensuite à leur écrire.
+- **Relancer quelqu'un** : **Bénévoles**, onglet **Suivi**. « À relancer » montre les personnes sans
+  mission ni point depuis 3 mois. « Planifier » fixe la date du prochain point.
 - **Ajouter une mission** : **Bénévoles**, onglet **Missions**, « Ajouter une mission ». Coche les
   personnes inscrites. Dans le nom et le lieu, ne mets aucun nom de personne.
 - **Confirmer les présences** : à partir du jour de la mission, ouvre-la, choisis « Présent » ou

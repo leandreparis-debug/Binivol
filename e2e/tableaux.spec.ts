@@ -34,7 +34,9 @@ test("un compte FORMAT + DIAMANT voit les blocs de ses deux fonctions, sans autr
 
 test("la matrice se parcourt au clavier", async ({ page }, testInfo) => {
   await loginAs(page, "format");
+  // The old address leads to the table.
   await page.goto("/formations/matrice");
+  await expect(page).toHaveURL(/\/benevoles\/competences\?vue=tableau$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bénévoles");
   await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Compétences");
   await expectNoSeriousViolation(page);
@@ -56,7 +58,7 @@ test("la matrice se parcourt au clavier", async ({ page }, testInfo) => {
   if (label === null) await expect(cell.getByRole("button")).toHaveAccessibleName(/^[A-Z_]+ : /);
   else expect(label).toMatch(/^[A-Z_]+ : /);
   await page.getByRole("link", { name: "Tronc commun" }).click();
-  await expect(page).toHaveURL(/categorie=TRONC_COMMUN/);
+  await expect(page).toHaveURL(/vue=tableau&categorie=TRONC_COMMUN$/);
 });
 
 test("chacun télécharge l'export préfecture, même sans fonction", async ({ page }, testInfo) => {

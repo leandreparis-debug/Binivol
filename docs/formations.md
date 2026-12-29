@@ -59,20 +59,21 @@ nouveaux avertissements s'affichent au lieu d'enregistrer.
 
 ## `/formations`
 
-Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la matrice (onglet
-« Compétences ») sont dans la rubrique **Bénévoles**. Chaque page vérifie son action :
+Les pages sont des onglets de la rubrique **Formations**. « Compétences » est un onglet de la
+rubrique **Bénévoles**. Chaque page vérifie son action :
 
 | Page         | Adresse                     | Qui                      | Contenu                                                                                    |
 | ------------ | --------------------------- | ------------------------ | ------------------------------------------------------------------------------------------ |
 | Inscriptions | `/formations`               | `trainingSession.manage` | résultats à saisir, dates à venir, dates passées ou annulées ; « Ajouter une date »        |
 | Une date     | `/formations/sessions/<id>` | idem                     | inscrits, « Valider », résultats en lot, inscription, « Modifier », « Annuler cette date » |
 | À inscrire   | `/formations/a-inscrire`    | idem                     | par formation, qui attend et pourquoi ; cocher, choisir une date, « Inscrire »             |
-| Trouver      | `/formations/trouver`       | `training.read`          | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom            |
-| Compétences  | `/formations/matrice`       | `training.read`          | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)         |
+| Compétences  | `/benevoles/competences`    | `training.read`          | par compétence ou en tableau (voir « Compétences »)                                        |
 | Référentiel  | `/formations/referentiel`   | `reference.manage`       | ajout, libellé, catégorie, validité, 31/12, mineurs, prérequis, `managedBy`, actif         |
 
 `/formations/sessions` et `/formations/saisie` mènent à `/formations`, `/formations/attente` à
-`/formations/a-inscrire`. L'accès est vérifié avant de rediriger.
+`/formations/a-inscrire`. `/formations/trouver` mène à l'annuaire avec les mêmes compétences,
+`/formations/matrice` au tableau des compétences avec la même catégorie. L'accès est vérifié avant de
+rediriger.
 
 ### Dates
 
@@ -116,24 +117,49 @@ Un résultat « À confirmer » la retire seulement tant qu'il est dans « Résu
 - **Référentiel** : jamais de suppression, une entrée se désactive. `seed:base` ne réécrit
   plus le référentiel ni ses prérequis à chaque déploiement.
 
-## Trouver
+## Détenir une compétence
 
-- Seulement les présents (`ACTIVE`, `PAUSED`), **jamais les suspendus**, non archivés.
-- Filtré **en SQL avant de compter** par la visibilité de l'annuaire (`visibleSql`,
-  `person.directory.read`). Dès qu'une compétence est demandée (avec ou sans), la liste se
-  limite en plus aux personnes dont le compte peut lire les formations (`training.read`,
-  ADR-071).
-- « Sans la compétence » : la personne n'en a pas d'état valide (négation exacte de « avec »),
-  combinable avec les compétences demandées (« PSC mais pas PSE »).
-- Une compétence est détenue quand son état est valide : réussite non expirée (datée ou non)
-  ou nomination en cours.
-- Cartes : nom, compétences demandées avec leur état, téléphone (`tel:`) et e-mail (`mailto:`)
-  cliquables, « Copier les e-mails » (séparés par `;`). Téléphone et e-mail sont des champs de
-  l'annuaire (`persons`), pas des données de `PersonSensitive`.
+Une seule règle, `heldSql` (`src/server/skillSql.ts`), miroir de `trainingState` et de `functionState` et
+testée contre eux (ADR-080). Elle sert à « Avec », à « Sans » et aux totaux de « Compétences ».
 
-## Matrice
+- **Détenue** : la réussite la plus récente n'est pas expirée (dernier jour compris), ou une fonction
+  est en cours. Une réussite datée passe avant une réussite sans date. Un recyclage prévu ne retire
+  rien.
+- **Non détenue** : expirée, prévue seulement, à confirmer, pas obtenue, annulée ; fonction terminée
+  ou à venir. Un code inconnu ne correspond à personne.
+- **« Sans » est la négation exacte de « Avec »**.
+- **Équivalences** (`SKILL_HELD_BY`) : PSE1 et PSE2 valent PSE, PSE2 vaut PSE1. Rien d'autre : PSC ne
+  se déduit pas de PSE.
 
-- Lignes : bénévoles présents (`training.read`) ; colonnes : formations actives.
+## Trouver une équipe
+
+Dans l'annuaire (`/benevoles`), bouton « Filtres ».
+
+- `avec=PSE,OPR` : toutes ces compétences, ou au moins une avec `avecMode=une`. `sans=ECG,OPR` : il en
+  manque au moins une, ou aucune n'est détenue avec `sansMode=aucune`. Les deux se combinent (« PSE
+  sans ECG »). L'ancien `qualification=PSE` est lu comme `avec=PSE`.
+- **Raccourcis** (`raccourci=`) : « À recycler » (une formation expirée ou proche de l'échéance),
+  « Secouristes » (l'indicateur de Chiffres), « Fiche à corriger ».
+- **Par défaut, les personnes actives et en pause.** Suspendus, inactifs, partis et archivés sont
+  dans « Autres filtres ».
+- `tri=mission` : d'abord qui n'a fait aucune mission, puis la plus ancienne dernière mission.
+- « Copier les e-mails » (séparés par `;`) et l'export prennent toute la liste filtrée, ou les
+  personnes cochées.
+- Tout est filtré **en SQL avant de compter** (`directoryConditions`, visibilité comprise).
+
+## Compétences
+
+`/benevoles/competences`, deux vues :
+
+- **Par compétence** : combien de personnes peuvent le faire, combien sont à recycler ou expirées.
+  `?competence=PSE` montre ces personnes, avec appel, e-mail et « Voir dans l'annuaire ». Le total de
+  ceux qui peuvent le faire est celui de l'annuaire (testé).
+- **En tableau** (`?vue=tableau&categorie=SECOURS`) : la matrice ci-dessous.
+
+### Tableau
+
+- Lignes : bénévoles présents (`training.read`), suspendus compris et signalés ; colonnes :
+  formations actives.
 - Avec `training.write` sur la personne (tout compte actif), chaque case est un
   bouton : il ouvre les lignes non annulées de cette formation pour elle, chargées à la
   demande (`matrixCellAction`). On peut **ajouter** une formation suivie (résultat, date,
@@ -157,4 +183,4 @@ Un résultat « À confirmer » la retire seulement tant qu'il est dans « Résu
 ## Captures
 
 `docs/captures/formations-1440.png`, `formations-a-inscrire-1440.png`, `formations-date-1440.png`,
-`formations-trouver-1440.png`, `fiche-formations-1440.png`, et les mêmes en 834 et 390.
+`competences-1440.png`, `matrice-1440.png`, `annuaire-filtres-1440.png`, `fiche-formations-1440.png`, et les mêmes en 834 et 390.

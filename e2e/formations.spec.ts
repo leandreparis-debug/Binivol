@@ -6,7 +6,7 @@ import { expectNoHorizontalScroll, isMobileProject, loginAs, mainNav, sectionNav
 
 /*
  * Lot 3: a date from its creation to « À inscrire », on desktop and at
- * 390 px; Trouver (ACTION), an appointment (LASER). Runs late: entries change
+ * 390 px; the former Trouver (ACTION), an appointment (LASER). Runs late: entries change
  * perimeters.
  */
 
@@ -167,25 +167,51 @@ test.describe("Formations (bureau)", () => {
     test.skip(isMobileProject(testInfo), "Écrans de bureau.");
   });
 
-  test("ACTION trouve une équipe PSE + PSC et copie les e-mails", async ({ page, context }) => {
+  test("ACTION retrouve une équipe PSE + PSC par l'ancienne adresse et copie ses e-mails", async ({
+    page,
+    context,
+  }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await loginAs(page, "action");
-    await page.goto("/benevoles");
-    await sectionNav(page).getByRole("link", { name: "Trouver", exact: true }).click();
-    await expect(page).toHaveURL(/\/formations\/trouver$/);
-    await page.getByLabel("Compétence 1").selectOption("PSE");
-    await page.getByLabel("Compétence 2").selectOption("PSC");
-    await page.getByRole("button", { name: "Trouver", exact: true }).click();
-    await expect(page).toHaveURL(/c1=PSE&c2=PSC/);
-    const team = page.getByTestId("team");
-    await expect(team.getByRole("listitem").first()).toBeVisible();
-    await expect(team.locator('a[href^="mailto:"]').first()).toBeVisible();
+    const table = page.getByRole("table", { name: "Annuaire des bénévoles" });
+    const total = page.getByRole("status").filter({ hasText: /^\d+ bénévoles?$/ });
+    let emails = 0;
+    /** Everybody of the list, all pages followed; counts the e-mails shown. */
+    const people = async (address: string) => {
+      const refs: string[] = [];
+      emails = 0;
+      let next: string | null = address;
+      while (next !== null) {
+        await page.goto(next);
+        const links = table.locator("a[href^='/benevoles/P-']");
+        await expect(links.first()).toBeVisible();
+        refs.push(
+          ...(await links.evaluateAll((all) =>
+            all.map((a) => /P-\d+/.exec(a.getAttribute("href") ?? "")?.[0] ?? ""),
+          )),
+        );
+        emails += await table.locator('a[href^="mailto:"]').count();
+        const after = page.getByRole("link", { name: "Page suivante" });
+        next = (await after.count()) > 0 ? await after.getAttribute("href") : null;
+      }
+      return [...new Set(refs)].sort();
+    };
+    const pse = await people("/benevoles?avec=PSE");
+    const psc = await people("/benevoles?avec=PSC");
+    const team = await people("/formations/trouver?c1=PSE&c2=PSC");
+    // « Trouver » asked for every skill: the people of both lists.
+    expect(team).toEqual(pse.filter((ref) => psc.includes(ref)));
+
+    await page.goto("/formations/trouver?c1=PSE&c2=PSC");
+    await expect(page).toHaveURL(/\/benevoles\?avec=PSE,PSC$/);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Annuaire");
+    await expect(total).toHaveText(new RegExp(`^${String(team.length)} bénévoles?$`));
     await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: "Copier les e-mails" }).click();
     await expect(page.getByText(/e-mails? copiés?\./)).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toMatch(/@/);
-    expect(copied.split(";").length).toBe(await team.locator('a[href^="mailto:"]').count());
+    expect(copied.split(";")).toHaveLength(emails);
   });
 
   test("LASER nomme un CI depuis l'onglet Fonctions", async ({ page }) => {
@@ -212,7 +238,7 @@ test.describe("Formations (bureau)", () => {
     page,
   }) => {
     await loginAs(page, "topaze");
-    await page.goto("/formations/matrice?categorie=FORMATION_IS");
+    await page.goto("/benevoles/competences?vue=tableau&categorie=FORMATION_IS");
     const matrix = page.getByTestId("matrix");
     const empty = matrix.getByRole("button", { name: /^[A-Z_]+ : aucune — / }).first();
     const key = await empty.getAttribute("data-cell");
@@ -262,7 +288,7 @@ test.describe("Formations (bureau)", () => {
 
   test("ACTION corrige la matrice comme TOPAZE", async ({ page }) => {
     await loginAs(page, "action");
-    await page.goto("/formations/matrice");
+    await page.goto("/benevoles/competences?vue=tableau");
     const matrix = page.getByTestId("matrix");
     const cells = await matrix.locator("td").count();
     expect(cells).toBeGreaterThan(0);

@@ -13,8 +13,11 @@ contexte `export:<type>:<n> lignes`) avant que le fichier parte, et passe par la
 | Export     | Où                                   | Droit                    | Contenu                                                                                                                                                                                       |
 | ---------- | ------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Préfecture | `/admin/exports`                     | `person.export`          | bénévoles **actifs** avec une formation valide de `PREFECTURE_CODES` (PSE, FPSE) : nom, prénom, NIVOL, formation, date d'obtention, échéance. Bandeau « À vérifier dans Pegass avant envoi ». |
-| Annuaire   | `/benevoles` (« Exporter la liste ») | `person.export`          | la liste filtrée à l'écran ; colonnes non sensibles : référence, nom, prénom, NIVOL, statut, e-mail, téléphone, compétences                                                                   |
-| Matrice    | `/formations/matrice`                | `training.matrix.export` | la vue filtrée (catégorie), bénévoles présents ; symboles en clair                                                                                                                            |
+| Annuaire   | `/benevoles` (« Exporter la liste ») | `person.export`          | la liste filtrée à l'écran, ou les personnes cochées (« Exporter ») ; colonnes non sensibles : référence, nom, prénom, NIVOL, statut, e-mail, téléphone, compétences                          |
+| Matrice    | `/benevoles/competences?vue=tableau` | `training.matrix.export` | la vue filtrée (catégorie), bénévoles présents ; symboles en clair                                                                                                                            |
+
+**Personnes cochées** : `personnes=P-00001,P-00002` s'ajoute aux filtres de l'adresse. Une valeur vide ou
+illisible n'exporte personne, jamais tout le monde.
 
 Le rapport d'un import (`/admin/import`, route `/api/import/<id>/rapport`, droit `import.run`) laisse
 la même trace : `export:rapport-import:<n> lignes`, où `<n>` compte les remarques du rapport.
@@ -23,7 +26,7 @@ Jamais de donnée sensible dans un export (ni date de naissance, ni adresse, ni 
 
 ## Matrice des compétences
 
-`/formations/matrice` : lignes = bénévoles présents (`training.read`), colonnes =
+`/benevoles/competences?vue=tableau` : lignes = bénévoles présents (`training.read`), colonnes =
 formations actives du référentiel, filtre par catégorie (tronc commun, secours, formation
 interne secours, grand public). Cellules depuis l'état unique de l'étape 10 : `✔` (valide),
 `✔?` (valide, date inconnue), `Exp. JJ/MM`, `Expirée`, `Inscrit(e) JJ/MM`, vide ; chaque

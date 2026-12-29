@@ -30,7 +30,12 @@ it("shows the six pages of Aujourd'hui, the open one current", () => {
 it.each([
   ["/", "En bref"],
   ["/a-faire/confiees", "Confiées"],
-  ["/candidats/suivi", "Suivi"],
+  ["/benevoles", "Annuaire"],
+  ["/benevoles/P-00001", "Annuaire"],
+  ["/benevoles/P-00001/dossier", "Annuaire"],
+  ["/benevoles/suivi", "Suivi"],
+  ["/benevoles/competences", "Compétences"],
+  ["/benevoles/missions/7", "Missions"],
   ["/formations/sessions/7", "Inscriptions"],
 ])("on %s, « %s » is the current tab", (path, label) => {
   show(path);

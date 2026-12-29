@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
+import { followUpRedirect, type RawParams } from "@/lib/directoryFilters";
 import { requirePageAccess } from "@/server/auth/page";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
 /** The old address of « Suivi ». */
-export default async function OldFollowUpPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function OldFollowUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<RawParams>;
+}) {
   await requirePageAccess("followUp.manage");
-  const { responsable } = await searchParams;
-  redirect(`/benevoles/suivi${responsable === "moi" ? "?responsable=moi" : ""}`);
+  redirect(followUpRedirect(await searchParams));
 }
