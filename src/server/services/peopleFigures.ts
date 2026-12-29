@@ -180,7 +180,7 @@ async function detailsOf(
       const def = figureIndicator(q.cle, ctx.indicators);
       const rows = def
         ? await db.$queryRaw<{ id: string; expiry: Date | null }[]>`
-            SELECT p.id, ${indicatorExpirySql(def)} AS expiry FROM persons p
+            SELECT p.id, ${indicatorExpirySql(def, ctx.day)} AS expiry FROM persons p
             WHERE p.id = ANY(${ids}::text[])`
         : [];
       const expiry = new Map(rows.map((r) => [r.id, r.expiry]));
