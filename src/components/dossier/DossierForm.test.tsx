@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DossierDraft } from "@/lib/dossierSchema";
@@ -87,9 +87,10 @@ function show(data: DossierDraft, view: Partial<DossierFormView> = {}, personId?
 }
 
 const title = () => screen.getByTestId("dossier-step-title");
-/** A click, then the next frame: the focus moves there, before anybody types. */
-const click = async (name: string | RegExp) => {
-  await userEvent.click(screen.getByRole("button", { name }));
+const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+/** The person is already typing when the next frame comes: the field keeps the focus. */
+async function typesBeforeTheNextFrame(field: HTMLElement) {
+  field.focus();
   await act(
     () =>
       new Promise<void>((resolve) => {
@@ -98,7 +99,10 @@ const click = async (name: string | RegExp) => {
         });
       }),
   );
-};
+  await userEvent.keyboard("Zoé");
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("Zoé");
+}
 const stepButton = (name: string) =>
   within(screen.getByRole("list", { name: "Étapes du dossier" })).getByRole("button", { name });
 
@@ -125,6 +129,12 @@ describe("home", () => {
     await waitFor(() => {
       expect(title()).toHaveFocus();
     });
+  });
+
+  it("the title of a step never takes the focus from a field being typed", async () => {
+    show({ identity, contact });
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre" }));
+    await typesBeforeTheNextFrame(screen.getByLabelText(/^Prénom/));
   });
 
   it("resume opens the first incomplete step", async () => {
@@ -223,6 +233,13 @@ describe("secondary fields", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Nom de naissance")).toHaveFocus();
     });
+  });
+
+  it("once shown, never take the focus from a field being typed", async () => {
+    show({ identity: { ...identity, firstName: "" } });
+    await click("Reprendre");
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un autre nom ou prénom" }));
+    await typesBeforeTheNextFrame(screen.getByLabelText(/^Prénom/));
   });
 
   it("are shown when one holds a value, and stay while it is cleared", async () => {
