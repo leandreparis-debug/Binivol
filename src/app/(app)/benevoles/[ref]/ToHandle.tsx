@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { FollowUpKind } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
+import { skillLabel } from "@/lib/skillLabel";
 import { ALERT_RULES, type AlertCode } from "@/server/alerts/rules";
 import { getDb } from "@/server/db";
 import type { HandleItem } from "@/server/personGlance";
@@ -62,13 +63,14 @@ export async function ToHandle({
   const row = (item: HandleItem): { title: string; texts: string[]; tool: React.ReactNode } => {
     if (item.kind === "VALIDATE") {
       const { line } = item;
+      const training = skillLabel(line.code, line.label);
       return {
-        title: line.code,
+        title: training,
         texts: [item.toConfirm ? toConfirmText(line) : plannedText(line, day)],
         tool: can.train && (
           <ValidateTraining
             recordId={line.id}
-            code={line.code}
+            code={training}
             name={person.name}
             start={line.date && isoDay(line.date)}
             day={line.lastDay && isoDay(line.lastDay)}
@@ -79,15 +81,16 @@ export async function ToHandle({
       };
     }
     if (item.kind === "REGISTER") {
+      const code = skillLabel(item.code, item.label);
       return {
-        title: item.code,
+        title: code,
         texts:
           item.reasons.length > 0 ? item.reasons.map(needReasonText) : ["Module du tronc commun"],
         tool: can.train && (
           <RegisterPersonDialog
             personId={person.id}
             name={person.name}
-            training={item}
+            training={{ ...item, code }}
             dates={knownDates(upcoming, item.referenceId, day)}
           />
         ),

@@ -1,5 +1,6 @@
 import type { FollowUpKind } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
+import { skillLabel } from "@/lib/skillLabel";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
 import { coreModules, handleItems, type CoreModule, type HandleItem } from "../personGlance";
@@ -27,13 +28,6 @@ export interface PersonGlance {
   /** Read for the rest: the « Formations » tab shows them without reading them again. */
   trainings: PersonTrainings;
 }
-
-/**
- * Name of a training in « Peut faire »: the usual short code (PSE, TCAU), or
- * the label when the code is one of the workbook that nobody says (F_CI, I_GQS).
- */
-export const canDoName = ({ code, label }: { code: string; label: string }) =>
-  code.includes("_") ? label : code;
 
 /**
  * What a person can do, and what is missing. Each read checks its own right.
@@ -75,8 +69,12 @@ export async function personGlance(
       today,
     ),
     canDo: [
-      ...trainings.qualifications.filter((q) => q.deadline !== "expired").map(canDoName),
-      ...new Set(appointments.active.map((a) => a.label)),
+      ...new Set(
+        [
+          ...trainings.qualifications.filter((q) => q.deadline !== "expired"),
+          ...appointments.active,
+        ].map(({ code, label }) => skillLabel(code, label)),
+      ),
     ],
     core,
     followUp: open && { id: open.id, kind: open.kind, date: open.scheduledAt },
