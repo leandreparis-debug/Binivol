@@ -68,7 +68,8 @@ export function needReasonText(reason: NeedReason): string {
     case "WISH": {
       const priority = reason.priority > 0 ? `, priorité ${String(reason.priority)}` : "";
       const comment = reason.comment ? ` : ${reason.comment}` : "";
-      return `Demande du ${day}${priority}${comment}`;
+      const valid = reason.stillValid ? ", formation encore valide" : "";
+      return `Demande du ${day}${valid}${priority}${comment}`;
     }
     case "FAILED":
       return `Pas obtenue le ${day}`;

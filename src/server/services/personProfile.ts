@@ -25,7 +25,7 @@ import {
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
-import { returnsAfter } from "../trainingNeeds";
+import { NEED_STATUSES, returnsAfter, trainingNeeds } from "../trainingNeeds";
 
 /**
  * Read side of the person page (`/benevoles/[ref]`). Every function checks
@@ -292,7 +292,7 @@ export interface PersonTrainings {
     label: string;
     status: TrainingWishStatus;
     comment: string | null;
-    /** She has it already, nothing planned nor to renew: « À inscrire » leaves the request out. */
+    /** She has it already, nothing planned nor to renew: the request can be withdrawn here too. */
     alreadyHeld: boolean;
   }[];
 }
@@ -373,13 +373,25 @@ export async function personTrainings(
       },
       { day, alertDays },
     ).comesBackAfterMiss;
-  const alreadyHeld = (referenceId: string) =>
-    qualifications.some(
-      (q) => q.referenceId === referenceId && (q.deadline === "ok" || q.deadline === "none"),
-    ) &&
-    !records.some(
-      (r) => r.referenceId === referenceId && r.result === "REGISTERED" && r.cancelledAt === null,
-    );
+  // Read from the rule of « À inscrire ». Somebody suspended or gone is in no list: as if active.
+  const alreadyHeld = (wish: (typeof wishes)[number]) =>
+    trainingNeeds(
+      [
+        {
+          id: personId,
+          status: NEED_STATUSES.includes(facts.status) ? facts.status : "ACTIVE",
+          trainings: [
+            {
+              referenceId: wish.referenceId,
+              referenceActive: true,
+              records: records.filter((r) => r.referenceId === wish.referenceId),
+              wishes: [wish],
+            },
+          ],
+        },
+      ],
+      { day, alertDays },
+    ).some((need) => need.reasons.some((r) => r.kind === "WISH" && r.stillValid));
   const groups = CATEGORY_ORDER.flatMap((category) => {
     const lines = records
       .filter((r) => r.reference.category === category)
@@ -419,7 +431,7 @@ export async function personTrainings(
       label: w.reference.label,
       status: w.status,
       comment: w.comment,
-      alreadyHeld: alreadyHeld(w.referenceId),
+      alreadyHeld: alreadyHeld(w),
     })),
   };
 }

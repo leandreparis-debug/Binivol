@@ -1,6 +1,5 @@
 import type { PersonStatus, TrainingResult, TrainingWishStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import { classifyDeadline } from "@/lib/deadlines";
 import { isValidState, trainingState } from "./qualification";
 import { addMonthsUtc, isValidOn } from "./reference";
 
@@ -13,9 +12,8 @@ import { addMonthsUtc, isValidOn } from "./reference";
  * on a date that stands is out, even when the date is past and waits for its
  * result. Days are calendar days at 00:00 UTC (Prisma `@db.Date`).
  *
- * A request alone does not list somebody whose training is valid for longer than
- * the alert delay: there is nothing to register. It stays on her page, where it
- * can be withdrawn, and counts again when the training is to renew.
+ * A request is entered by a manager on purpose: it is never hidden, even when
+ * the training is still valid. It then says so (`stillValid`).
  *
  * A failure or an absence **without a date** (old workbook: the app now asks
  * for it) has no age, so `RETRY_MONTHS` cannot drop it. Permanent rule: it
@@ -28,7 +26,14 @@ import { addMonthsUtc, isValidOn } from "./reference";
 export const RETRY_MONTHS = 12;
 
 export type NeedReason =
-  | { kind: "WISH"; at: Date; priority: number; comment: string | null }
+  | {
+      kind: "WISH";
+      at: Date;
+      priority: number;
+      comment: string | null;
+      /** She has the training, and it does not expire soon. */
+      stillValid?: true;
+    }
   | {
       kind: "FAILED" | "ABSENT" | "DATE_CANCELLED" | "EXPIRED" | "EXPIRING";
       /** Day of the result (null: unknown), of the cancelled date, or last day of validity. */
@@ -197,11 +202,13 @@ function needOf(
       w.status === "OPEN" || w.status === "WAITLISTED" || (w.status === "SCHEDULED" && !undated),
   );
   if (wish) {
+    const { status } = trainingState(outcomes, config.day, config.alertDays);
     reasons.push({
       kind: "WISH",
       at: wish.createdAt,
       priority: wish.priority,
       comment: wish.comment,
+      ...(isValidState(status) && status !== "EXPIRING" && { stillValid: true }),
     });
   }
 
@@ -243,13 +250,6 @@ function needOf(
     }
 
     if (undated) reasons.push({ kind: "NO_DATE" });
-  }
-
-  // Asked, but she has it already: a request alone is listed again once it expires.
-  if (reasons.every((r) => r.kind === "WISH")) {
-    const { status, expiresAt } = trainingState(outcomes, config.day, config.alertDays);
-    const toRenew = classifyDeadline(expiresAt, config.day, config.alertDays) === "soon";
-    if (isValidState(status) && !toRenew) return null;
   }
 
   if (reasons.length === 0) return null;

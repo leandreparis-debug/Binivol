@@ -106,9 +106,9 @@ par personne (candidate, active ou en pause) et par formation, avec toutes ses r
 | Inscription sans date   | inscrite, sans aucun jour connu                                         |
 
 Une inscription à une date en cours, ou un résultat plus récent, retire la personne de la liste.
-Une demande seule ne liste pas une personne dont la formation est encore valide, au-delà du délai
-d'alerte : il n'y a rien à inscrire. La demande reste sur sa fiche, onglet Formations, où elle se
-retire (« Retirer la demande »). Elle revient dans la liste quand la formation est à refaire.
+Une demande est saisie exprès : elle n'est jamais cachée. Si la formation est encore valide, au-delà
+du délai d'alerte, la liste le dit (« formation encore valide »). Elle se retire (« Retirer la
+demande ») dans la liste ou sur la fiche, onglet Formations.
 Un résultat « À confirmer » la retire seulement tant qu'il est dans « Résultats à saisir »
 (`awaitsConfirmation`). Le tableau de cas de `trainingNeeds.test.ts` fait foi.
 
