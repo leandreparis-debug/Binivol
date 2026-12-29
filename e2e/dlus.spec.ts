@@ -28,9 +28,9 @@ test("le DLUS voit les trois zones ; « Bénurs » ouvre la bonne liste", async 
   expect(Number(value)).toBeGreaterThan(0);
   await benurs.click();
   await expect(page).toHaveURL(/\/benevoles\?indicateur=BENURS$/);
-  await expect(page.getByText("Indicateur du tableau de bord : Bénurs")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /personnes?$/ })).toHaveText(
-    `${value} ${Number(value) > 1 ? "personnes" : "personne"}`,
+  await expect(page.getByRole("button", { name: "Retirer : Bénurs" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^\d+ bénévoles?$/ })).toHaveText(
+    `${value} ${Number(value) > 1 ? "bénévoles" : "bénévole"}`,
   );
 
   // The period selector of « Arrivées ».
