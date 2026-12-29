@@ -33,6 +33,14 @@ import { getTestDb } from "@/test/db/testDatabase";
  * Trainees of the demo (lot 6): five newcomers no longer hold a PSE nor an
  * FCPSE, and their core modules changed. Hence 5 COMPANION_MISSING, 2
  * TRAINING_EXPIRED, 2 TRAINING_EXPIRING and 2 CORE_INCOMPLETE fewer.
+ *
+ * Rows added to the demo for « Aujourd'hui » (lot 8), the rules being the same:
+ * - a second pause that is over (P-00003): 1 PAUSE_RETURN_PASSED and 1
+ *   PAUSE_RETURN more;
+ * - a point on the day (P-00031) and one two days later (P-00043): 1, then 2
+ *   FOLLOWUP_DUE more, and 2 FOLLOW_UP_OVERDUE in December;
+ * - a candidate has no next date any more: 1 CANDIDACY_FOLLOW_UP_LATE fewer in
+ *   December.
  */
 
 const db = getTestDb();
@@ -116,7 +124,7 @@ const EVERY_ALERT = {
   FOLLOW_UP_OVERDUE: 1,
   MINOR_NO_PARENTAL_AUTH: 1,
   NIVOL_INVALID: 1,
-  PAUSE_RETURN_PASSED: 1,
+  PAUSE_RETURN_PASSED: 2,
   PROFILE_INCOMPLETE: 7,
   PURGE_DUE: 1,
 };
@@ -256,7 +264,7 @@ describe("alerts", () => {
         CANDIDACY_FOLLOW_UP_LATE: 1,
         B3_DUE: 3,
         PURGE_DUE: 1,
-        PAUSE_RETURN_PASSED: 1,
+        PAUSE_RETURN_PASSED: 2,
         PROFILE_INCOMPLETE: 7,
       });
       // Trainings are still followed by FORMAT: they do not spill over.
@@ -281,7 +289,7 @@ describe("alerts", () => {
   it("the badge of the directory counts every alert, for everybody", async () => {
     const ids = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
     const reference = await alertCounts(db, who("topaze"), ids, day);
-    expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(148 - 16);
+    expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(149 - 16);
     for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
       expect(await alertCounts(db, actor, ids, day)).toEqual(reference);
     }
@@ -322,16 +330,16 @@ describe("reminders", () => {
       DOSSIER_UNSIGNED: diamants(1),
       PERSON_INACTIVE: { topaze: 20 },
       TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(16) },
-      FOLLOWUP_DUE: diamants(1), // WANTED: 0 before
-      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+      FOLLOWUP_DUE: diamants(2), // WANTED: 0 before
+      PAUSE_RETURN: diamants(2), // WANTED: 0 before
     },
     "2026-12-01": {
       CANDIDACY_IDLE: diamants(8),
       DOSSIER_UNSIGNED: diamants(2),
       PERSON_INACTIVE: { topaze: 20 },
       TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(16) },
-      FOLLOWUP_DUE: diamants(2), // WANTED: 1 before
-      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+      FOLLOWUP_DUE: diamants(4), // WANTED: 1 before
+      PAUSE_RETURN: diamants(2), // WANTED: 0 before
     },
     "2026-12-31": {
       CANDIDACY_IDLE: diamants(8),
@@ -339,16 +347,16 @@ describe("reminders", () => {
       PERSON_INACTIVE: { topaze: 21 },
       GREETINGS_REVIEW: { topaze: 1 },
       TRAINING_EXPIRING: formats(14),
-      FOLLOWUP_DUE: diamants(5), // WANTED: 2 before
-      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+      FOLLOWUP_DUE: diamants(7), // WANTED: 2 before
+      PAUSE_RETURN: diamants(2), // WANTED: 0 before
     },
     "2027-01-04": {
       B3_ANNUAL: { topaze: 4 },
       CANDIDACY_IDLE: diamants(8),
       DOSSIER_UNSIGNED: diamants(2),
       PERSON_INACTIVE: { topaze: 21 },
-      FOLLOWUP_DUE: diamants(5), // WANTED: 2 before
-      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+      FOLLOWUP_DUE: diamants(7), // WANTED: 2 before
+      PAUSE_RETURN: diamants(2), // WANTED: 0 before
     },
   };
 
@@ -357,12 +365,21 @@ describe("reminders", () => {
   });
 
   it("the only new reminders are about people outside the DIAMANT scope", async () => {
-    const PAUSE = "PAUSE_RETURN P-00002";
+    const PAUSES = ["PAUSE_RETURN P-00002", "PAUSE_RETURN P-00003"];
     const LATE = "FOLLOWUP_DUE P-00026";
-    const DECEMBER = [LATE, "FOLLOWUP_DUE P-00029", "FOLLOWUP_DUE P-00030", PAUSE];
+    const ON_THE_DAY = "FOLLOWUP_DUE P-00031";
+    const TWO_DAYS_LATER = "FOLLOWUP_DUE P-00043";
+    const DECEMBER = [
+      LATE,
+      "FOLLOWUP_DUE P-00029",
+      "FOLLOWUP_DUE P-00030",
+      ON_THE_DAY,
+      TWO_DAYS_LATER,
+      ...PAUSES,
+    ];
     const WANTED: Record<string, string[]> = {
-      "2026-11-06": [LATE, PAUSE],
-      "2026-12-01": [LATE, PAUSE],
+      "2026-11-06": [LATE, ON_THE_DAY, ...PAUSES],
+      "2026-12-01": [LATE, ON_THE_DAY, TWO_DAYS_LATER, ...PAUSES],
       "2026-12-31": DECEMBER,
       "2027-01-04": DECEMBER,
     };
@@ -392,7 +409,7 @@ describe("reminders", () => {
         ["topaze", "action", "laser", "format", "format-gp", NO_FUNCTION].map((k) => [k, n]),
       );
     expect(result.CANDIDACY_IDLE).toEqual(everybody(7));
-    expect(result.PAUSE_RETURN).toEqual(everybody(1));
+    expect(result.PAUSE_RETURN).toEqual(everybody(2));
     expect(result.PERSON_INACTIVE).toEqual({ topaze: 20 });
   });
 
@@ -646,13 +663,13 @@ describe("digest", () => {
       totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
     }
     expect(totals).toEqual({
-      topaze: 164,
+      topaze: 166,
       action: 126,
       laser: 122,
       format: 142,
       "format-gp": 40,
-      diamant: 9,
-      "format-diamant": 151,
+      diamant: 8,
+      "format-diamant": 150,
       [NO_FUNCTION]: 0,
     });
     await db.outboundMail.deleteMany();

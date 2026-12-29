@@ -18,6 +18,8 @@ type Plan = Pick<
   /** Days from today, or the day the leaver left. */
   days: number | "leaver";
   cancelReason?: string;
+  /** Account that created it: the presences to confirm are also hers. */
+  createdBy?: string;
   lines: Line[];
 };
 
@@ -57,6 +59,7 @@ const PLANS: Plan[] = [
     startTime: "09:00",
     durationMinutes: 510,
     place: "Gymnase (fictif)",
+    createdBy: "seed_user_laser",
     lines: [1, 3, 6].map(registered),
   },
   // Past, one of each type
@@ -233,7 +236,7 @@ export async function seedMissions(
     select: { leftAt: true },
   });
   if (!leaver.leftAt) throw new Error("La personne partie du seed n'a pas de date de départ.");
-  for (const { key, days, cancelReason, lines, ...fields } of PLANS) {
+  for (const { key, days, cancelReason, createdBy, lines, ...fields } of PLANS) {
     const id = `seed_ms_${key}`;
     const date = days === "leaver" ? leaver.leftAt : at(days);
     const mission = {
@@ -244,6 +247,7 @@ export async function seedMissions(
       cancelledAt: cancelReason ? at(-2) : null,
       cancelledById: cancelReason ? "seed_user_topaze" : null,
       cancelReason: cancelReason ?? null,
+      createdById: createdBy ?? null,
     };
     await tx.mission.upsert({ where: { id }, create: { id, ...mission }, update: mission });
     for (const [i, { person, ...line }] of lines.entries()) {

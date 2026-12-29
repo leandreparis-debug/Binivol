@@ -1100,8 +1100,13 @@ export async function seedDemo(
           ]),
           firstContactAt,
           nextAction: closed ? null : "Relancer par téléphone (fictif).",
-          // The first-contact candidate is overdue (follow-up date passed).
-          followUpAt: closed ? null : addDays(today, stage === "FIRST_CONTACT" ? -3 : 7 + k),
+          // The first-contact candidate is overdue (follow-up date passed). Nothing has
+          // been done for the confirmed one for 8 days, and she has no date.
+          followUpAt:
+            closed || stage === "CONFIRMED"
+              ? null
+              : addDays(today, stage === "FIRST_CONTACT" ? -3 : 7 + k),
+          ...(stage === "CONFIRMED" ? { updatedAt: addDays(today, -8) } : {}),
           meetingAt:
             stage === "MEETING" || stage === "CONFIRMED"
               ? new Date(addDays(today, stage === "MEETING" ? 4 : -12).getTime() + 17 * 3_600_000)
@@ -1238,6 +1243,17 @@ export async function seedDemo(
           ...audit,
         }),
       );
+      // « Aujourd'hui »: a point today, another in two days (the late one is above).
+      [adults[19], adults[28]].forEach((p, k) =>
+        followUps.push({
+          id: `seed_fu_today_${String(k + 1)}`,
+          personId: required(p, `adulte du point ${String(k + 1)}`).id,
+          kind: "ANNUAL",
+          scheduledAt: addDays(today, k * 2),
+          doneAt: null,
+          ...audit,
+        }),
+      );
       await save(tx.followUp, followUps);
 
       // -- Step 11: pauses, departures, mentorship of 13 months, B3 ----------------------
@@ -1257,7 +1273,17 @@ export async function seedDemo(
         ]);
       }
       // A paused person whose planned return is past (step 12 will remind it).
-      const paused = people.find((p) => p.status === "PAUSED");
+      const [paused, backYesterday] = people.filter((p) => p.status === "PAUSED");
+      if (backYesterday) {
+        await tx.person.update({
+          where: { id: backYesterday.id },
+          data: {
+            pausedAt: addDays(today, -60),
+            pauseUntil: addDays(today, -1),
+            pauseReason: "Déplacement (fictif).",
+          },
+        });
+      }
       if (paused) {
         await tx.person.update({
           where: { id: paused.id },
