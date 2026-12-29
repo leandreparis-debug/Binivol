@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
-/* Step 13: blocks of /chiffres per profile, the competence matrix, the préfecture export. */
+/* Step 13: blocks of /chiffres per function, the competence matrix, the préfecture export. */
 
 async function expectNoSeriousViolation(page: Page) {
   await expect(page).toHaveTitle(/.+/);
@@ -17,11 +17,12 @@ async function expectNoSeriousViolation(page: Page) {
   ).toEqual([]);
 }
 
-test("un compte FORMAT + DIAMANT voit les blocs de ses deux profils, sans autre", async ({
+test("un compte FORMAT + DIAMANT voit les blocs de ses deux fonctions, sans autre", async ({
   page,
 }) => {
   await loginAs(page, "format-diamant");
   await page.goto("/chiffres");
+  await expect(page.getByTestId("dlus-dashboard")).toBeVisible();
   await expect(page.getByTestId("dashboard-FORMAT")).toBeVisible();
   await expect(page.getByTestId("dashboard-DIAMANT")).toBeVisible();
   await expect(page.getByTestId("dashboard-TOPAZE")).toHaveCount(0);
@@ -58,9 +59,9 @@ test("la matrice se parcourt au clavier", async ({ page }, testInfo) => {
   await expect(page).toHaveURL(/categorie=TRONC_COMMUN/);
 });
 
-test("TOPAZE télécharge l'export préfecture", async ({ page }, testInfo) => {
+test("chacun télécharge l'export préfecture, même sans fonction", async ({ page }, testInfo) => {
   test.skip(isMobileProject(testInfo), "Téléchargement testé sur bureau.");
-  await loginAs(page, "topaze");
+  await loginAs(page, "sans-fonction");
   await page.goto("/admin/exports");
   await expect(page.getByText("À vérifier dans Pegass avant envoi")).toBeVisible();
   await expectNoSeriousViolation(page);

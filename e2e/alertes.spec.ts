@@ -60,6 +60,48 @@ test.describe("Alertes, rappels et réglages", () => {
     await expect(page.getByTestId("alerts-low")).toBeVisible();
   });
 
+  test("« Pour moi » suit la fonction, « Toutes » montre la même chose à tout le monde", async ({
+    page,
+  }) => {
+    const count = async () =>
+      Number(
+        /^\d+/.exec(
+          await page
+            .getByRole("status")
+            .filter({ hasText: /alertes?$/ })
+            .innerText(),
+        )?.[0],
+      );
+    const choice = page.getByRole("navigation", { name: "Alertes à afficher" });
+    const all: number[] = [];
+    for (const key of ["laser", "sans-fonction"]) {
+      await loginAs(page, key);
+      await page.goto("/alertes");
+      await expect(choice.getByRole("link", { name: "Pour moi" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      const mine = await count();
+      if (key === "sans-fonction") {
+        expect(mine).toBe(0);
+        await expect(page.getByText("Rien pour toi en ce moment.")).toBeVisible();
+        await page.getByRole("link", { name: "Voir toutes les alertes" }).click();
+      } else {
+        expect(mine).toBeGreaterThan(0);
+        await choice.getByRole("link", { name: "Toutes" }).click();
+      }
+      await expect(page).toHaveURL(/\/alertes\?pour=tous$/);
+      await expect(choice.getByRole("link", { name: "Toutes" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      all.push(await count());
+      expect(all.at(-1)).toBeGreaterThan(mine);
+      await page.context().clearCookies();
+    }
+    expect(all[0]).toBe(all[1]);
+  });
+
   test("la cloche : rappels non lus, puis tout marquer comme lu", async ({ page }) => {
     await loginAs(page, "diamant");
     const bell = page.getByTestId("bell");

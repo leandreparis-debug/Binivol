@@ -1,27 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
+import { DEMO_ACCOUNTS, expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
 
 const ALL_STATUSES = "statut=ACTIVE,PAUSED,SUSPENDED,INACTIVE,LEFT,CANDIDATE";
 
-/**
- * Directory of the seed (all statuses), account by account, as allowed by
- * docs/permissions.md: people visible in the directory, and person pages
- * that can be opened (`person.full.read`).
- */
-const EXPECTED: Record<string, { visible: number; openable: number }> = {
-  topaze: { visible: 62, openable: 62 },
-  action: { visible: 54, openable: 54 },
-  laser: { visible: 54, openable: 54 },
-  // FORMAT opens every visible page, reduced to the Formations tab.
-  format: { visible: 54, openable: 54 },
-  // Trainers, plus the three demo initiators GQS / IPS / IPSEN of step 16 (FORMAT_GP perimeter).
-  "format-gp": { visible: 54, openable: 16 },
-  // Candidates, newcomers, mentees, and the re-engaged person who left (step 6).
-  diamant: { visible: 62, openable: 14 },
-  // FORMAT's reduced pages of the 54 non-candidates, plus DIAMANT's candidates.
-  "format-diamant": { visible: 62, openable: 62 },
-};
+/** Everybody of the seed, candidates included: the same for every account (docs/permissions.md). */
+const PEOPLE = 62;
 
 async function expectNoSeriousViolation(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -58,17 +42,15 @@ test.describe("Annuaire et fiche (bureau)", () => {
     test.skip(isMobileProject(testInfo), "Parcours bureau ; le mobile a son propre test (390 px).");
   });
 
-  for (const [key, expected] of Object.entries(EXPECTED)) {
-    test(`${key} : ${String(expected.visible)} personnes, ${String(expected.openable)} fiches ouvrables`, async ({
-      page,
-    }) => {
+  for (const { key } of DEMO_ACCOUNTS) {
+    test(`${key} : ${String(PEOPLE)} personnes, autant de fiches ouvrables`, async ({ page }) => {
       await loginAs(page, key);
       await page.goto(`/benevoles?${ALL_STATUSES}`);
       await expect(page.getByRole("status").filter({ hasText: "personne" })).toHaveText(
-        `${String(expected.visible)} personnes`,
+        `${String(PEOPLE)} personnes`,
       );
       const links = await directoryLinks(page, ALL_STATUSES);
-      expect(new Set(links).size).toBe(expected.openable);
+      expect(new Set(links).size).toBe(PEOPLE);
       if (links[0]) {
         const response = await page.goto(links[0]);
         expect(response?.status()).toBe(200);
@@ -106,49 +88,53 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await expectNoSeriousViolation(page);
   });
 
-  test("FORMAT ouvre une fiche réduite à l'onglet Formations", async ({ page }) => {
+  test("FORMAT ouvre la fiche complète, sans réduction aux formations", async ({ page }) => {
     await loginAs(page, "format");
     const [first] = await directoryLinks(page, "statut=ACTIVE");
     expect(first).toBeTruthy();
     expect((await page.goto(first ?? "/"))?.status()).toBe(200);
     const tabs = page.getByRole("navigation", { name: "Sections de la fiche" });
-    await expect(tabs.getByRole("link")).toHaveText(["Formations"]);
-    await expect(page.getByRole("heading", { name: "Qualifications détenues" })).toBeVisible();
-    await expect(page.getByText("Fiche réduite aux formations (profil FORMAT).")).toBeVisible();
-    for (const hidden of ["Modifier", "Changer le statut", "Afficher les données sensibles"]) {
-      await expect(page.getByRole("button", { name: hidden })).toHaveCount(0);
+    await expect(tabs.getByRole("link")).toHaveText([
+      "Aperçu",
+      "Intégration",
+      "Formations",
+      "Fonctions",
+      "Suivi",
+      "Documents",
+      "Historique",
+    ]);
+    await expect(page.getByText(/Fiche réduite/)).toHaveCount(0);
+    for (const shown of ["Modifier", "Changer le statut", "Afficher les données sensibles"]) {
+      await expect(page.getByRole("button", { name: shown, exact: true })).toBeVisible();
     }
-    // Another tab in the URL still shows the trainings only.
     await page.goto(`${first ?? ""}?onglet=documents`);
-    await expect(page.getByRole("heading", { name: "Documents" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Documents", exact: true })).toBeVisible();
     await expectNoSeriousViolation(page);
   });
 
-  test("une fiche hors périmètre répond 403, un candidat est introuvable (404) pour ACTION", async ({
+  test("la fiche d'un candidat et celle d'un bénévole s'ouvrent pour tous ; une fiche inconnue est introuvable (404)", async ({
     page,
   }) => {
     await loginAs(page, "topaze");
     const [candidate] = await directoryLinks(page, "statut=CANDIDATE");
     const volunteers = await directoryLinks(page, "statut=ACTIVE");
     expect(candidate).toBeTruthy();
-    await page.context().clearCookies();
-
-    // DIAMANT sees every volunteer in the directory but opens only its scope.
-    await loginAs(page, "diamant");
-    const openable = new Set(await directoryLinks(page, "statut=ACTIVE"));
-    const outOfScope = volunteers.find((href) => !openable.has(href));
-    expect(outOfScope).toBeTruthy();
-    expect((await page.goto(outOfScope ?? "/"))?.status()).toBe(403);
-    await page.context().clearCookies();
-
-    await loginAs(page, "format");
-    expect((await page.goto(candidate ?? "/"))?.status()).toBe(404);
-    await page.context().clearCookies();
-
-    await loginAs(page, "action");
-    const response = await page.goto(candidate ?? "/");
-    expect(response?.status()).toBe(404);
-    await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Démo");
+    const names: string[] = [];
+    // The last volunteers of the list are no newcomers: DIAMANT does not follow them.
+    const pages = [candidate ?? "/", volunteers.at(-1) ?? "/"];
+    for (const href of pages) {
+      await page.goto(href);
+      names.push(await page.getByRole("heading", { level: 1 }).innerText());
+    }
+    for (const key of ["diamant", "format", "action", "sans-fonction"]) {
+      await page.context().clearCookies();
+      await loginAs(page, key);
+      for (const [i, href] of pages.entries()) {
+        expect((await page.goto(href))?.status(), `${key} ${href}`).toBe(200);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(names[i] ?? "?");
+      }
+      expect((await page.goto("/benevoles/P-99999"))?.status(), key).toBe(404);
+    }
   });
 
   test("TOPAZE passe une personne en Parti(e) et la voit dans l'historique", async ({ page }) => {

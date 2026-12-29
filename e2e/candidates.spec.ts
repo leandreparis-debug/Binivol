@@ -156,10 +156,18 @@ test.describe("Candidats (bureau)", () => {
     await expect(row.getByText("Actif", { exact: true })).toBeVisible();
   });
 
-  test("ACTION reçoit un 403 sur /candidats", async ({ page }) => {
-    await loginAs(page, "action");
-    expect((await page.goto("/candidats"))?.status()).toBe(403);
-  });
+  for (const key of ["action", "sans-fonction"]) {
+    test(`${key} ouvre les candidats, en crée un et le fait avancer`, async ({ page }) => {
+      const who = fictitious("Partage");
+      await loginAs(page, key);
+      expect((await page.goto("/candidats"))?.status()).toBe(200);
+      await createCandidate(page, who);
+      await move(page, "Passer à « Rencontre »");
+      await expect(page.getByText("Étape 2 sur 6")).toBeVisible();
+      await page.goto("/candidats?responsable=tous");
+      await expect(page.getByRole("article").filter({ hasText: who.lastName })).toBeVisible();
+    });
+  }
 
   test("le doublon est détecté, « Créer quand même » est possible", async ({ page }) => {
     const who = fictitious("Doublon");

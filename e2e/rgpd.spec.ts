@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { demoAccount, isMobileProject, loginAs } from "./helpers";
 
 /*
  * Step 14: TOPAZE purges a fictitious eligible record, exports a person,
@@ -27,16 +27,28 @@ test.describe("RGPD et administration", () => {
     test.skip(isMobileProject(testInfo), "Écrans d'administration sur bureau.");
   });
 
-  test("TOPAZE exporte les données d'une personne", async ({ page }) => {
-    await loginAs(page, "topaze");
-    await page.goto("/benevoles");
-    await page.locator('a[href^="/benevoles/P-"]').first().click();
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("link", { name: "Exporter les données (RGPD)" }).click(),
-    ]);
-    expect(download.suggestedFilename()).toMatch(/^binivol-rgpd-P-\d+-\d{4}-\d{2}-\d{2}\.zip$/);
-  });
+  for (const key of ["topaze", "sans-fonction"]) {
+    test(`${key} exporte les données d'une personne ; l'export est dans le journal`, async ({
+      page,
+    }) => {
+      await loginAs(page, key);
+      await page.goto("/benevoles");
+      await page.locator('a[href^="/benevoles/P-"]').first().click();
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("link", { name: "Exporter les données (RGPD)" }).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/^binivol-rgpd-P-\d+-\d{4}-\d{2}-\d{2}\.zip$/);
+      // Everybody may read; every reading keeps its author.
+      const ref = /P-\d+/.exec(download.suggestedFilename())?.[0] ?? "?";
+      await page.goto("/admin/journaux");
+      await page.getByRole("link", { name: "Consultations sensibles" }).click();
+      await expect(
+        page.getByTestId("access-log").getByText(demoAccount(key).name).first(),
+      ).toBeVisible();
+      await expect(page.getByTestId("access-log")).toContainText(ref);
+    });
+  }
 
   test("TOPAZE purge une fiche éligible après confirmation", async ({ page }, testInfo) => {
     await loginAs(page, "topaze");
