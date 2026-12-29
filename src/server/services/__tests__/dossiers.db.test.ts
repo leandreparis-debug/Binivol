@@ -360,7 +360,7 @@ describe("draft, submission and review", () => {
     if (!refused.ok) {
       expect(refused.issues.map((i) => `${i.step}:${i.field}`).sort()).toEqual(
         [
-          "pieces:PARENTAL_AUTH",
+          "representant:PARENTAL_AUTH",
           "representant:email",
           "representant:firstName",
           "representant:lastName",

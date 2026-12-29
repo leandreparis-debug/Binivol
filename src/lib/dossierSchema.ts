@@ -25,36 +25,32 @@ export const DOSSIER_STEPS = [
   "accueil",
   "identite",
   "coordonnees",
-  "croix-rouge",
   "urgence",
-  "profil",
   "representant",
-  "pieces",
+  "profil",
   "relecture",
 ] as const;
 export type DossierStep = (typeof DOSSIER_STEPS)[number];
 
 export const DOSSIER_STEP_LABELS: Record<DossierStep, string> = {
-  accueil: "Accueil",
-  identite: "Identité",
-  coordonnees: "Coordonnées",
-  "croix-rouge": "Croix-Rouge",
+  accueil: "Ton dossier",
+  identite: "Ton identité",
+  coordonnees: "Te joindre",
   urgence: "Personne à prévenir",
-  profil: "Profil",
-  representant: "Représentant légal",
-  pieces: "Pièces jointes",
-  relecture: "Relecture",
+  representant: "Ton parent ou tuteur",
+  profil: "Ton profil",
+  relecture: "Relis ton dossier",
 };
 
 /** Section of the data → step of the form (where its errors are shown). */
 export const SECTION_STEP = {
   identity: "identite",
   contact: "coordonnees",
-  crf: "croix-rouge",
+  crf: "profil",
   emergency: "urgence",
   profile: "profil",
   guardian: "representant",
-  attachments: "pieces",
+  attachments: "representant",
   consent: "relecture",
 } as const satisfies Record<string, DossierStep>;
 export type DossierSection = keyof typeof SECTION_STEP;
@@ -315,7 +311,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   }
 
   const c = draft.contact ?? {};
-  required("contact", "street", c.street, "Le numéro et la voie");
+  required("contact", "street", c.street, "L'adresse");
   postal("contact", "postalCode", c.postalCode, c.country);
   required("contact", "city", c.city, "La ville");
   required("contact", "country", c.country, "Le pays de résidence");
@@ -363,7 +359,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
     add(
       "attachments",
       "PARENTAL_AUTH",
-      "L'autorisation parentale est obligatoire avant 16 ans : ajoute-la en pièce jointe.",
+      `L'autorisation parentale est obligatoire avant 16 ans. Ajoute-la dans l'étape « ${DOSSIER_STEP_LABELS.representant} ».`,
     );
   }
 
@@ -377,10 +373,48 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   return issues;
 }
 
-/** Steps shown for this draft: « Représentant légal » only for a minor. */
+/** Steps shown for this draft: « Ton parent ou tuteur » only for a minor. */
 export function visibleSteps(draft: DossierDraft, day: Date): DossierStep[] {
   const age = dossierAge(draft, day);
   return DOSSIER_STEPS.filter((s) => s !== "representant" || (age !== null && age < 18));
+}
+
+/** The steps with a number (« Étape 2 sur 4 »): four, or five under 18. */
+export function numberedSteps(draft: DossierDraft, day: Date): DossierStep[] {
+  return visibleSteps(draft, day).filter((s) => s !== "accueil" && s !== "relecture");
+}
+
+/** An answer: a text, a choice, a « Non ». A row of a list counts by its label. */
+function answered(value: unknown): boolean {
+  if (typeof value === "string") return !blank(value);
+  if (typeof value === "boolean") return true;
+  if (Array.isArray(value)) return value.some(answered);
+  if (value === null || typeof value !== "object") return false;
+  return "label" in value ? answered(value.label) : Object.values(value).some(answered);
+}
+
+/**
+ * Where a step stands. `missing` counts the answers to give or to correct;
+ * `empty` is a step without any answer, which is fine for an optional one.
+ */
+export function stepState(
+  step: DossierStep,
+  draft: DossierDraft,
+  issues: readonly DossierIssue[],
+): { state: "empty" | "missing" | "done"; missing: number } {
+  const missing = issues.filter((i) => i.step === step).length;
+  const sections = Object.entries(SECTION_STEP).filter(([, s]) => s === step);
+  if (!sections.some(([name]) => answered(draft[name as keyof DossierDraft]))) {
+    return { state: "empty", missing };
+  }
+  return { state: missing > 0 ? "missing" : "done", missing };
+}
+
+/** An issue on something not given at all, rather than on a wrong answer. */
+export function isUnanswered(draft: DossierDraft, issue: DossierIssue): boolean {
+  if (issue.section === "attachments") return true;
+  const section = draft[issue.section] as Record<string, unknown> | undefined;
+  return !answered(section?.[issue.field]);
 }
 
 export interface MigratedDraft {

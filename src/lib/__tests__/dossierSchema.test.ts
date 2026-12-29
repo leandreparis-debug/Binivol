@@ -9,6 +9,8 @@ import {
   migrateDossierData,
   modernizeDraft,
   normalizeSubmission,
+  numberedSteps,
+  stepState,
   submissionIssues,
   visibleSteps,
   type DossierDraft,
@@ -245,9 +247,56 @@ describe("age and steps", () => {
     expect(dossierAge({}, day)).toBeNull();
   });
 
-  it("shows the « Représentant légal » step to minors only", () => {
+  it("shows the parent step to minors only", () => {
     expect(visibleSteps({}, day)).not.toContain("representant");
     expect(visibleSteps({ identity: { birthDate: "2011-01-01" } }, day)).toContain("representant");
+  });
+
+  it("numbers four steps for an adult, five under 18, four without a birth date", () => {
+    const four = ["identite", "coordonnees", "urgence", "profil"];
+    expect(numberedSteps({ identity: { birthDate: "1995-04-12" } }, day)).toEqual(four);
+    expect(numberedSteps({}, day)).toEqual(four);
+    expect(numberedSteps({ identity: { birthDate: "2008-11-06" } }, day)).toEqual([
+      "identite",
+      "coordonnees",
+      "urgence",
+      "representant",
+      "profil",
+    ]);
+  });
+
+  it("parental authorisation is asked in the parent step", () => {
+    const born = (birthDate: string) =>
+      submissionIssues({ identity: { birthDate } }, { day, attachmentKinds: [] }).filter(
+        (i) => i.section === "attachments",
+      );
+    expect(born("2011-11-04")).toEqual([
+      expect.objectContaining({
+        step: "representant",
+        message:
+          "L'autorisation parentale est obligatoire avant 16 ans. Ajoute-la dans l'étape « Ton parent ou tuteur ».",
+      }),
+    ]);
+    expect(born("2010-11-05")).toEqual([]);
+  });
+
+  it("says where each step stands", () => {
+    const at = (step: Parameters<typeof stepState>[0], draft: DossierDraft) =>
+      stepState(step, draft, submissionIssues(draft, { day, attachmentKinds: [] }));
+    expect(at("urgence", {}).state).toBe("empty");
+    expect(at("urgence", { emergency: { firstName: " " } }).state).toBe("empty");
+    expect(at("urgence", { emergency: { firstName: "Dominique", lastName: "Exemple" } })).toEqual({
+      state: "missing",
+      missing: 2,
+    });
+    expect(at("urgence", complete())).toEqual({ state: "done", missing: 0 });
+    // Optional step: an untouched row is not an answer, « Non » is one.
+    expect(at("profil", { profile: { skills: [{ label: "", level: "EXPERT" }] } })).toEqual({
+      state: "empty",
+      missing: 0,
+    });
+    expect(at("profil", { crf: { alreadyVolunteer: false } }).state).toBe("done");
+    expect(at("profil", { crf: { nivol: "123" } })).toEqual({ state: "missing", missing: 1 });
   });
 });
 

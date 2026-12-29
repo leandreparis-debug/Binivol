@@ -72,7 +72,8 @@ export function AddressCombobox({
           if (ticket !== request.current) return;
           setItems(found);
           setActive(-1);
-          setOpen(found.length > 0);
+          // An answer may arrive once the field is left: never over the next one.
+          setOpen(found.length > 0 && document.activeElement?.id === id);
           setAnnounce(
             found.length === 0
               ? ""
@@ -83,7 +84,7 @@ export function AddressCombobox({
     return () => {
       window.clearTimeout(timer);
     };
-  }, [value, kind, suggest, free]);
+  }, [id, value, kind, suggest, free]);
 
   const close = () => {
     setOpen(false);

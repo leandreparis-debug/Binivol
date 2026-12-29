@@ -45,7 +45,7 @@ export default async function DossierPage() {
   const view = await dossierFormView(db, session.context);
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-title text-ink">Ton dossier de bénévole</h1>
+      <h1 className="text-small font-semibold text-ink">Ton dossier de bénévole</h1>
       <DossierForm
         view={view}
         actions={{

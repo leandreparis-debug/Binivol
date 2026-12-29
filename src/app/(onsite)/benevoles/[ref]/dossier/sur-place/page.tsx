@@ -73,11 +73,16 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
   }
   if (!context) {
     const status = await dossierStatus(db, personId);
+    // « submitted » also covers a dossier already signed: nothing is left to do then.
+    const signed =
+      status.submissionId !== null &&
+      status.state === "submitted" &&
+      (await signingState(db, status.submissionId)).status !== "SUBMITTED";
     return (
       <div className="flex flex-col gap-4">
         {banner}
         {status.state === "submitted" ? (
-          <DossierSubmitted exitHref={exitHref} />
+          <DossierSubmitted exitHref={exitHref} signed={signed} />
         ) : (
           <Card>
             <CardContent className="flex flex-col gap-3">
@@ -95,7 +100,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
   return (
     <div className="flex flex-col gap-4">
       {banner}
-      <h1 className="text-title text-ink">Dossier de bénévole</h1>
+      <h1 className="text-small font-semibold text-ink">Dossier de bénévole</h1>
       <DossierForm
         view={view}
         personId={personId}

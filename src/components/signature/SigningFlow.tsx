@@ -130,6 +130,11 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
                   ? `${signer?.fullName ?? "Le parent ou tuteur"} lit les documents, puis signe la charte sur ${onSite ? "cet appareil, après la vérification de son identité" : "ce téléphone"}.`
                   : "Ton dossier est envoyé. Une seule signature suffit pour les trois."}
               </p>
+              {!parentTurn && state.required.includes("PARENT") && (
+                <p className="text-body text-ink-2">
+                  Ton parent ou tuteur signera ensuite la charte.
+                </p>
+              )}
               <section aria-labelledby="signing-docs" className="flex flex-col gap-2">
                 <h3 id="signing-docs" className="text-body font-semibold text-ink">
                   Les documents signés

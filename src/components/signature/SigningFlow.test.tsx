@@ -19,9 +19,10 @@ const CANDIDATE_ONLY =
 
 const NAMES = { VOLUNTEER: "Camille Exemple", PARENT: "Dominique Exemple" };
 
-const state = (next: "VOLUNTEER" | "PARENT" | null) =>
+const state = (next: "VOLUNTEER" | "PARENT" | null, minor = next === "PARENT") =>
   ({
     next,
+    required: minor ? ["VOLUNTEER", "PARENT"] : ["VOLUNTEER"],
     nextSigner: next ? { fullName: NAMES[next] } : null,
     documents: [
       { key: "dossier", label: "Dossier bénévole" },
@@ -34,11 +35,15 @@ const ON_SITE = { personId: "p-1", responsibleName: "Maé Démo", exitHref: "/re
 
 const show = (
   next: "VOLUNTEER" | "PARENT" | null,
-  options: { sign?: SigningActions["sign"]; onSite?: SigningFlowProps["onSite"] } = {},
+  options: {
+    sign?: SigningActions["sign"];
+    onSite?: SigningFlowProps["onSite"];
+    minor?: boolean;
+  } = {},
 ) =>
   render(
     <SigningFlow
-      initial={state(next)}
+      initial={state(next, options.minor)}
       actions={{ sign: options.sign ?? vi.fn() }}
       previewBase="/apercu/"
       onSite={options.onSite}
@@ -46,9 +51,9 @@ const show = (
   );
 
 const signAction = () => vi.fn<SigningActions["sign"]>();
-/** What the first call sent to the server. */
-const sent = (sign: ReturnType<typeof signAction>) =>
-  Object.fromEntries(sign.mock.calls[0]?.[0] ?? []);
+/** What a call (the first by default) sent to the server. */
+const sent = (sign: ReturnType<typeof signAction>, call = 0) =>
+  Object.fromEntries(sign.mock.calls[call]?.[0] ?? []);
 const title = () => screen.getByTestId("signing-title");
 const button = (name: string) => screen.getByRole("button", { name });
 const identityCheck = () => screen.getByRole("checkbox", { name: /J'ai vérifié l'identité/ });
@@ -91,6 +96,18 @@ describe("the candidate signs", () => {
       typedName: NAMES.VOLUNTEER,
     });
     expect(title()).toHaveTextContent("C'est signé, merci");
+  });
+
+  it("tells a minor that the parent signs next, never an adult nor the parent", () => {
+    const text = "Ton parent ou tuteur signera ensuite la charte.";
+    const { unmount } = show("VOLUNTEER", { minor: true });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    unmount();
+    const adult = show("VOLUNTEER");
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    adult.unmount();
+    show("PARENT");
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
   });
 
   it("the confirmation names the three documents", async () => {
@@ -178,8 +195,10 @@ describe("screens the legal guardian reads", () => {
 
 describe("two signers on the same device", () => {
   it("the parent starts with an empty pad and an unticked identity check", async () => {
-    const sign = signAction().mockResolvedValue({ ok: true, data: state("PARENT") });
-    show("VOLUNTEER", { sign, onSite: ON_SITE });
+    const sign = signAction()
+      .mockResolvedValueOnce({ ok: true, data: state("PARENT") })
+      .mockResolvedValueOnce({ ok: true, data: state(null, true) });
+    show("VOLUNTEER", { sign, onSite: ON_SITE, minor: true });
     await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
     await userEvent.click(identityCheck());
     await userEvent.click(button("Signer"));
@@ -192,6 +211,18 @@ describe("two signers on the same device", () => {
     await userEvent.type(screen.getByLabelText(/Ton nom complet/), NAMES.PARENT);
     await userEvent.click(button("Valider ma signature"));
     expect(identityCheck()).not.toBeChecked();
+
+    await userEvent.click(identityCheck());
+    await userEvent.click(button("Signer"));
+    expect(sign).toHaveBeenCalledTimes(2);
+    expect(sent(sign, 1)).toEqual({
+      personId: ON_SITE.personId,
+      role: "PARENT",
+      confirmed: "1",
+      kind: "typed",
+      typedName: NAMES.PARENT,
+    });
+    expect(title()).toHaveTextContent("C'est signé, merci");
   });
 
   it.each(["VOLUNTEER", "PARENT"] as const)(

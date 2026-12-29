@@ -1,7 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { AddressSuggestion } from "@/lib/geo";
+import { AddressCombobox } from "../AddressCombobox";
 import { STEP_FIELDS } from "../config";
-import { ChoiceGroup, DeclaredField } from "../fields";
+import { AttachmentField, ChoiceGroup, DeclaredField, YesNo } from "../fields";
 
 describe("ChoiceGroup", () => {
   it("shows the chosen answer in black on the action green, ringed in ink", () => {
@@ -38,3 +42,108 @@ it.each(["Pays de naissance", "Pays de résidence"])(
     expect(field).toHaveAccessibleDescription("Par exemple : France.");
   },
 );
+
+describe("YesNo", () => {
+  it("is marked as required unless told otherwise", () => {
+    const { rerender } = render(
+      <YesNo legend="Déjà ?" name="q" value={undefined} onChange={vi.fn()} />,
+    );
+    expect(screen.getByText("Déjà ?")).toHaveTextContent("Déjà ? *");
+    rerender(
+      <YesNo legend="Déjà ?" name="q" value={undefined} onChange={vi.fn()} required={false} />,
+    );
+    expect(screen.getByText("Déjà ?")).not.toHaveTextContent("*");
+  });
+});
+
+describe("AttachmentField", () => {
+  const file = { id: "a1", kind: "PARENTAL_AUTH", fileName: "autorisation.jpg", sizeBytes: 2048 };
+  const show = (props: Partial<React.ComponentProps<typeof AttachmentField>> = {}) => {
+    const onAdd = vi.fn(() => Promise.resolve<string | null>(null));
+    const onRemove = vi.fn(() => Promise.resolve<string | null>(null));
+    render(
+      <AttachmentField
+        kind="PARENTAL_AUTH"
+        required
+        hint="Une photo suffit."
+        enabled
+        files={[]}
+        onAdd={onAdd}
+        onRemove={onRemove}
+        {...props}
+      />,
+    );
+    return { onAdd, onRemove };
+  };
+  const input = () => screen.getByLabelText<HTMLInputElement>("Fichier : Autorisation parentale");
+
+  it("sends the file as soon as it is chosen, and shows a refusal", async () => {
+    const onAdd = vi.fn(() => Promise.resolve<string | null>("Fichier trop lourd."));
+    show({ onAdd });
+    const photo = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+    await userEvent.upload(input(), photo);
+    expect(onAdd).toHaveBeenCalledWith("PARENTAL_AUTH", photo);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fichier trop lourd.");
+  });
+
+  it("removes a file", async () => {
+    const { onRemove } = show({ files: [file] });
+    await userEvent.click(screen.getByRole("button", { name: "Retirer autorisation.jpg" }));
+    expect(onRemove).toHaveBeenCalledWith("a1");
+  });
+
+  it("says so when files cannot be sent", () => {
+    show({ enabled: false });
+    expect(screen.getByRole("status")).toHaveTextContent("n'est pas disponible");
+    expect(screen.getByRole("button", { name: /Ajouter/ })).toBeDisabled();
+  });
+});
+
+it("suggestions that arrive once the field is left do not cover the next one", async () => {
+  const answers: ((items: AddressSuggestion[]) => void)[] = [];
+  const suggest = vi.fn(
+    () =>
+      new Promise<AddressSuggestion[]>((resolve) => {
+        answers.push(resolve);
+      }),
+  );
+  function Fields() {
+    const [value, setValue] = useState("");
+    return (
+      <>
+        <AddressCombobox
+          id="street"
+          kind="address"
+          value={value}
+          maxLength={100}
+          onChange={setValue}
+          onPick={vi.fn()}
+          suggest={suggest}
+        />
+        <input aria-label="Suivant" />
+      </>
+    );
+  }
+  render(<Fields />);
+  const street = screen.getByRole("combobox");
+  await userEvent.type(street, "1 rue");
+  await vi.waitFor(() => {
+    expect(suggest).toHaveBeenCalled();
+  });
+  await userEvent.click(screen.getByLabelText("Suivant"));
+  await act(async () => {
+    for (const answer of answers) {
+      answer([
+        {
+          label: "1 rue des Exemples",
+          street: "1 rue des Exemples",
+          postalCode: "78000",
+          city: "Versailles",
+          country: "France",
+        },
+      ]);
+    }
+    await Promise.resolve();
+  });
+  expect(street).toHaveAttribute("aria-expanded", "false");
+});

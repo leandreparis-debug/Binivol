@@ -12,6 +12,8 @@ import type { DossierAttachmentKind } from "@/lib/dossierForms";
 import {
   dossierAge,
   DOSSIER_STEP_LABELS,
+  isUnanswered,
+  numberedSteps,
   submissionIssues,
   visibleSteps,
   type DossierDraft,
@@ -22,9 +24,9 @@ import type { AddressQueryKind, AddressSuggestion } from "@/lib/geo";
 import type { ActionResult } from "@/server/actions/defineAction";
 import type { SuggestAddress } from "./AddressCombobox";
 import type { DossierFormView, DossierSubmitResult } from "@/server/services/dossierForm";
-import { STEP_FIELDS, type TextSection } from "./config";
-import { DeclaredField } from "./fields";
-import { AttachmentsStep, CrfStep, ProfileStep, ReviewStep, type AttachmentView } from "./steps";
+import { STEP_FIELDS, STEP_INTRO, type TextSection } from "./config";
+import { AttachmentField, type AttachmentView } from "./fields";
+import { FieldsStep, HomeStep, ProfileStep, ReviewStep } from "./steps";
 
 /** The Server Actions behind the form: public (`/dossier`) or on-site. */
 export interface DossierFormActions {
@@ -75,6 +77,18 @@ const timeFormatter = new Intl.DateTimeFormat("fr-FR", {
 
 const OFFLINE = "Connexion perdue : tes réponses seront enregistrées dès le retour du réseau.";
 
+/** « Il manque 2 réponses. Tu pourras y revenir. » */
+function flagText(missing: number, wrong: number): string {
+  const count = (n: number) => `${String(n)} réponse${n > 1 ? "s" : ""}`;
+  return [
+    missing > 0 && `Il manque ${count(missing)}.`,
+    wrong > 0 && `${count(wrong)} à corriger.`,
+    "Tu pourras y revenir.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * The volunteer dossier, step by step, phone first. Every change is saved a
  * second later (and on each step change); the candidate can stop and resume
@@ -89,7 +103,6 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const [attachments, setAttachments] = useState<AttachmentView[]>(view.attachments);
   const [step, setStep] = useState<DossierStep>("accueil");
   const [attempted, setAttempted] = useState<ReadonlySet<DossierStep>>(new Set());
-  const [blockedStep, setBlockedStep] = useState<DossierStep | null>(null);
   const [save, setSave] = useState<SaveState>({ status: "saved", at: view.savedAt });
   const [serverIssues, setServerIssues] = useState<DossierIssue[] | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -98,8 +111,11 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const steps = visibleSteps(draft, today);
-  const current = steps.includes(step) ? step : "relecture";
+  const numbered = numberedSteps(draft, today);
+  // The parent step disappears once the candidate is an adult.
+  const current = steps.includes(step) ? step : "profil";
   const index = steps.indexOf(current);
+  const number = numbered.indexOf(current) + 1;
   const age = dossierAge(draft, today);
   const clientIssues = useMemo(
     () => submissionIssues(draft, { day: today, attachmentKinds: attachments.map((a) => a.kind) }),
@@ -108,15 +124,18 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const issues = serverIssues ?? clientIssues;
   const stepIssues = issues.filter((i) => i.step === current);
   // A draft already worked on resumes at its first incomplete step.
-  const started = Boolean(
-    draft.identity?.birthDate ??
-    draft.contact?.street ??
-    draft.crf ??
-    draft.emergency ??
+  const started = [
+    draft.identity?.birthDate,
+    draft.contact?.street,
+    draft.crf,
+    draft.emergency,
     draft.profile,
-  );
-  const resumeStep: DossierStep =
-    steps.find((s) => s !== "accueil" && clientIssues.some((i) => i.step === s)) ?? "relecture";
+    draft.guardian,
+  ].some(Boolean);
+  const resumeStep = numbered.find((s) => clientIssues.some((i) => i.step === s)) ?? "relecture";
+  // Its errors are shown: « Continuer » was pressed once, or the review led here.
+  const flagged = number > 0 && attempted.has(current) && stepIssues.length > 0;
+  const missing = stepIssues.filter((i) => isUnanswered(draft, i)).length;
   const errorOf = (field: string) =>
     attempted.has(current) ? stepIssues.find((i) => i.field === field)?.message : undefined;
 
@@ -173,7 +192,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     draftRef.current = next;
     setDraft(next);
     setServerIssues(null);
-    setBlockedStep(null);
+    setSubmitError(null);
     dirty.current = true;
     if (!expired.current) setSave({ status: "saving" });
     window.clearTimeout(timer.current);
@@ -232,25 +251,22 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   };
 
   // --- Navigation ---------------------------------------------------------
+  const showErrors = (target: DossierStep) => {
+    setAttempted((s) => new Set(s).add(target));
+  };
   const goTo = (target: DossierStep) => {
     void flush();
     setStep(target);
-    setBlockedStep(null);
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0 });
       headingRef.current?.focus();
     });
   };
-  const next = (force = false) => {
-    if (current === "accueil" && started) {
-      goTo(resumeStep);
-      return;
-    }
-    const target = steps[index + 1];
+  const next = () => {
+    const target = current === "accueil" && started ? resumeStep : steps[index + 1];
     if (!target) return;
-    if (!force && current !== "accueil" && stepIssues.length > 0) {
-      setAttempted((s) => new Set(s).add(current));
-      setBlockedStep(current);
+    if (number > 0 && stepIssues.length > 0 && !flagged) {
+      showErrors(current);
       return;
     }
     goTo(target);
@@ -332,18 +348,43 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   }
 
   const fields = STEP_FIELDS[current];
-  const attachmentKinds: DossierAttachmentKind[] =
-    age !== null && age < 18 ? ["PARENTAL_AUTH", "ADHESION"] : ["ADHESION"];
+  const intro = STEP_INTRO[current];
+  const firstName = draft.identity?.firstName?.trim();
+  const title =
+    current === "accueil"
+      ? `Bonjour${firstName ? ` ${firstName}` : ""}`
+      : DOSSIER_STEP_LABELS[current];
+  const nextLabel =
+    current === "accueil"
+      ? !started
+        ? "Commencer"
+        : resumeStep === "relecture"
+          ? "Relire et envoyer"
+          : "Reprendre"
+      : flagged
+        ? "Continuer quand même"
+        : number === numbered.length
+          ? "Relire"
+          : "Continuer";
+  const minor = steps.includes("representant");
+  const filesOf = (kind: DossierAttachmentKind) => attachments.filter((a) => a.kind === kind);
+  const attachmentProps = {
+    enabled: view.attachmentsEnabled,
+    onAdd: addAttachment,
+    onRemove: removeAttachment,
+  };
 
   return (
-    <div className="flex flex-col gap-4">
-      <ProgressBar
-        value={index + 1}
-        max={steps.length}
-        label="Avancement du dossier"
-        valueText={`Étape ${String(index + 1)} sur ${String(steps.length)}`}
-        showValue
-      />
+    <div className="flex flex-col gap-5">
+      {number > 0 && (
+        <ProgressBar
+          value={number}
+          max={numbered.length}
+          label="Avancement du dossier"
+          valueText={`Étape ${String(number)} sur ${String(numbered.length)}`}
+          showValue
+        />
+      )}
       {save.status === "expired" && (
         <div role="alert" className="flex flex-col gap-2 rounded-inner bg-danger-soft p-4">
           <p className="text-small font-medium text-danger-ink">{save.message}</p>
@@ -358,162 +399,153 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           </Button>
         </div>
       )}
-      <Card>
-        <CardContent className="flex flex-col gap-5">
-          <h2
-            ref={headingRef}
-            tabIndex={-1}
-            className="text-title text-ink outline-none"
-            data-testid="dossier-step-title"
+      <div className="flex flex-col gap-1.5">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-title text-ink outline-none"
+          data-testid="dossier-step-title"
+        >
+          {title}
+        </h2>
+        {intro && <p className="text-body text-ink-2">{intro}</p>}
+      </div>
+
+      {current === "accueil" && (
+        <HomeStep
+          steps={numbered}
+          draft={draft}
+          issues={clientIssues}
+          onSite={view.mode === "ON_SITE"}
+          hasWarnings={view.warnings.length > 0}
+          onGoTo={goTo}
+        />
+      )}
+
+      {fields && (
+        <FieldsStep
+          key={current}
+          step={current}
+          fields={fields}
+          draft={draft}
+          today={view.today}
+          errorOf={errorOf}
+          onText={(def, value) => {
+            setText(def.section, def.name, value);
+          }}
+          suggest={suggestAddress}
+          onPick={(def, s) => {
+            if ("assist" in def && def.assist) pickAddress(def.section, def.assist, s);
+          }}
+        />
+      )}
+      {current === "representant" && (
+        <AttachmentField
+          {...attachmentProps}
+          kind="PARENTAL_AUTH"
+          required={age !== null && age < 16}
+          hint="Obligatoire avant 16 ans. Une photo du papier signé suffit."
+          files={filesOf("PARENTAL_AUTH")}
+          error={errorOf("PARENTAL_AUTH")}
+        />
+      )}
+      {current === "profil" && (
+        <>
+          <ProfileStep
+            draft={draft}
+            catalog={view.diplomaCatalog}
+            errorOf={errorOf}
+            onCrf={(value) => {
+              patch("crf", value);
+            }}
+            onProfile={(value) => {
+              patch("profile", value);
+            }}
+          />
+          <AttachmentField
+            {...attachmentProps}
+            kind="ADHESION"
+            required={false}
+            hint="Seulement si l'unité locale te l'a remise."
+            files={filesOf("ADHESION")}
+          />
+          {!minor && filesOf("PARENTAL_AUTH").length > 0 && (
+            <AttachmentField
+              {...attachmentProps}
+              kind="PARENTAL_AUTH"
+              required={false}
+              hint="Elle ne sert qu'avant 18 ans. Tu peux la retirer."
+              files={filesOf("PARENTAL_AUTH")}
+              removeOnly
+            />
+          )}
+        </>
+      )}
+      {current === "relecture" && (
+        <ReviewStep
+          steps={numbered}
+          draft={draft}
+          attachments={attachments}
+          issues={issues}
+          rgpdNotice={view.rgpdNotice}
+          onGoTo={(target) => {
+            showErrors(target);
+            goTo(target);
+          }}
+          onConsent={(value) => {
+            patch("consent", { rgpd: value });
+          }}
+          consentError={errorOf("rgpd")}
+        />
+      )}
+
+      {flagged && (
+        <p
+          role="alert"
+          className="rounded-inner bg-warn-soft p-4 text-small font-semibold text-warn-ink"
+        >
+          {flagText(missing, stepIssues.length - missing)}
+        </p>
+      )}
+      {submitError && current === "relecture" && (
+        <p role="alert" className="text-small font-medium text-danger-ink">
+          {submitError}
+        </p>
+      )}
+
+      <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-between">
+        {index > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            leftIcon={<ArrowLeft className="size-4" />}
+            onClick={previous}
           >
-            {current === "relecture" ? "Relecture et envoi" : DOSSIER_STEP_LABELS[current]}
-          </h2>
-
-          {current === "accueil" && (
-            <Welcome
-              firstName={draft.identity?.firstName}
-              ulName={view.ulName}
-              hasWarnings={view.warnings.length > 0}
-              onSite={view.mode === "ON_SITE"}
-            />
-          )}
-
-          {fields && (
-            <div className="flex flex-col gap-4">
-              {current === "representant" && (
-                <p className="text-small text-muted">
-                  Tu as moins de 18 ans : indique la personne qui exerce l&apos;autorité parentale.
-                </p>
-              )}
-              {fields.map((def) => (
-                <DeclaredField
-                  key={`${def.section}.${def.name}`}
-                  def={def}
-                  draft={draft}
-                  today={view.today}
-                  error={errorOf(def.name)}
-                  onChange={(value) => {
-                    setText(def.section, def.name, value);
-                  }}
-                  suggest={suggestAddress}
-                  onPick={(s) => {
-                    if ("assist" in def && def.assist) pickAddress(def.section, def.assist, s);
-                  }}
-                />
-              ))}
-            </div>
-          )}
-
-          {current === "croix-rouge" && (
-            <CrfStep
-              ulName={view.ulName}
-              draft={draft}
-              errorOf={errorOf}
-              onChange={(value) => {
-                patch("crf", value);
-              }}
-            />
-          )}
-          {current === "profil" && (
-            <ProfileStep
-              draft={draft}
-              catalog={view.diplomaCatalog}
-              errorOf={errorOf}
-              onChange={(value) => {
-                patch("profile", value);
-              }}
-            />
-          )}
-          {current === "pieces" && (
-            <AttachmentsStep
-              kinds={attachmentKinds}
-              requiredKinds={age !== null && age < 16 ? ["PARENTAL_AUTH"] : []}
-              attachments={attachments}
-              onAdd={addAttachment}
-              onRemove={removeAttachment}
-              errorOf={errorOf}
-              enabled={view.attachmentsEnabled}
-            />
-          )}
-          {current === "relecture" && (
-            <ReviewStep
-              steps={steps}
-              draft={draft}
-              attachments={attachments}
-              issues={attempted.has("relecture") ? issues : clientIssues}
-              rgpdNotice={view.rgpdNotice}
-              onGoTo={goTo}
-              onConsent={(value) => {
-                patch("consent", { rgpd: value });
-              }}
-              consentError={errorOf("rgpd")}
-            />
-          )}
-
-          {blockedStep === current && (
-            <div role="alert" className="flex flex-col gap-2 rounded-inner bg-warn-soft p-4">
-              <p className="text-small font-medium text-warn-ink">
-                Certains champs sont à compléter ou à corriger. Tu peux aussi continuer et y revenir
-                plus tard : tes réponses sont enregistrées.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="self-start"
-                onClick={() => {
-                  next(true);
-                }}
-              >
-                Continuer sans compléter
-              </Button>
-            </div>
-          )}
-
-          {submitError && current === "relecture" && (
-            <p role="alert" className="text-small font-medium text-danger-ink">
-              {submitError}
-            </p>
-          )}
-
-          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-between">
-            {index > 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                leftIcon={<ArrowLeft className="size-4" />}
-                onClick={previous}
-              >
-                Précédent
-              </Button>
-            ) : (
-              <span />
-            )}
-            {current === "relecture" ? (
-              <Button
-                type="button"
-                size="lg"
-                leftIcon={<Send className="size-4" />}
-                loading={submitting}
-                onClick={() => void submit()}
-              >
-                Envoyer mon dossier
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="lg"
-                rightIcon={<ArrowRight className="size-4" />}
-                onClick={() => {
-                  next();
-                }}
-              >
-                {current === "accueil" ? (started ? "Reprendre" : "Commencer") : "Continuer"}
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            Précédent
+          </Button>
+        )}
+        {current === "relecture" ? (
+          <Button
+            type="button"
+            size="lg"
+            leftIcon={<Send className="size-4" />}
+            loading={submitting}
+            onClick={() => void submit()}
+          >
+            Envoyer mon dossier
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="lg"
+            rightIcon={<ArrowRight className="size-4" />}
+            onClick={next}
+          >
+            {nextLabel}
+          </Button>
+        )}
+      </div>
       <SaveStatus state={save} onRetry={retry} />
     </div>
   );
@@ -543,52 +575,6 @@ function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void 
             Réessayer
           </button>
         </>
-      )}
-    </div>
-  );
-}
-
-function Welcome({
-  firstName,
-  ulName,
-  hasWarnings,
-  onSite,
-}: {
-  firstName: string | undefined;
-  ulName: string;
-  hasWarnings: boolean;
-  onSite: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-3 text-body text-ink-2">
-      <p>
-        Bonjour{firstName ? ` ${firstName}` : ""}, ce dossier prépare ton engagement de bénévole à
-        la Croix-Rouge française, {ulName}.
-      </p>
-      <p>
-        Prévois 10 à 15 minutes.{" "}
-        {onSite
-          ? "Tes réponses sont enregistrées au fur et à mesure."
-          : "Tes réponses sont enregistrées au fur et à mesure : tu peux t'arrêter et reprendre plus tard avec le même lien, jusqu'à l'envoi."}
-      </p>
-      <div>
-        <p className="font-medium text-ink">À avoir sous la main :</p>
-        <ul className="mt-1 list-disc pl-5">
-          <li>ton adresse et ta date de naissance ;</li>
-          <li>les coordonnées d&apos;une personne à prévenir en cas d&apos;urgence ;</li>
-          <li>la liste de tes diplômes (sans copie : ils sont vérifiés dans Pegass) ;</li>
-          <li>avant 16 ans, l&apos;autorisation parentale signée.</li>
-        </ul>
-      </div>
-      <p className="text-small text-muted">
-        L&apos;unité locale relira ton dossier avant de l&apos;enregistrer. Les documents à signer
-        te seront proposés ensuite.
-      </p>
-      {hasWarnings && (
-        <p role="status" className="rounded-inner bg-warn-soft p-3 text-small text-warn-ink">
-          Une partie de tes réponses précédentes n&apos;a pas pu être reprise : vérifie chaque
-          étape.
-        </p>
       )}
     </div>
   );
