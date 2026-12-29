@@ -5,7 +5,7 @@ import {
   addAuthorisation,
   bornYearsAgo,
   continueAnyway,
-  createAndSendLink,
+  createLink,
   createCandidate,
   expectNoSeriousViolation,
   expectSaved,
@@ -15,7 +15,6 @@ import {
   fillIdentity,
   fillMinorSteps,
   fillProfile,
-  linkFromMailLog,
   next,
   phone,
   sendDossier,
@@ -26,8 +25,8 @@ import {
 import { isMobileProject, loginAs } from "./helpers";
 
 /*
- * Online dossier: link created by DIAMANT, e-mailed (log driver, read in
- * /admin/courriels by TOPAZE), filled in four steps (five under 18) on a
+ * Online dossier: link created and copied by DIAMANT (log driver: no e-mail
+ * leaves), filled in four steps (five under 18) on a
  * phone, in a separate session, signed, then reviewed, reported and
  * countersigned. Fictitious data only.
  */
@@ -85,18 +84,15 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     test.skip(!isMobileProject(testInfo), "Parcours candidat sur téléphone : projet mobile.");
   });
 
-  test("lien envoyé par e-mail, dossier rempli en deux fois, signé une fois, reporté puis contresigné", async ({
+  test("lien copié, dossier rempli en deux fois, signé une fois, reporté puis contresigné", async ({
     page,
     browser,
   }) => {
     const who = fictitious("Majeur");
     await loginAs(page, "diamant");
     const ref = await createCandidate(page, who);
-    const shown = await createAndSendLink(page);
+    const url = await createLink(page);
     await expect(page.getByTestId("dossier-link").first()).toContainText("Actif");
-
-    const url = await linkFromMailLog(browser, who.email);
-    expect(url).toBe(shown);
 
     const candidate = await phone(browser);
     const token = url.split("#").at(-1) ?? "";
@@ -207,7 +203,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     const who = fictitious("Ancien");
     await loginAs(page, "diamant");
     const ref = await createCandidate(page, who);
-    const url = await createAndSendLink(page);
+    const url = await createLink(page);
     await storeOldDraft(ref, who);
 
     const candidate = await phone(browser);
@@ -246,7 +242,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     const who = fictitious("Mineur");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    const url = await createAndSendLink(page);
+    const url = await createLink(page);
     const candidate = await phone(browser);
     await candidate.page.goto(url);
     await fillMinorSteps(candidate.page, bornYearsAgo(15), {
@@ -292,7 +288,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     const who = fictitious("Ado");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    const url = await createAndSendLink(page);
+    const url = await createLink(page);
     const candidate = await phone(browser);
     await candidate.page.goto(url);
     await fillMinorSteps(candidate.page, bornYearsAgo(17), {
@@ -316,7 +312,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     const who = fictitious("Recharge");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    const url = await createAndSendLink(page);
+    const url = await createLink(page);
     const candidate = await phone(browser);
     await candidate.page.goto(url);
     await next(candidate.page, "Ton identité");
@@ -346,9 +342,9 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     const who = fictitious("Revoque");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    const first = await createAndSendLink(page);
+    const first = await createLink(page);
     // A new link revokes the previous one.
-    await createAndSendLink(page);
+    await createLink(page);
     await visitor.page.goto(first);
     await neutral(visitor.page);
     await visitor.context.close();

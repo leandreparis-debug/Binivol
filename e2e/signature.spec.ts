@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   addAuthorisation,
   bornYearsAgo,
-  createAndSendLink,
+  createLink,
   createCandidate,
   drawSignature,
   expectNoSeriousViolation,
@@ -32,7 +32,7 @@ async function sentDossier(
 ) {
   await loginAs(page, "diamant");
   const ref = await createCandidate(page, who);
-  const url = await createAndSendLink(page);
+  const url = await createLink(page);
   const candidate = await phone(browser);
   await candidate.page.goto(url);
   if (minor) {
@@ -77,6 +77,9 @@ test.describe("Signature électronique (mobile 390 px)", () => {
       "Le dossier est signé",
     );
     await expectNoSeriousViolation(candidate.page);
+    // The règlement still opens for the candidate, the documents of the dossier do not.
+    expect((await candidate.page.request.get("/dossier/apercu/reglement")).status()).toBe(200);
+    expect((await candidate.page.request.get("/dossier/apercu/charte")).status()).toBe(403);
     await candidate.context.close();
 
     // The responsible countersigns (desktop).
@@ -93,7 +96,9 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     await drawSignature(responsible);
     await responsible.getByTestId("signature-validate").click();
     await expect(responsible.getByTestId("countersign-done")).toBeVisible({ timeout: 60_000 });
-    await expect(responsible.getByText(/L'e-mail avec les documents/)).toBeVisible();
+    await expect(responsible.getByText(/Aucun e-mail n'est parti/)).toBeVisible();
+    const rules = await responsible.request.get(`/benevoles/${ref}/dossier/apercu/reglement`);
+    expect((await rules.body()).subarray(0, 5).toString()).toBe("%PDF-");
     await expectNoSeriousViolation(responsible);
 
     // The charte in the Documents tab: download with the official name (filename*).
@@ -107,7 +112,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     );
     expect((await file.body()).subarray(0, 5).toString()).toBe("%PDF-");
 
-    // The final e-mail: 5 attachments listed by name and size.
+    // The final e-mail, logged: 5 attachments listed by name and size.
     const admin = await browser.newContext();
     const adminPage = await admin.newPage();
     await loginAs(adminPage, "topaze");

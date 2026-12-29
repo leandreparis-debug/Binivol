@@ -1,10 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Browser, type Page } from "@playwright/test";
-import { expectNoHorizontalScroll, loginAs } from "./helpers";
+import { expectNoHorizontalScroll } from "./helpers";
 
 /*
- * Shared steps of the online dossier tests: candidate, link, e-mail read in
- * /admin/courriels, the phone, the form, the signature.
+ * Shared steps of the online dossier tests: candidate, link, the phone, the form, the signature.
  */
 
 export async function expectNoSeriousViolation(page: Page) {
@@ -46,29 +45,17 @@ export async function createCandidate(
   return /\/benevoles\/(P-\d+)/.exec(page.url())?.[1] ?? "";
 }
 
-/** Creates a link from the Intégration tab, e-mails it, returns the link shown once. */
-export async function createAndSendLink(page: Page): Promise<string> {
+/** Creates a link from the Intégration tab, returns it: shown once, and copied (no e-mail leaves here). */
+export async function createLink(page: Page): Promise<string> {
   await page.getByRole("button", { name: /Créer un (nouveau )?lien/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Créer le lien" }).click();
   const url = await dialog.locator("#dossier-link-url").inputValue();
   expect(url).toMatch(/\/dossier\/ouvrir#[A-Za-z0-9_-]{43}$/);
-  await dialog.getByRole("button", { name: "Envoyer par e-mail" }).click();
-  await expect(dialog.getByText(/Lien envoyé à/)).toBeVisible();
+  await expect(dialog.getByText(/copie le lien et transmets-le/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Envoyer par e-mail" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   return url;
-}
-
-/** TOPAZE reads the link of the latest e-mail sent to `email` (log driver). */
-export async function linkFromMailLog(browser: Browser, email: string): Promise<string> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await loginAs(page, "topaze");
-  await page.goto("/admin/courriels");
-  const mail = page.getByRole("listitem").filter({ hasText: email }).first();
-  const href = await mail.getByTestId("mail-link").getAttribute("href");
-  await context.close();
-  return href ?? "";
 }
 
 export async function phone(browser: Browser) {

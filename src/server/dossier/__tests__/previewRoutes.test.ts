@@ -14,7 +14,7 @@ vi.mock("@/server/dossier/current", () => ({ candidateSession: vi.fn() }));
 vi.mock("@/server/policy/can", () => ({ can: vi.fn() }));
 vi.mock("@/server/services/personProfile", () => ({ lookupPerson: vi.fn() }));
 vi.mock("@/server/dossier/signing", async (original) => ({
-  ...(await original<typeof import("@/server/dossier/signing")>()),
+  ...(await original<Record<string, unknown>>()),
   previewDocument: vi.fn(),
   signatureStatus: vi.fn(),
 }));

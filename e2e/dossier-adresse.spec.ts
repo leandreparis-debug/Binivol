@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  createAndSendLink,
+  createLink,
   createCandidate,
   expectNoSeriousViolation,
   fictitious,
@@ -36,7 +36,7 @@ test.describe("Adresses proposées (téléphone 390 px)", () => {
     const who = fictitious("Adresse");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    const url = await createAndSendLink(page);
+    const url = await createLink(page);
 
     const candidate = await phone(browser);
     const requests: string[] = [];
