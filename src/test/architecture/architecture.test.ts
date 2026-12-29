@@ -112,6 +112,17 @@ describe("architecture: sensitive modules", () => {
   });
 });
 
+describe("architecture: erasure of the address and birth", () => {
+  it("only sensitive.ts names the function that erases in the dossiers", () => {
+    const naming = files
+      .filter(({ file }) => !isTestFile(file))
+      .filter(({ content }) => /\beraseDossierAnswers\b/.test(content))
+      .map((f) => f.file)
+      .sort();
+    expect(naming).toEqual(["src/server/dossier/store.ts", "src/server/sensitive.ts"]);
+  });
+});
+
 describe("architecture: database access", () => {
   it("components and pages never import the Prisma client", () => {
     const offenders = files
