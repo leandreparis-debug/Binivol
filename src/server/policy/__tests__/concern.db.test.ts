@@ -29,6 +29,10 @@ import { getTestDb } from "@/test/db/testDatabase";
  * Who receives what. The numbers below were recorded on the demo data BEFORE
  * every account got the same rights, when alerts, reminders and digests were
  * filtered by the rights of each profile: « Pour moi » must keep them.
+ *
+ * Trainees of the demo (lot 6): five newcomers no longer hold a PSE nor an
+ * FCPSE, and their core modules changed. Hence 5 COMPANION_MISSING, 2
+ * TRAINING_EXPIRED, 2 TRAINING_EXPIRING and 2 CORE_INCOMPLETE fewer.
  */
 
 const db = getTestDb();
@@ -93,14 +97,14 @@ afterEach(async () => {
 });
 
 const FORMAT_ALERTS = {
-  COMPANION_MISSING: 45,
-  CORE_INCOMPLETE: 46,
+  COMPANION_MISSING: 40,
+  CORE_INCOMPLETE: 44,
   INACTIVE_REFERENCE: 1,
   MINOR_FORBIDDEN_FUNCTION: 1,
   PREREQUISITE_MISSING: 1,
   RESULT_PENDING: 1,
-  TRAINING_EXPIRED: 14,
-  TRAINING_EXPIRING: 18,
+  TRAINING_EXPIRED: 12,
+  TRAINING_EXPIRING: 16,
 };
 const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 16 };
 const DIAMANT_ALERTS = { CANDIDACY_FOLLOW_UP_LATE: 1, PROFILE_INCOMPLETE: 2 };
@@ -120,13 +124,14 @@ const EVERY_ALERT = {
 const MINE: Record<string, Record<string, number>> = {
   topaze: EVERY_ALERT,
   action: FORMAT_ALERTS,
-  laser: FORMAT_ALERTS,
+  // Two of the newcomers have neither a TCAU nor a PSE yet.
+  laser: { ...FORMAT_ALERTS, CORE_INCOMPLETE: 42 },
   format: { ...FORMAT_ALERTS, ...REFERENCE_ALERTS },
   "format-gp": {
-    COMPANION_MISSING: 14,
-    CORE_INCOMPLETE: 15,
+    COMPANION_MISSING: 13,
+    CORE_INCOMPLETE: 14,
     MINOR_FORBIDDEN_FUNCTION: 1,
-    TRAINING_EXPIRED: 6,
+    TRAINING_EXPIRED: 5,
     TRAINING_EXPIRING: 4,
   },
   diamant: DIAMANT_ALERTS,
@@ -276,7 +281,7 @@ describe("alerts", () => {
   it("the badge of the directory counts every alert, for everybody", async () => {
     const ids = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
     const reference = await alertCounts(db, who("topaze"), ids, day);
-    expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(159 - 16);
+    expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(148 - 16);
     for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
       expect(await alertCounts(db, actor, ids, day)).toEqual(reference);
     }
@@ -316,7 +321,7 @@ describe("reminders", () => {
       CANDIDACY_IDLE: diamants(7),
       DOSSIER_UNSIGNED: diamants(1),
       PERSON_INACTIVE: { topaze: 20 },
-      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(18) },
+      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(16) },
       FOLLOWUP_DUE: diamants(1), // WANTED: 0 before
       PAUSE_RETURN: diamants(1), // WANTED: 0 before
     },
@@ -324,7 +329,7 @@ describe("reminders", () => {
       CANDIDACY_IDLE: diamants(8),
       DOSSIER_UNSIGNED: diamants(2),
       PERSON_INACTIVE: { topaze: 20 },
-      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(18) },
+      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(16) },
       FOLLOWUP_DUE: diamants(2), // WANTED: 1 before
       PAUSE_RETURN: diamants(1), // WANTED: 0 before
     },
@@ -333,7 +338,7 @@ describe("reminders", () => {
       DOSSIER_UNSIGNED: diamants(2),
       PERSON_INACTIVE: { topaze: 21 },
       GREETINGS_REVIEW: { topaze: 1 },
-      TRAINING_EXPIRING: formats(16),
+      TRAINING_EXPIRING: formats(14),
       FOLLOWUP_DUE: diamants(5), // WANTED: 2 before
       PAUSE_RETURN: diamants(1), // WANTED: 0 before
     },
@@ -641,13 +646,13 @@ describe("digest", () => {
       totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
     }
     expect(totals).toEqual({
-      topaze: 172,
-      action: 134,
-      laser: 134,
-      format: 150,
-      "format-gp": 43,
+      topaze: 164,
+      action: 126,
+      laser: 122,
+      format: 142,
+      "format-gp": 40,
       diamant: 9,
-      "format-diamant": 159,
+      "format-diamant": 151,
       [NO_FUNCTION]: 0,
     });
     await db.outboundMail.deleteMany();

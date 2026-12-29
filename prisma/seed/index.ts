@@ -18,6 +18,7 @@ import { DOSSIER_SCHEMA_VERSION, type DossierDraft } from "../../src/lib/dossier
 import { computeExpiresAt } from "../../src/server/reference";
 import { FINAL_MAIL_DEFAULT } from "../../src/server/settings";
 import { seedMissions } from "./missions";
+import { seedTrainees } from "./trainees";
 import { REFERENCE_ITEMS } from "./referenceData";
 import { AUTOMATION_DEFAULTS, AUTOMATION_KEYS } from "../../src/server/automationSettings";
 import { DEFAULT_REMINDER_RULES } from "../../src/server/reminders/defaults";
@@ -1622,6 +1623,25 @@ export async function seedDemo(
         leaverId: required(shortStays[0], "bénévole parti dans l'année").id,
       });
 
+      // -- Trainees: after the missions, on which two of them are listed (no `faker` call) --
+      await seedTrainees(tx, {
+        today,
+        newcomerIds: integrated.map((p) => p.id).reverse(),
+        // The first « bénur » of `seedDashboardCases`: her PSE expired.
+        returningId: required(
+          people.findLast((p) => p.status === "ACTIVE" && !p.recentlyIntegrated && !p.minor),
+          "bénévole au PSE expiré",
+        ).id,
+        // A dated PSE (index not a multiple of 7), obtained after she arrived.
+        graduateId: required(
+          people.find(
+            (p) =>
+              p.status === "ACTIVE" && !p.recentlyIntegrated && p.index >= 20 && p.index % 7 !== 0,
+          ),
+          "bénévole au PSE daté",
+        ).id,
+      });
+
       // -- Journal: comments on one active volunteer and on one candidate (no `faker` call) --
       const commented = required(
         people.find((p) => p.status === "ACTIVE" && !p.recentlyIntegrated),
@@ -1816,6 +1836,7 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     missions,
     missionAttendances,
     personComments,
+    traineeTracks,
   ] = await Promise.all([
     db.person.count(),
     db.personSensitive.count(),
@@ -1851,6 +1872,7 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     db.mission.count(),
     db.missionAttendance.count(),
     db.personComment.count(),
+    db.traineeTrack.count(),
   ]);
   return {
     users,
@@ -1887,6 +1909,7 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     missions,
     mission_attendances: missionAttendances,
     person_comments: personComments,
+    trainee_tracks: traineeTracks,
   };
 }
 
