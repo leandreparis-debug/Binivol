@@ -1347,6 +1347,8 @@ et signée.
 
 - **Quatre onglets** : Aperçu, Formations, Activité, Dossier. L'en-tête et « Toutes les actions »
   restent sur tous. Seul l'onglet ouvert est chargé.
+- **« Peut faire » montre le nom court connu** (PSE, PSC, TCAU). Un code interne, reconnu à son tiret bas
+  (`F_CI`), est remplacé par le libellé du référentiel.
 - **Dossier** contient, dans l'ordre : journal, coordonnées, personne à prévenir, données sensibles,
   engagement, documents, « Arrivée », « Historique complet ». Les deux derniers sont repliés et ne
   chargent rien avant d'être ouverts. Pour un candidat, « Arrivée » est en premier, et ouverte.
