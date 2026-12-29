@@ -164,6 +164,29 @@ describe("from the day of the mission", () => {
     expect(sent()).toEqual([change("1", "ABSENT"), change("3", "PRESENT", { minutes: "2 h" })]);
   });
 
+  it("« Recharger » pressed as soon as the refusal shows still leads to the message", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    actions.saveAttendanceAction.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(form(three()));
+    await confirm();
+    // The form is free on screen, its effects have not run yet: a person can already press.
+    const observer = new MutationObserver(() => {
+      if (confirmButton()?.matches(":disabled")) return;
+      observer.disconnect();
+      screen.getByRole("button", { name: "Recharger" }).click();
+    });
+    observer.observe(view.container, { subtree: true, childList: true, attributes: true });
+    answer({ ok: false, error: "La liste a changé. Recharge la page." });
+    await waitFor(() => {
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+    view.rerender(form(three()));
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveFocus();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(CHECK);
+  });
+
   it("reloading drops « Présent » for somebody who can no longer be", async () => {
     actions.saveAttendanceAction.mockResolvedValue({
       ok: false,
