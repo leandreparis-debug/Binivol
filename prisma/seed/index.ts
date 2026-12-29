@@ -39,15 +39,15 @@ export const SEED_MARK = "Donnée fictive (seed)";
 export const RGPD_NOTICE_DRAFT = [
   "BROUILLON — à faire valider par le DPO avant toute utilisation réelle.",
   "",
-  "La Croix-Rouge française (unité locale) traite les informations de ce dossier pour gérer votre engagement bénévole : intégration, formations, missions et suivi. Ce traitement repose sur votre engagement auprès de l'association.",
+  "La Croix-Rouge française (unité locale) traite les informations de ce dossier pour gérer ton engagement bénévole : intégration, formations, missions et suivi. Ce traitement repose sur ton engagement auprès de l'association.",
   "",
   "Les données sont réservées aux responsables de l'unité locale qui en ont besoin, selon leur rôle. Les données sensibles (naissance, adresse, personnes à prévenir) sont protégées et chaque consultation est enregistrée. Elles ne sont ni vendues ni cédées.",
   "",
-  "Elles sont conservées pendant votre engagement, puis 5 ans après votre départ, avant d'être supprimées.",
+  "Elles sont conservées pendant ton engagement, puis 5 ans après ton départ, avant d'être supprimées.",
   "",
-  "Pour vous proposer des adresses pendant la saisie, le texte que vous tapez dans les champs d'adresse est transmis au service public Base Adresse Nationale (Géoplateforme, IGN). Il n'y est pas associé à votre nom et Binivole ne le conserve pas.",
+  "Pour te proposer des adresses pendant la saisie, le texte que tu tapes dans les champs d'adresse est transmis au service public Base Adresse Nationale (Géoplateforme, IGN). Il n'y est pas associé à ton nom et Binivole ne le conserve pas.",
   "",
-  "Vous pouvez accéder à vos données, les faire corriger ou supprimer, et vous opposer à leur traitement en écrivant au responsable de l'unité locale ou au délégué à la protection des données de la Croix-Rouge française. Vous pouvez aussi saisir la CNIL.",
+  "Tu peux accéder à tes données, les faire corriger ou supprimer, et t'opposer à leur traitement en écrivant au responsable de l'unité locale ou au délégué à la protection des données de la Croix-Rouge française. Tu peux aussi saisir la CNIL.",
 ].join("\n");
 export const FAKER_SEED = 20261104;
 
@@ -2000,7 +2000,7 @@ async function seedTodos(
       id: "seed_tc_forum_1",
       todoId: "seed_todo_forum_2",
       authorId: userId("topaze"),
-      body: "Pensez au mannequin de démonstration (fictif).",
+      body: "Pense au mannequin de démonstration (fictif).",
     },
   ]);
 }

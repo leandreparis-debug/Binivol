@@ -44,7 +44,7 @@ export async function uploadDocument(
     throw new DomainError(
       "INVALID_DATA",
       input.kind === "B3_ATTESTATION"
-        ? "Aucune copie du casier judiciaire n'est conservée : enregistrez seulement la date et l'issue de la vérification du B3."
+        ? "Aucune copie du casier judiciaire n'est conservée : enregistre seulement la date et l'issue de la vérification du B3."
         : "Les copies de diplôme ne sont plus conservées : les diplômes se vérifient dans Pegass.",
     );
   }
@@ -58,7 +58,7 @@ export async function uploadDocument(
       "STORAGE_UNAVAILABLE",
       error instanceof StorageUnavailableError
         ? error.message
-        : "Le stockage des documents est injoignable pour le moment. Réessayez plus tard ; rien n'a été enregistré.",
+        : "Le stockage des documents est injoignable pour le moment. Réessaie plus tard ; rien n'a été enregistré.",
       { cause: error },
     );
   }

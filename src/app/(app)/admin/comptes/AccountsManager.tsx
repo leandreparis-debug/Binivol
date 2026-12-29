@@ -68,7 +68,7 @@ function IssuedLink({ link, to }: { link: IssuedLinkView; to: string }) {
         {link.mailed
           ? `Envoyé par e-mail à ${to}.`
           : (link.mailError ??
-            "Transmettez-le vous-même à la personne : il n'est pas envoyé par e-mail.")}{" "}
+            "Transmets-le toi-même à la personne : il n'est pas envoyé par e-mail.")}{" "}
         Il ne sera plus affiché : le lien précédent, s'il y en avait un, ne fonctionne plus.
       </p>
     </div>
@@ -174,7 +174,7 @@ function NewAccountForm() {
                 setProfiles([]);
               }
               return result;
-            }, `Compte ${email.trim().toLowerCase()} créé. Transmettez-lui le lien d'invitation.`);
+            }, `Compte ${email.trim().toLowerCase()} créé. Transmets-lui le lien d'invitation.`);
           }}
         >
           <div className="grid gap-4 md:grid-cols-3">
@@ -247,7 +247,7 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
         <div className="min-w-0">
           <p className="text-section text-ink">
             {account.name}
-            {isSelf && <span className="text-small font-normal text-muted"> (vous)</span>}
+            {isSelf && <span className="text-small font-normal text-muted"> (toi)</span>}
           </p>
           <p className="text-small break-all text-muted">{account.email}</p>
           <p className="text-small text-muted">

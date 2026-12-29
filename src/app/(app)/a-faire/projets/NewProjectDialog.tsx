@@ -34,7 +34,7 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
       </DialogTrigger>
       <DialogContent
         title="Nouveau projet"
-        description="Vous en serez responsable (OWNER) ; les membres voient et ajoutent ses tâches."
+        description="Tu en seras responsable (OWNER) ; les membres voient et ajoutent ses tâches."
       >
         <form
           className="flex flex-col gap-4"
@@ -67,7 +67,7 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
           </Field>
           <Field
             label="Description"
-            hint="N'écrivez pas de donnée de santé ni d'information sensible ici."
+            hint="N'écris pas de donnée de santé ni d'information sensible ici."
           >
             <Textarea
               value={description}

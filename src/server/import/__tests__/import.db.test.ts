@@ -444,7 +444,7 @@ describe("blocking errors and failures", () => {
     release();
     expect(second).toMatchObject({
       ok: false,
-      error: "Un autre import est déjà en cours. Réessayez dans quelques minutes.",
+      error: "Un autre import est déjà en cours. Réessaie dans quelques minutes.",
     });
     expect((await first).ok).toBe(true);
   });

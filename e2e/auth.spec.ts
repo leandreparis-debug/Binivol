@@ -26,9 +26,9 @@ test.describe("Connexion", () => {
 
 for (const [reason, message] of [
   ["bad_credentials", "Identifiant ou mot de passe incorrect."],
-  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demandez-le au DLUS."],
-  ["inactive", "Ce compte est désactivé. Contactez le DLUS."],
-  ["no_profile", "Ce compte est désactivé. Contactez le DLUS."],
+  ["unknown", "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS."],
+  ["inactive", "Ce compte est désactivé. Contacte le DLUS."],
+  ["no_profile", "Ce compte est désactivé. Contacte le DLUS."],
 ] as const) {
   test(`/connexion affiche le refus « ${reason} » en clair`, async ({ page }) => {
     await page.goto(`/connexion?error=${reason}`);
@@ -68,7 +68,7 @@ test.describe("Chaque compte de démonstration", () => {
       expect(admin?.status()).toBe(account.profiles.includes("TOPAZE") ? 200 : 403);
       if (!account.profiles.includes("TOPAZE")) {
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-          "Vous n'avez pas accès à cette page",
+          "Tu n'as pas accès à cette page",
         );
       }
     });
@@ -137,7 +137,7 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     const self = page.locator('[data-testid="account-row"][data-email="demo.topaze@binivol.test"]');
     await self.getByRole("button", { name: "Désactiver" }).click();
     await expect(self.getByRole("alert")).toHaveText(
-      /Vous ne pouvez pas désactiver votre propre compte|dernier compte TOPAZE/,
+      /Tu ne peux pas désactiver ton propre compte|dernier compte TOPAZE/,
     );
   });
 });

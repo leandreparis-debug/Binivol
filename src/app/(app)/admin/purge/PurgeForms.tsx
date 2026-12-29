@@ -61,7 +61,7 @@ export function PurgeForm({ people }: { people: { id: string; label: string; det
       <Field
         label="Confirmation"
         htmlFor="purge-confirm"
-        hint="Tapez PURGER : la suppression est définitive."
+        hint="Tape PURGER : la suppression est définitive."
         error={errorOf("confirm")}
         required
       >
@@ -113,7 +113,7 @@ export function EarlyPurgeForm() {
       <Field
         label="Confirmation"
         htmlFor="early-confirm"
-        hint="Tapez PURGER."
+        hint="Tape PURGER."
         error={errorOf("confirm")}
         required
       >

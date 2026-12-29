@@ -31,7 +31,7 @@ export default async function TodoLayout({ children }: { children: React.ReactNo
     <>
       <PageHeader
         title="À faire"
-        subtitle="Votre liste, ce que vous avez confié, et les projets de l'équipe."
+        subtitle="Ta liste, ce que tu as confié et les projets de l'équipe."
         actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <div className="flex flex-col gap-6">

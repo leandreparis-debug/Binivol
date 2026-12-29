@@ -203,7 +203,7 @@ test("captures", async ({ browser }) => {
   await expect(candidate.getByTestId("signing-title")).toHaveText("Confirmation");
   await shoot(candidate, "signature-confirmation");
   await candidate.getByRole("button", { name: "Signer", exact: true }).click();
-  await expect(candidate.getByTestId("dossier-step-title")).toHaveText("Votre dossier est signé");
+  await expect(candidate.getByTestId("dossier-step-title")).toHaveText("Ton dossier est signé");
   await shoot(candidate, "signature-signe");
 
   // The responsible countersigns (typed name).

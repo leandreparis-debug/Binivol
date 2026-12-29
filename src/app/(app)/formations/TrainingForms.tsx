@@ -53,7 +53,7 @@ export function WarningsBox({
       <p className="flex items-center gap-2 text-small font-medium text-warn-ink">
         <AlertTriangle className="size-4" aria-hidden="true" />
         {warnings.length === 1 ? "Un avertissement" : `${String(warnings.length)} avertissements`} :
-        rien n&apos;est bloqué, vérifiez avant d&apos;enregistrer.
+        rien n&apos;est bloqué, vérifie avant d&apos;enregistrer.
       </p>
       <ul className="list-disc pl-5 text-small text-ink">
         {warnings.map((w, i) => (

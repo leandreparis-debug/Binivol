@@ -295,7 +295,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   else if (birth.getTime() > ctx.day.getTime()) {
     add("identity", "birthDate", "La date de naissance est dans le futur.");
   } else if ((ageOn(birth, ctx.day) ?? 0) > 100) {
-    add("identity", "birthDate", "La date de naissance donne plus de 100 ans : vérifiez-la.");
+    add("identity", "birthDate", "La date de naissance donne plus de 100 ans : vérifie-la.");
   }
   required("identity", "birthCity", id.birthCity, "La ville de naissance");
   required("identity", "birthCountry", id.birthCountry, "Le pays de naissance");
@@ -315,14 +315,14 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
 
   const crf = draft.crf ?? {};
   if (crf.alreadyVolunteer === undefined) {
-    add("crf", "alreadyVolunteer", "Indiquez si vous êtes déjà bénévole.");
+    add("crf", "alreadyVolunteer", "Indique si tu es déjà bénévole.");
   }
-  if (crf.hasNivol === undefined) add("crf", "hasNivol", "Indiquez si vous avez déjà un NIVOL.");
+  if (crf.hasNivol === undefined) add("crf", "hasNivol", "Indique si tu as déjà un NIVOL.");
   if (crf.hasNivol === true && !normalizeNivol(crf.nivol)) {
     add("crf", "nivol", "NIVOL invalide : 11 chiffres suivis d'une lettre (ex. 00012345678A).");
   }
   if (crf.hasCrfEmail === undefined) {
-    add("crf", "hasCrfEmail", "Indiquez si vous avez déjà un e-mail Croix-Rouge.");
+    add("crf", "hasCrfEmail", "Indique si tu as déjà un e-mail Croix-Rouge.");
   }
   if (crf.hasCrfEmail === true) {
     const value = (crf.crfEmail ?? "").trim().toLowerCase();
@@ -341,7 +341,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
 
   for (const [i, skill] of (draft.profile?.skills ?? []).entries()) {
     if (!blank(skill.label) && !skill.level) {
-      add("profile", `skills.${String(i)}.level`, "Choisissez le niveau de cette compétence.");
+      add("profile", `skills.${String(i)}.level`, "Choisis le niveau de cette compétence.");
     }
   }
   const thisYear = ctx.day.getUTCFullYear();
@@ -358,7 +358,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   }
   for (const [i, language] of (draft.profile?.languages ?? []).entries()) {
     if (!blank(language.label) && !language.level) {
-      add("profile", `languages.${String(i)}.level`, "Choisissez le niveau de cette langue.");
+      add("profile", `languages.${String(i)}.level`, "Choisis le niveau de cette langue.");
     }
   }
 
@@ -385,12 +385,16 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
     add(
       "attachments",
       "PARENTAL_AUTH",
-      "L'autorisation parentale est obligatoire avant 16 ans : ajoutez-la en pièce jointe.",
+      "L'autorisation parentale est obligatoire avant 16 ans : ajoute-la en pièce jointe.",
     );
   }
 
   if (draft.consent?.rgpd !== true) {
-    add("consent", "rgpd", "Cochez la case pour confirmer avoir lu l'information sur vos données.");
+    add(
+      "consent",
+      "rgpd",
+      "Coche la case pour confirmer que tu as lu l'information sur tes données.",
+    );
   }
   return issues;
 }

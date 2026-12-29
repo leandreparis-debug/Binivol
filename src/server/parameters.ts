@@ -237,7 +237,7 @@ export function parseParameter(
     case "enum":
       return def.options?.some((o) => o.value === raw)
         ? { ok: true, value: raw }
-        : { ok: false, error: "Choisissez une valeur." };
+        : { ok: false, error: "Choisis une valeur." };
     case "diplomas":
       return linesToCatalog(raw);
     case "indicators":

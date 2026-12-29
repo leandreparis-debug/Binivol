@@ -9,12 +9,12 @@ import { getStorage } from "@/server/storage";
 
 /* /admin/purge (step 14): TOPAZE only, typed confirmation. */
 
-const confirm = z.literal("PURGER", { error: "Tapez PURGER pour confirmer." });
+const confirm = z.literal("PURGER", { error: "Tape PURGER pour confirmer." });
 
 export const purgeAction = defineAction({
   action: "person.purge",
   input: z.object({
-    personIds: z.array(z.string().min(1).max(40)).min(1, "Cochez au moins une fiche.").max(500),
+    personIds: z.array(z.string().min(1).max(40)).min(1, "Coche au moins une fiche.").max(500),
     confirm,
   }),
   handler: async ({ input, actor }) => {

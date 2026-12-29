@@ -10,7 +10,7 @@ test("un compte non TOPAZE reçoit un 403 sur /admin/import", async ({ page }) =
   const response = await page.goto("/admin/import");
   expect(response?.status()).toBe(403);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Vous n'avez pas accès à cette page",
+    "Tu n'as pas accès à cette page",
   );
 });
 
@@ -54,7 +54,7 @@ test.describe("Import du classeur (TOPAZE)", () => {
     await page.getByRole("button", { name: "Importer" }).click();
     const dialog = page.getByRole("dialog", { name: "Confirmer l'import réel" });
     await expect(dialog).toContainText(
-      "Vous allez importer 24 personnes. L'accord du DPO a-t-il été donné ?",
+      "Tu vas importer 24 personnes. L'accord du DPO a-t-il été donné ?",
     );
     await dialog.getByRole("button", { name: /importer/ }).click();
     await expect(page.getByTestId("import-done")).toBeVisible();

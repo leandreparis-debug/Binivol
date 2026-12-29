@@ -192,7 +192,7 @@ export async function sendDossierLink(
   if (!link.person.email) {
     throw new DomainError(
       "INVALID_DATA",
-      "Aucun e-mail sur la fiche : copiez le lien pour le transmettre.",
+      "Aucun e-mail sur la fiche : copie le lien pour le transmettre.",
     );
   }
   const { ulName } = await dossierSettings(db);

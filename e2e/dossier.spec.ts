@@ -69,7 +69,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await next(again.page, "Relecture et envoi");
     await expect(again.page.getByText("Comptable")).toBeVisible();
     await again.page.getByRole("button", { name: "Envoyer mon dossier" }).click();
-    await expect(again.page.getByText(/Cochez la case/)).toBeVisible();
+    await expect(again.page.getByText(/Coche la case/)).toBeVisible();
     await again.page.getByText(/J'ai lu l'information/).click();
     await again.page.getByRole("button", { name: "Envoyer mon dossier" }).click();
     // Sent: the page goes straight to the signature screens (step 8).
@@ -145,7 +145,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
   }) => {
     const neutral = async (p: Page) => {
       await expect(p.getByRole("heading", { level: 1 })).toHaveText("Ce lien n'est plus valable.");
-      await expect(p.getByText("Contactez l'unité locale.")).toBeVisible();
+      await expect(p.getByText("Contacte l'unité locale.")).toBeVisible();
     };
     const visitor = await phone(browser);
     await visitor.page.goto("/dossier/ouvrir#" + "x".repeat(43));

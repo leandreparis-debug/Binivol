@@ -24,7 +24,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
       >
         <h1 className="text-title text-ink">Une erreur est survenue</h1>
         <p className="mt-2 max-w-md text-body text-muted">
-          Quelque chose s'est mal passé. Vous pouvez réessayer, ou revenir plus tard si le problème
+          Quelque chose s'est mal passé. Tu peux réessayer, ou revenir plus tard si le problème
           persiste.
         </p>
         {error.digest && (

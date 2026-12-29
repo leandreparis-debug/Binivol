@@ -41,7 +41,7 @@ responsable suivi de « (sur place) ».
 | 7   | Représentant légal        | **Mineurs seulement** : nom, prénom, qualité, téléphone                                          |
 | 8   | Pièces jointes            | Autorisation parentale (mineurs), demande d'adhésion ; pas de copie de diplôme (Pegass, ADR-049) |
 | 9   | Relecture et consentement | Résumé par étape (« Modifier »), points à compléter, information RGPD, envoi                     |
-| —   | Confirmation              | « Votre dossier a bien été envoyé »                                                              |
+| —   | Confirmation              | « Ton dossier a bien été envoyé »                                                                |
 
 Le B3 et le permis de conduire ne sont **jamais** demandés : le profil ne demande que les
 catégories de permis, et l'étape Pièces jointes le rappelle.
@@ -103,7 +103,7 @@ Un envoi incomplet est refusé, avec le message à l'étape concernée.
   formulaire ne se modifie plus) ; `usedAt` le ferme à la **signature complète** (le bénévole, et
   le représentant légal pour un mineur). Un nouveau lien révoque les précédents ; le dossier en
   cours (brouillon ou envoyé non signé) est **rattaché au nouveau lien**.
-- **Session expirée** : les actions répondent « Votre session a expiré… » ; ce qui est à l'écran
+- **Session expirée** : les actions répondent « Ta session a expiré… » ; ce qui est à l'écran
   reste affiché, et rouvrir le lien (s'il est valable) relance la session.
 - **Actions publiques** : `src/app/(public)/dossier/actions.ts`, cinq actions par
   `definePublicAction` (échanger le jeton, enregistrer, ajouter et retirer une pièce, envoyer). Chacune relit le

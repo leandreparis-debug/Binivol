@@ -554,7 +554,7 @@ export async function countersign(
     } catch (error) {
       throw new DomainError(
         "STORAGE_UNAVAILABLE",
-        "Le stockage des documents est indisponible : rien n'a été signé côté unité locale. Réessayez quand le stockage sera configuré ou de nouveau joignable.",
+        "Le stockage des documents est indisponible : rien n'a été signé côté unité locale. Réessaie quand le stockage sera configuré ou de nouveau joignable.",
         { cause: error },
       );
     }
@@ -720,8 +720,8 @@ async function sendFinal(
   } catch (error) {
     const text =
       error instanceof MailUnavailableError
-        ? "L'e-mail des documents n'a pas pu partir. Les documents sont rangés : utilisez « Renvoyer l'e-mail »."
-        : "L'e-mail des documents a échoué. Les documents sont rangés : utilisez « Renvoyer l'e-mail ».";
+        ? "L'e-mail des documents n'a pas pu partir. Les documents sont rangés : utilise « Renvoyer l'e-mail »."
+        : "L'e-mail des documents a échoué. Les documents sont rangés : utilise « Renvoyer l'e-mail ».";
     await db.dossierSubmission.update({
       where: { id: loaded.row.id },
       data: { finalMailError: text },

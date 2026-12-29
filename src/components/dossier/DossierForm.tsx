@@ -73,7 +73,7 @@ const timeFormatter = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-const OFFLINE = "Connexion perdue : vos réponses seront enregistrées dès le retour du réseau.";
+const OFFLINE = "Connexion perdue : tes réponses seront enregistrées dès le retour du réseau.";
 
 /**
  * The volunteer dossier, step by step, phone first. Every change is saved a
@@ -273,7 +273,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
       setServerIssues(null);
       return null;
     } catch {
-      return "L'envoi du fichier a échoué. Vérifiez votre connexion et réessayez.";
+      return "L'envoi du fichier a échoué. Vérifie ta connexion et réessaie.";
     }
   };
   const removeAttachment = async (attachmentId: string) => {
@@ -284,7 +284,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
       setServerIssues(null);
       return null;
     } catch {
-      return "La pièce n'a pas pu être retirée. Réessayez.";
+      return "La pièce n'a pas pu être retirée. Réessaie.";
     }
   };
 
@@ -293,7 +293,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     setAttempted(new Set(steps));
     setSubmitError(null);
     if (clientIssues.length > 0) {
-      setSubmitError("Le dossier est incomplet : complétez les points ci-dessus.");
+      setSubmitError("Le dossier est incomplet : complète les points ci-dessus.");
       return;
     }
     setSubmitting(true);
@@ -310,7 +310,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
         window.scrollTo({ top: 0 });
       } else {
         setServerIssues(result.data.issues);
-        setSubmitError("Le dossier est incomplet : complétez les points ci-dessus.");
+        setSubmitError("Le dossier est incomplet : complète les points ci-dessus.");
       }
     } catch {
       dirty.current = true;
@@ -382,8 +382,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
             <div className="flex flex-col gap-4">
               {current === "representant" && (
                 <p className="text-small text-muted">
-                  Vous avez moins de 18 ans : indiquez la personne qui exerce l&apos;autorité
-                  parentale.
+                  Tu as moins de 18 ans : indique la personne qui exerce l&apos;autorité parentale.
                 </p>
               )}
               {fields.map((def) => (
@@ -454,8 +453,8 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           {blockedStep === current && (
             <div role="alert" className="flex flex-col gap-2 rounded-inner bg-warn-soft p-4">
               <p className="text-small font-medium text-warn-ink">
-                Certains champs sont à compléter ou à corriger. Vous pouvez aussi continuer et y
-                revenir plus tard : vos réponses sont enregistrées.
+                Certains champs sont à compléter ou à corriger. Tu peux aussi continuer et y revenir
+                plus tard : tes réponses sont enregistrées.
               </p>
               <Button
                 type="button"
@@ -563,31 +562,31 @@ function Welcome({
   return (
     <div className="flex flex-col gap-3 text-body text-ink-2">
       <p>
-        Bonjour{firstName ? ` ${firstName}` : ""}, ce dossier prépare votre engagement de bénévole à
+        Bonjour{firstName ? ` ${firstName}` : ""}, ce dossier prépare ton engagement de bénévole à
         la Croix-Rouge française, {ulName}.
       </p>
       <p>
-        Comptez 10 à 15 minutes.{" "}
+        Compte 10 à 15 minutes.{" "}
         {onSite
-          ? "Vos réponses sont enregistrées au fur et à mesure."
-          : "Vos réponses sont enregistrées au fur et à mesure : vous pouvez vous arrêter et reprendre plus tard avec le même lien, jusqu'à l'envoi."}
+          ? "Tes réponses sont enregistrées au fur et à mesure."
+          : "Tes réponses sont enregistrées au fur et à mesure : tu peux t'arrêter et reprendre plus tard avec le même lien, jusqu'à l'envoi."}
       </p>
       <div>
         <p className="font-medium text-ink">À avoir sous la main :</p>
         <ul className="mt-1 list-disc pl-5">
-          <li>votre adresse et votre date de naissance ;</li>
+          <li>ton adresse et ta date de naissance ;</li>
           <li>les coordonnées d&apos;une personne à prévenir en cas d&apos;urgence ;</li>
-          <li>la liste de vos diplômes (sans copie : ils sont vérifiés dans Pegass) ;</li>
+          <li>la liste de tes diplômes (sans copie : ils sont vérifiés dans Pegass) ;</li>
           <li>avant 16 ans, l&apos;autorisation parentale signée.</li>
         </ul>
       </div>
       <p className="text-small text-muted">
-        L&apos;unité locale relira votre dossier avant de l&apos;enregistrer. Les documents à signer
-        vous seront proposés ensuite.
+        L&apos;unité locale relira ton dossier avant de l&apos;enregistrer. Les documents à signer
+        te seront proposés ensuite.
       </p>
       {hasWarnings && (
         <p role="status" className="rounded-inner bg-warn-soft p-3 text-small text-warn-ink">
-          Une partie de vos réponses précédentes n&apos;a pas pu être reprise : vérifiez chaque
+          Une partie de tes réponses précédentes n&apos;a pas pu être reprise : vérifie chaque
           étape.
         </p>
       )}
@@ -613,16 +612,16 @@ export function DossierSubmitted({
       <CardContent className="flex flex-col items-start gap-4 pt-6">
         <CircleCheck className="size-10 text-ink" aria-hidden="true" />
         <h2 className="text-title text-ink" data-testid="dossier-step-title">
-          {signed ? "Votre dossier est signé" : "Votre dossier a bien été envoyé"}
+          {signed ? "Ton dossier est signé" : "Ton dossier a bien été envoyé"}
         </h2>
         <p className="text-body text-ink-2">
           {signed
-            ? "Merci. L'unité locale contresigne la charte, puis vous recevrez vos documents par e-mail."
+            ? "Merci. L'unité locale contresigne la charte, puis tu recevras tes documents par e-mail."
             : "Merci. Il reste une étape : signer les documents."}
         </p>
         {!signed && (
           <p className="text-small text-muted">
-            Le dossier ne se modifie plus. Pour une correction, contactez l&apos;unité locale.
+            Le dossier ne se modifie plus. Pour une correction, contacte l&apos;unité locale.
           </p>
         )}
         {onContinue && (

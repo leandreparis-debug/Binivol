@@ -55,7 +55,7 @@ export default async function SignInPage({
           data-testid="signin-notice"
           className="mt-6 rounded-inner bg-ok-soft px-4 py-3 text-body font-medium text-ok-ink"
         >
-          Mot de passe enregistré. Connectez-vous avec votre identifiant.
+          Mot de passe enregistré. Connecte-toi avec ton identifiant.
         </p>
       )}
 
@@ -63,7 +63,7 @@ export default async function SignInPage({
         <PasswordSignInForm />
       </div>
       <p className="mt-3 text-center text-small text-muted">
-        Mot de passe oublié ? Demandez un nouveau lien au DLUS.
+        Mot de passe oublié ? Demande un nouveau lien au DLUS.
       </p>
 
       {demo && (

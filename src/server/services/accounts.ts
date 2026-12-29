@@ -127,7 +127,7 @@ export async function assertUsernameFree(tx: DbOrTx, username: string): Promise<
   if (await tx.user.findUnique({ where: { username }, select: { id: true } })) {
     throw new DomainError(
       "USERNAME_TAKEN",
-      "Cet identifiant est déjà utilisé. Choisissez-en un autre.",
+      "Cet identifiant est déjà utilisé. Choisis-en un autre.",
     );
   }
 }
@@ -146,7 +146,7 @@ export async function createAccount(
   const username =
     input.username && input.username.trim() !== "" ? checkUsername(input.username) : null;
   const profiles = sortProfiles(input.profiles);
-  if (profiles.length === 0) throw new DomainError("NO_PROFILE", "Cochez au moins un profil.");
+  if (profiles.length === 0) throw new DomainError("NO_PROFILE", "Coche au moins un profil.");
   return withAudit(db, actor, async (tx, audit) => {
     if (await tx.user.findUnique({ where: { email }, select: { id: true } })) {
       throw new DomainError("EMAIL_TAKEN", "Un compte existe déjà avec cette adresse e-mail.");
@@ -183,7 +183,7 @@ export async function setProfiles(
     if (losesTopaze && actor.userId === input.userId) {
       throw new DomainError(
         "SELF_TOPAZE_REMOVAL",
-        "Vous ne pouvez pas retirer votre propre profil TOPAZE.",
+        "Tu ne peux pas retirer ton propre profil TOPAZE.",
       );
     }
     if (losesTopaze && before.active && (await otherActiveTopaze(tx, input.userId)) === 0) {
@@ -220,10 +220,7 @@ export async function setActive(
     if (before.active === input.active) return before;
     if (!input.active) {
       if (actor.userId === input.userId) {
-        throw new DomainError(
-          "SELF_DEACTIVATION",
-          "Vous ne pouvez pas désactiver votre propre compte.",
-        );
+        throw new DomainError("SELF_DEACTIVATION", "Tu ne peux pas désactiver ton propre compte.");
       }
       if (before.profiles.includes("TOPAZE") && (await otherActiveTopaze(tx, input.userId)) === 0) {
         throw new DomainError("LAST_TOPAZE", "Impossible : c'est le dernier compte TOPAZE actif.");
@@ -265,7 +262,7 @@ export async function grantAccount(
     };
   }
   if (input.profiles.length === 0)
-    throw new DomainError("NO_PROFILE", "Indiquez au moins un profil.");
+    throw new DomainError("NO_PROFILE", "Indique au moins un profil.");
   await setActive(db, actor, { userId: existing.id, active: true });
   return {
     account: await setProfiles(db, actor, { userId: existing.id, profiles: input.profiles }),

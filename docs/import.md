@@ -75,7 +75,7 @@ erreurs bloquantes l'empêchent.
 
 1. Dans les **30 minutes** qui suivent la simulation, avec **le même fichier** et le même
    compte, cliquer sur **Importer**.
-2. Confirmer : « Vous allez importer N personnes. L'accord du DPO a-t-il été donné ? ».
+2. Confirmer : « Tu vas importer N personnes. L'accord du DPO a-t-il été donné ? ».
 3. L'import tient en une seule transaction : tout est écrit, ou rien. Un second import lancé en
    même temps est refusé.
 4. Télécharger le **rapport CSV** depuis l'historique et le conserver avec l'accord du DPO.

@@ -10,7 +10,7 @@ import { GUARDIAN_QUALITIES } from "@/lib/dossierForms";
 
 /** Under the address fields: where the suggestions come from (step 16, RGPD). */
 export const ADDRESS_HINT =
-  "Des adresses vous sont proposées pendant la saisie : le texte tapé est alors transmis au service public Base Adresse Nationale.";
+  "Des adresses te sont proposées pendant la saisie : le texte tapé est alors transmis au service public Base Adresse Nationale.";
 
 export type TextSection = "identity" | "contact" | "emergency" | "guardian";
 
@@ -86,7 +86,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "birthName",
       label: "Nom de naissance",
-      hint: "Si différent de votre nom.",
+      hint: "Si différent de ton nom.",
       maxLength: 50,
     },
     {
@@ -144,7 +144,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "birthDepartment",
       label: "Département de naissance",
-      hint: "Par exemple : 78 ou Yvelines. Seulement si vous êtes né ou née en France.",
+      hint: "Par exemple : 78 ou Yvelines. Seulement si tu es né ou née en France.",
       maxLength: 60,
       required: bornInFrance,
     },

@@ -130,7 +130,7 @@ export function can(
   if (resource?.person?.archived && !actor.profiles.has("TOPAZE")) {
     return { allowed: false, reason: `${label} : personne archivée, réservé à TOPAZE.` };
   }
-  return { allowed: false, reason: `${label} : aucun de vos profils ne le permet.` };
+  return { allowed: false, reason: `${label} : aucun de tes profils ne le permet.` };
 }
 
 /**

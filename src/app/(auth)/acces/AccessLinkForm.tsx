@@ -23,7 +23,7 @@ type LinkState =
     };
 
 const INVALID_TEXT =
-  "Ce lien n'est plus valable : il a déjà servi, il a expiré ou il a été remplacé par un plus récent. Demandez-en un nouveau au DLUS.";
+  "Ce lien n'est plus valable : il a déjà servi, il a expiré ou il a été remplacé par un plus récent. Demandes-en un nouveau au DLUS.";
 
 /**
  * Reads the token from the fragment and removes it from the address bar and
@@ -68,7 +68,7 @@ export function AccessLinkForm() {
         <Spinner />
         <p className="text-body text-ink-2">Vérification du lien…</p>
         <noscript>
-          <p className="text-body text-ink">Activez JavaScript pour utiliser ce lien.</p>
+          <p className="text-body text-ink">Active JavaScript pour utiliser ce lien.</p>
         </noscript>
       </div>
     );
@@ -121,8 +121,8 @@ export function AccessLinkForm() {
       <p className="text-body text-ink-2">
         Bonjour {state.name}.{" "}
         {invite
-          ? "Choisissez vos identifiants pour vous connecter à Binivole."
-          : "Choisissez un nouveau mot de passe."}{" "}
+          ? "Choisis tes identifiants pour te connecter à Binivole."
+          : "Choisis un nouveau mot de passe."}{" "}
         Ce lien ne sert qu'une fois ; il expire le{" "}
         <span className="font-mono text-mono">{formatDateTime(state.expiresAt)}</span>.
       </p>
