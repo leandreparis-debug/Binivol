@@ -11,7 +11,7 @@ import {
   runPurge,
 } from "@/server/services/purge";
 import type { StorageService } from "@/server/storage/types";
-import { makeComment, makeMission, makePerson, testNivol } from "@/test/db/factories";
+import { makeComment, makeMission, makePerson, makeTrack, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -267,6 +267,41 @@ describe("GDPR purge", () => {
     ).toEqual(keptRows);
     expect(keptRows).toHaveLength(2);
     expect(await naming(other.id)).toEqual(keptEntries);
+  });
+
+  it("purged person leaves no track, and the entries about her tracks are anonymised", async () => {
+    const actor = who("topaze");
+    const target = await makePerson(db, {
+      status: "LEFT",
+      leftAt: new Date("2021-01-15T00:00:00.000Z"),
+      purgeEligibleAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+    const other = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const [ended, open, kept] = await withAudit(db, actor, async (tx, audit) => {
+      const rows = [
+        await makeTrack(tx, {
+          personId: target.id,
+          endedOn: day,
+          endReason: "LEFT",
+          startedOn: day,
+        }),
+        await makeTrack(tx, { personId: target.id }),
+        await makeTrack(tx, { personId: other.id }),
+      ] as const;
+      for (const row of rows) audit.created("TraineeTrack", row.id, row);
+      return rows;
+    });
+    await purgePeople(db, storage(), actor, { personIds: [target.id] }, day);
+
+    expect(await remaining(target.id)).toEqual({});
+    expect(await db.traineeTrack.findMany({ where: { id: { in: [ended.id, open.id] } } })).toEqual(
+      [],
+    );
+    expect(await db.traineeTrack.findUnique({ where: { id: kept.id } })).toEqual(kept);
+    const naming = (id: string) => db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM audit_logs WHERE strpos(audit_logs::text, ${id}) > 0`;
+    for (const id of [target.id, ended.id, open.id]) expect(await naming(id)).toEqual([]);
+    expect(await naming(kept.id)).toHaveLength(1);
   });
 
   it("waits for a line being added to her, then anonymises its entry too", async () => {

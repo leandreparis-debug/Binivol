@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+import {
+  coreCodesFor,
+  missingNames,
+  pseRefusal,
+  traineeSteps,
+  type StepRecord,
+  type TraineeInput,
+  type TraineePost,
+} from "../trainees";
+
+const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const day = at("2026-11-04");
+const PAST = at("2026-10-01");
+const SOON = at("2026-11-20");
+
+let n = 0;
+const record = (data: Partial<StepRecord> = {}): StepRecord => {
+  n += 1;
+  return {
+    id: `r${String(n)}`,
+    result: "PASSED",
+    date: PAST,
+    expiresAt: null,
+    cancelledAt: null,
+    session: null,
+    ...data,
+  };
+};
+const session = (startDate: Date, data: Partial<NonNullable<StepRecord["session"]>> = {}) => ({
+  id: "s1",
+  startDate,
+  endDate: null,
+  cancelledAt: null,
+  ...data,
+});
+const moduleLine = (code: string, records: StepRecord[] = [record()], active = true) => ({
+  referenceId: `ref_${code}`,
+  code,
+  label: `Libellé ${code}`,
+  active,
+  records,
+});
+const post = (data: Partial<TraineePost> = {}, mission: Partial<TraineePost["mission"]> = {}) => ({
+  state: "PRESENT" as const,
+  role: "TRAINEE" as const,
+  removedAt: null,
+  ...data,
+  mission: {
+    id: "m1",
+    type: "POSTE" as const,
+    name: "Poste fictif",
+    date: PAST,
+    cancelledAt: null,
+    ...mission,
+  },
+});
+/** Everything done, no PSE yet. */
+const input = (data: Partial<TraineeInput> = {}): TraineeInput => ({
+  modules: ["CRB", "GQS", "TCAU", "TCAS"].map((code) => moduleLine(code)),
+  gearPlannedOn: null,
+  gearDoneOn: PAST,
+  posts: [post()],
+  pse: [],
+  ...data,
+});
+const moduleOf = (records: StepRecord[]) =>
+  traineeSteps(input({ modules: [moduleLine("TCAS", records)] }), day).modules[0];
+
+describe("modules", () => {
+  it("dated module counts, undated, failed, absent, expired and cancelled do not", () => {
+    expect(moduleOf([record({ result: "REGISTERED", date: SOON })])).toMatchObject({
+      state: "PLANNED",
+      on: SOON,
+    });
+    expect(
+      moduleOf([record({ result: "TO_CONFIRM", date: null, session: session(SOON) })]),
+    ).toMatchObject({ state: "PLANNED", on: SOON });
+    for (const records of [
+      [],
+      [record({ result: "REGISTERED", date: null })],
+      [record({ result: "TO_CONFIRM", date: null })],
+      [record({ result: "FAILED" })],
+      [record({ result: "ABSENT" })],
+      [record({ expiresAt: at("2026-11-03") })],
+      [record({ cancelledAt: PAST })],
+      [record({ result: "REGISTERED", date: SOON, cancelledAt: PAST })],
+      [record({ result: "REGISTERED", date: SOON, session: session(SOON, { cancelledAt: PAST }) })],
+    ])
+      expect(moduleOf(records)).toMatchObject({ state: "MISSING", on: null });
+  });
+
+  it("a valid pass is done up to its last day, even undated", () => {
+    expect(moduleOf([record({ expiresAt: day })])).toMatchObject({ state: "DONE", on: PAST });
+    expect(moduleOf([record({ date: null })])).toMatchObject({ state: "DONE", on: null });
+  });
+
+  it("an expired module registered again counts", () => {
+    expect(
+      moduleOf([
+        record({ expiresAt: at("2026-11-03") }),
+        record({ result: "REGISTERED", date: SOON }),
+      ]),
+    ).toMatchObject({ state: "PLANNED", on: SOON });
+  });
+
+  it("past date awaiting its result counts, a coming date is shown first", () => {
+    const waiting = record({ result: "REGISTERED", date: PAST });
+    expect(moduleOf([waiting])).toMatchObject({ state: "PLANNED", on: PAST });
+    expect(moduleOf([waiting, record({ result: "REGISTERED", date: SOON })])).toMatchObject({
+      on: SOON,
+    });
+  });
+
+  it("GQS is a module of a trainee", () => {
+    expect(coreCodesFor(["CRB", "GQS"], true)).toEqual(["CRB", "GQS"]);
+    const steps = traineeSteps(input({ modules: [moduleLine("CRB"), moduleLine("GQS", [])] }), day);
+    expect(steps.missing).toEqual([
+      { kind: "MODULE", referenceId: "ref_GQS", code: "GQS", label: "Libellé GQS" },
+    ]);
+    expect(steps.ready).toBe(false);
+  });
+
+  it("inactive reference ignored", () => {
+    const steps = traineeSteps(
+      input({ modules: [moduleLine("CRB"), moduleLine("GQS", [], false)] }),
+      day,
+    );
+    expect(steps.modules.map((m) => m.code)).toEqual(["CRB"]);
+    expect(steps.ready).toBe(true);
+  });
+});
+
+describe("gear", () => {
+  it("done wins over planned; planned is still missing", () => {
+    expect(traineeSteps(input({ gearPlannedOn: SOON }), day).gear).toEqual({
+      state: "DONE",
+      on: PAST,
+    });
+    const planned = traineeSteps(input({ gearDoneOn: null, gearPlannedOn: SOON }), day);
+    expect(planned.gear).toEqual({ state: "PLANNED", on: SOON });
+    expect(planned.missing).toEqual([{ kind: "GEAR" }]);
+    expect(traineeSteps(input({ gearDoneOn: null }), day).gear).toEqual({
+      state: "MISSING",
+      on: null,
+    });
+  });
+});
+
+describe("post", () => {
+  const stateOf = (posts: TraineePost[]) => traineeSteps(input({ posts }), day).post.state;
+
+  it("present as a trainee is done, on the day itself too", () => {
+    expect(traineeSteps(input(), day).post).toEqual({
+      state: "DONE",
+      on: PAST,
+      missionId: "m1",
+      name: "Poste fictif",
+    });
+    expect(stateOf([post({}, { date: day })])).toBe("DONE");
+  });
+
+  it("volunteer role on a post does not count", () => {
+    expect(stateOf([post({ role: "VOLUNTEER" })])).toBe("MISSING");
+    expect(stateOf([post({ role: "VOLUNTEER", state: "REGISTERED" }, { date: SOON })])).toBe(
+      "MISSING",
+    );
+  });
+
+  it("cancelled mission does not count", () => {
+    expect(stateOf([post({}, { cancelledAt: PAST })])).toBe("MISSING");
+    expect(stateOf([post({ state: "REGISTERED" }, { date: SOON, cancelledAt: PAST })])).toBe(
+      "MISSING",
+    );
+  });
+
+  it("another type, an absence, a removed line and a past registration do not count", () => {
+    for (const line of [
+      post({}, { type: "RESEAU" }),
+      post({ state: "ABSENT" }),
+      post({ removedAt: PAST }),
+      post({ state: "REGISTERED" }, { date: PAST }),
+      post({}, { date: SOON }),
+    ])
+      expect(stateOf([line])).toBe("MISSING");
+  });
+
+  it("registered from today on is planned, the first one shown, and still missing", () => {
+    const steps = traineeSteps(
+      input({
+        posts: [
+          post({ state: "REGISTERED" }, { id: "m2", date: SOON }),
+          post({ state: "REGISTERED" }, { id: "m1", date: day }),
+        ],
+      }),
+      day,
+    );
+    expect(steps.post).toMatchObject({ state: "PLANNED", on: day, missionId: "m1" });
+    expect(steps.missing).toEqual([{ kind: "POST" }]);
+  });
+});
+
+describe("PSE", () => {
+  it("registered on a date that stands, its result awaited once the last day is past", () => {
+    const registered = (startDate: Date, endDate: Date | null = null) =>
+      traineeSteps(
+        input({
+          pse: [
+            record({
+              id: "pse",
+              result: "REGISTERED",
+              date: startDate,
+              session: session(startDate, { id: "sp", endDate }),
+            }),
+          ],
+        }),
+        day,
+      );
+    expect(registered(SOON).pse).toEqual({
+      state: "REGISTERED",
+      on: SOON,
+      recordId: "pse",
+      sessionId: "sp",
+      awaitsResult: false,
+    });
+    expect(registered(PAST, day).pse.awaitsResult).toBe(false);
+    expect(registered(PAST).pse.awaitsResult).toBe(true);
+  });
+
+  it("a cancelled date, an undated line or a failure is no registration", () => {
+    for (const line of [
+      record({ result: "REGISTERED", date: SOON, session: session(SOON, { cancelledAt: PAST }) }),
+      record({ result: "REGISTERED", date: null }),
+      record({ result: "FAILED" }),
+    ])
+      expect(traineeSteps(input({ pse: [line] }), day).pse).toMatchObject({
+        state: "MISSING",
+        on: null,
+      });
+  });
+});
+
+describe("next step", () => {
+  const none = { modules: [moduleLine("CRB", [])], gearDoneOn: null, posts: [] };
+  const pse = (date: Date) => [record({ result: "REGISTERED", date })];
+  it.each<[string, Partial<TraineeInput>]>([
+    ["MODULE", { ...none, pse: pse(PAST) }],
+    ["GEAR", { ...none, modules: [moduleLine("CRB")], pse: pse(PAST) }],
+    ["POST", { posts: [], pse: pse(PAST) }],
+    ["PSE_RESULT", { pse: pse(PAST) }],
+    ["PSE", {}],
+    ["VIEW", { pse: pse(SOON) }],
+    // Waiting for a day already chosen.
+    ["VIEW", { gearDoneOn: null, gearPlannedOn: SOON, posts: [] }],
+    ["VIEW", { posts: [post({ state: "REGISTERED" }, { date: SOON })] }],
+  ])("next step follows the order: %s", (next, data) => {
+    expect(traineeSteps(input(data), day).next).toBe(next);
+  });
+});
+
+describe("texts of the refusal", () => {
+  it("names who and what is missing", () => {
+    const missing = [
+      { kind: "MODULE" as const, referenceId: "a", code: "TCAS", label: "Module du tronc commun" },
+      { kind: "MODULE" as const, referenceId: "b", code: "X_Y", label: "Module spécial" },
+      { kind: "GEAR" as const },
+      { kind: "POST" as const },
+    ];
+    expect(missingNames(missing)).toEqual([
+      "TCAS",
+      "Module spécial",
+      "matériel",
+      "poste de secours",
+    ]);
+    expect(
+      pseRefusal([
+        { personId: "1", name: "Louise", missing: missing.slice(2) },
+        { personId: "2", name: "Noé", missing: [{ kind: "NIVOL" }] },
+      ]),
+    ).toBe(
+      "Louise ne peut pas encore s'inscrire au PSE. Il manque : matériel, poste de secours. " +
+        "Noé n'a pas encore son NIVOL. L'inscription au PSE vient après.",
+    );
+  });
+});

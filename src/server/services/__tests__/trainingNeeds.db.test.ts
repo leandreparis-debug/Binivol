@@ -5,7 +5,7 @@ import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
-import { openTraineeIds } from "@/server/trainees";
+import { openTraineeIds } from "@/server/services/trainees";
 import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 

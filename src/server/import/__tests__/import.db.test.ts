@@ -9,6 +9,7 @@ import { runImport, SIMULATION_VALIDITY_MS, type ImportActor } from "@/server/im
 import type { ImportReport } from "@/server/import/report";
 import { loadActor } from "@/server/auth/loadActor";
 import { importReportExport } from "@/server/services/exports";
+import { makePerson, makeTrack } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -154,6 +155,61 @@ describe("purge date of an imported departure", () => {
     const again = await simulateAndImport();
     expect(again.report?.counts.Benevoles.unchanged).toBe(20);
     expect(await purgeDay(5)).toBe("2029-06-30");
+  });
+});
+
+describe("trainee tracks", () => {
+  /** Known before the import, in a track; the import may change her: nothing was typed since. */
+  const trainee = async (n: number) => {
+    const { id } = await makePerson(db, { status: "ACTIVE", nivol: nivol(n) });
+    await makeTrack(db, { personId: id, startedOn: new Date("2026-10-01T00:00:00.000Z") });
+    return id;
+  };
+  const endOf = async (personId: string) => {
+    const track = await db.traineeTrack.findFirstOrThrow({ where: { personId } });
+    return [track.endedOn?.toISOString().slice(0, 10) ?? null, track.endReason];
+  };
+
+  it("a departure closes, the simulation does not", async () => {
+    // « Parti(e) » in the workbook.
+    const id = await trainee(5);
+    await simulate();
+    expect(await endOf(id)).toEqual([null, null]);
+    await simulateAndImport();
+    expect(await endOf(id)).toEqual(["2026-11-04", "LEFT"]);
+  });
+
+  it("a PSE passed closes, the others stay open", async () => {
+    const ids = new Map<string, string>();
+    for (let n = 1; n <= 20; n += 1) {
+      if (n === 5) continue;
+      ids.set(await trainee(n), nivol(n));
+    }
+    await simulateAndImport();
+    const passed = new Set(
+      (
+        await db.trainingRecord.findMany({
+          where: { reference: { code: "PSE" }, result: "PASSED", cancelledAt: null },
+          select: { personId: true, expiresAt: true },
+        })
+      ).map((r) => r.personId),
+    );
+    expect(passed.size).toBeGreaterThan(0);
+    const people = await db.person.findMany({ where: { id: { in: [...ids.keys()] } } });
+    let kept = 0;
+    for (const { id, status } of people) {
+      const [, reason] = await endOf(id);
+      if (passed.has(id)) expect(reason).toBe("PSE_OBTAINED");
+      else expect(reason).toBe(status === "LEFT" ? "LEFT" : null);
+      if (reason === null) kept += 1;
+    }
+    expect(kept).toBeGreaterThan(0);
+  });
+
+  it("a new active person opens nothing", async () => {
+    await simulateAndImport();
+    expect(await db.person.count({ where: { status: "ACTIVE" } })).toBeGreaterThan(0);
+    expect(await db.traineeTrack.count()).toBe(0);
   });
 });
 

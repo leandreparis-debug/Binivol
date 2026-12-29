@@ -1,23 +1,241 @@
-import type { DbOrTx } from "./db";
+import type {
+  MissionAttendanceState,
+  MissionRole,
+  MissionType,
+  TrainingResult,
+} from "@/generated/prisma/enums";
+import { isValidState, trainingState } from "./qualification";
 
 /**
- * Trainee pathways, as the rest of the server sees them. The pathways arrive
- * with lot 6 of the redesign, which only replaces the body of
- * `openTraineeIds()`: until then nobody is a trainee.
+ * The way of a trainee up to the PSE (lot 6). Pure, and computed on display:
+ * only the gear dates are stored (`trainee_tracks`), the modules, the post and
+ * the PSE are read from the trainings and the missions. The cases of
+ * `__tests__/trainees.test.ts` are the reference of the rule; the database
+ * side is `services/trainees.ts`. Days are calendar days at 00:00 UTC.
  */
 
 /** Core module asked of trainees only (« Gestes qui sauvent »). */
 const TRAINEE_ONLY_CODE = "GQS";
 
-/** People with an open trainee pathway, among `personIds` when given. */
-export function openTraineeIds(
-  _db: DbOrTx,
-  _personIds?: readonly string[],
-): Promise<ReadonlySet<string>> {
-  return Promise.resolve(new Set<string>());
-}
-
 /** Core codes expected of a person: without the GQS when she is not a trainee. */
 export function coreCodesFor(codes: readonly string[], trainee: boolean): string[] {
   return codes.filter((code) => trainee || code !== TRAINEE_ONLY_CODE);
+}
+
+/** A line of a module or of the PSE. */
+export interface StepRecord {
+  id: string;
+  result: TrainingResult;
+  date: Date | null;
+  expiresAt: Date | null;
+  cancelledAt: Date | null;
+  session: { id: string; startDate: Date; endDate: Date | null; cancelledAt: Date | null } | null;
+}
+
+/** A line of a mission. */
+export interface TraineePost {
+  state: MissionAttendanceState;
+  role: MissionRole;
+  removedAt: Date | null;
+  mission: { id: string; type: MissionType; name: string; date: Date; cancelledAt: Date | null };
+}
+
+export interface TraineeInput {
+  /** Every core reference, in the order of the setting; an inactive one is ignored. */
+  modules: readonly {
+    referenceId: string;
+    code: string;
+    label: string;
+    active: boolean;
+    records: readonly StepRecord[];
+  }[];
+  gearPlannedOn: Date | null;
+  gearDoneOn: Date | null;
+  posts: readonly TraineePost[];
+  /** Lines of the PSE (PSE, PSE1, PSE2). */
+  pse: readonly StepRecord[];
+}
+
+export type StepState = "DONE" | "PLANNED" | "MISSING";
+
+export interface ModuleStep {
+  referenceId: string;
+  code: string;
+  label: string;
+  state: StepState;
+  /** Day obtained (null: unknown) or planned. */
+  on: Date | null;
+}
+
+export interface PostStep {
+  state: StepState;
+  on: Date | null;
+  missionId: string | null;
+  name: string | null;
+}
+
+export interface PseStep {
+  state: "DONE" | "REGISTERED" | "MISSING";
+  on: Date | null;
+  /** The registration, to enter its result. */
+  recordId: string | null;
+  sessionId: string | null;
+  /** Registered, and the last day is over. */
+  awaitsResult: boolean;
+}
+
+export type MissingStep =
+  | { kind: "MODULE"; referenceId: string; code: string; label: string }
+  | { kind: "GEAR" }
+  | { kind: "POST" };
+
+/** The action offered, in this order: the first one that waits for somebody. */
+export type NextStep = "MODULE" | "GEAR" | "POST" | "PSE_RESULT" | "PSE" | "VIEW";
+
+export interface TraineeSteps {
+  modules: ModuleStep[];
+  gear: { state: StepState; on: Date | null };
+  post: PostStep;
+  pse: PseStep;
+  /** What keeps her from registering for the PSE: a planned gear or post does too. */
+  missing: MissingStep[];
+  ready: boolean;
+  next: NextStep;
+}
+
+const byTime = (a: Date, b: Date) => a.getTime() - b.getTime();
+
+/** The pass that counts, when it is valid on `day`. */
+function validPass(records: readonly StepRecord[], day: Date): { on: Date | null } | null {
+  const state = trainingState(records, day, 0);
+  return isValidState(state.status) ? { on: state.obtainedAt } : null;
+}
+
+/**
+ * The line without a result on a date that stands: the next one, otherwise the
+ * latest one past, which waits for its result.
+ */
+function datedLine(records: readonly StepRecord[], day: Date) {
+  const dated = records
+    .flatMap((record) => {
+      if (record.cancelledAt || record.session?.cancelledAt) return [];
+      if (record.result !== "REGISTERED" && record.result !== "TO_CONFIRM") return [];
+      const on = record.session?.startDate ?? record.date;
+      if (!on) return [];
+      return [{ record, on, past: (record.session?.endDate ?? on).getTime() < day.getTime() }];
+    })
+    .sort((a, b) => byTime(a.on, b.on));
+  return dated.find((l) => !l.past) ?? dated.at(-1) ?? null;
+}
+
+function postStep(posts: readonly TraineePost[], day: Date): PostStep {
+  const lines = posts
+    .filter(
+      (p) =>
+        p.role === "TRAINEE" &&
+        p.removedAt === null &&
+        p.mission.type === "POSTE" &&
+        p.mission.cancelledAt === null,
+    )
+    .sort((a, b) => byTime(a.mission.date, b.mission.date));
+  const step = (state: StepState, line: TraineePost): PostStep => ({
+    state,
+    on: line.mission.date,
+    missionId: line.mission.id,
+    name: line.mission.name,
+  });
+  const done = lines.find(
+    (p) => p.state === "PRESENT" && p.mission.date.getTime() <= day.getTime(),
+  );
+  if (done) return step("DONE", done);
+  const planned = lines.find(
+    (p) => p.state === "REGISTERED" && p.mission.date.getTime() >= day.getTime(),
+  );
+  if (planned) return step("PLANNED", planned);
+  return { state: "MISSING", on: null, missionId: null, name: null };
+}
+
+function pseStep(records: readonly StepRecord[], day: Date): PseStep {
+  const none = { recordId: null, sessionId: null, awaitsResult: false };
+  const pass = validPass(records, day);
+  if (pass) return { state: "DONE", on: pass.on, ...none };
+  const line = datedLine(records, day);
+  if (!line) return { state: "MISSING", on: null, ...none };
+  return {
+    state: "REGISTERED",
+    on: line.on,
+    recordId: line.record.id,
+    sessionId: line.record.session?.id ?? null,
+    awaitsResult: line.past,
+  };
+}
+
+/** Every step of a trainee on `day`, what is missing and what to do next. */
+export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
+  const modules = input.modules
+    .filter((m) => m.active)
+    .map(({ referenceId, code, label, records }): ModuleStep => {
+      const reference = { referenceId, code, label };
+      const pass = validPass(records, day);
+      if (pass) return { ...reference, state: "DONE", on: pass.on };
+      const line = datedLine(records, day);
+      return { ...reference, state: line ? "PLANNED" : "MISSING", on: line?.on ?? null };
+    });
+  const gear: TraineeSteps["gear"] = input.gearDoneOn
+    ? { state: "DONE", on: input.gearDoneOn }
+    : { state: input.gearPlannedOn ? "PLANNED" : "MISSING", on: input.gearPlannedOn };
+  const post = postStep(input.posts, day);
+  const pse = pseStep(input.pse, day);
+
+  const missing: MissingStep[] = modules.flatMap(({ referenceId, code, label, state }) =>
+    state === "MISSING" ? [{ kind: "MODULE" as const, referenceId, code, label }] : [],
+  );
+  const modulesInOrder = missing.length === 0;
+  if (gear.state !== "DONE") missing.push({ kind: "GEAR" });
+  if (post.state !== "DONE") missing.push({ kind: "POST" });
+  const ready = missing.length === 0;
+
+  let next: NextStep = "VIEW";
+  if (!modulesInOrder) next = "MODULE";
+  else if (gear.state === "MISSING") next = "GEAR";
+  // The post comes after the gear.
+  else if (gear.state === "DONE" && post.state === "MISSING") next = "POST";
+  else if (pse.awaitsResult) next = "PSE_RESULT";
+  else if (ready && pse.state === "MISSING") next = "PSE";
+  return { modules, gear, post, pse, missing, ready, next };
+}
+
+/** Somebody who cannot be registered for the PSE yet. `NIVOL`: a candidate. */
+export interface PseBlock {
+  personId: string;
+  name: string;
+  missing: (MissingStep | { kind: "NIVOL" })[];
+}
+
+/** Names of what is missing, as the screens say them. */
+export function missingNames(missing: PseBlock["missing"]): string[] {
+  return missing.map((step) => {
+    switch (step.kind) {
+      case "MODULE":
+        // The usual short code, or the label when nobody says the code (I_GQS).
+        return step.code.includes("_") ? step.label : step.code;
+      case "GEAR":
+        return "matériel";
+      case "POST":
+        return "poste de secours";
+      case "NIVOL":
+        return "NIVOL";
+    }
+  });
+}
+
+/** The refusal, one sentence per person: the same on every path to the PSE. */
+export function pseRefusal(blocks: readonly PseBlock[]): string {
+  return blocks
+    .map(({ name, missing }) =>
+      missing.some((m) => m.kind === "NIVOL")
+        ? `${name} n'a pas encore son NIVOL. L'inscription au PSE vient après.`
+        : `${name} ne peut pas encore s'inscrire au PSE. Il manque : ${missingNames(missing).join(", ")}.`,
+    )
+    .join(" ");
 }
