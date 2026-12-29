@@ -124,8 +124,15 @@ const setTrainingResults = async (
   { recordIds, ...input }: Unseen<Input<typeof setSeen>, "lines"> & { recordIds: string[] },
   day: Date,
 ) => {
-  const rows = await db.trainingRecord.findMany({ where: { id: { in: recordIds } } });
-  const lines = rows.map((r) => ({ id: r.id, seenResult: r.result }));
+  const rows = await db.trainingRecord.findMany({
+    where: { id: { in: recordIds } },
+    include: { session: true },
+  });
+  const lines = rows.map((r) => ({
+    id: r.id,
+    seenResult: r.result,
+    seenDate: r.session?.startDate ?? r.date,
+  }));
   return setSeen(db, actor, { ...input, lines }, day);
 };
 
@@ -492,7 +499,7 @@ describe("a stale page", () => {
         db,
         actor,
         {
-          lines: ids.map((id) => ({ id, seenResult })),
+          lines: ids.map((id) => ({ id, seenResult, seenDate: d("2026-10-10") })),
           result,
           date: null,
         },
@@ -513,7 +520,7 @@ describe("a stale page", () => {
 
     await validateTraining(db, actor, { recordId: second, outcome: "FAILED" }, today);
     await expect(set("PASSED", "REGISTERED")).rejects.toThrow(
-      /^Un résultat a changé : (Ondine M, Basile F|Basile F, Ondine M)\. Recharge la page\.$/,
+      /^Un résultat a changé : (Ondine M\., Basile F\.|Basile F\., Ondine M\.) Recharge la page\.$/,
     );
   });
 
@@ -527,7 +534,7 @@ describe("a stale page", () => {
         db,
         actor,
         {
-          lines: [{ id: recordId, seenResult }],
+          lines: [{ id: recordId, seenResult, seenDate: d("2026-10-10") }],
           result,
           date: null,
         },
@@ -540,6 +547,44 @@ describe("a stale page", () => {
     expect(messages(results)).toEqual([expect.stringMatching(/^Un résultat a changé : /)]);
     await set("ABSENT", (await line(recordId)).result);
     expect((await line(recordId)).result).toBe("ABSENT");
+  });
+
+  it("a bulk result refuses the whole batch when one line moved to another date", async () => {
+    const reference = await makeReference(db);
+    const people = [
+      await person({ firstName: "Ondine", lastName: "Marelle" }),
+      await person({ firstName: "Basile", lastName: "Fictif" }),
+    ];
+    const ids = await register(
+      reference.id,
+      "2026-10-10",
+      people.map((p) => p.id),
+    );
+    const [first = "", second = ""] = ids;
+    const set = (seenDate: Date | null) =>
+      setSeen(
+        db,
+        actor,
+        {
+          lines: ids.map((id) => ({ id, seenResult: "REGISTERED" as const, seenDate })),
+          result: "PASSED",
+          date: null,
+        },
+        today,
+      );
+    const results = async () => [(await line(first)).result, (await line(second)).result];
+    // The page is open on the 10th; somebody else moves one person.
+    await moveRegistration(db, actor, { recordId: first, day: d("2026-10-17") }, today);
+    await expect(set(d("2026-10-10"))).rejects.toThrow(
+      /^La date de Ondine M\. a changé\. Recharge la page\.$/,
+    );
+    await expect(set(null)).rejects.toThrow(
+      /^La date de Basile F\., Ondine M\. a changé\. Recharge la page\.$/,
+    );
+    expect(await results()).toEqual(["REGISTERED", "REGISTERED"]);
+    await moveRegistration(db, actor, { recordId: second, day: d("2026-10-17") }, today);
+    await set(d("2026-10-17"));
+    expect(await results()).toEqual(["PASSED", "PASSED"]);
   });
 
   it("« Valider » and the matrix refuse a line that moved", async () => {
@@ -569,7 +614,7 @@ describe("a stale page", () => {
         },
         today,
       ),
-    ).rejects.toThrow(MOVED);
+    ).rejects.toThrow(/^La date de .+ a changé\. Recharge la page\.$/);
     expect((await line(recordId)).result).toBe("REGISTERED");
 
     const [validated, moved] = await Promise.allSettled([

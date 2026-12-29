@@ -120,7 +120,11 @@ describe("group entry", () => {
       db,
       who("format"),
       {
-        lines: created.recordIds.map((id) => ({ id, seenResult: "REGISTERED" as const })),
+        lines: created.recordIds.map((id) => ({
+          id,
+          seenResult: "REGISTERED" as const,
+          seenDate: new Date("2026-03-10T00:00:00.000Z"),
+        })),
         result: "PASSED",
         date: null,
       },

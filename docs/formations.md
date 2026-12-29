@@ -37,8 +37,9 @@ du référentiel, un état repris de l'ancien outil (ADR-052). Pastille et libel
 On ne bloque pas le terrain. Seules les vraies erreurs bloquent : champ obligatoire, format,
 date de fin avant le début, personne introuvable, **mineur et fonction interdite aux
 mineurs**. Le reste est un **avertissement** affiché avant l'enregistrement, avec « Enregistrer
-quand même » ; la liste des avertissements acceptés est écrite dans l'audit
-(`acceptedWarnings`) :
+quand même ». L'audit garde une entrée `acceptedWarnings` par ligne écrite : l'identifiant de
+la personne et les codes des avertissements acceptés, jamais un nom. Un effacement la retrouve
+par l'identifiant de la ligne :
 
 - date de réussite dans le futur ;
 - prérequis manquant (non valide à la date de la formation) ;

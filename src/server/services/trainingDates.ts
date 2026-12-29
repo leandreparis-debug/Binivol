@@ -511,10 +511,9 @@ export async function attachLines(
  * The line is no longer on the day the page displayed. Two days are true: the
  * first one of its date, and its own (imported lines may have the second day).
  */
-export function assertNotMoved(row: TrainingLineRow, seenDate: Date | null): void {
+export function hasMoved(row: TrainingLineRow, seenDate: Date | null): boolean {
   const days = [row.session?.startDate, row.date].filter((day) => day != null);
-  if (seenDate ? !days.some((day) => sameDay(day, seenDate)) : days.length > 0)
-    throw invalid("La date de cette personne a changé. Recharge la page.");
+  return seenDate ? !days.some((day) => sameDay(day, seenDate)) : days.length > 0;
 }
 
 /**
@@ -686,7 +685,8 @@ export async function validateTraining(
   const seen = await writableLine(db, actor, input.recordId, today);
   const done = await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
-    assertNotMoved(row, input.seenDate);
+    if (hasMoved(row, input.seenDate))
+      throw invalid("La date de cette personne a changé. Recharge la page.");
     await attachLines(tx, audit, actor, [row]);
     // The old version, during a deploy, does not take our lock: claim the line first.
     const { count } = await tx.trainingRecord.updateMany({

@@ -46,7 +46,8 @@ describe("what the page displayed is always sent", () => {
     const forgotten = [
       editDateSchema.safeParse({ id: "s", startDate: day }),
       editDateSchema.safeParse({ id: "s", startDate: day, seen: { startDate: day } }),
-      resultsSchema.safeParse({ lines: [{ id: "r" }], result: "PASSED" }),
+      resultsSchema.safeParse({ lines: [{ id: "r", seenDate: null }], result: "PASSED" }),
+      resultsSchema.safeParse({ lines: [{ id: "r", seenResult: "PASSED" }], result: "PASSED" }),
       recordUpdateSchema.safeParse({ id: "r", result: "PASSED", seenDate: null }),
       recordUpdateSchema.safeParse({ id: "r", result: "PASSED", seenResult: "PASSED" }),
       validateTrainingSchema.safeParse({ id: "r", outcome: "PASSED", date: day }),
@@ -66,8 +67,11 @@ describe("what the page displayed is always sent", () => {
       validateTrainingSchema.parse({ id: "r", outcome: "ABSENT", seenDate: day }).seenDate,
     ).toEqual(date);
     expect(
-      resultsSchema.parse({ lines: [{ id: "r", seenResult: "ABSENT" }], result: "PASSED" }).lines,
-    ).toEqual([{ id: "r", seenResult: "ABSENT" }]);
+      resultsSchema.parse({
+        lines: [{ id: "r", seenResult: "ABSENT", seenDate: day }],
+        result: "PASSED",
+      }).lines,
+    ).toEqual([{ id: "r", seenResult: "ABSENT", seenDate: date }]);
   });
 });
 

@@ -36,7 +36,6 @@ import {
   addTrainingDate,
   assertCanRegister,
   assertMissPossible,
-  assertNotMoved,
   attachLines,
   attachOrphans,
   cancelTrainingDate,
@@ -44,6 +43,7 @@ import {
   covers,
   DATE_CANCELLED,
   ensureTrainingDate,
+  hasMoved,
   liveSessionId,
   lockLines,
   lockPersons,
@@ -740,11 +740,11 @@ export async function recordTrainingGroup(
   return { saved: true, recordIds, warnings, urgence };
 }
 
-/** A line as the page displayed it; `seenDate` where the page shows its day (matrix). */
+/** A line as the page displayed it: its result and its day (null: none). */
 export interface SeenLine {
   id: string;
   seenResult: TrainingResult;
-  seenDate?: Date | null;
+  seenDate: Date | null;
 }
 
 /**
@@ -756,19 +756,30 @@ async function assertAsSeen(
   rows: readonly TrainingLineRow[],
   seen: readonly SeenLine[],
 ): Promise<void> {
-  const changed = rows.filter((r) => seen.some((l) => l.id === r.id && l.seenResult !== r.result));
-  if (changed.length > 0) {
-    const people = await tx.person.findMany({
-      where: { id: { in: changed.map((r) => r.personId) } },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      select: { firstName: true, lastName: true },
-    });
-    const names = people.map((p) => `${p.firstName} ${p.lastName.charAt(0)}`).join(", ");
-    throw new DomainError("INVALID_DATA", `Un résultat a changé : ${names}. Recharge la page.`);
-  }
-  for (const r of rows)
-    for (const { id, seenDate } of seen)
-      if (id === r.id && seenDate !== undefined) assertNotMoved(r, seenDate);
+  const namesOf = async (lines: readonly TrainingLineRow[]) =>
+    (
+      await tx.person.findMany({
+        where: { id: { in: lines.map((r) => r.personId) } },
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+        select: { firstName: true, lastName: true },
+      })
+    )
+      .map((p) => `${p.firstName} ${p.lastName.charAt(0)}.`)
+      .join(", ");
+  const differ = (test: (row: TrainingLineRow, line: SeenLine) => boolean) =>
+    rows.filter((r) => seen.some((l) => l.id === r.id && test(r, l)));
+  const changed = differ((r, l) => l.seenResult !== r.result);
+  if (changed.length > 0)
+    throw new DomainError(
+      "INVALID_DATA",
+      `Un résultat a changé : ${await namesOf(changed)} Recharge la page.`,
+    );
+  const moved = differ((r, l) => hasMoved(r, l.seenDate));
+  if (moved.length > 0)
+    throw new DomainError(
+      "INVALID_DATA",
+      `La date de ${await namesOf(moved)} a changé. Recharge la page.`,
+    );
 }
 
 /**

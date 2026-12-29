@@ -89,7 +89,11 @@ describe("matrix: the lines of a cell", () => {
     await setTrainingResults(
       db,
       who("format"),
-      { lines: [{ id: recordId, seenResult: "PASSED" }], result: "FAILED", date: null },
+      {
+        lines: [{ id: recordId, seenResult: "PASSED", seenDate: input.date }],
+        result: "FAILED",
+        date: null,
+      },
       day,
     );
     const afterChange = await matrixCellDetail(db, who("format"), cell, day);

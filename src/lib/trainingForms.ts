@@ -124,7 +124,10 @@ export const recordUpdateSchema = z.object({
 export const matrixCellSchema = z.object({ personId: id, referenceId: id });
 
 export const resultsSchema = z.object({
-  lines: z.array(z.object({ id, seenResult })).min(1, "Coche au moins une ligne.").max(200),
+  lines: z
+    .array(z.object({ id, seenResult, seenDate }))
+    .min(1, "Coche au moins une ligne.")
+    .max(200),
   result: z.enum(Object.values(TrainingResult) as [TrainingResult, ...TrainingResult[]]),
   date: optionalDay,
 });
