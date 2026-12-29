@@ -145,15 +145,20 @@ const closeTrack = (
 const reopenTrack = (tx: Tx, audit: AuditRecorder, writer: Writer, track: Track) =>
   updateTrack(tx, audit, writer, track, { endedOn: null, endReason: null });
 
-/** Ended by a PSE that was corrected since: no pass is left, even expired. */
+/**
+ * Ended by a PSE that was corrected since: of the passes left, none was valid
+ * the day the track ended. One that expired after that day still counts, an
+ * undated one too (it never expires); an older one, expired before, does not.
+ */
 async function endedByLostPse(tx: Tx, track: Track | null): Promise<boolean> {
-  if (track?.endReason !== "PSE_OBTAINED") return false;
+  if (track?.endReason !== "PSE_OBTAINED" || !track.endedOn) return false;
   const passes = await tx.trainingRecord.count({
     where: {
       personId: track.personId,
       result: "PASSED",
       cancelledAt: null,
       reference: { code: { in: [...PSE_CODES] } },
+      OR: [{ expiresAt: null }, { expiresAt: { gte: track.endedOn } }],
     },
   });
   return passes === 0;
@@ -193,8 +198,8 @@ async function openTrack(
  * - `NIVOL_ADDED`: opens, or takes the former track up again;
  * - `RETURNED`: reopens a track ended by the departure, or by a PSE corrected
  *   while she was away, never creates one;
- * - `PSE_RESULT`: reopens a track ended by the PSE when no pass is left. An
- *   expired pass is still a pass.
+ * - `PSE_RESULT`: reopens a track ended by the PSE when no pass that was valid
+ *   that day is left. An expiry alone reopens nothing.
  */
 export async function settleTrack(
   tx: Tx,

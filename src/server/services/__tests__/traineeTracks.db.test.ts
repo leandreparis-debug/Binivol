@@ -306,7 +306,7 @@ describe("PSE results", () => {
 
   it("an expiry does not reopen, nor a correction that leaves another pass", async () => {
     const { id: personId } = await volunteer();
-    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await makeTrack(db, { personId, endedOn: plus(-20), endReason: "PSE_OBTAINED" });
     await record(personId, "PSE", { expiresAt: plus(-1) });
     await settle(personId, "PSE_RESULT");
     expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
@@ -342,9 +342,56 @@ describe("PSE results", () => {
     }
   });
 
+  it("an older PSE, expired before the track ended, does not keep it closed", async () => {
+    const people = await Promise.all([volunteer(), volunteer(), volunteer(), volunteer()]);
+    const [corrected, back, arrived, byHand] = people.map((p) => p.id) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    for (const { id: personId } of people) {
+      await makeTrack(db, {
+        personId,
+        gearDoneOn: plus(-20),
+        endedOn: plus(-9),
+        endReason: "PSE_OBTAINED",
+      });
+      await record(personId, "PSE", { date: plus(-1500), expiresAt: plus(-10) });
+    }
+    await settle(corrected, "PSE_RESULT");
+    await leave(back);
+    await comeBack(back);
+    await settle(arrived, "NIVOL_ADDED");
+    await startTrack(db, actor, { personId: byHand });
+    for (const { id } of people) {
+      const tracks = await tracksOf(id);
+      expect(tracks).toHaveLength(1);
+      expect(tracks).toMatchObject([{ gearDoneOn: plus(-20), endedOn: null, endReason: null }]);
+    }
+  });
+
+  it("a PSE that expires the very day the track ended still counts", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, endedOn: plus(-9), endReason: "PSE_OBTAINED" });
+    await record(personId, "PSE", { expiresAt: plus(-9) });
+    await settle(personId, "PSE_RESULT");
+    expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
+  });
+
+  it("an undated PSE never expires: the track stays closed", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, endedOn: plus(-9), endReason: "PSE_OBTAINED" });
+    await record(personId, "PSE", { date: null, expiresAt: null });
+    await settle(personId, "PSE_RESULT");
+    await leave(personId);
+    await comeBack(personId);
+    expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
+  });
+
   it("a return after a PSE that expired reopens nothing", async () => {
     const { id: personId } = await volunteer();
-    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await makeTrack(db, { personId, endedOn: plus(-20), endReason: "PSE_OBTAINED" });
     await record(personId, "PSE", { expiresAt: plus(-1) });
     await leave(personId);
     await comeBack(personId);
@@ -353,7 +400,7 @@ describe("PSE results", () => {
 
   it("a new NIVOL after a PSE that expired opens a second track", async () => {
     const { id: personId } = await volunteer();
-    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await makeTrack(db, { personId, endedOn: plus(-20), endReason: "PSE_OBTAINED" });
     await record(personId, "PSE", { expiresAt: plus(-1) });
     await settle(personId, "NIVOL_ADDED");
     expect(await tracksOf(personId)).toMatchObject([
