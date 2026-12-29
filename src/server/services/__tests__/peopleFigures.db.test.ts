@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
-import type { CandidacyStage } from "@/generated/prisma/enums";
+import type { CandidacyStage, PersonStatus, Profile } from "@/generated/prisma/enums";
 import { DEFAULT_INDICATORS } from "@/lib/indicators";
+import { loadAlertPeople, loadAlertReferences } from "@/server/alerts/load";
+import { statesOf } from "@/server/alerts/rules";
 import { loadActor } from "@/server/auth/loadActor";
-import { ARRIVAL_PERIODS } from "@/server/dashboard/aggregates";
+import { automationSettings } from "@/server/automationSettings";
+import { ARRIVAL_PERIODS, cohortQuarters } from "@/server/dashboard/aggregates";
 import {
   figureHref,
   parseFigureQuery,
@@ -11,12 +14,22 @@ import {
   type FigureQuery,
 } from "@/server/dashboard/peopleFigures";
 import { createDb, type DbOrTx } from "@/server/db";
+import { dossiersToCountersign } from "@/server/dossier/store";
 import { authorize, ForbiddenError } from "@/server/policy/can";
+import { topicFunctionSql, type PersonTopic } from "@/server/policy/concern";
 import type { Actor } from "@/server/policy/types";
+import { isValidState } from "@/server/qualification";
+import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
 import { candidacyBoard } from "@/server/services/candidacies";
+import { dashboardFor } from "@/server/services/dashboard";
 import { listDirectory, parseDirectoryQuery } from "@/server/services/directory";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
+import { followUpBoard } from "@/server/services/followUps";
 import { countFigures, figureContext, figurePeople } from "@/server/services/peopleFigures";
+import { trainingDates } from "@/server/services/trainingDates";
+import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
+import { coreCodesFor } from "@/server/trainees";
+import type { NeedReason } from "@/server/trainingNeeds";
 import { makePerson, makeReference, testNivol } from "@/test/db/factories";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
@@ -112,6 +125,326 @@ describe("the address of a figure", () => {
       query("departs", { mois: "2026-02" }),
     );
   });
+});
+
+/*
+ * Removed with the old blocks: who each old figure counted, read the way the
+ * block read it, and who its new place lists.
+ */
+describe("the old blocks", () => {
+  interface Home {
+    /** The figure of the old block that must equal `old`. */
+    figure: number | undefined;
+    old: string[];
+    new: string[];
+    /** Whom the block could show: its function follows them, with these statuses. */
+    shown: Set<string>;
+  }
+
+  it("every list of the old blocks has a new home", async () => {
+    const ctx = { day: TODAY, newVolunteerMonths: 12 };
+    const holder = async (key: string) => {
+      const user = await db.user.findUniqueOrThrow({ where: { email: seedUserEmail(key) } });
+      const found = actors.find((a) => a.userId === user.id);
+      if (!found) throw new Error(key);
+      return found;
+    };
+    const statsOf = async (key: string) => {
+      const [block] = await dashboardFor(db, await holder(key), TODAY);
+      return Object.fromEntries(block?.stats.map((s) => [s.label, s.value]) ?? []);
+    };
+    const followed = async (topic: PersonTopic, profile: Profile, statuses: PersonStatus[]) => {
+      const rows = await db.$queryRaw<{ id: string; ref: string }[]>`
+        SELECT p.id, p.ref FROM persons p
+        WHERE ${topicFunctionSql(topic, profile, ctx)} AND p.archived_at IS NULL
+          AND p.status::text = ANY(${statuses}::text[])`;
+      return { ids: rows.map((r) => r.id), refs: new Set(rows.map((r) => r.ref)) };
+    };
+    const references = await loadAlertReferences(db);
+    const statesFor = async (ids: string[]) => {
+      const { people } = await loadAlertPeople(db, ids, TODAY);
+      return people.flatMap((p) =>
+        [...statesOf(p, TODAY, 60)].map(([id, state]) => ({
+          ref: p.ref,
+          code: references.get(id)?.code ?? "",
+          state,
+        })),
+      );
+    };
+    const directory = async (address: string) => {
+      const q = parseDirectoryQuery(paramsOf(`/benevoles?${address}`));
+      return (await listDirectory(db, actor, q, { day: TODAY, pageSize: 1000 })).rows.map(
+        (r) => r.ref,
+      );
+    };
+    const dates = await trainingDates(db, actor, TODAY);
+    /** Already on a date: she left « À inscrire » for « Dates à venir ». */
+    const registered = dates.upcoming.flatMap((d) => d.people.map((p) => `${p.ref} ${d.code}`));
+    const needs = (await loadTrainingNeeds(db, actor, TODAY)).flatMap((g) =>
+      g.people.map((p) => ({ line: `${p.ref} ${g.code}`, kinds: p.reasons.map((r) => r.kind) })),
+    );
+    const needing = (codes: string[], ...kinds: NeedReason["kind"][]) =>
+      needs
+        .filter((n) => codes.includes(n.line.split(" ")[1] ?? ""))
+        .filter((n) => n.kinds.some((k) => kinds.includes(k)))
+        .map((n) => n.line);
+    const homes: Record<string, Home> = {};
+
+    // DIAMANT
+    const joining = await followed("integration", "DIAMANT", [
+      "CANDIDATE",
+      "ACTIVE",
+      "PAUSED",
+      "SUSPENDED",
+      "LEFT",
+      "INACTIVE",
+    ]);
+    const diamant = await statsOf("diamant");
+    const refsOf = async (where: Prisma.PersonWhereInput) =>
+      (await db.person.findMany({ where, select: { ref: true } })).map((p) => p.ref);
+    const candidates = (overdueOnly: boolean) =>
+      candidacyBoard(
+        db,
+        actor,
+        { owner: "all", overdueOnly, source: null, showAbandoned: false },
+        TODAY,
+      ).then((b) => b.cards);
+    homes["Relances échues"] = {
+      figure: diamant["Relances échues"],
+      old: await refsOf({
+        id: { in: joining.ids },
+        candidacies: { some: { closedAt: null, followUpAt: { lt: TODAY } } },
+      }),
+      new: (await candidates(true)).map((c) => c.ref),
+      shown: joining.refs,
+    };
+    const signed = await dossiersToCountersign(db);
+    homes["Dossiers à contresigner"] = {
+      figure: diamant["Dossiers à contresigner"],
+      old: await refsOf({ id: { in: signed.filter((id) => joining.ids.includes(id)) } }),
+      new: await listed("contresigner"),
+      shown: joining.refs,
+    };
+    const points = (followedBy?: Profile) =>
+      followUpBoard(db, actor, { owner: "all", ...(followedBy && { followedBy }) }, TODAY);
+    const ofDiamant = await points("DIAMANT");
+    homes["Points de suivi à venir"] = {
+      figure: diamant["Points de suivi à venir"],
+      old: ofDiamant.filter((f) => f.bucket !== "overdue").map((f) => f.ref),
+      new: (await points()).filter((f) => f.bucket !== "overdue").map((f) => f.ref),
+      shown: joining.refs,
+    };
+    homes["Points de suivi"] = {
+      figure: ofDiamant.length,
+      old: ofDiamant.map((f) => f.ref),
+      new: (await points()).map((f) => f.ref),
+      shown: joining.refs,
+    };
+    homes["Nouveaux bénévoles"] = {
+      figure: diamant["Nouveaux bénévoles"],
+      old: await refsOf({
+        id: { in: joining.ids },
+        status: "ACTIVE",
+        entryDate: { gt: day("2025-11-06") },
+      }),
+      new: await listed("anciennete", { cle: "moins-1" }),
+      shown: joining.refs,
+    };
+    const board = await candidates(false);
+    const [old] = await dashboardFor(db, await holder("diamant"), TODAY);
+    const { integration, retention } = await dlusDashboard(db, actor, { day: TODAY });
+    for (const { stage, count } of old?.funnel ?? []) {
+      const open = await refsOf({
+        id: { in: joining.ids },
+        candidacies: { some: { stage, closedAt: null } },
+      });
+      homes[`Entonnoir ${stage}`] = {
+        figure: count,
+        old: open,
+        new: board.filter((c) => c.stage === stage).map((c) => c.ref),
+        shown: joining.refs,
+      };
+      expect(integration.funnel.find((f) => f.stage === stage)?.value).toBeGreaterThanOrEqual(
+        count,
+      );
+    }
+    expect(retention.cohorts.map((c) => c.label)).toEqual(old?.cohorts?.map((c) => c.label));
+    for (const [i, { start, end, key }] of cohortQuarters(TODAY).entries()) {
+      homes[`Fidélisation ${key}`] = {
+        figure: old?.cohorts?.[i]?.entered,
+        old: await refsOf({ id: { in: joining.ids }, entryDate: { gte: start, lt: end } }),
+        new: await listed("fidelisation", { cle: key }),
+        shown: joining.refs,
+      };
+    }
+
+    // ACTION, LASER, FORMAT GP
+    const available: PersonStatus[] = ["ACTIVE", "PAUSED"];
+    const action = await followed("training", "ACTION", available);
+    const actionStates = await statesFor(action.ids);
+    const actionStats = await statsOf("action");
+    const valid = (states: typeof actionStates, code: string) =>
+      states.filter((s) => s.code === code && isValidState(s.state.status)).map((s) => s.ref);
+    homes["PSE valides"] = {
+      figure: actionStats["PSE valides"],
+      old: valid(actionStates, "PSE"),
+      new: await directory("qualification=PSE"),
+      shown: action.refs,
+    };
+    const expiring = (states: typeof actionStates, codes: string[]) =>
+      states
+        .filter((s) => codes.includes(s.code) && s.state.status === "EXPIRING")
+        .map((s) => `${s.ref} ${s.code}`);
+    homes["PSE qui expirent"] = {
+      figure: actionStats["PSE qui expirent"],
+      old: expiring(actionStates, ["PSE"]),
+      new: needing(["PSE"], "EXPIRING"),
+      shown: action.refs,
+    };
+    const { coreTrainingCodes } = await automationSettings(db);
+    const { people: team } = await loadAlertPeople(db, action.ids, TODAY);
+    const incomplete = await alertsPage(
+      db,
+      actor,
+      parseAlertFilters({ pour: "tous", regle: "CORE_INCOMPLETE" }),
+      TODAY,
+    );
+    homes["Tronc commun incomplet"] = {
+      figure: actionStats["Tronc commun incomplet"],
+      old: team
+        .filter((p) =>
+          coreCodesFor(coreTrainingCodes, p.trainee).some(
+            (code) => !valid(actionStates, code).includes(p.ref),
+          ),
+        )
+        .map((p) => p.ref),
+      new: await refsOf({ id: { in: incomplete?.alerts.flatMap((a) => a.personId ?? []) ?? [] } }),
+      shown: action.refs,
+    };
+    homes["Équipiers disponibles"] = {
+      figure: actionStats["Équipiers disponibles"],
+      old: [...(await followed("training", "ACTION", ["ACTIVE"])).refs],
+      new: await directory("statut=ACTIVE&perimetre=ACTION"),
+      shown: action.refs,
+    };
+    const laser = await followed("training", "LASER", available);
+    const laserStates = await statesFor(laser.ids);
+    const laserStats = await statsOf("laser");
+    homes["TCAU valides"] = {
+      figure: laserStats["TCAU valides"],
+      old: valid(laserStates, "TCAU"),
+      new: await directory("qualification=TCAU"),
+      shown: laser.refs,
+    };
+    homes["CI et CI SDIS nommés"] = {
+      figure: laserStats["CI et CI SDIS nommés"],
+      old: (
+        await db.appointment.findMany({
+          where: {
+            personId: { in: laser.ids },
+            cancelledAt: null,
+            reference: { code: { in: ["CI", "CI_SDIS"] } },
+            OR: [{ startDate: null }, { startDate: { lte: TODAY } }],
+            AND: [{ OR: [{ endDate: null }, { endDate: { gte: TODAY } }] }],
+          },
+          select: { person: { select: { ref: true } }, reference: { select: { code: true } } },
+        })
+      ).map((a) => `${a.person.ref} ${a.reference.code}`),
+      new: (
+        await Promise.all(
+          ["CI", "CI_SDIS"].map(async (cle) =>
+            (await listed("nomination", { cle })).map((ref) => `${ref} ${cle}`),
+          ),
+        )
+      ).flat(),
+      shown: laser.refs,
+    };
+    const laserCodes = (
+      await db.referenceItem.findMany({ where: { perimeters: { has: "LASER" }, kind: "TRAINING" } })
+    ).map((r) => r.code);
+    homes["Expirations à venir"] = {
+      figure: laserStats["Expirations à venir"],
+      old: expiring(laserStates, laserCodes),
+      new: needing(laserCodes, "EXPIRING"),
+      shown: laser.refs,
+    };
+    const trainers = await followed("training", "FORMAT_GP", available);
+    const trainerStates = await statesFor(trainers.ids);
+    const trainerStats = await statsOf("format-gp");
+    homes["Formateurs et assistants actifs"] = {
+      figure: trainerStats["Formateurs et assistants actifs"],
+      old: [...(await followed("training", "FORMAT_GP", ["ACTIVE"])).refs],
+      new: await directory("statut=ACTIVE&perimetre=FORMAT_GP"),
+      shown: trainers.refs,
+    };
+    homes["Recyclages à faire"] = {
+      figure: trainerStats["Recyclages à faire"],
+      old: trainerStates
+        .filter((s) => ["FCPSE", "FCCI"].includes(s.code))
+        .filter((s) => s.state.status === "EXPIRING" || s.state.status === "EXPIRED")
+        .map((s) => `${s.ref} ${s.code}`),
+      new: needing(["FCPSE", "FCCI"], "EXPIRING", "EXPIRED"),
+      shown: trainers.refs,
+    };
+
+    // FORMAT
+    const everybody = await followed("training", "FORMAT", ["ACTIVE", "PAUSED", "SUSPENDED"]);
+    const format = await statsOf("format");
+    const upcoming = await db.trainingSession.findMany({
+      where: { cancelledAt: null, startDate: { gte: TODAY } },
+      select: { id: true },
+    });
+    homes["Dates à venir"] = {
+      figure: format["Dates à venir"],
+      old: upcoming.map((s) => s.id),
+      new: dates.upcoming.flatMap((d) => d.sessionId ?? []),
+      shown: new Set(),
+    };
+    homes["Résultats à reporter"] = {
+      figure: format["Résultats à reporter"],
+      old: (await statesFor(everybody.ids))
+        .filter((s) => s.state.pendingResult)
+        .map((s) => `${s.ref} ${s.code}`),
+      new: dates.toEnter.flatMap((d) =>
+        d.people.flatMap((p) => (p.result === "REGISTERED" ? `${p.ref} ${d.code}` : [])),
+      ),
+      shown: everybody.refs,
+    };
+    homes["Demandes enregistrées"] = {
+      figure: format["Demandes enregistrées"],
+      old: (
+        await db.trainingWish.findMany({
+          where: { personId: { in: everybody.ids }, status: { in: ["OPEN", "WAITLISTED"] } },
+          select: { person: { select: { ref: true } }, reference: { select: { code: true } } },
+        })
+      ).map((w) => `${w.person.ref} ${w.reference.code}`),
+      new: needing(
+        [...references.values()].map((r) => r.code),
+        "WISH",
+      ),
+      shown: everybody.refs,
+    };
+
+    const sorted = (list: string[]) => [...new Set(list)].sort();
+    // An undated PSE whose known expiry is over: the block took it as valid, every list says expired.
+    const expired = ["PSE valides P-00049"];
+    const report = Object.entries(homes).map(([label, h]) => ({
+      label,
+      figure: h.figure,
+      old: h.old.length,
+      new: sorted(h.new).length,
+      lost: sorted(h.old)
+        .filter((x) => !h.new.includes(x) && !registered.includes(x))
+        .filter((x) => !expired.includes(`${label} ${x}`)),
+      // Somebody the block could have shown, and did not.
+      unexplained: sorted(h.new)
+        .filter((x) => !h.old.includes(x))
+        .filter((x) => h.shown.size === 0 || h.shown.has(x.split(" ")[0] ?? "")),
+    }));
+    for (const r of report) {
+      expect(r).toMatchObject({ figure: r.old, lost: [], unexplained: [] });
+    }
+  }, 120_000);
 });
 
 describe("a figure and its list", () => {
