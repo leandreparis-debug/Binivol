@@ -412,27 +412,84 @@ describe("from the day of the mission", () => {
     ]);
   });
 
-  it("sends the values loaded when the choice was made, even if the page was refreshed since", async () => {
+  it("a page refreshed meanwhile drops the choice on a changed line, and says whose", async () => {
     const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
     await choose("Basile Démo", "Absent");
-    // Somebody else marked him present meanwhile: the server must refuse, not overwrite.
+    // Somebody else marked him present meanwhile: never written over, never silent.
     view.rerender(
       form([
         line("1", "Anne Démo"),
         line("2", "Basile Démo", { state: "PRESENT", role: "TRAINEE", minutes: 60 }),
       ]),
     );
-    expect(attendance("Basile Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
+    expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
+    expect(attendance("Basile Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La liste a changé. Vérifie : Basile Démo.",
+    );
     await confirm();
-    expect(sent()).toContainEqual(
-      expect.objectContaining({
-        attendanceId: "2",
-        from: "REGISTERED",
-        fromRole: "VOLUNTEER",
-        fromMinutes: null,
-        state: "ABSENT",
+    expect(sent()).toEqual([change("1", "ABSENT")]);
+  });
+
+  it("after taking somebody off, still says whose choice was dropped, but not hers", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await choose("Basile Démo", "Absent");
+    await toggleOptions("Anne Démo");
+    let finish: (value: unknown) => void = () => undefined;
+    actions.removeFromMissionAction.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
       }),
     );
+    await userEvent.click(screen.getByRole("button", { name: "Retirer de la liste, Anne Démo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retirer de la liste" }));
+    // The fresh list can come before the answer of the action.
+    view.rerender(form([line("2", "Basile Démo", { state: "PRESENT" }), line("3", "Chloé Démo")]));
+    await act(async () => {
+      finish({ ok: true, data: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Anne Démo n'est plus sur la liste.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La liste a changé. Vérifie : Basile Démo.",
+    );
+  });
+
+  it("keeps each name until that person is dealt with, even on another page", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await choose("Basile Démo", "Absent");
+    const changed = [
+      line("1", "Anne Démo", { state: "PRESENT" }),
+      line("2", "Basile Démo", { state: "PRESENT" }),
+      line("3", "Chloé Démo"),
+    ];
+    view.rerender(form(changed));
+    const names = () => screen.getByRole("alert").textContent;
+    expect(names()).toBe("La liste a changé. Vérifie : Anne Démo, Basile Démo.");
+    await choose("Chloé Démo", "Absent");
+    expect(names()).toBe("La liste a changé. Vérifie : Anne Démo, Basile Démo.");
+    await choose("Anne Démo", "Absent");
+    expect(names()).toBe("La liste a changé. Vérifie : Basile Démo.");
+    view.rerender(elsewhere);
+    view.rerender(form(changed));
+    expect(names()).toBe("La liste a changé. Vérifie : Basile Démo.");
+    await choose("Basile Démo", "Absent");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("forgets the names once the list is saved, not when the save is refused", async () => {
+    const view = render(form(three()));
+    await choose("Basile Démo", "Absent");
+    view.rerender(form([line("1", "Anne Démo"), line("2", "Basile Démo", { state: "PRESENT" })]));
+    actions.saveAttendanceAction.mockResolvedValueOnce({ ok: false, error: "Refus fictif." });
+    await confirm();
+    expect(screen.getByText("Refus fictif.")).toBeVisible();
+    expect(screen.getByText("La liste a changé. Vérifie : Basile Démo.")).toBeVisible();
+    await confirm();
+    expect(screen.queryByText(/La liste a changé/)).not.toBeInTheDocument();
   });
 
   it("does not send again a confirmed line nobody touched", async () => {
@@ -640,10 +697,9 @@ describe("before the day", () => {
       await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
       if (way === "coming back") view.rerender(elsewhere);
       view.rerender(form(three(), false));
-      if (way === "coming back")
-        expect(screen.getByRole("alert")).toHaveTextContent(
-          "La liste a changé. Vérifie : Anne Démo, Basile Démo.",
-        );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "La liste a changé. Vérifie : Anne Démo, Basile Démo.",
+      );
       await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
       expect(sent()).toEqual([change("2", "REGISTERED", { role: "TRAINEE" })]);
     },

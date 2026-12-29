@@ -16,7 +16,19 @@ export interface AttendanceDraft {
 /** The choices not saved yet of one mission, by line. */
 export type AttendanceDrafts = Partial<Record<string, AttendanceDraft>>;
 
-const DraftsContext = createContext<Map<string, AttendanceDrafts> | null>(null);
+/** Somebody whose choice was dropped, the line having changed meanwhile. */
+export interface LostChoice {
+  id: string;
+  name: string;
+}
+
+/** What is kept of one mission: the choices, and the people still to check. */
+export interface KeptChoices {
+  drafts: AttendanceDrafts;
+  lost: LostChoice[];
+}
+
+const DraftsContext = createContext<Map<string, KeptChoices> | null>(null);
 
 /**
  * Keeps the choices of `AttendanceForm`, by mission, while the user goes to
@@ -24,7 +36,7 @@ const DraftsContext = createContext<Map<string, AttendanceDrafts> | null>(null);
  * signed-in pages: signing out removes the layout, and the choices with it.
  */
 export function AttendanceDraftsProvider({ children }: { children: React.ReactNode }) {
-  const [store] = useState(() => new Map<string, AttendanceDrafts>());
+  const [store] = useState(() => new Map<string, KeptChoices>());
   return <DraftsContext value={store}>{children}</DraftsContext>;
 }
 

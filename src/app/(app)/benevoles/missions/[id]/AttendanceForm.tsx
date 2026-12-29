@@ -23,7 +23,7 @@ import {
   useAttendanceDrafts,
   validDrafts,
   type AttendanceDraft,
-  type AttendanceDrafts,
+  type KeptChoices,
 } from "../AttendanceDrafts";
 import { aboveStickyBar, StickyBar } from "../StickyBar";
 import { useRefusalFocus } from "../useRefusalFocus";
@@ -68,15 +68,16 @@ const toSave = ({ line, state, role, minutes }: Row) =>
   state !== line.state || role !== line.role || minutes !== line.minutes;
 
 /**
- * The choices kept on fresh lines (`validDrafts`), and the names of the people
- * whose choice is lost while the page shows something else, or nothing.
+ * The choices kept on fresh lines (`validDrafts`), and the people whose choice
+ * is lost while the page shows something else, or nothing. Those already named
+ * stay so, as long as they are on the list.
  */
 function settleDrafts(
-  drafts: AttendanceDrafts,
+  { drafts, lost: before }: KeptChoices,
   lines: AttendanceLine[],
   confirmable: boolean,
   durationMinutes: number,
-): { kept: AttendanceDrafts; lost: string[] } {
+): KeptChoices {
   const kept = validDrafts(drafts, lines, confirmable);
   // Own hours equal to the duration of the mission are stored as none.
   const own = (hours: string) => {
@@ -94,14 +95,15 @@ function settleDrafts(
     );
   };
   const present = new Set(lines.map((l) => l.id));
+  const named = new Set(before.map((l) => l.id));
   const lost = [
     ...lines.filter((line) => {
       const draft = drafts[line.id];
-      return draft !== undefined && !shown(line, draft);
+      return named.has(line.id) || (draft !== undefined && !shown(line, draft));
     }),
     ...Object.values(drafts).flatMap((d) => (d && !present.has(d.loaded.id) ? [d.loaded] : [])),
-  ].map((line) => line.name);
-  return { kept, lost };
+  ].map(({ id, name }) => ({ id, name }));
+  return { drafts: kept, lost };
 }
 
 const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
@@ -118,17 +120,13 @@ function buttonLabel(rows: Row[]): string {
 
 const reloadRefusals: readonly string[] = Object.values(RELOAD_REFUSALS);
 
-/** Said once the list is fresh again: whose choice is lost, or what to check. */
-function checkNote(lost: string[], toSend: boolean): FormFeedback {
-  if (lost.length > 0)
-    return { tone: "danger", text: `La liste a changé. Vérifie : ${lost.join(", ")}.` };
-  return {
-    tone: "ok",
-    text: toSend
-      ? "La liste est à jour. Vérifie tes choix avant de confirmer."
-      : "La liste est à jour.",
-  };
-}
+/** Said once the list is fresh again and no choice is lost. */
+const checkNote = (toSend: boolean): FormFeedback => ({
+  tone: "ok",
+  text: toSend
+    ? "La liste est à jour. Vérifie tes choix avant de confirmer."
+    : "La liste est à jour.",
+});
 
 /** Said when there is nothing to save: `left` people still have no presence. */
 function idleNote(left: number): string {
@@ -159,14 +157,18 @@ export function AttendanceForm({
   const router = useRouter();
   const { pending, feedback, run, reset } = useFormAction<unknown>();
   const store = useAttendanceDrafts();
-  const settle = (all: AttendanceDrafts) => settleDrafts(all, lines, confirmable, durationMinutes);
+  const settle = (all: KeptChoices) => settleDrafts(all, lines, confirmable, durationMinutes);
   const [found] = useState(() => {
     const before = store.get(missionId);
     return before ? settle(before) : null;
   });
-  const [drafts, setDrafts] = useState(found?.kept ?? {});
-  // Choices found again, or the list reloaded: to be checked, with the names of those lost.
-  const [toCheck, setToCheck] = useState(found?.lost ?? null);
+  const [drafts, setDrafts] = useState(found?.drafts ?? {});
+  // Named until their line is corrected, or the list saved.
+  const [lost, setLost] = useState(found?.lost ?? []);
+  // Choices found again, or the list reloaded: they are to be checked.
+  const [toCheck, setToCheck] = useState(found !== null);
+  /** Taken off by the user: their choice is not one lost to somebody else. */
+  const [takenOff, setTakenOff] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   /** Wrong hours, by line. */
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
@@ -175,11 +177,16 @@ export function AttendanceForm({
   const [seen, setSeen] = useState(lines);
   if (lines !== seen) {
     setSeen(lines);
+    const present = new Set(lines.map((l) => l.id));
+    const others = Object.entries(drafts).filter(([id]) => present.has(id) || !takenOff.has(id));
+    const fresh = settle(
+      stale === "saved" ? { drafts: {}, lost: [] } : { drafts: Object.fromEntries(others), lost },
+    );
+    setDrafts(fresh.drafts);
+    setLost(fresh.lost);
     if (stale) {
       setStale(false);
-      const { kept, lost } = settle(stale === "saved" ? {} : drafts);
-      setDrafts(kept);
-      setToCheck(stale === "reloading" ? lost : null);
+      setToCheck(stale === "reloading");
     }
   }
   const busy = pending || stale !== false;
@@ -188,9 +195,11 @@ export function AttendanceForm({
   const reloading = useRef(false);
 
   useEffect(() => {
-    if (Object.keys(drafts).length > 0) store.set(missionId, drafts);
+    // Saved: what is still on screen, until the page is fresh, is no longer a choice to keep.
+    const waiting = Object.keys(drafts).length > 0 || lost.length > 0;
+    if (waiting && stale !== "saved") store.set(missionId, { drafts, lost });
     else store.delete(missionId);
-  }, [store, missionId, drafts]);
+  }, [store, missionId, drafts, lost, stale]);
 
   // The button or the row that had the focus may be gone: the focus goes to the message.
   useEffect(() => {
@@ -203,10 +212,19 @@ export function AttendanceForm({
   const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
   const changed = rows.filter(toSave);
   const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
-  const message = feedback ?? (toCheck && checkNote(toCheck, changed.length > 0));
+  const lostNote: FormFeedback | null =
+    lost.length > 0
+      ? {
+          tone: "danger",
+          text: `La liste a changé. Vérifie : ${lost.map((l) => l.name).join(", ")}.`,
+        }
+      : null;
+  // Both can be said: « Anne n'est plus sur la liste. », and who is to be checked.
+  const message = feedback ?? (toCheck && !lostNote ? checkNote(changed.length > 0) : null);
   const change = (line: AttendanceLine, patch: Omit<AttendanceDraft, "loaded">) => {
     setDrafts((all) => ({ ...all, [line.id]: { loaded: line, ...all[line.id], ...patch } }));
-    setToCheck(null);
+    setLost((all) => all.filter((l) => l.id !== line.id));
+    setToCheck(false);
     // The role alone corrects nothing: wrong hours stay marked, as those of the others do.
     const { [line.id]: own, ...others } = errors;
     const left = patch.role === undefined ? others : errors;
@@ -225,7 +243,7 @@ export function AttendanceForm({
   const save = () => {
     if (busy || changed.length === 0) return;
     const ids = changed.map((r) => r.line.id);
-    setToCheck(null);
+    setToCheck(false);
     run(
       async () => {
         const result = await saveAttendanceAction({
@@ -256,6 +274,7 @@ export function AttendanceForm({
         onSuccess: () => {
           // Now, and not with the next `lines`: the user may be leaving the page.
           store.delete(missionId);
+          setLost([]);
           setStale("saved");
         },
       },
@@ -271,7 +290,10 @@ export function AttendanceForm({
         event.preventDefault();
       }}
     >
-      <fieldset disabled={busy} className={cn("mb-4 min-w-0", aboveStickyBar(message !== null))}>
+      <fieldset
+        disabled={busy}
+        className={cn("mb-4 min-w-0", aboveStickyBar(message !== null || lostNote !== null))}
+      >
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
           {rows.map((row) => (
@@ -293,11 +315,12 @@ export function AttendanceForm({
                 change(row.line, patch);
               }}
               onRemove={() => {
+                setTakenOff((all) => new Set([...all, row.line.id]));
                 run(() => removeFromMissionAction({ missionId, attendanceId: row.line.id }), {
                   success: `${row.line.name} n'est plus sur la liste.`,
-                  // Taken off here: her choice is not one lost to somebody else.
                   onSuccess: () => {
                     setDrafts(({ [row.line.id]: _, ...others }) => others);
+                    setLost((all) => all.filter((l) => l.id !== row.line.id));
                   },
                 });
               }}
@@ -305,22 +328,10 @@ export function AttendanceForm({
           ))}
         </ul>
       </fieldset>
-      <StickyBar floating={changed.length > 0 || message !== null}>
-        {message && (
-          <div
-            ref={messageRef}
-            tabIndex={-1}
-            data-form-message=""
-            role={message.tone === "ok" ? "status" : "alert"}
-            className={cn(
-              "rounded-inner px-4 py-2.5 text-center text-small font-semibold text-ink focus-ring",
-              message.tone === "ok" ? "bg-band" : "bg-danger-soft",
-            )}
-          >
-            {message.text}
-          </div>
-        )}
-        {changed.length === 0 && (!message || left > 0) && (
+      <StickyBar floating={changed.length > 0 || message !== null || lostNote !== null}>
+        {lostNote && <BarMessage ref={message ? undefined : messageRef} message={lostNote} />}
+        {message && <BarMessage ref={messageRef} message={message} data-form-message="" />}
+        {changed.length === 0 && ((!message && !lostNote) || left > 0) && (
           <p className="text-center text-small text-ink">{idleNote(left)}</p>
         )}
         {feedback && reloadRefusals.includes(feedback.text) && (
@@ -339,6 +350,26 @@ export function AttendanceForm({
         </Button>
       </StickyBar>
     </form>
+  );
+}
+
+/** A message of the bar, which can take the focus. */
+function BarMessage({
+  message: { tone, text },
+  ...props
+}: { message: FormFeedback } & React.ComponentProps<"div">) {
+  return (
+    <div
+      {...props}
+      tabIndex={-1}
+      role={tone === "ok" ? "status" : "alert"}
+      className={cn(
+        "rounded-inner px-4 py-2.5 text-center text-small font-semibold text-ink focus-ring",
+        tone === "ok" ? "bg-band" : "bg-danger-soft",
+      )}
+    >
+      {text}
+    </div>
   );
 }
 

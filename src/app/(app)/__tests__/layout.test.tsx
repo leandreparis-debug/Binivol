@@ -22,7 +22,7 @@ function Probe() {
   return (
     <button
       onClick={() => {
-        store.set("m1", {});
+        store.set("m1", { drafts: {}, lost: [] });
       }}
     >
       {store.size}
