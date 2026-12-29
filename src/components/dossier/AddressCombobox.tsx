@@ -23,7 +23,6 @@ export interface AddressComboboxProps {
   maxLength: number;
   autoComplete?: string;
   inputMode?: "numeric";
-  placeholder?: string;
   onChange: (value: string) => void;
   onPick: (suggestion: AddressSuggestion) => void;
   suggest: SuggestAddress;
@@ -44,7 +43,6 @@ export function AddressCombobox({
   maxLength,
   autoComplete,
   inputMode,
-  placeholder,
   onChange,
   onPick,
   suggest,
@@ -118,7 +116,6 @@ export function AddressCombobox({
         maxLength={maxLength}
         autoComplete={autoComplete ?? "off"}
         inputMode={inputMode}
-        placeholder={placeholder}
         onChange={(event) => {
           typed.current = true;
           if (event.target.value.trim() === "") setFree(false);

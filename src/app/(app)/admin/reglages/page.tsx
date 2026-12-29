@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { getEnv } from "@/lib/env";
 import { AUTOMATED_MESSAGE_KIND_LABELS, JOB_RUN_STATUS_LABELS, PROFILE_LABELS } from "@/lib/labels";
 import { ALERT_CODES, ALERT_PRIORITY_LABELS, ALERT_RULES } from "@/server/alerts/rules";
 import { requirePageAccess } from "@/server/auth/page";
@@ -32,10 +31,10 @@ export default async function SettingsPage() {
   const profiles = PROFILE_ORDER.map((p) => ({ value: p, label: PROFILE_LABELS[p] }));
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Réglages"
         subtitle="Alertes, rappels et e-mails automatiques. Chaque modification est tracée."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card className="xl:col-span-2">

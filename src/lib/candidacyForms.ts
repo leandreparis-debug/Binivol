@@ -62,7 +62,7 @@ export const newCandidateSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["email"],
-        message: "Indiquez au moins un e-mail ou un téléphone.",
+        message: "Indique au moins un e-mail ou un téléphone.",
       });
     }
   });
@@ -144,7 +144,7 @@ export type FinalizeInput = z.input<typeof finalizeSchema>;
 
 export const assignMentorSchema = z.object({
   menteeId: id,
-  mentorId: z.string({ error: "Choisissez un parrain." }).min(1, "Choisissez un parrain.").max(40),
+  mentorId: z.string({ error: "Choisis un parrain." }).min(1, "Choisis un parrain.").max(40),
   startDate: isoDay,
   note: text(1000),
 });

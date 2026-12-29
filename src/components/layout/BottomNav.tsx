@@ -2,64 +2,51 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { chosenMark } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
-import { isActivePath } from "@/components/layout/activePath";
-import { badgeLabel, NAV_ITEMS, type NavHref } from "./navigation";
+import { SectionIcon } from "./SectionIcon";
+import { badgeLabel, sectionOf, type AllowedSection } from "./sections";
+import type { SectionBadges } from "./types";
 
 /**
- * Bottom navigation shown under 640 px, limited to the entries the policy allows.
+ * Floating menu under 1024 px. Only the open section shows its word, from
+ * 360 px; the other words stay for screen readers. On a very low screen (zoom
+ * at 400 %) it no longer floats: it would hide a third of the page.
  */
 export function BottomNav({
-  allowedHrefs,
-  navBadges,
+  sections,
+  badges,
 }: {
-  allowedHrefs: NavHref[];
-  navBadges?: Partial<Record<NavHref, number>>;
+  sections: AllowedSection[];
+  badges?: SectionBadges;
 }) {
-  const pathname = usePathname();
-  const items = NAV_ITEMS.filter((item) => allowedHrefs.includes(item.href));
+  const open = sectionOf(usePathname());
   return (
     <nav
       aria-label="Navigation principale (mobile)"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden"
       data-testid="bottom-nav"
+      data-floating-nav=""
+      className="fixed inset-x-0 bottom-[calc(18px+env(safe-area-inset-bottom))] z-40 mx-auto w-fit rounded-panel bg-surface shadow-[0_0_0_1.5px_var(--band),0_10px_28px_rgb(0_0_0/0.14)] lg:hidden [@media(max-height:320px)]:static [@media(max-height:320px)]:mb-[18px]"
     >
-      <ul
-        className="grid"
-        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
-      >
-        {items.map(({ href, label, icon: Icon }) => {
-          const active = isActivePath(pathname, href, true);
+      <ul className="flex p-[5px]">
+        {sections.map(({ key, label, href }) => {
+          const active = key === open;
+          const count = badges?.[key] ?? 0;
           return (
-            <li key={href}>
+            <li key={key}>
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium focus-ring",
-                  active ? "text-ink" : "text-muted",
+                  "flex h-[46px] min-w-[46px] press items-center justify-center gap-2 rounded-control text-small font-semibold whitespace-nowrap text-ink focus-ring",
+                  active
+                    ? [chosenMark, "bg-action min-[360px]:pr-[18px] min-[360px]:pl-3.5"]
+                    : "hover:bg-band",
                 )}
               >
-                <span
-                  className={cn(
-                    "relative inline-flex h-7 w-11 items-center justify-center rounded-mark transition-colors motion-reduce:transition-none",
-                    active && "bg-ink text-white",
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-5" />
-                  {(navBadges?.[href] ?? 0) > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -top-1.5 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-danger px-1 text-[10px] font-semibold text-white"
-                    >
-                      {navBadges?.[href]}
-                    </span>
-                  )}
-                </span>
-                {label}
-                {(navBadges?.[href] ?? 0) > 0 && (
-                  <span className="sr-only">, {badgeLabel(href, navBadges?.[href] ?? 0)}</span>
-                )}
+                <SectionIcon section={key} count={count} />
+                <span className={active ? "max-[359px]:sr-only" : "sr-only"}>{label}</span>
+                {count > 0 && <span className="sr-only">, {badgeLabel(key, count)}</span>}
               </Link>
             </li>
           );

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DataTable } from "@/components/ui/DataTable";
@@ -24,7 +24,9 @@ describe("DataTable", () => {
     expect(screen.getByRole("table", { name: "Bénévoles" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "NIVOL" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "00012345678A" })).toHaveClass("font-mono");
-    expect(screen.getByRole("list", { name: "Bénévoles" })).toBeInTheDocument();
+    const cards = screen.getByRole("list", { name: "Bénévoles" });
+    // A long e-mail wraps instead of widening the page on a phone.
+    expect(within(cards).getAllByRole("definition")[0]).toHaveClass("wrap-anywhere");
   });
 
   it("toggles selection with accessible checkboxes", async () => {

@@ -18,22 +18,25 @@ export const PROJECT_COLORS = ["INK", "ACCENT", "OK", "WARN", "DANGER", "MUTED"]
 export type ProjectColor = (typeof PROJECT_COLORS)[number];
 
 export const PROJECT_COLOR_LABELS: Record<ProjectColor, string> = {
-  INK: "Encre",
-  ACCENT: "Bleu",
+  INK: "Noir",
+  ACCENT: "Bleu clair",
   OK: "Vert",
   WARN: "Jaune",
   DANGER: "Rouge",
-  MUTED: "Gris",
+  MUTED: "Lilas",
 };
 
-/** Tailwind class of the project chip's dot (never the only signal: the name is next to it). */
+/** The pale colours need an outline to be seen on white. */
+const DOT_OUTLINE = "ring-1 ring-ink";
+
+/** Tailwind classes of the project chip's dot (never the only signal: the name is next to it). */
 export const PROJECT_COLOR_DOT: Record<ProjectColor, string> = {
-  INK: "bg-ink",
-  ACCENT: "bg-accent",
-  OK: "bg-ok",
-  WARN: "bg-warn",
-  DANGER: "bg-danger",
-  MUTED: "bg-muted",
+  INK: `${DOT_OUTLINE} bg-ink`,
+  ACCENT: `${DOT_OUTLINE} bg-sky`,
+  OK: `${DOT_OUTLINE} bg-ok`,
+  WARN: `${DOT_OUTLINE} bg-warn`,
+  DANGER: `${DOT_OUTLINE} bg-danger`,
+  MUTED: `${DOT_OUTLINE} bg-lilac`,
 };
 
 // ---------------------------------------------------------------------------

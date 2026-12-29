@@ -56,14 +56,14 @@ export function digestMail(input: {
     "",
     input.lines.map((l) => `[${l.priority}] ${l.subject} : ${l.label}. ${l.message}`).join("\n"),
     ...(input.total > shown
-      ? ["", `Et ${String(input.total - shown)} autres, à voir dans Binivol.`]
+      ? ["", `Et ${String(input.total - shown)} autres, à voir dans Binivole.`]
       : []),
     "",
     `Pour corriger : ${input.appUrl}/alertes`,
     "",
-    "Binivol",
+    "Binivole",
   ].join("\n");
-  return mail(`Binivol : ${String(input.total)} alertes à regarder`, text);
+  return mail(`Binivole : ${String(input.total)} alertes à regarder`, text);
 }
 
 /** Prévenance du pôle Urgence: one e-mail for a whole group entry. */
@@ -80,13 +80,13 @@ export function urgenceNoticeMail(input: {
   const text = [
     "Bonjour,",
     "",
-    `Une session ${input.code}${when} vient d'être ${what} dans Binivol (${input.label}).`,
+    `Une session ${input.code}${when} vient d'être ${what} dans Binivole (${input.label}).`,
     `Personnes concernées (${String(input.people.length)}) :`,
     input.people.map((p) => `- ${p}`).join("\n"),
     "",
     `Saisie par ${input.author}.`,
     "",
-    "Binivol",
+    "Binivole",
   ].join("\n");
   return mail(`${input.code} : session ${what} (${String(input.people.length)})`, text);
 }
@@ -106,7 +106,7 @@ export function urgenceSummaryMail(input: {
     "",
     `Envoyé par ${input.author}.`,
     "",
-    "Binivol",
+    "Binivole",
   ].join("\n");
   return mail(`Récapitulatif ${input.codes.join(", ")} au ${formatDate(input.day)}`, text);
 }

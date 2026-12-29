@@ -85,7 +85,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
   };
 
   const titles: Record<Step, string> = {
-    overview: parentTurn ? "Au tour de ton représentant légal" : "Signature de ton dossier",
+    overview: parentTurn ? "Au tour du représentant légal" : "Signature de ton dossier",
     trace: parentTurn ? "Signature du représentant légal" : "Ta signature",
     confirm: onSite ? "Vérification" : "Confirmation",
     done: "C'est signé !",
@@ -103,7 +103,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
         />
       )}
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
+        <CardContent className="flex flex-col gap-5">
           <h2
             ref={headingRef}
             tabIndex={-1}
@@ -149,7 +149,7 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
                 </ul>
                 <p className="text-small text-muted">
                   L&apos;aperçu montre les documents tels qu&apos;ils seront signés. Les versions
-                  finales te seront envoyées par e-mail, avec le règlement et le code de conduite.
+                  finales seront envoyées par e-mail, avec le règlement et le code de conduite.
                 </p>
               </section>
               <Button
@@ -249,11 +249,11 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
 
           {step === "done" && (
             <div className="flex flex-col items-start gap-4">
-              <CircleCheck className="size-10 text-ok" aria-hidden="true" />
+              <CircleCheck className="size-10 text-ink" aria-hidden="true" />
               <p className="text-body text-ink-2">
-                Merci ! Ton dossier est signé. L&apos;unité locale va contresigner la charte, puis
-                tu recevras tes documents par e-mail, avec le règlement du bénévolat et le code de
-                conduite.
+                Merci ! Le dossier est signé. L&apos;unité locale va contresigner la charte, puis
+                les documents seront envoyés par e-mail, avec le règlement du bénévolat et le code
+                de conduite.
               </p>
               {onSite && (
                 <Button asChild size="lg">

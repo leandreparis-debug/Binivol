@@ -19,10 +19,10 @@ import { enforceRateLimit } from "@/server/rateLimit";
  */
 export const passwordSignInAction = definePublicAction({
   input: z.object({
-    username: z.string().trim().min(1, "Saisissez votre identifiant.").max(80),
+    username: z.string().trim().min(1, "Saisis ton identifiant.").max(80),
     password: z
       .string()
-      .min(1, "Saisissez votre mot de passe.")
+      .min(1, "Saisis ton mot de passe.")
       .max(PASSWORD_MAX_LENGTH * 4),
   }),
   handler: async ({ input }) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { CalendarDays, Plus, SlidersHorizontal, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -15,6 +15,7 @@ import {
   TODO_TITLE_MAX,
 } from "@/lib/todos";
 import { createTodoAction, linkablePersonAction } from "./actions";
+import { useQuickAddDraft } from "./QuickAddDraft";
 import type { TodoOption } from "./types";
 
 export interface QuickAddProps {
@@ -40,6 +41,7 @@ function dueLabel(day: string): string {
  * « #projet ») are shown as removable chips before validation; the same
  * choices are offered by plain controls (« Options »), so nobody depends on
  * the syntax. `?personne=P-00012` (from a person page) links the task.
+ * The draft lives in `QuickAddDraftProvider`, so it survives a change of page.
  */
 export function QuickAdd({ today, actorId, responsibles, projects, fixedProject }: QuickAddProps) {
   const router = useRouter();
@@ -47,16 +49,29 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const inputId = useId();
   const optionsId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
-  const [ignoreDue, setIgnoreDue] = useState(false);
-  const [manualDue, setManualDue] = useState("");
-  const [manualAssignees, setManualAssignees] = useState<string[]>([]);
-  const [manualProject, setManualProject] = useState("");
-  const [person, setPerson] = useState<TodoOption | null>(null);
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [announce, setAnnounce] = useState("");
-  const [pending, startTransition] = useTransition();
+  const {
+    text,
+    setText,
+    ignoreDue,
+    setIgnoreDue,
+    manualDue,
+    setManualDue,
+    manualAssignees,
+    setManualAssignees,
+    manualProject,
+    setManualProject,
+    person,
+    setPerson,
+    optionsOpen,
+    setOptionsOpen,
+    error,
+    setError,
+    announce,
+    setAnnounce,
+    pending,
+    startTransition,
+    sending,
+  } = useQuickAddDraft();
 
   const personRef = params.get("personne");
   useEffect(() => {
@@ -67,7 +82,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         inputRef.current?.focus();
       }
     });
-  }, [personRef]);
+  }, [personRef, setPerson]);
 
   const parsed = useMemo(() => parseQuickAdd(text, today), [text, today]);
   const others = responsibles.filter((r) => r.id !== actorId);
@@ -79,26 +94,29 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const assigneeIds = [...new Set([...mentions.ids, ...manualAssignees])];
   const nameOf = (id: string) => responsibles.find((r) => r.id === id)?.name ?? "";
 
-  const reset = () => {
-    setText("");
-    setIgnoreDue(false);
-    setManualDue("");
-    setManualAssignees([]);
-    setManualProject("");
-    setPerson(null);
+  /** Clears what was sent; what changed while it was being sent belongs to the next task. */
+  const clearSent = () => {
+    setText((now) => (now === text ? "" : now));
+    setIgnoreDue((now) => (now === ignoreDue ? false : now));
+    setManualDue((now) => (now === manualDue ? "" : now));
+    setManualAssignees((now) => (now === manualAssignees ? [] : now));
+    setManualProject((now) => (now === manualProject ? "" : now));
+    setPerson((now) => (now === person ? null : now));
     setError(null);
   };
 
   const submit = () => {
+    if (sending.current) return;
     const title = parsed.title.slice(0, TODO_TITLE_MAX);
     if (!title) {
-      setError("Écrivez d'abord ce qu'il y a à faire.");
+      setError("Écris d'abord ce qu'il y a à faire.");
       return;
     }
     if (parsed.projectTag && !taggedProject && !manualProject && !fixedProject) {
-      setError(`Projet « #${parsed.projectTag} » introuvable parmi vos projets.`);
+      setError(`Projet « #${parsed.projectTag} » introuvable parmi tes projets.`);
       return;
     }
+    sending.current = true;
     startTransition(async () => {
       const result = await createTodoAction({
         title,
@@ -106,14 +124,18 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         projectId: project?.id ?? null,
         personId: person?.id ?? null,
         assigneeIds,
+      }).finally(() => {
+        sending.current = false;
       });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setAnnounce(`Tâche ajoutée : ${title}.`);
-      reset();
-      if (personRef) router.replace(window.location.pathname, { scroll: false });
+      clearSent();
+      // Read now, not at the sending: the user may have changed page since.
+      const { pathname, search } = window.location;
+      if (new URLSearchParams(search).has("personne")) router.replace(pathname, { scroll: false });
       router.refresh();
       inputRef.current?.focus();
     });
@@ -183,7 +205,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   return (
     <section
       aria-label="Ajouter une tâche"
-      className="flex flex-col gap-3 rounded-card bg-surface p-4 sm:p-5"
+      className="flex flex-col gap-3 rounded-card bg-surface p-4 card-edge sm:p-5"
     >
       <form
         className="flex items-center gap-2"

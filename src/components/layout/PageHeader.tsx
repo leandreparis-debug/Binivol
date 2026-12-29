@@ -4,7 +4,7 @@ export interface PageHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string;
   subtitle?: string;
   /** Small line above the title (e.g. today's date on the home page). */
-  eyebrow?: string;
+  overline?: string;
   /** Right-side actions. */
   actions?: React.ReactNode;
 }
@@ -13,7 +13,7 @@ export interface PageHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
 export function PageHeader({
   title,
   subtitle,
-  eyebrow,
+  overline,
   actions,
   className,
   ...rest
@@ -21,7 +21,7 @@ export function PageHeader({
   return (
     <div className={cn("mb-8 flex flex-wrap items-end justify-between gap-4", className)} {...rest}>
       <div className="min-w-0">
-        {eyebrow && <p className="mb-1.5 text-body text-muted">{eyebrow}</p>}
+        {overline && <p className="mb-1.5 text-body text-muted">{overline}</p>}
         <h1 className="text-title text-ink sm:text-display">{title}</h1>
         {subtitle && <p className="mt-1 text-body text-muted">{subtitle}</p>}
       </div>

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { getEnv } from "@/lib/env";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { PARAMETER_THEME_LABELS, PARAMETER_THEMES, PARAMETERS } from "@/server/parameters";
@@ -22,10 +21,10 @@ export default async function ParametersPage() {
   const values = await parametersOverview(getDb(), actor);
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
         title="Paramètres de l'UL"
         subtitle="Chaque modification est validée et tracée dans le journal d'audit."
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         {PARAMETER_THEMES.map((theme) => (

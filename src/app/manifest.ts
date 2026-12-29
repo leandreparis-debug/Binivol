@@ -3,13 +3,13 @@ import type { MetadataRoute } from "next";
 /** Web manifest (step 16, logo « Point »): name, colours, icons 192 and 512. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Binivol",
-    short_name: "Binivol",
+    name: "Binivole",
+    short_name: "Binivole",
     description: "Gestion des bénévoles de l'unité locale.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f4f4f2",
-    theme_color: "#0f0f0f",
+    background_color: "#ffffff",
+    theme_color: "#d6f2e5",
     lang: "fr",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },

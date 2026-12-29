@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Mail } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -10,7 +10,7 @@ import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { listOutboundMails } from "@/server/services/outboundMails";
 
-export const metadata: Metadata = { title: "Courriels" };
+export const metadata: Metadata = { title: "E-mails envoyés" };
 export const dynamic = "force-dynamic";
 
 /** Text with its http(s) links clickable. */
@@ -41,10 +41,10 @@ export default async function OutboundMailsPage() {
   const mails = env.MAIL_DRIVER === "log" ? await listOutboundMails(getDb(), actor) : [];
   return (
     <>
+      <BackLink href="/admin">Retour à Administration</BackLink>
       <PageHeader
-        title="Courriels"
-        subtitle="Les e-mails que Binivol aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."
-        actions={env.AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
+        title="E-mails envoyés"
+        subtitle="Les e-mails que Binivole aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."
       />
       {env.MAIL_DRIVER !== "log" ? (
         <EmptyState
@@ -55,7 +55,7 @@ export default async function OutboundMailsPage() {
       ) : mails.length === 0 ? (
         <EmptyState
           icon={<Mail />}
-          title="Aucun courriel"
+          title="Aucun e-mail"
           description="Rien n'a encore été envoyé."
         />
       ) : (
@@ -63,7 +63,7 @@ export default async function OutboundMailsPage() {
           {mails.map((mail) => (
             <li key={mail.id}>
               <Card>
-                <CardContent className="flex flex-col gap-2 pt-6">
+                <CardContent className="flex flex-col gap-2">
                   <p className="text-small text-muted">
                     {formatDateTime(mail.createdAt)}
                     {mail.createdBy ? ` · par ${mail.createdBy}` : ""} · à {mail.to}

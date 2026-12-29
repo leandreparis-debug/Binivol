@@ -3,7 +3,7 @@ import { createCandidate, fictitious, fillAdultSteps, next } from "../../e2e/dos
 import { loginAs } from "../../e2e/helpers";
 
 /*
- * Screenshots of docs/captures/ (direction « Suisse »), each at 1440, 834
+ * Screenshots of docs/captures/, each at 1440, 834
  * and 390 px: `<écran>-<largeur>.png`. Fictitious data only, the « Données
  * fictives » banner is visible on every staff screen.
  */
@@ -43,7 +43,8 @@ async function as(browser: Browser, key: string): Promise<Page> {
 
 async function visit(page: Page, url: string) {
   await page.goto(url);
-  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  // `includeHidden`: an open panel hides the page behind it from assistive technology.
+  await expect(page.getByRole("heading", { level: 1, includeHidden: true }).first()).toBeVisible();
 }
 
 test("captures", async ({ browser }) => {
@@ -63,10 +64,12 @@ test("captures", async ({ browser }) => {
   await shoot(topaze, "accueil");
   await shoot(topaze, "accueil-topaze");
   for (const [url, name] of [
+    ["/chiffres", "chiffres"],
     ["/benevoles", "annuaire"],
     ["/candidats/suivi", "suivi-liste"],
     ["/alertes", "alertes"],
     ["/rappels", "rappels"],
+    ["/admin", "admin"],
     ["/admin/reglages", "reglages"],
     ["/admin/parametres", "parametres"],
     ["/admin/journaux", "journaux"],
@@ -118,6 +121,8 @@ test("captures", async ({ browser }) => {
   for (const key of ["action", "laser", "format", "format-gp", "diamant"]) {
     const page = await as(browser, key);
     await shoot(page, `accueil-${key}`);
+    await visit(page, "/chiffres");
+    await shoot(page, `chiffres-${key}`);
     if (key === "format") {
       for (const [url, name] of [
         ["/formations/sessions", "formations-sessions"],
@@ -203,7 +208,7 @@ test("captures", async ({ browser }) => {
   await expect(candidate.getByTestId("signing-title")).toHaveText("Confirmation");
   await shoot(candidate, "signature-confirmation");
   await candidate.getByRole("button", { name: "Signer", exact: true }).click();
-  await expect(candidate.getByTestId("dossier-step-title")).toHaveText("Votre dossier est signé");
+  await expect(candidate.getByTestId("dossier-step-title")).toHaveText("Le dossier est signé");
   await shoot(candidate, "signature-signe");
 
   // The responsible countersigns (typed name).

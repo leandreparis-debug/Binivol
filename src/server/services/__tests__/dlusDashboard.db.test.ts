@@ -5,6 +5,7 @@ import { loadActor } from "@/server/auth/loadActor";
 import { can, ForbiddenError } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
+import { candidacyBoard } from "@/server/services/candidacies";
 import { directoryQuerySchema, listDirectory } from "@/server/services/directory";
 import { dlusDashboard, previewIndicators } from "@/server/services/dlusDashboard";
 import { getTestDb } from "@/test/db/testDatabase";
@@ -131,7 +132,9 @@ describe("DLUS dashboard: enrolments and arrivals", () => {
     const dash = await dlusDashboard(db, who("topaze"), { day, period: "annee" });
     expect(dash.arrivals.months).toHaveLength(12);
     expect(dash.arrivals.months.filter((m) => m.current)).toHaveLength(1);
-    expect(dash.arrivals.funnel.map((f) => f.href)[0]).toBe("/candidats?etape=FIRST_CONTACT");
+    expect(dash.arrivals.funnel.map((f) => f.href)[0]).toBe(
+      "/candidats?responsable=tous&etape=FIRST_CONTACT",
+    );
     const entered = await db.person.count({
       where: { entryDate: { gte: new Date("2026-01-01T00:00:00Z"), lte: day }, archivedAt: null },
     });
@@ -140,5 +143,27 @@ describe("DLUS dashboard: enrolments and arrivals", () => {
       dash.arrivals.arrivalsLast12Months,
     );
     expect(dash.arrivals.cohorts.length).toBe(8);
+  });
+
+  it("each stage of the funnel counts the candidates its link lists", async () => {
+    const dash = await dlusDashboard(db, who("topaze"), { day });
+    expect(dash.arrivals.funnel.some((f) => f.count > 0)).toBe(true);
+    for (const { stage, count, href } of dash.arrivals.funnel) {
+      const query = new URL(href, "http://localhost").searchParams;
+      expect(query.get("etape")).toBe(stage);
+      const board = await candidacyBoard(
+        db,
+        who("topaze"),
+        {
+          owner: query.get("responsable") === "tous" ? "all" : "me",
+          overdueOnly: false,
+          source: null,
+          showAbandoned: false,
+          gaiaOnly: false,
+        },
+        day,
+      );
+      expect(board.cards.filter((c) => c.stage === stage).length, stage).toBe(count);
+    }
   });
 });

@@ -21,8 +21,6 @@ import {
   setResultsAction,
 } from "./actions";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
-
 export interface TrainingOption {
   id: string;
   code: string;
@@ -53,7 +51,7 @@ export function WarningsBox({
       <p className="flex items-center gap-2 text-small font-medium text-warn-ink">
         <AlertTriangle className="size-4" aria-hidden="true" />
         {warnings.length === 1 ? "Un avertissement" : `${String(warnings.length)} avertissements`} :
-        rien n&apos;est bloqué, vérifiez avant d&apos;enregistrer.
+        rien n&apos;est bloqué, vérifie avant d&apos;enregistrer.
       </p>
       <ul className="list-disc pl-5 text-small text-ink">
         {warnings.map((w, i) => (
@@ -130,7 +128,7 @@ export function NewSessionDialog({ trainings }: { trainings: TrainingOption[] })
           Nouvelle session
         </Button>
       </DialogTrigger>
-      <DialogContent title="Nouvelle session" className={DIALOG}>
+      <DialogContent title="Nouvelle session">
         <form
           noValidate
           className="flex flex-col gap-4"

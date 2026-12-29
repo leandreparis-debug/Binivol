@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
+import { BackLink } from "@/components/layout/BackLink";
 import { DeadlineBar } from "@/components/person/DeadlineBar";
 import { DeadlineDot } from "@/components/person/DeadlineDot";
 import { personDisplayName } from "@/components/person/PersonName";
@@ -11,7 +10,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatAge, formatSeniority } from "@/lib/age";
-import { getEnv } from "@/lib/env";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { classifyDeadline } from "@/lib/deadlines";
 import {
@@ -134,15 +132,7 @@ function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
   const { person } = header;
   return (
     <header className="mb-6 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/benevoles"
-          className="inline-flex min-h-11 w-max items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" /> Annuaire
-        </Link>
-        {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
-      </div>
+      <BackLink href="/benevoles">Annuaire</BackLink>
       <div className="flex min-w-0 flex-col gap-2">
         <h1 className="text-title text-ink sm:text-display">{personDisplayName(person)}</h1>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-ink-2">
@@ -174,15 +164,7 @@ function Header({ header, day, alerts }: { header: PersonHeader; day: Date; aler
   const seniority = formatSeniority(person.entryDate, day);
   return (
     <header className="mb-6 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/benevoles"
-          className="inline-flex min-h-11 w-max items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" /> Annuaire
-        </Link>
-        {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
-      </div>
+      <BackLink href="/benevoles">Annuaire</BackLink>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="text-title text-ink sm:text-display">{personDisplayName(person)}</h1>

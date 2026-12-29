@@ -100,12 +100,7 @@ function Report({ report, title }: { report: ImportReport; title: string }) {
         <StatCard label="Mises à jour" value={t.updated} />
         <StatCard label="Inchangées" value={t.unchanged} />
         <StatCard label="Ignorées pour conflit" value={t.conflicts} />
-        <StatCard
-          variant="dark"
-          label="Rejetées"
-          value={t.rejected}
-          footer={`${t.warnings} avertissement(s)`}
-        />
+        <StatCard label="Rejetées" value={t.rejected} footer={`${t.warnings} avertissement(s)`} />
       </div>
       <DataTable
         caption="Compteurs par onglet"
@@ -285,7 +280,7 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
                 id={inputId}
                 type="file"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="min-h-11 w-full rounded-field border border-line bg-surface px-3 py-2 text-[16px] focus-ring sm:text-body"
+                className="min-h-12 w-full rounded-field border border-ink bg-surface px-3 py-2 text-[16px] focus-ring"
                 onChange={(e) => {
                   setFile(e.target.files?.[0] ?? null);
                   setSimulation(null);
@@ -346,7 +341,7 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
           )}
           {simulation?.blocking && (
             <p className="rounded-inner bg-warn-soft px-4 py-3 text-body font-medium text-warn-ink">
-              Le classeur a des erreurs bloquantes : corrigez-les dans le classeur, puis relancez la
+              Le classeur a des erreurs bloquantes : corrige-les dans le classeur, puis relance la
               simulation.
             </p>
           )}
@@ -375,8 +370,8 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
           title="Confirmer l'import réel"
           description={
             <>
-              Vous allez importer {persons} personne{persons > 1 ? "s" : ""}. L'accord du DPO a-t-il
-              été donné ?
+              Tu vas importer {persons} personne{persons > 1 ? "s" : ""}. L'accord du DPO a-t-il été
+              donné ?
             </>
           }
         >

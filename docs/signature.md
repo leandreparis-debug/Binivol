@@ -2,7 +2,7 @@
 
 Après l'envoi du dossier en ligne (`docs/dossier.md`), le candidat signe les trois documents
 officiels depuis son téléphone ; pour un mineur, son représentant légal signe aussi ; un
-responsable contresigne la charte pour la Croix-Rouge française. Binivol remplit les PDF,
+responsable contresigne la charte pour la Croix-Rouge française. Binivole remplit les PDF,
 les aplatit, les range et les envoie. **Aucun service de signature externe** n'est utilisé.
 
 ## Parcours
@@ -20,7 +20,7 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
 
    **Pas de code** (ADR-072) : la vérification est le lien personnel du dossier lui-même.
 
-3. **Mineur** : « Au tour de ton représentant légal ». Il signe à son tour, sur le même lien.
+3. **Mineur** : « Au tour du représentant légal ». Il signe à son tour, sur le même lien.
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans l'onglet Intégration, le bloc « Dossier » affiche « À contresigner ».
 5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de
@@ -50,7 +50,7 @@ la personne », au nom du responsable connecté, est obligatoire.
 | -------------- | ---------------------- | --------------------------------------------------------------------- |
 | `DOSSIER_LINK` | bénévole, représentant | signé depuis le lien personnel du dossier, sans code (ADR-072)        |
 | `IN_PERSON`    | bénévole, représentant | sur place : le responsable connecté atteste avoir vérifié l'identité  |
-| `SESSION`      | représentant de la CRF | sa session (compte Binivol créé par TOPAZE)                           |
+| `SESSION`      | représentant de la CRF | sa session (compte Binivole créé par TOPAZE)                          |
 | `OTP_EMAIL`    | bénévole, représentant | **ancienne méthode** : code à 6 chiffres reçu par e-mail (historique) |
 
 **Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat, échangé contre le cookie
@@ -80,7 +80,7 @@ Chaque signature est une ligne `Signature` :
 - les **empreintes SHA-256 de chaque PDF final** (`documentHashes`, nom du fichier → empreinte).
 
 Le document « **Preuve de signature** » (`NOM_Prénom_Preuve-de-signature.pdf`, une page,
-généré par Binivol) récapitule ces éléments pour les trois documents. Il est rangé avec la
+généré par Binivole) récapitule ces éléments pour les trois documents. Il est rangé avec la
 copie UL (`Document` de type `OTHER`) ; son propre SHA-256 est dans sa ligne `Document`.
 
 Les PDF finaux sont **aplatis** (aucun champ modifiable) : toute modification change leur

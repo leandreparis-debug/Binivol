@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { HomeLink } from "@/components/layout/HomeLink";
 import { Logo } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 
@@ -18,13 +18,13 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-gutter py-12 text-center">
       <Logo size={28} />
       <div
-        className="rounded-card bg-surface px-6 py-10 sm:px-12"
+        className="rounded-card bg-surface px-6 py-10 card-edge sm:px-12"
         role="alert"
         data-testid="error-boundary"
       >
         <h1 className="text-title text-ink">Une erreur est survenue</h1>
         <p className="mt-2 max-w-md text-body text-muted">
-          Quelque chose s'est mal passé. Vous pouvez réessayer, ou revenir plus tard si le problème
+          Quelque chose s'est mal passé. Tu peux réessayer, ou revenir plus tard si le problème
           persiste.
         </p>
         {error.digest && (
@@ -32,9 +32,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button onClick={reset}>Réessayer</Button>
-          <Button asChild variant="outline">
-            <Link href="/">Retour à l'accueil</Link>
-          </Button>
+          <HomeLink variant="outline" />
         </div>
       </div>
     </div>

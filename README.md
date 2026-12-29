@@ -1,4 +1,4 @@
-# Binivol
+# Binivole
 
 Outil de gestion des bénévoles de l'**unité locale de Versailles de la Croix-Rouge française**.
 Il suit toute la vie d'un bénévole : candidature, intégration (dossier signé en ligne, création
@@ -118,7 +118,7 @@ sauvegarde : `docs/storage.md`.
 Le candidat remplit son dossier sur téléphone depuis un lien sécurisé (jeton haché, échangé contre
 un cookie de 2 h), DIAMANT le relit puis reporte les champs choisis dans la fiche :
 `docs/dossier.md`. Il signe ensuite les trois documents officiels (tracé ou nom saisi, depuis le
-lien du dossier, sans code), un responsable contresigne la charte, et Binivol remplit, aplatit, range et envoie
+lien du dossier, sans code), un responsable contresigne la charte, et Binivole remplit, aplatit, range et envoie
 les PDF, avec une preuve de signature : `docs/signature.md`. Les e-mails passent par `MailService` : pilote `log` par défaut (rien ne part,
 les messages chiffrés se lisent dans **Administration › Courriels**), `smtp` pour un envoi réel
 (`docs/mail.md`).

@@ -16,7 +16,7 @@ export async function GET(
   if (!(document in TEMPLATES)) return new Response("Document inconnu.", { status: 404 });
   const session = await candidateSession(getDb());
   if (session.state !== "signing") {
-    return new Response("Ce lien n'est plus valable. Contactez l'unité locale.", { status: 403 });
+    return new Response("Ce lien n'est plus valable. Contacte l'unité locale.", { status: 403 });
   }
   try {
     const preview = await previewDocument(

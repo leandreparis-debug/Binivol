@@ -73,7 +73,7 @@ export const settingsFormSchema = z.discriminatedUnion("section", [
   }),
   z.object({
     section: z.literal("digest"),
-    frequency: z.enum(["MONTHLY", "WEEKLY", "OFF"], { error: "Choisissez une fréquence." }),
+    frequency: z.enum(["MONTHLY", "WEEKLY", "OFF"], { error: "Choisis une fréquence." }),
   }),
   z.object({
     section: z.literal("urgence"),

@@ -10,7 +10,7 @@ import { GUARDIAN_QUALITIES } from "@/lib/dossierForms";
 
 /** Under the address fields: where the suggestions come from (step 16, RGPD). */
 export const ADDRESS_HINT =
-  "Des adresses vous sont proposées pendant la saisie : le texte tapé est alors transmis au service public Base Adresse Nationale.";
+  "Des adresses te sont proposées pendant la saisie : le texte tapé est alors transmis au service public Base Adresse Nationale.";
 
 export type TextSection = "identity" | "contact" | "emergency" | "guardian";
 
@@ -27,7 +27,6 @@ export interface InputDef extends BaseDef {
   kind: "text" | "email" | "tel" | "date" | "postal";
   autoComplete?: string;
   maxLength: number;
-  placeholder?: string;
   /**
    * Address suggestions while typing (step 16): `address` fills number and
    * street, postal code, city and country; `postalCode` proposes the communes;
@@ -86,7 +85,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "birthName",
       label: "Nom de naissance",
-      hint: "Si différent de votre nom.",
+      hint: "Si différent de ton nom.",
       maxLength: 50,
     },
     {
@@ -135,7 +134,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "birthCountry",
       label: "Pays de naissance",
-      placeholder: "France",
+      hint: "Par exemple : France.",
       maxLength: 60,
       required: true,
     },
@@ -144,7 +143,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "birthDepartment",
       label: "Département de naissance",
-      hint: "Par exemple : 78 ou Yvelines. Seulement si vous êtes né ou née en France.",
+      hint: "Par exemple : 78 ou Yvelines. Seulement si tu es né ou née en France.",
       maxLength: 60,
       required: bornInFrance,
     },
@@ -196,7 +195,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       name: "country",
       label: "Pays de résidence",
       autoComplete: "country-name",
-      placeholder: "France",
+      hint: "Par exemple : France.",
       maxLength: 60,
       required: true,
     },

@@ -1,6 +1,6 @@
 # Déploiement (Vercel + Supabase, test)
 
-Binivol se teste sur **Vercel** (application) et **Supabase** (PostgreSQL seul, aucun SDK), avant
+Binivole se teste sur **Vercel** (application) et **Supabase** (PostgreSQL seul, aucun SDK), avant
 une migration vers un VPS. Rien dans le code métier n'est propre à Vercel : seuls `vercel.json`
 et le script `vercel-build` le sont.
 

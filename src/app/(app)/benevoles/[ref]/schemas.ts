@@ -12,7 +12,7 @@ const uploadSchema = z.object({
     .optional()
     .transform((v) => (v ?? "").trim())
     .pipe(z.union([z.literal("").transform(() => null), isoDay])),
-  file: z.instanceof(File, { error: "Choisissez un fichier." }),
+  file: z.instanceof(File, { error: "Choisis un fichier." }),
 });
 
 /** The upload form (FormData) parsed into typed values, errors keyed by field. */

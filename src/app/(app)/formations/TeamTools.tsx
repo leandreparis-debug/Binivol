@@ -29,7 +29,7 @@ export function CopyEmails({ emails }: { emails: string[] }) {
               );
             })
             .catch(() => {
-              setDone("Copie impossible : sélectionnez les adresses.");
+              setDone("Copie impossible : sélectionne les adresses.");
             });
         }}
       >
@@ -66,10 +66,7 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
           Modifier
         </Button>
       </DialogTrigger>
-      <DialogContent
-        title={`Modifier ${item.code}`}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-      >
+      <DialogContent title={`Modifier ${item.code}`}>
         <form
           noValidate
           className="flex flex-col gap-4"

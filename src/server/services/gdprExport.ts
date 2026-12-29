@@ -133,7 +133,7 @@ export async function gdprExport(
   const name = `${person.firstName} ${person.lastName}`;
   const data = {
     _lisez_moi:
-      "Export de toutes les données de cette personne dans Binivol (droit d'accès et portabilité, RGPD). Dates au format AAAA-MM-JJ. Les documents sont dans le dossier « documents ».",
+      "Export de toutes les données de cette personne dans Binivole (droit d'accès et portabilité, RGPD). Dates au format AAAA-MM-JJ. Les documents sont dans le dossier « documents ».",
     exporte_le: now.toISOString(),
     exporte_par: actor.name,
     personne: {

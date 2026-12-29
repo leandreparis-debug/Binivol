@@ -1,0 +1,113 @@
+import type { PolicyAction } from "@/lib/actions";
+
+/**
+ * The five sections of the menu and the pages filed under each. Client-safe:
+ * the server filters with `allowedSections`, the menu locates the open page
+ * with `sectionOf`.
+ */
+export type SectionKey = "aujourdhui" | "benevoles" | "parcours" | "formations" | "chiffres";
+
+/** "alerts": access given by canSeeAlerts(actor), which combines several actions. */
+export type SectionAccess = PolicyAction | "alerts" | null;
+
+export interface SectionPage {
+  href: string;
+  label: string;
+  access: SectionAccess;
+  /** The tab is current on this URL only, not on its sub-routes. */
+  exact?: boolean;
+}
+
+export interface Section {
+  key: SectionKey;
+  label: string;
+  pages: readonly SectionPage[];
+  /** Routes of the section which are not one of its tabs. */
+  prefixes?: readonly string[];
+}
+
+export interface AllowedSection {
+  key: SectionKey;
+  label: string;
+  href: string;
+  pages: { href: string; label: string; exact?: boolean }[];
+}
+
+export const SECTIONS: readonly Section[] = [
+  {
+    key: "aujourdhui",
+    label: "Aujourd'hui",
+    pages: [
+      { href: "/", label: "En bref", access: null, exact: true },
+      { href: "/a-faire", label: "Ma liste", access: "todo.read", exact: true },
+      { href: "/a-faire/confiees", label: "Confiées", access: "todo.read" },
+      { href: "/a-faire/projets", label: "Projets", access: "todo.read" },
+      { href: "/rappels", label: "Rappels", access: "notification.readOwn" },
+      { href: "/alertes", label: "Alertes", access: "alerts" },
+    ],
+  },
+  {
+    key: "benevoles",
+    label: "Bénévoles",
+    pages: [
+      { href: "/benevoles", label: "Annuaire", access: "person.directory.read" },
+      { href: "/candidats/suivi", label: "Suivi", access: "followUp.manage" },
+      { href: "/formations/matrice", label: "Compétences", access: "training.read" },
+      { href: "/formations/trouver", label: "Trouver", access: "training.read" },
+    ],
+  },
+  {
+    key: "parcours",
+    label: "Parcours",
+    pages: [{ href: "/candidats", label: "Candidats", access: "candidacy.manage", exact: true }],
+  },
+  {
+    key: "formations",
+    label: "Formations",
+    pages: [
+      { href: "/formations/sessions", label: "Inscriptions", access: "trainingSession.manage" },
+      { href: "/formations/saisie", label: "Saisie de groupe", access: "trainingSession.manage" },
+      { href: "/formations/attente", label: "À inscrire", access: "trainingSession.manage" },
+      { href: "/formations/referentiel", label: "Référentiel", access: "reference.manage" },
+    ],
+    prefixes: ["/formations"],
+  },
+  {
+    key: "chiffres",
+    label: "Chiffres",
+    pages: [{ href: "/chiffres", label: "Effectifs", access: null }],
+  },
+];
+
+/** Serializable: passed from the server to client components. A section without any allowed page is left out. */
+export function allowedSections(
+  allows: (access: Exclude<SectionAccess, null>) => boolean,
+): AllowedSection[] {
+  return SECTIONS.flatMap(({ key, label, pages }) => {
+    const allowed = pages
+      .filter((page) => page.access === null || allows(page.access))
+      .map(({ href, label, exact }) => ({ href, label, ...(exact && { exact }) }));
+    const [first] = allowed;
+    return first ? [{ key, label, href: first.href, pages: allowed }] : [];
+  });
+}
+
+const ROUTES = SECTIONS.flatMap(({ key, pages, prefixes = [] }) =>
+  [...pages.map((page) => page.href), ...prefixes].map((prefix) => ({ key, prefix })),
+);
+
+/** Longest prefix, on whole segments; "/" matches itself only; null outside the sections. */
+export function sectionOf(pathname: string): SectionKey | null {
+  const [match] = ROUTES.filter(
+    ({ prefix }) => pathname === prefix || (prefix !== "/" && pathname.startsWith(`${prefix}/`)),
+  ).sort((a, b) => b.prefix.length - a.prefix.length);
+  return match?.key ?? null;
+}
+
+/** Spoken meaning of a menu badge (Aujourd'hui: tasks; Parcours: late follow-ups). */
+export function badgeLabel(key: SectionKey, count: number): string {
+  const s = count > 1 ? "s" : "";
+  return key === "aujourdhui"
+    ? `${String(count)} tâche${s} en retard ou du jour`
+    : `${String(count)} relance${s} en retard`;
+}

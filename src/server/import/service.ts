@@ -54,7 +54,7 @@ export interface ImportOutcome {
 
 export class ImportBusyError extends DomainError {
   constructor() {
-    super("IMPORT_BUSY", "Un autre import est déjà en cours. Réessayez dans quelques minutes.");
+    super("IMPORT_BUSY", "Un autre import est déjà en cours. Réessaie dans quelques minutes.");
   }
 }
 
@@ -127,7 +127,7 @@ export async function runImport(db: Db, input: ImportInput): Promise<ImportOutco
   try {
     parsed = await readWorkbook(input.buffer);
   } catch {
-    return fail("Le classeur est illisible ou endommagé. Exportez-le à nouveau en .xlsx.");
+    return fail("Le classeur est illisible ou endommagé. Exporte-le à nouveau en .xlsx.");
   }
   const base = (dryRun: boolean): ImportReport => ({
     file: { name: run.fileName, size: run.fileSize, sha256 },
@@ -144,7 +144,7 @@ export async function runImport(db: Db, input: ImportInput): Promise<ImportOutco
       return { runId: run.id, ok: true, dryRun: true, report, error: null, blocking: true };
     }
     return fail(
-      "Le classeur a des erreurs bloquantes : corrigez-les puis relancez une simulation.",
+      "Le classeur a des erreurs bloquantes : corrige-les puis relance une simulation.",
       report,
       true,
     );
@@ -163,11 +163,11 @@ export async function runImport(db: Db, input: ImportInput): Promise<ImportOutco
     const simulation = simulations.find((s) => sameActor(s, input.actor));
     if (!simulation)
       return fail(
-        "Import refusé : lancez d'abord une simulation de ce fichier (valable 30 minutes).",
+        "Import refusé : lance d'abord une simulation de ce fichier (valable 30 minutes).",
       );
     if (simulation.fileSha256 !== sha256) {
       return fail(
-        "Import refusé : ce fichier n'est pas celui de la dernière simulation. Relancez une simulation.",
+        "Import refusé : ce fichier n'est pas celui de la dernière simulation. Relance une simulation.",
       );
     }
     if (simulation.blocking)

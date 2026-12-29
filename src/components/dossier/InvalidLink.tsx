@@ -7,13 +7,12 @@ import { Card, CardContent } from "@/components/ui/Card";
 export function InvalidLink() {
   return (
     <Card>
-      <CardContent className="flex flex-col gap-3 pt-6">
+      <CardContent className="flex flex-col gap-3">
         <h1 className="text-title text-ink">Ce lien n&apos;est plus valable.</h1>
-        <p className="text-body text-ink-2">Contactez l&apos;unité locale.</p>
+        <p className="text-body text-ink-2">Contacte l&apos;unité locale.</p>
         <p className="text-small text-muted">
-          Si votre session a expiré, rouvrez le lien reçu par e-mail : vos réponses sont
-          enregistrées. Si le lien ne fonctionne plus, l&apos;unité locale peut vous en envoyer un
-          nouveau.
+          Si ta session a expiré, rouvre le lien reçu par e-mail : tes réponses sont enregistrées.
+          Si le lien ne fonctionne plus, l&apos;unité locale peut t&apos;en envoyer un nouveau.
         </p>
       </CardContent>
     </Card>

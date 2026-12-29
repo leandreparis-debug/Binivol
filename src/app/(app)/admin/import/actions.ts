@@ -13,7 +13,7 @@ import { runImport, type ImportOutcome } from "@/server/import/service";
 /** The workbook, read in memory and never stored. */
 const workbookInput = z.object({
   file: z
-    .instanceof(File, { message: "Choisissez un fichier .xlsx." })
+    .instanceof(File, { message: "Choisis un fichier .xlsx." })
     .refine((f) => f.size > 0, "Le fichier est vide.")
     .refine((f) => f.size <= MAX_IMPORT_BYTES, "Le fichier dépasse la taille maximale de 5 Mo."),
 });

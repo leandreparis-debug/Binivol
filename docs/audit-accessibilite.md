@@ -28,6 +28,20 @@ Référentiel visé : **WCAG 2.1 AA**.
 - Graphiques : SVG faits main avec titre, résumé textuel, tableau des données dépliable, légende
   nommée (jamais la couleur seule).
 
+## Refonte, lot 1 (29/12/2026)
+
+Contrôle fait sur la version finale du lot, avec les données fictives :
+
+- **Seize pages à six largeurs** (de 320 à 1440 px, dont un affichage équivalent à un zoom de
+  400 %) : aucun débordement, un seul titre principal par page, cibles de 44 px au moins.
+- **Clavier** : « Aller au contenu » est le premier élément atteint, puis le logo et le menu ;
+  le repère de sélection est toujours visible.
+- **Dossier du candidat et signature** : parcourus sur téléphone, messages d'erreur compris.
+- **Couleurs** : l'onglet, le filtre et la rubrique choisis sont entourés de noir et en gras ;
+  les points d'état ont un contour noir. La couleur n'est jamais seule à porter l'information.
+
+Pas encore fait : lecteur d'écran, vrais téléphones (encoche, clavier Android).
+
 ## Limites connues
 
 - Pas d'audit manuel avec un lecteur d'écran (NVDA, VoiceOver) cette nuit : à faire avec un

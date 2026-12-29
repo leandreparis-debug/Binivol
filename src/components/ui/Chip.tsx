@@ -9,11 +9,11 @@ export interface ChipProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 export const chipToneClasses: Record<Tone, string> = {
-  neutral: "bg-veil text-ink-2",
-  accent: "bg-accent-soft text-accent-ink",
-  ok: "bg-ok-soft text-ok-ink",
-  warn: "bg-warn-soft text-warn-ink",
-  danger: "bg-danger-soft text-danger-ink",
+  neutral: "bg-band text-ink",
+  accent: "bg-lilac text-ink",
+  ok: "bg-action text-ink",
+  warn: "bg-warn-soft text-ink",
+  danger: "bg-danger-soft text-ink",
   ink: "bg-ink text-white",
 };
 
@@ -24,7 +24,7 @@ export function Chip({ tone = "neutral", icon, className, children, ...rest }: C
   return (
     <span
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-mark px-2.5 text-small font-medium whitespace-nowrap",
+        "inline-flex h-7 items-center gap-1.5 rounded-mark px-2.5 text-small font-semibold whitespace-nowrap",
         chipToneClasses[tone],
         className,
       )}

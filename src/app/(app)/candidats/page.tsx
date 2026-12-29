@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AlarmClock, CheckCircle2, UserPlus } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatCard } from "@/components/ui/StatCard";
-import { getEnv } from "@/lib/env";
 import { CANDIDACY_STAGE_LABELS } from "@/lib/labels";
 import { requirePageAccess } from "@/server/auth/page";
 import { OPEN_STAGES } from "@/server/candidacy/machine";
@@ -40,6 +39,19 @@ function urgency(a: Card, b: Card): number {
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("candidacy.manage");
   const raw = await searchParams;
+  // Former name of the « retard » filter, in links already shared.
+  if (first(raw.relance) === "1") {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(raw)) {
+      if (key !== "relance" && key !== "retard" && value !== undefined) {
+        query.set(key, first(value) ?? "");
+      }
+    }
+    // Without an owner, the page would open on « Moi » and hide the others' follow-ups.
+    if (!query.has("responsable")) query.set("responsable", "tous");
+    query.set("retard", "1");
+    redirect(`/candidats?${query.toString()}`);
+  }
   const owner = first(raw.responsable);
   const board = await candidacyBoard(getDb(), actor, {
     owner: owner === "tous" ? "all" : owner && /^[a-z0-9_]{5,40}$/i.test(owner) ? owner : "me",
@@ -60,11 +72,10 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   return (
     <>
       <PageHeader
-        title="Candidats"
+        title="Parcours"
         subtitle="Suivi des candidats et de leur intégration."
         actions={
           <>
-            {getEnv().AUTH_DEMO_LOGIN && <FakeDataBanner />}
             {canFollow && (
               <Button asChild variant="outline">
                 <Link href="/candidats/suivi">Suivi des bénévoles</Link>
@@ -91,9 +102,9 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           label="Relances en retard"
           value={board.stats.overdue}
           icon={<AlarmClock aria-hidden="true" />}
+          iconTone="salmon"
         />
         <StatCard
-          variant="dark"
           label="Intégrés sur 12 mois"
           value={board.stats.finalizedLast12Months}
           icon={<CheckCircle2 aria-hidden="true" />}

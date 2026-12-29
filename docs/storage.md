@@ -92,7 +92,7 @@ MinIO.
 ## Pourquoi jamais d'URL publique ni présignée
 
 Une URL publique ou présignée se transmet, se met en cache et se retrouve dans des journaux
-hors de Binivol : elle échappe au contrôle des droits et à la trace de consultation. Le
+hors de Binivole : elle échappe au contrôle des droits et à la trace de consultation. Le
 navigateur ne connaît donc que `GET /api/documents/<id>`, qui :
 
 1. vérifie la session et `document.read` sur la personne (et `document.archived.read` pour un

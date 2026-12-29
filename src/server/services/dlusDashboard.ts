@@ -306,7 +306,7 @@ async function arrivals(
     funnel: OPEN_STAGES.map((stage) => ({
       stage,
       count: openByStage.get(stage) ?? 0,
-      href: `/candidats?etape=${stage}`,
+      href: `/candidats?responsable=tous&etape=${stage}`,
     })),
     byActivity: ARRIVAL_ACTIVITIES.map((activity) => ({
       activity,

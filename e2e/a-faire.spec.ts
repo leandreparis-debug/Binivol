@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * « À faire » (step 16): quick add on a phone, check and undo, a task
@@ -90,14 +90,84 @@ test.describe("À faire (bureau)", () => {
     await page.goto("/a-faire");
     const title = `Préparer le planning ${unique()}`;
     await quickAdd(page, `${title} @Sacha`);
-    await page.getByRole("link", { name: "Confiées" }).click();
+    await sectionNav(page).getByRole("link", { name: "Confiées" }).click();
     await expect(row(page, title)).toBeVisible();
 
     const laser = await asUser(browser, "laser");
     await laser.goto("/a-faire");
     await expect(row(laser, title)).toContainText("Confiée par Alex Démo");
     await laser.goto("/rappels");
-    await expect(laser.getByText("Alex Démo vous a confié une tâche").first()).toBeVisible();
+    await expect(laser.getByText("Alex Démo t'a confié une tâche").first()).toBeVisible();
+  });
+
+  test("une tâche en cours de saisie survit au changement d'onglet, puis le champ se vide", async ({
+    page,
+  }) => {
+    await loginAs(page, "topaze");
+    await page.goto("/a-faire");
+    const input = page.getByLabel("Nouvelle tâche");
+    const chosen = page.getByRole("list", { name: "Ce qui sera enregistré" });
+    const title = `Commander des couvertures ${unique()}`;
+    await input.fill(title);
+    await page.getByRole("button", { name: /^Options/ }).click();
+    await page
+      .getByLabel("Projet", { exact: true })
+      .selectOption({ label: "Forum des associations" });
+    const tab = (name: string) => sectionNav(page).getByRole("link", { name, exact: true });
+    for (const [name, url] of [
+      ["Confiées", /\/a-faire\/confiees$/],
+      ["Projets", /\/a-faire\/projets$/],
+    ] as const) {
+      await tab(name).click();
+      await expect(page).toHaveURL(url);
+      await expect(input).toHaveValue(title);
+      await expect(chosen).toContainText("Projet : Forum des associations");
+    }
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: /Forum des associations/ })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forum des associations");
+    await expect(input).toHaveValue(title);
+
+    await input.press("Enter");
+    await expect(row(page, title)).toBeVisible();
+    await expect(input).toHaveValue("");
+    for (const name of ["Ma liste", "Confiées", "Projets"]) {
+      await tab(name).click();
+      await expect(tab(name)).toHaveAttribute("aria-current", "page");
+      await expect(input).toHaveValue("");
+      await expect(chosen).toHaveCount(0);
+    }
+  });
+
+  test("la confirmation s'affiche au-dessus du menu bas, sans le toucher", async ({ page }) => {
+    await loginAs(page, "laser");
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto("/a-faire");
+      const title = `Vérifier la confirmation ${unique()}`;
+      await quickAdd(page, title);
+      await page.getByRole("checkbox", { name: `Terminer : ${title}` }).click();
+      const toast = page.getByRole("status").filter({ hasText: "Tâche terminée." });
+      await expect(toast).toBeVisible();
+      const box = await toast.boundingBox();
+      const bottom = (box?.y ?? Infinity) + (box?.height ?? 0);
+      const bar = page.getByTestId("bottom-nav");
+      if (viewport.width < 1024) {
+        const barTop = (await bar.boundingBox())?.y ?? 0;
+        expect(bottom, `${String(viewport.width)} px`).toBeLessThan(barTop);
+        // Close to the bar, not lost in the middle of the page.
+        expect(barTop - bottom).toBeLessThan(40);
+      } else {
+        await expect(bar).toBeHidden();
+        expect(viewport.height - bottom).toBe(24);
+      }
+    }
   });
 
   test("une tâche partagée cochée par l'un est vue faite par l'autre", async ({
@@ -137,7 +207,8 @@ test.describe("À faire (bureau)", () => {
     await dialog.getByText("Camille Démo", { exact: true }).click();
     await expect(dialog.getByLabel("Camille Démo")).toBeChecked();
     await dialog.getByRole("button", { name: "Créer le projet" }).click();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    // A project keeps its own title: the only h1 of the page.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     const projectUrl = page.url();
 
     const title = `Tâche du projet ${suffix}`;

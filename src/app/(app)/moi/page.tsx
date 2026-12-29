@@ -19,7 +19,7 @@ export default async function MyAccountPage() {
     <>
       <PageHeader
         title="Mon compte"
-        subtitle="Vos profils et ce qu'ils vous permettent de faire dans Binivol."
+        subtitle="Tes profils et ce qu'ils te permettent de faire dans Binivole."
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Card>

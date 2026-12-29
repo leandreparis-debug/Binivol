@@ -27,5 +27,5 @@ export const completeFollowUpSchema = z.object({
 export const b3CheckSchema = z.object({
   personId: id,
   checkedAt: isoDay,
-  status: z.enum(["CLEAR", "FLAGGED"], { error: "Choisissez l'issue." }),
+  status: z.enum(["CLEAR", "FLAGGED"], { error: "Choisis l'issue." }),
 });

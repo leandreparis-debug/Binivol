@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
-import { getEnv } from "@/lib/env";
 import { getDb } from "@/server/db";
 import { requireDossierPage } from "@/server/dossier/page";
 import { defaultQuality, signatureStatus } from "@/server/dossier/signing";
@@ -42,7 +40,6 @@ export default async function CountersignPage({ params }: { params: Promise<{ re
       <PageHeader
         title={`Contresigner la charte de ${person.firstName} ${person.lastName}`}
         subtitle="Signature du représentant de la Croix-Rouge française"
-        actions={getEnv().AUTH_DEMO_LOGIN ? <FakeDataBanner /> : undefined}
       />
       {status?.status === "COMPLETE" ? (
         <CountersignDone
@@ -52,7 +49,7 @@ export default async function CountersignPage({ params }: { params: Promise<{ re
         />
       ) : waiting ? (
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <p className="text-body text-ink-2">{waiting}</p>
           </CardContent>
         </Card>

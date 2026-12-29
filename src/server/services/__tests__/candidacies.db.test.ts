@@ -102,7 +102,7 @@ describe("creation and duplicates", () => {
   it("refuses a candidate with neither e-mail nor phone", () => {
     const parsed = newCandidateSchema.safeParse({ firstName: "A", lastName: "B" });
     expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]?.message).toBe("Indiquez au moins un e-mail ou un téléphone.");
+    expect(parsed.error?.issues[0]?.message).toBe("Indique au moins un e-mail ou un téléphone.");
   });
 
   it("finds duplicates by e-mail, phone and name (accents, case), across statuses", async () => {
@@ -274,7 +274,7 @@ describe("changes of stage", () => {
     await move(candidacyId, "FIRST_CONTACT", "MEETING");
     await expect(move(candidacyId, "FIRST_CONTACT", "MEETING")).rejects.toMatchObject({
       code: "STALE_CANDIDACY",
-      message: "La candidature a changé entre-temps : rechargez la page.",
+      message: "La candidature a changé entre-temps : recharge la page.",
     });
     // Truly concurrent: only one of the two passes.
     const results = await Promise.allSettled([

@@ -66,7 +66,7 @@ export async function readWorkbook(buffer: Buffer): Promise<ParsedWorkbook> {
         level: "warning",
         message:
           normalizeHeader(sheet.name) === LISTS_SHEET
-            ? `Onglet « ${sheet.name} » non repris : listes de valeurs de l'ancien classeur, Binivol a les siennes.`
+            ? `Onglet « ${sheet.name} » non repris : listes de valeurs de l'ancien classeur, Binivole a les siennes.`
             : `Onglet « ${sheet.name} » non repris.`,
       });
     }

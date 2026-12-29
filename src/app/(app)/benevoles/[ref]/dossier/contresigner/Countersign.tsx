@@ -79,7 +79,7 @@ export function Countersign({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <p className="text-small text-muted">
-            Signataire : {actorName}. Votre connexion tient lieu de vérification : pas de code.
+            Signataire : {actorName}. Ta connexion tient lieu de vérification : pas de code.
           </p>
           <Field label="Qualité" htmlFor="countersign-quality" hint="Reportée sur la charte.">
             <Input
@@ -121,8 +121,8 @@ export function CountersignDone({
 }) {
   return (
     <Card>
-      <CardContent className="flex flex-col items-start gap-4 pt-6">
-        <CircleCheck className="size-10 text-ok" aria-hidden="true" />
+      <CardContent className="flex flex-col items-start gap-4">
+        <CircleCheck className="size-10 text-ink" aria-hidden="true" />
         <h2 className="text-title text-ink" data-testid="countersign-done">
           Dossier complet
         </h2>
@@ -136,7 +136,7 @@ export function CountersignDone({
         >
           {mailSent
             ? "L'e-mail avec les documents, le règlement et le code de conduite est parti."
-            : (mailError ?? "L'e-mail n'est pas parti : utilisez « Renvoyer l'e-mail ».")}
+            : (mailError ?? "L'e-mail n'est pas parti : utilise « Renvoyer l'e-mail ».")}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild>

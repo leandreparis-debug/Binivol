@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * Step 10: group entry with a warning accepted (FORMAT), Trouver (ACTION),
@@ -30,7 +30,7 @@ test.describe("Formations (bureau)", () => {
     await page.goto("/formations");
     await expect(page).toHaveURL(/\/formations\/sessions$/);
     await expectNoSeriousViolation(page);
-    await page.getByRole("link", { name: "Saisie de groupe" }).click();
+    await sectionNav(page).getByRole("link", { name: "Saisie de groupe" }).click();
     await page.locator("#ge-ref").selectOption({ label: "GQS — Gestes qui sauvent" });
     // A date in the future: a warning, never a block.
     const future = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
@@ -47,8 +47,15 @@ test.describe("Formations (bureau)", () => {
       page.getByRole("status").filter({ hasText: "5 lignes enregistrées." }),
     ).toBeVisible();
 
-    for (const tab of ["Listes d'attente", "Référentiel", "Trouver", "Sessions"]) {
-      await page.getByRole("link", { name: tab, exact: true }).click();
+    for (const [tab, url] of [
+      ["À inscrire", /\/formations\/attente$/],
+      ["Référentiel", /\/formations\/referentiel$/],
+      ["Inscriptions", /\/formations\/sessions$/],
+    ] as const) {
+      await sectionNav(page).getByRole("link", { name: tab, exact: true }).click();
+      await expect(page).toHaveURL(url);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Formations");
+      await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(tab);
       await expectNoSeriousViolation(page);
     }
     await page
@@ -56,7 +63,10 @@ test.describe("Formations (bureau)", () => {
       .filter({ hasText: /^PSE — / })
       .first()
       .click();
-    await expect(page.getByRole("heading", { name: /PSE — / })).toBeVisible();
+    // A session keeps its own title: the only h1 of the page.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^PSE — /);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
+    await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
     await expectNoSeriousViolation(page);
   });
 

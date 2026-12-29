@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Field";
 
 describe("Field", () => {
   it("links the label to the control", () => {
@@ -35,6 +35,41 @@ describe("Field", () => {
     const errorId = screen.getByRole("alert").id;
     expect(describedBy.split(" ")).toContain(errorId);
     expect(input).toHaveAccessibleDescription("Adresse invalide Adresse personnelle");
+  });
+
+  it("draws a thin black border, red and thicker when invalid, on every control", () => {
+    render(
+      <>
+        <Field label="Nom">
+          <Input />
+        </Field>
+        <Field label="Note">
+          <Textarea />
+        </Field>
+        <Field label="Choix">
+          <Select />
+        </Field>
+        <SearchInput aria-label="Chercher" />
+      </>,
+    );
+    for (const name of ["Nom", "Note", "Choix", "Chercher"]) {
+      expect(screen.getByLabelText(name)).toHaveClass(
+        "border-ink",
+        "text-[16px]",
+        "aria-invalid:border-danger",
+        "aria-invalid:border-2",
+      );
+    }
+    expect(screen.getByLabelText("Nom")).toHaveClass("h-12", "rounded-field");
+  });
+
+  it("writes the error in black on salmon", () => {
+    render(
+      <Field label="Nom" error="Écris ton nom">
+        <Input />
+      </Field>,
+    );
+    expect(screen.getByRole("alert")).toHaveClass("bg-danger-soft", "text-ink");
   });
 
   it("works with Textarea and Select", () => {

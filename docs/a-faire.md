@@ -68,5 +68,6 @@ Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique ri
   « après-demain », un jour de la semaine (le prochain, jamais aujourd'hui), « 12/11 » (cette
   année, ou la suivante si passée), « 12/11/2026 » ; `@Prénom` (ou `@prénom.nom`) ; `#projet`.
   Tout est aussi choisissable par menus (« Options »).
-- Navigation : « À faire » avec le nombre de tâches en retard ou du jour ; accueil : carte
+- Navigation : rubrique **Aujourd'hui** (onglets Ma liste, Confiées, Projets), avec le nombre de
+  tâches en retard ou du jour ; sur **En bref** (`/`) : carte
   « Mes tâches » ; fiche d'une personne : « Mes tâches liées » et « Ajouter une tâche ».

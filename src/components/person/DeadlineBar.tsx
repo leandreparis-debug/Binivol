@@ -4,7 +4,7 @@ import type { DeadlineClass } from "@/lib/deadlines";
 const SEGMENTS: { key: DeadlineClass; label: string; className: string }[] = [
   { key: "ok", label: "À jour", className: "bg-hatch-ink" },
   { key: "soon", label: "À échéance", className: "bg-warn" },
-  { key: "expired", label: "Expirées", className: "bg-danger" },
+  { key: "expired", label: "Expirées", className: "bg-danger-soft" },
   { key: "none", label: "Sans date", className: "bg-hatch-track" },
 ];
 
@@ -27,13 +27,13 @@ export function DeadlineBar({
       <div
         role="img"
         aria-label={`Qualifications — ${summary}`}
-        className="flex h-4 w-full overflow-hidden rounded-bar bg-veil"
+        className="flex h-4 w-full overflow-hidden rounded-bar border border-ink bg-veil"
       >
         {total > 0 &&
           SEGMENTS.filter((s) => counts[s.key] > 0).map((s) => (
             <span
               key={s.key}
-              className={cn("h-full", s.className)}
+              className={cn("h-full border-r border-ink last:border-r-0", s.className)}
               style={{ width: `${String((counts[s.key] / total) * 100)}%` }}
             />
           ))}
@@ -41,7 +41,7 @@ export function DeadlineBar({
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-small text-ink" aria-hidden="true">
         {SEGMENTS.map((s) => (
           <li key={s.key} className="inline-flex items-center gap-2">
-            <span className={cn("size-3 rounded-[4px]", s.className)} />
+            <span className={cn("size-3 rounded-[4px] border border-ink", s.className)} />
             {s.label} <span className="font-mono text-mono">{counts[s.key]}</span>
           </li>
         ))}

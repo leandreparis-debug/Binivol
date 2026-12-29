@@ -1,6 +1,7 @@
 import { BottomNav } from "./BottomNav";
+import { DemoDataBanner } from "./DemoDataBanner";
+import { SectionNav } from "./SectionNav";
 import { SessionKeepAlive } from "./SessionKeepAlive";
-import { SideNav } from "./SideNav";
 import { TopBar } from "./TopBar";
 import type { ShellProps } from "./types";
 
@@ -9,27 +10,36 @@ export interface AppShellProps extends ShellProps {
 }
 
 /**
- * Canvas background; floating side navigation (sidebar from 1024 px, rail
- * from 640 px) or bottom navigation on a phone; top bar and the 1440 px content.
+ * Green band with the header, then the page on a white sheet that starts with
+ * the tabs of the open section. Under 1024 px the menu floats at the bottom: the
+ * sheet keeps 100 px free under the content. The first Tab shows a link to the
+ * content, past the menu.
  */
 export function AppShell({ children, ...shell }: AppShellProps) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <SideNav
-        allowedHrefs={shell.allowedHrefs}
-        navBadges={shell.navBadges}
-        canImport={shell.user.canImport}
-      />
-      <div className="flex min-h-dvh flex-col sm:pl-30 lg:pl-70">
-        <TopBar {...shell} />
+    <div className="flex min-h-dvh flex-col bg-band">
+      <a
+        href="#contenu"
+        className="fixed top-3 left-3 z-50 inline-flex min-h-11 -translate-y-20 items-center rounded-control border border-ink bg-surface px-5 font-semibold text-ink focus-ring focus:translate-y-0"
+      >
+        Aller au contenu
+      </a>
+      <TopBar {...shell} />
+      <div className="flex-1 rounded-t-sheet bg-surface lg:rounded-t-[40px]">
         <main
           id="contenu"
-          className="mx-auto w-full max-w-app flex-1 px-gutter py-6 pb-24 sm:px-6 sm:pb-8"
+          tabIndex={-1}
+          className="relative mx-auto w-full max-w-app px-page pt-[18px] pb-[calc(100px+env(safe-area-inset-bottom))] outline-none lg:pt-8 lg:pb-12 [@media(max-height:320px)]:pb-6"
         >
+          {/* On the edge of the sheet: it takes no room from the page. */}
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2">
+            <DemoDataBanner />
+          </div>
+          <SectionNav sections={shell.sections} />
           {children}
         </main>
+        <BottomNav sections={shell.sections} {...(shell.badges && { badges: shell.badges })} />
       </div>
-      <BottomNav allowedHrefs={shell.allowedHrefs} navBadges={shell.navBadges} />
       <SessionKeepAlive />
     </div>
   );

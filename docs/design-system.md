@@ -1,223 +1,228 @@
-# Design system Binivol : direction « Galet »
+# Design system Binivole : « Version claire »
 
-Direction validée le 06/11/2026 (ADR-066, qui reprend ADR-064) : fond gris chaud, grandes
-cartes blanches très arrondies, navigation latérale flottante, boutons et navigation en pilule ;
-noir et blanc, **un seul bleu pour signaler**. Référence visuelle : la maquette A « Sobre » du
-canevas https://claude.ai/artifact/1ghHKS95R4X3UQebu3XB1Q (inspirée de deux tableaux de bord
-de référence fournis par le responsable du projet).
+Style retenu pour la refonte (ADR-073, qui remplace l'ADR-065 et l'ADR-066) : pages blanches,
+bandeau vert pâle, cartes arrondies à icône nichée dans l'angle, menu flottant, texte noir.
+Les maquettes sont dans `docs/maquettes/`. La spec est
+`docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`.
 
-Tout le design system est visible sur la page `/design` (toujours en développement, en
-production seulement avec `ENABLE_DESIGN_PAGE=true`). Les tokens vivent dans
-`src/app/globals.css`, les composants dans `src/components/ui/`, la géométrie du logo dans
-`src/components/brand/`.
+Les valeurs vivent dans `src/app/globals.css`, les composants dans `src/components/ui/`, la
+coquille dans `src/components/layout/`, la géométrie du logo dans `src/components/brand/`.
+La page `/design` montre le design system (toujours en développement, en production seulement
+avec `ENABLE_DESIGN_PAGE=true`).
 
-## Principes
+La refonte avance par lots. Ce document décrit le lot 1 : l'aspect, le nom et le menu. Des
+écrans gardent leur ancienne disposition jusqu'à leur lot.
 
-1. **Le noir agit, l'accent signale.** Les actions principales et l'élément actif sont en `ink`.
-   Le bleu `accent` est l'unique accent : il met en avant, montre une progression, dessine le focus.
-2. **Une seule `StatCard highlight` par écran.** Elle marque le chiffre qui compte.
-3. **Un statut = une pastille et un libellé.** Jamais la couleur seule (`StatusDot`).
-4. **Les motifs (hachures) sont réservés aux données** : barres, rails de progression, matrices.
-5. **Pas d'ombre sur les cartes.** Elles se détachent par le contraste blanc sur gris. Seuls les
-   menus flottants portent `shadow-pop`.
-6. **Ce qui se clique est en pilule** : boutons, boutons-icônes (ronds), entrées de
-   navigation, recherche, onglets et étiquettes. Les champs de saisie gardent un rayon de 12 px
-   (un champ de plusieurs lignes en pilule serait illisible).
+## Nom
 
-## Tokens
+- L'application s'appelle **Binivole**. Le logo s'écrit « binivole. ».
+- Les noms techniques restent `binivol` : dépôt, `package.json`, base, `binivol_share`,
+  adresse du site, cookies, clés d'import, noms de fichiers d'images, migrations.
+- `NEXT_PUBLIC_APP_NAME` vaut « Binivole » par défaut. L'ancienne valeur exacte « Binivol »
+  est lue comme « Binivole » (`src/lib/env.ts`).
 
-Les valeurs brutes sont des variables sur `:root` (`--canvas`, `--ink`…) et le bloc
-`@theme inline` les expose à Tailwind (`bg-canvas`, `text-ink`…). Un thème sombre pourra
-redéfinir les variables sous `[data-theme="dark"]` sans toucher aux composants.
+## Règles de couleur
 
-### Couleurs
+1. Le texte est noir.
+2. Les verts, le jaune, le saumon, le lilas et le bleu ciel sont des **fonds sous du texte
+   noir**. Jamais une couleur de texte. Jamais sous du texte blanc.
+3. Le blanc ne va que sur un fond noir ou rouge.
+4. **Un état ne se lit jamais par la seule couleur.** Il a un mot.
+5. **Une seule `StatCard highlight` par écran.**
+6. **Les hachures sont réservées aux données**, jamais en décoration.
+7. Jamais de croix rouge.
 
-| Token                                   | Valeur                            | Usage                                                |
-| --------------------------------------- | --------------------------------- | ---------------------------------------------------- |
-| `canvas`                                | `#F0EEE9`                         | Fond de l'application (gris chaud)                   |
-| `surface`                               | `#FFFFFF`                         | Cartes, menus, navigation latérale                   |
-| `veil`                                  | `#EDEBE6`                         | Survols, rails, lignes de liste **dans** une carte   |
-| `ink`                                   | `#0F0F0F`                         | Texte, actions principales, élément actif            |
-| `ink-2`                                 | `#2B2B2B`                         | Texte secondaire fort, survol de `ink`               |
-| `muted`                                 | `#5A5A57`                         | Texte secondaire, surtitres                          |
-| `line`                                  | `#E4E2DC`                         | Filets, séparation des lignes de tableau             |
-| `accent`                                | `#1F5BFF`                         | Accent unique                                        |
-| `accent-2`                              | `#A9C1FF`                         | Hachures des données **seulement** (jamais de texte) |
-| `accent-soft`                           | `#E6EDFF`                         | Fond doux d'accent                                   |
-| `accent-ink`                            | `#1A45C4`                         | Texte accent sur fond doux ou sur blanc              |
-| `ok` / `ok-soft` / `ok-ink`             | `#22A06B` / `#DFF5EA` / `#176B48` | inchangés                                            |
-| `warn` / `warn-soft` / `warn-ink`       | `#E5A100` / `#FFF3D1` / `#8A6200` | inchangés                                            |
-| `danger` / `danger-soft` / `danger-ink` | `#D92D3A` / `#FDE3E5` / `#A81E29` | inchangés                                            |
+Trois tests gardent ces règles et la langue :
 
-`veil` ne sert qu'à l'intérieur d'une carte blanche (rails des graphiques, lignes de la liste
-« à faire » de l'accueil en `veil/60`, survols) ; posé sur le fond, un bloc reçoit un fond blanc
-ou un filet `line`.
+| Test                                    | Ce qu'il vérifie                                                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/__tests__/contrast.test.ts`    | valeurs exactes des couleurs, rayons et tailles de texte, couleur du navigateur, contrastes AA, liste de la page `/design`            |
+| `src/lib/__tests__/colourUsage.test.ts` | pas de texte coloré pâle, pas de blanc sur un fond pâle ou sans fond sombre, pas d'anneau de focus pâle, pas de surtitre en capitales |
+| `src/test/__tests__/tutoiement.test.ts` | pas de vouvoiement dans `src`, `prisma/seed`, `scripts` et `docs/guides`, pas de trace de l'activité retirée                          |
 
-### Contrastes mesurés (WCAG 2.1, test `src/lib/__tests__/contrast.test.ts`)
+## État choisi
 
-Le test lit les valeurs dans `globals.css` : il suit la palette réelle.
+Les verts et le blanc sont trop proches pour dire seuls ce qui est choisi. L'élément choisi a
+trois marques (`src/components/ui/Chosen.tsx`) : un **fond**, un **contour noir de 1 px**
+(dessiné à l'intérieur) et un **libellé en gras**.
 
-| Paire                                                   | Ratio                  | Verdict                                                |
-| ------------------------------------------------------- | ---------------------- | ------------------------------------------------------ |
-| `muted` sur `canvas`                                    | 5,97 : 1               | AA                                                     |
-| `muted` sur `veil`                                      | 5,81 : 1               | AA                                                     |
-| `muted` sur `surface`                                   | 6,92 : 1               | AA                                                     |
-| `accent` sur `surface`                                  | 5,25 : 1               | AA                                                     |
-| `accent` sur `canvas`                                   | 4,53 : 1               | AA (de justesse, voir plus bas)                        |
-| blanc sur `accent`                                      | 5,25 : 1               | AA (StatCard highlight)                                |
-| `accent-ink` sur `accent-soft`                          | 6,66 : 1               | AA                                                     |
-| `accent` sur `accent-soft`                              | 4,48 : 1               | **échec** → le texte sur fond doux est en `accent-ink` |
-| `accent-ink` sur blanc                                  | 7,80 : 1               | AA (badge de la StatCard highlight)                    |
-| blanc sur `ink`, `ink` sur `canvas`                     | 19,17 / 16,53 : 1      | AAA                                                    |
-| `warn-ink` / `ok-ink` / `danger-ink` sur leur fond doux | 4,96 / 5,69 / 6,00 : 1 | AA                                                     |
+| Où                               | Fond de l'élément choisi |
+| -------------------------------- | ------------------------ |
+| Onglet sur un rail vert pâle     | blanc                    |
+| Filtre sur une page blanche      | `action`                 |
+| Menu du bandeau et menu flottant | `action`                 |
 
-**Valeurs ajustées pour le contraste.**
+`SteadyLabel` réserve la largeur du libellé en gras : choisir un onglet ne déplace rien. La
+page ouverte porte aussi `aria-current="page"`.
 
-- `accent-soft` `#E6EDFF` et `accent-ink` `#1A45C4` ont été recalculés dans la teinte de
-  `#1F5BFF` : 6,66 : 1 entre eux.
-- La StatCard `highlight` n'utilise plus de dégradé : avec le nouvel `accent-2` (très clair), le
-  texte blanc tomberait à 1,79 : 1 en haut de la carte. Elle est en `accent` plein (5,25 : 1),
-  et son badge de variation est blanc avec un texte `accent-ink` (7,80 : 1) au lieu d'un blanc
-  translucide (échec relevé par axe).
-- `muted` (`#5A5A57`) est conforme tel quel, sur `canvas` comme sur `surface`.
-- Le fond de la maquette (`#EDEBE6`) ne laissait à `accent` que 4,41 : 1 : le fond de
-  l'application est éclairci à `#F0EEE9` (4,53 : 1) et `#EDEBE6` devient `veil`, qui ne porte
-  jamais de texte `accent`.
+## Couleurs
 
-### Rayons
+| Token                     | Valeur    | Usage                                                        |
+| ------------------------- | --------- | ------------------------------------------------------------ |
+| `canvas`, `surface`       | `#ffffff` | Pages, cartes, menus                                         |
+| `band`                    | `#d6f2e5` | Bandeau, cartes vertes, boutons secondaires                  |
+| `veil`, `line`            | `#d6f2e5` | Rails, blocs calmes, filets                                  |
+| `ink`, `ink-2`, `muted`   | `#000000` | Texte                                                        |
+| `action`, `accent`, `ok`  | `#78d2aa` | Action principale, élément choisi, remplissage des données   |
+| `action-hover`            | `#66c79b` | Survol de l'action principale                                |
+| `accent-2`, `accent-soft` | `#d6f2e5` | Fonds doux                                                   |
+| `ok-soft`                 | `#d6f2e5` | Fond doux d'un état bon                                      |
+| `warn`, `warn-soft`       | `#fff787` | Bientôt, aujourd'hui                                         |
+| `danger-soft`             | `#f8cbc0` | En retard, expiré, message d'erreur                          |
+| `danger`                  | `#e30613` | Point du logo, bord d'un champ en erreur, pastille à compter |
+| `lilac`                   | `#e9e5ff` | Repères d'icône                                              |
+| `sky`                     | `#bee8f9` | Repères d'icône                                              |
+| `accent-ink`, `ok-ink`…   | `#000000` | Texte sur les fonds doux                                     |
 
-| Classe            | Valeur  | Usage                                              |
-| ----------------- | ------- | -------------------------------------------------- |
-| `rounded-panel`   | 28 px   | Navigation latérale flottante                      |
-| `rounded-card`    | 24 px   | Cartes, StatCard, dialogues                        |
-| `rounded-inner`   | 16 px   | Sous-blocs, lignes de liste, menus flottants, rail |
-| `rounded-field`   | 12 px   | Champs de saisie                                   |
-| `rounded-control` | 9999 px | Boutons, boutons-icônes, navigation, recherche     |
-| `rounded-mark`    | 9999 px | Chips, onglets, entrées de menu                    |
-| `rounded-bar`     | 8 px    | Barres de graphique et rails de progression        |
-| `rounded-pill`    | 9999 px | Avatars, pastilles de statut, compteurs            |
+La palette par défaut de Tailwind est désactivée : seuls ces noms existent, avec `white`,
+`black`, `transparent` et `current`.
 
-### Ombres, espacements
+### Contrastes
 
-- `shadow-pop` : menus flottants et dialogues uniquement.
-- Grille de 4 px (échelle Tailwind). Gouttière entre cartes `gap-5` (20 px), marge de la
-  navigation flottante 20 px. Padding des cartes
-  `p-5` / `sm:p-6`. Gouttière de page `px-gutter` (16 px), conteneur `max-w-app` (1440 px).
+- Le noir sur `action`, `band`, `danger-soft`, `warn-soft`, `lilac` ou `sky` dépasse 4,5 : 1.
+- Le blanc sur `action` n'atteint que 1,81 : 1. Il est interdit.
+- Le blanc sur `danger` atteint 4,88 : 1. `danger` ne porte que du blanc.
 
-### Motifs
+## Champs et focus
 
-- `bg-hatch-accent` : hachures 135°, bandes de 6 px, `accent` / `accent-2`.
-- `bg-hatch-ink` : idem en `ink` / `#3A3A3A`.
-- `bg-hatch-track` : rail de progression en `line` / `veil`.
+- **Le bord des champs est noir et fin**, pas vert. C'est voulu, et c'est le seul écart avec
+  les maquettes : le vert `#78d2aa` sur blanc contraste trop peu pour délimiter un champ.
+- Champ en erreur : bord `danger` de 2 px, et un message noir sur fond saumon.
+- Champs à 16 px de texte (pas de zoom sur iPhone), 48 px de haut.
+- `focus-ring` est le seul style de focus : anneau noir de 2 px, séparé par 2 px de blanc.
 
-### Typographie
+## Rayons
 
-Polices chargées par `next/font/google` : téléchargées au build et servies par l'application
-(aucune requête vers Google à l'exécution, la CSP n'autorise que `font-src 'self'`).
+| Classe            | Valeur  | Usage                                         |
+| ----------------- | ------- | --------------------------------------------- |
+| `rounded-sheet`   | 32 px   | Feuille blanche sous le bandeau, panneaux bas |
+| `rounded-panel`   | 28 px   | Menu, panneaux du bandeau, dialogues          |
+| `rounded-card`    | 24 px   | Cartes                                        |
+| `rounded-inner`   | 16 px   | Sous-blocs, lignes de liste                   |
+| `rounded-field`   | 16 px   | Champs de saisie                              |
+| `rounded-control` | 9999 px | Boutons, entrées de menu, recherche           |
+| `rounded-mark`    | 9999 px | Étiquettes, onglets                           |
+| `rounded-bar`     | 8 px    | Barres de graphique                           |
+| `rounded-pill`    | 9999 px | Avatars, pastilles, compteurs                 |
 
-- **Inter Tight 700** pour les titres (`h1`, `h2`, `h3` et `font-display`), interlettrage
-  −0,035em ;
-- **Inter** pour le texte courant ;
-- **Geist Mono** pour les NIVOL, références et codes (ADR-064).
+## Ombres, traits, espacements
 
-| Classe         | Taille / interligne | Poids | Interlettrage           | Police                                       |
-| -------------- | ------------------- | ----- | ----------------------- | -------------------------------------------- |
-| `text-display` | 46 / 50             | 700   | −0,035em                | Inter Tight                                  |
-| `text-title`   | 26 / 32             | 700   | −0,035em                | Inter Tight                                  |
-| `text-figure`  | 44 / 48             | 700   | −0,04em, `tabular-nums` | Inter Tight (`font-display`)                 |
-| `text-section` | 19 / 26             | 700   | −0,02em                 | Inter Tight                                  |
-| `text-body`    | 15 / 22             | 400   |                         | Inter                                        |
-| `text-small`   | 13 / 18             |       |                         | Inter                                        |
-| `text-mono`    | 12,5 / 18           |       | avec `font-mono`        | Geist Mono                                   |
-| `eyebrow`      | 12 / 16, capitales  | 600   | 0,1em                   | Inter, couleur à part (`eyebrow text-muted`) |
+- Les cartes blanches n'ont pas d'ombre : un filet vert de 1,5 px (`card-edge`).
+- `shadow-pop` : menus et dialogues. Le menu flottant a sa propre ombre.
+- Grille de 4 px. Marge de page `px-page` (de 16 à 40 px). Largeur maximale `max-w-app`
+  (1360 px).
 
-### Mouvement
+## Typographie
 
-Tout est neutralisé sous `prefers-reduced-motion` (durées ramenées à 0, aucun déplacement).
+Une seule famille, **Plus Jakarta Sans**, de 400 à 700. `next/font` la télécharge au build et
+l'application la sert : aucune requête vers Google à l'exécution (la CSP n'autorise que
+`font-src 'self'`). Les codes et NIVOL utilisent la même police avec des chiffres de largeur
+égale (`font-mono`).
 
-| Utilitaire       | Effet                                                                                         |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `animate-rise`   | apparition des cartes : `translateY(14px)` → 0, opacité, 0,6 s, `cubic-bezier(0.2,0.8,0.2,1)` |
-| `animate-grow`   | barres qui montent (`scaleY`, 1,1 s), `origin-bottom`                                         |
-| `animate-grow-x` | barres horizontales (`scaleX`, 1,1 s), `origin-left`                                          |
-| `hover-lift`     | carte cliquable : −3 px au survol (souris seulement)                                          |
-| `press`          | bouton pressé : `scale(0.97)`                                                                 |
+| Classe         | Taille / interligne | Poids | Interlettrage |
+| -------------- | ------------------- | ----- | ------------- |
+| `text-display` | 34 / 43             | 700   | −0,025em      |
+| `text-figure`  | 34 / 40             | 700   | −0,025em      |
+| `text-title`   | 26 / 33             | 700   | −0,025em      |
+| `text-section` | 18 / 26             | 700   | −0,025em      |
+| `text-body`    | 15 / 22             | 400   |               |
+| `text-small`   | 14 / 20             |       |               |
+| `text-mono`    | 12,5 / 18           |       |               |
 
-## Logo (piste A « Point », ADR-065)
+Pas de petites capitales décoratives.
 
-- **Logotype** : « binivol » en minuscules, Inter Tight 700, interlettrage −0,05em, encre
-  `#0F0F0F`, suivi d'un carré plein bleu `#1F5BFF` (côté 0,22 × la taille du texte, posé sur la
-  ligne de base, espacé de 0,07em). Version blanche sur fond encre (`tone="white"`). Jamais de
-  croix rouge.
-- **Icône** : carré encre de rayon 8 (sur 48), « b » blanc Inter Tight 700 et petit carré bleu en
-  bas à droite du b.
-- **Composant** : `src/components/ui/Logo.tsx`, SVG en ligne, variantes `full` et `mark`,
-  `aria-label="Binivol"` (ou `decorative` dans un lien déjà nommé).
-- **Tracés** : les glyphes sont convertis une fois en chemins SVG
-  (`src/components/brand/logoPaths.ts`, `pnpm logo:paths <InterTight-Bold.ttf>`) : le logo ne
-  dépend jamais d'une police chargée.
-- **Fichiers** (`pnpm icons`) : `src/app/icon.svg`, `src/app/apple-icon.png` (180),
-  `public/icons/icon-192.png` et `icon-512.png` (manifeste `src/app/manifest.ts`),
-  `public/brand/binivol-email.png` (mot, 320 px, pour les e-mails HTML).
+## Motifs et mouvement
+
+- `bg-hatch-accent`, `bg-hatch-ink`, `bg-hatch-track` : hachures avec du noir, parce que les
+  verts seuls sont trop pâles sur blanc. Pour les données seulement.
+- `animate-grow`, `animate-grow-x`, `hover-lift`, `press`. Tout est neutralisé
+  sous `prefers-reduced-motion`.
+
+## Logo
+
+- **Logotype** : « binivole » en tracés SVG (glyphes d'Inter Tight 700), noir, suivi d'un carré
+  rouge `#e30613`. Version blanche sur fond noir (`tone="white"`).
+- **Icône** : carré noir arrondi, « b » blanc et petit carré rouge.
+- **Composant** : `src/components/ui/Logo.tsx`, variantes `full` et `mark`, nom « Binivole »
+  (ou `decorative` dans un lien déjà nommé).
+- **Fichiers** : `pnpm logo:paths` produit les tracés, `pnpm icons` produit les icônes et
+  l'image des e-mails.
 
 ## Composants
 
-| Composant                                        | Notes                                                                                                                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                                         | `primary` (fond ink, texte blanc), `outline` = secondaire (blanc, filet 1 px ink), `accent`, `soft`, `ghost` ; pilule ; `sm`/`md`/`lg` ; pressé `scale(0.97)` |
-| `IconButton`                                     | rond de 44 px ; `outline`, `surface` (blanc sans filet, sur le fond), `ink`, `accent` ; `aria-label` obligatoire (typé)                                       |
-| `SectionTabs` (ex-`NavPills`)                    | sous-navigation d'une section, bande blanche filetée, actif en pilule `ink`, `aria-current="page"`                                                            |
-| `SideNav` (`components/layout`)                  | navigation principale : panneau blanc flottant (rayon 28) dès 1024 px, rail compact dès 640 px ; carte encre « Importer le classeur » si autorisé             |
-| `BottomNav` (`components/layout`)                | navigation principale sous 640 px                                                                                                                             |
-| `Card`, `CardHeader`, `CardTitle`, `CardContent` | surface blanche, rayon 24, sans ombre, apparition `animate-rise`                                                                                              |
-| `StatCard`                                       | `default` (blanc), `highlight` (accent plein, une par écran), `dark` ; libellé 15 px, flèche dans un rond (`arrow`) si la carte est un lien, chiffre 44 px    |
-| `Chip`                                           | pilule ; tons `neutral`, `accent`, `ok`, `warn`, `danger`, `ink`                                                                                              |
-| `StatusDot`                                      | point rond **et** libellé ; statuts dans `src/lib/status.ts`                                                                                                  |
-| `Field`, `Input`, `Textarea`, `Select`           | rayon 12, 44 px ; label obligatoire, aide et erreur reliées par `aria-describedby`                                                                            |
-| `SearchInput`                                    | rayon 12, loupe, `aria-label` obligatoire ; la recherche de la barre du haut est en pilule                                                                    |
-| `DataTable`                                      | en-tête blanc, lignes séparées par `line`, survol très léger (`veil/60`), cartes sous 640 px                                                                  |
-| `Avatar`                                         | initiales dans un rond (seul usage du rond avec les pastilles)                                                                                                |
-| `BarChart`                                       | barres horizontales SVG, hachures pour la série secondaire, tableau des données dépliable                                                                     |
-| `HatchedBarChart`                                | barres verticales, haut arrondi 8 px, montée `animate-grow`                                                                                                   |
-| `FlowChart`                                      | arrivées (encre, mois courant en accent) et départs (hachures encre) par mois, résumé et tableau dépliable avec le solde (étape 16)                           |
-| `CopyField`, `CopyAllButton`                     | « Copier » une valeur (« Copier <champ> », « Copié » discret) ou plusieurs (texte tabulé) ; dossier reçu et fiche Gaia (étape 16)                             |
-| `Toast`                                          | confirmation en bas d'écran, action « Annuler » 5 s, `role="status"` (« À faire », étape 16)                                                                  |
-| `ProgressBar`                                    | rail hachuré, rayon 8, remplissage accent, `role="progressbar"`                                                                                               |
-| `Dialog`, `DropdownMenu`                         | rayon 24 / 16, `shadow-pop`                                                                                                                                   |
-| `Logo`                                           | voir plus haut                                                                                                                                                |
+| Composant                                        | Notes                                                                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `Button`                                         | `primary` et `accent` (vert, texte noir), `soft` (vert pâle), `outline` (blanc, filet noir), `ghost` ; `sm`, `md`, `lg` |
+| `IconButton`                                     | rond de 44 px, `aria-label` obligatoire                                                                                 |
+| `Card`, `CardHeader`, `CardTitle`, `CardContent` | blanc, rayon 24, filet vert, sans ombre                                                                                 |
+| `StatCard`                                       | `default` (vert pâle) ou `highlight` (vert) ; icône ou flèche dans une encoche blanche en haut à droite                 |
+| `Chip`                                           | étiquette arrondie, toujours avec un texte                                                                              |
+| `StatusDot`                                      | point cerné de noir **et** libellé ; statuts dans `src/lib/status.ts`                                                   |
+| `SectionTabs`                                    | onglets sur un rail vert pâle, défilement horizontal si la place manque                                                 |
+| `Field`, `Input`, `Textarea`, `Select`           | libellé obligatoire, aide et erreur reliées par `aria-describedby`                                                      |
+| `SearchInput`, `Checkbox`                        | champ avec loupe ; case à bord noir, coche noire sur vert                                                               |
+| `Dialog`, `DropdownMenu`                         | carte au centre ; sur téléphone, le dialogue monte du bas                                                               |
+| `DataTable`, `ScrollRegion`                      | cartes sur téléphone ; un tableau large défile dans la page                                                             |
+| `EmptyState`                                     | carte vert pâle, icône dans un rond vert                                                                                |
+| `ProgressBar`                                    | remplissage vert cerné de noir, `role="progressbar"`                                                                    |
+| `BarChart`, `HatchedBarChart`, `FlowChart`       | séries distinguées par le noir et les hachures, avec un résumé ou un tableau lisible                                    |
+| `DotMatrix`, `CopyField`, `Toast`, `Avatar`      | matrice de points, « Copier », confirmation avec « Annuler », initiales sur vert                                        |
 
-Règles d'usage :
+La taille `sm` des boutons fait 44 px avec un texte plus petit. Tout ce qui se clique mesure au
+moins 44 × 44 px.
 
-- la taille `sm` des boutons (36 px) est réservée aux tableaux denses sur ordinateur, jamais
-  sur un écran mobile ni dans le parcours candidat : ailleurs, tout ce qui se clique mesure au
-  moins 44 × 44 px ;
-- les champs ont une police de 16 px sous 640 px (pas de zoom iOS) ;
-- `focus-ring` est l'unique style de focus (anneau `accent`, décalé sur `canvas`), visible sur
-  les fonds blanc, gris et encre ;
-- un NIVOL s'affiche avec `formatNivol()` dans une cellule mono (exemple fictif :
-  `00012345678A`).
+## Menu
+
+Cinq rubriques, décrites dans un seul fichier, `src/components/layout/sections.ts`. Il range
+les pages existantes sous chaque rubrique.
+
+| Rubrique    | Onglets                                                 |
+| ----------- | ------------------------------------------------------- |
+| Aujourd'hui | En bref, Ma liste, Confiées, Projets, Rappels, Alertes  |
+| Bénévoles   | Annuaire, Suivi, Compétences, Trouver                   |
+| Parcours    | Candidats                                               |
+| Formations  | Inscriptions, Saisie de groupe, À inscrire, Référentiel |
+| Chiffres    | Effectifs (`/chiffres`)                                 |
+
+- Les onglets que la spec prévoit sans page existante arrivent avec leur lot.
+- Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une
+  rubrique ouvre sa première page permise.
+- Une rubrique avec une seule page n'affiche pas d'onglets.
+- Le titre d'une page de rubrique est le nom de la rubrique ; l'onglet dit le reste. Le titre
+  de l'onglet du navigateur garde le nom de la page. Fiches, sessions et projets gardent leur
+  propre titre.
+- `/` garde les tâches, les rappels et les alertes. Les tableaux de bord sont sur `/chiffres`.
 
 ## Coquille
 
-- **Ordinateur (≥ 1024 px)** : panneau blanc flottant de 240 px, à 20 px des bords (logo,
-  « Menu », entrées en pilule, actif en `ink`, carte encre « Importer le classeur » pour qui peut
-  importer) ; barre supérieure collante sur le fond : recherche en pilule (ouvre l'annuaire avec
-  `?q=`), cloche ronde, pilule du compte (nom et profils).
-- **Tablette (640 à 1023 px)** : rail flottant de 80 px (icône du logo, icônes et libellés
-  courts).
-- **Téléphone (< 640 px)** : logo dans la barre supérieure, `BottomNav` en bas (5 icônes et
-  libellés).
-- Route group `(public)` : logo centré, sans navigation, pour le parcours candidat.
+- **Bandeau vert pâle** : logo, menu, puis recherche, cloche et compte en une seule forme
+  blanche. La page est une feuille blanche aux coins hauts arrondis.
+- **À partir de 1024 px** : le menu est dans le bandeau.
+- **Sous 1024 px** : « b. » dans un rond, et un menu flottant en bas. Seule la rubrique ouverte
+  montre son mot, à partir de 360 px ; les autres mots restent lus par un lecteur d'écran. Sur
+  un écran très bas (zoom à 400 %), le menu ne flotte plus.
+- **Compte** : Mon compte, Administration (si au moins une page est permise), Aide, Se
+  déconnecter. Sous 1024 px, les panneaux de la cloche et du compte montent du bas.
+- **Administration** (`/admin`, `src/app/(app)/admin/adminGroups.ts`) : trois groupes.
+
+| Groupe            | Pages                                                                |
+| ----------------- | -------------------------------------------------------------------- |
+| Accès et réglages | Comptes ; Alertes, rappels et e-mails ; Paramètres de l'unité locale |
+| Données           | Importer le classeur ; Exporter vers Excel ; Purge RGPD              |
+| Contrôle          | Journaux ; E-mails envoyés (seulement avec `MAIL_DRIVER=log`)        |
+
+- **Pages sans menu** (connexion, lien d'accès, dossier du candidat) : bandeau avec le logo,
+  puis la feuille blanche.
+- **Données fictives** : un seul repère, au bord de la feuille, en démonstration seulement.
+
+## Langue
+
+Tutoiement partout : écrans, erreurs, aide, e-mails, dossier du candidat. Phrases courtes, sans
+jargon. Les PDF officiels de la Croix-Rouge ne sont pas réécrits.
 
 ## Captures
 
-Régénérées par `pnpm captures` (`scripts/captures/captures.spec.ts`, seed fictif), chaque écran
-en trois largeurs : `<écran>-1440.png`, `<écran>-834.png`, `<écran>-390.png` dans
-`docs/captures/`. Exemples : `accueil-*`, `annuaire-*`, `fiche-*`, `candidats-*`, `matrice-*`,
-`alertes-*`, `reglages-*`, `dossier-*` et `signature-*` (parcours candidat), `contresignature-*`.
+Produites par `pnpm captures` (`scripts/captures/captures.spec.ts`, seed fictif), en trois
+largeurs, dans `docs/captures/`.
 
-Six captures gardent l'ancienne direction (écrans non rejoués par le script) :
-`dossier-sur-place-390`, `finalisation-1440`, `gaia-nivol-1440`, `import-simulation-1440`,
-`signature-parent-390`, `signature-bloc-parent-1440`.
-
-![Accueil 1440](captures/accueil-1440.png)
+![Aujourd'hui 1440](captures/accueil-1440.png)

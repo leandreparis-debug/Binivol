@@ -4,8 +4,7 @@ import { cn } from "@/lib/cn";
 export type CardProps = React.HTMLAttributes<HTMLDivElement>;
 
 /**
- * White surface, 24 px radius, no shadow: the card stands out from the canvas by contrast
- * only. It rises into place (0.6 s), never under reduced motion.
+ * White surface, 24 px radius, a thin pale green edge drawn inside; no shadow, no entrance motion.
  */
 export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   { className, ...rest },
@@ -14,7 +13,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   return (
     <div
       ref={ref}
-      className={cn("animate-rise rounded-card bg-surface p-5 text-ink sm:p-6", className)}
+      className={cn("relative rounded-card bg-surface p-5 text-ink card-edge sm:p-6", className)}
       {...rest}
     />
   );
