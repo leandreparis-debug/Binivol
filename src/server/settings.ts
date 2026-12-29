@@ -14,6 +14,8 @@ export interface NumericSettings {
   newVolunteerMonths: number;
   /** `CANDIDACY_FOLLOW_UP_DAYS`: default follow-up date after a change of stage. */
   candidacyFollowUpDays: number;
+  /** `CALL_BACK_MONTHS`: neither seen nor called for N months = « à relancer ». */
+  callBackMonths: number;
 }
 
 export const DEFAULT_SETTINGS: NumericSettings = {
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: NumericSettings = {
   retentionYears: 5,
   newVolunteerMonths: 12,
   candidacyFollowUpDays: 7,
+  callBackMonths: 3,
 };
 
 const KEYS: Record<keyof NumericSettings, string> = {
@@ -28,6 +31,7 @@ const KEYS: Record<keyof NumericSettings, string> = {
   retentionYears: "RETENTION_YEARS_AFTER_LEAVE",
   newVolunteerMonths: "NEW_VOLUNTEER_MONTHS",
   candidacyFollowUpDays: "CANDIDACY_FOLLOW_UP_DAYS",
+  callBackMonths: "CALL_BACK_MONTHS",
 };
 
 function asCount(value: unknown, fallback: number): number {
@@ -118,5 +122,6 @@ export async function numericSettings(db: DbOrTx): Promise<NumericSettings> {
       byKey.get(KEYS.candidacyFollowUpDays),
       DEFAULT_SETTINGS.candidacyFollowUpDays,
     ),
+    callBackMonths: asCount(byKey.get(KEYS.callBackMonths), DEFAULT_SETTINGS.callBackMonths),
   };
 }

@@ -27,6 +27,7 @@ import {
 const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name });
 
 export const SUMMARY_MAX = 2000;
+const POINT_CHANGED = "Le point a changé. Recharge la page.";
 
 /**
  * One writer at a time on the points of a person. Taken before any row is
@@ -71,7 +72,7 @@ export async function planFollowUp(
       orderBy: [{ scheduledAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     });
     if ((open?.scheduledAt?.getTime() ?? null) !== (seenDate?.getTime() ?? null)) {
-      throw new DomainError("INVALID_DATA", "Le point a changé. Recharge la page.");
+      throw new DomainError("INVALID_DATA", POINT_CHANGED);
     }
     if (open) {
       const after = await tx.followUp.update({
@@ -99,7 +100,8 @@ export async function planFollowUp(
 /**
  * Completes a planned point: date, conducted by, short report, next date
  * (by default the next entry anniversary). The next point is planned as an
- * annual one, unless one is already planned.
+ * annual one (`nextKind`), unless one is already planned. With `seenDate`, the
+ * date of the point on the screen, a point changed meanwhile is refused.
  */
 export async function completeFollowUp(
   db: Db,
@@ -110,6 +112,8 @@ export async function completeFollowUp(
     conductedById: string | null;
     summary: string | null;
     nextDate: Date | null;
+    nextKind?: FollowUpKind;
+    seenDate?: Date;
   },
   today: Date = toParisDay(),
 ): Promise<{ nextFollowUpId: string | null }> {
@@ -134,6 +138,13 @@ export async function completeFollowUp(
   return withAudit(db, auditActor(actor), async (tx, audit) => {
     await lockFollowUps(tx, personId);
     const row = await tx.followUp.findUniqueOrThrow({ where: { id: input.followUpId } });
+    const { seenDate } = input;
+    if (
+      seenDate &&
+      (row.cancelledAt || row.doneAt || row.scheduledAt?.getTime() !== seenDate.getTime())
+    ) {
+      throw new DomainError("INVALID_DATA", POINT_CHANGED);
+    }
     if (row.cancelledAt) throw new DomainError("INVALID_DATA", "Ce point de suivi est annulé.");
     const { count } = await tx.followUp.updateMany({
       where: { id: row.id, doneAt: null },
@@ -152,7 +163,7 @@ export async function completeFollowUp(
       where: { personId, doneAt: null, cancelledAt: null, id: { not: row.id } },
     });
     if (planned > 0) return { nextFollowUpId: null };
-    const kind: FollowUpKind = "ANNUAL";
+    const kind: FollowUpKind = input.nextKind ?? "ANNUAL";
     const created = await tx.followUp.create({
       data: {
         personId,
@@ -176,7 +187,14 @@ export interface BoardFollowUp {
   kind: FollowUpKind;
   scheduledAt: Date;
   bucket: FollowUpBucket;
+  usageName: string | null;
+  phone: string | null;
+  email: string | null;
+  /** Who follows her: the owner of her latest candidacy. */
+  ownerId: string | null;
   owner: string | null;
+  /** Date of her earliest other open point: old data may hold two. */
+  otherOpenAt: Date | null;
 }
 
 /**
@@ -203,14 +221,21 @@ export async function followUpBoard(
       ref: string;
       first_name: string;
       last_name: string;
+      usage_name: string | null;
+      phone: string | null;
+      email: string | null;
       kind: FollowUpKind;
       scheduled_at: Date;
       owner_id: string | null;
       owner: string | null;
+      other_open_at: Date | null;
     }[]
   >`
-    SELECT f.id, f.person_id, p.ref, p.first_name, p.last_name, f.kind, f.scheduled_at,
-           c.owner_id, u.name AS owner
+    SELECT f.id, f.person_id, p.ref, p.first_name, p.last_name, p.usage_name, p.phone, p.email,
+           f.kind, f.scheduled_at, c.owner_id, u.name AS owner,
+           (SELECT min(o.scheduled_at) FROM follow_ups o
+             WHERE o.person_id = p.id AND o.id <> f.id
+               AND o.done_at IS NULL AND o.cancelled_at IS NULL) AS other_open_at
     FROM follow_ups f
     JOIN persons p ON p.id = f.person_id
     LEFT JOIN LATERAL (
@@ -234,7 +259,12 @@ export async function followUpBoard(
     kind: r.kind,
     scheduledAt: r.scheduled_at,
     bucket: followUpBucket(r.scheduled_at, day),
+    usageName: r.usage_name,
+    phone: r.phone,
+    email: r.email,
+    ownerId: r.owner_id,
     owner: r.owner,
+    otherOpenAt: r.other_open_at,
   }));
 }
 

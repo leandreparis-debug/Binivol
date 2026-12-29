@@ -14,7 +14,7 @@ import { completeFollowUp, followUpPerson, planFollowUp } from "@/server/service
 
 const refresh = () => {
   revalidatePath("/benevoles/[ref]", "page");
-  revalidatePath("/candidats/suivi");
+  revalidatePath("/benevoles/suivi");
 };
 
 async function personResource(personId: string | null) {

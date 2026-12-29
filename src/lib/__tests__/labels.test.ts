@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as enums from "@/generated/prisma/enums";
-import { ENUM_LABELS } from "@/lib/labels";
+import { ENUM_LABELS, FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 
 const enumObjects: [string, Record<string, string>][] = Object.entries(
   enums as Record<string, unknown>,
@@ -22,4 +22,8 @@ describe("labels", () => {
     }
     expect(Object.keys(labels ?? {}).sort()).toEqual(Object.values(values).sort());
   });
+});
+
+it("a point which is neither annual nor at 3 months is a « Point de suivi »", () => {
+  expect(FOLLOW_UP_KIND_LABELS.OTHER).toBe("Point de suivi");
 });

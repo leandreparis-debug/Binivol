@@ -58,6 +58,9 @@ describe("sensitivity", () => {
     expect(isSensitiveField("EmergencyContact", "phone1")).toBe(true);
     expect(isSensitiveField("Document", "fileName")).toBe(true);
     expect(isSensitiveField("Document", "kind")).toBe(false);
+    // What was said at a follow-up point.
+    expect(isSensitiveField("FollowUp", "summary")).toBe(true);
+    expect(isSensitiveField("FollowUp", "scheduledAt")).toBe(false);
     expect(isSensitiveField("Person", "lastName")).toBe(false);
   });
 
