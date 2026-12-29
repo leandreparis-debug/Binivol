@@ -438,7 +438,47 @@ describe("directory: who is listed", () => {
       expect(await listed({ q: NAME, statut: "SUSPENDED" })).toEqual([suspended]);
       expect(await listed({ q: NAME, statut: "INACTIVE" })).toEqual([inactive]);
       expect(await listed({ q: NAME, statut: "LEFT" })).toEqual([left]);
-      expect(await listed({ q: NAME, archives: "1" })).toEqual([...present, archived].sort());
+      expect(await listed({ q: NAME, archives: "1" })).toEqual([archived]);
+    } finally {
+      await db.person.deleteMany({ where: { lastName: NAME } });
+    }
+  });
+
+  it("« Archivé » alone: every archived person; with a status: that status, archived or not", async () => {
+    const NAME = "Rangement";
+    const make = async (status: "CANDIDATE" | "ACTIVE" | "LEFT", archivedAt: Date | null) =>
+      (
+        await volunteer({
+          lastName: NAME,
+          status,
+          archivedAt,
+          leftAt: status === "LEFT" ? day : null,
+        })
+      ).id;
+    const active = await make("ACTIVE", null);
+    const left = await make("LEFT", null);
+    const oldCandidate = await make("CANDIDATE", day);
+    const oldActive = await make("ACTIVE", day);
+    const oldLeft = await make("LEFT", day);
+    try {
+      for (const [params, expected] of [
+        [{}, [active]],
+        [{ archives: "1" }, [oldCandidate, oldActive, oldLeft]],
+        [{ statut: "LEFT" }, [left]],
+        [{ statut: "LEFT", archives: "1" }, [left, oldLeft]],
+      ] as const) {
+        const q = { q: NAME, ...params };
+        const page = await list(q);
+        expect(ids(page.rows)).toEqual([...expected].sort());
+        expect(page.total).toBe(expected.length);
+        expect(page.shortcuts.tous).toBe(expected.length);
+        const { emails } = await directoryEmails(db, topaze(), query(q), day);
+        expect(emails).toHaveLength(expected.length);
+        const { csv } = await directoryExport(db, topaze(), query(q), day);
+        expect([...csv.matchAll(/^"?(P-\d+)/gm)].map((m) => m[1])).toEqual(
+          page.rows.map((r) => r.ref),
+        );
+      }
     } finally {
       await db.person.deleteMany({ where: { lastName: NAME } });
     }

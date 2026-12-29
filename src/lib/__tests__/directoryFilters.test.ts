@@ -117,6 +117,10 @@ describe("removable filters", () => {
     expect(labels({ sans: "ECG,OPR", sansMode: "aucune" })).toEqual(["Sans ECG ni OPR"]);
   });
 
+  it("« Archivé » alone lists only archived people, and says so", () => {
+    expect(labels({ archives: "1" })).toEqual(["Personnes archivées"]);
+  });
+
   it("has one entry per filter, the ones without a control included", () => {
     expect(
       labels({

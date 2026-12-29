@@ -61,7 +61,7 @@ const wordsOf = () =>
 describe("SkillPeople", () => {
   it("on a computer: each person beside the list, her state in words with its date", async () => {
     const user = userEvent.setup();
-    render(<SkillPeople skill={skill} people={people} />);
+    render(<SkillPeople name="PSE" skill={skill} people={people} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     const panel = screen.getByRole("region", { name: "PSE" });
     expect(panel).toHaveTextContent("3 personnes peuvent le faire, sur 6.");
@@ -92,6 +92,7 @@ describe("SkillPeople", () => {
   it("a function says since when", () => {
     render(
       <SkillPeople
+        name="CI"
         skill={{ ...skill, code: "CI", kind: "FUNCTION", valid: 2, expiring: 0 }}
         people={[person("Alix", "VALID", "2025-09-01"), person("Basile", "VALID", null)]}
       />,
@@ -100,9 +101,27 @@ describe("SkillPeople", () => {
     expect(screen.getByRole("region")).toHaveTextContent("2 personnes peuvent le faire.");
   });
 
+  it.each([false, true])("is titled with the name, said once (phone: %s)", (onPhone) => {
+    phone = onPhone;
+    render(
+      <SkillPeople
+        name="Chef de PAPS"
+        skill={{ ...skill, code: "CHEF_PAPS", label: "Chef de PAPS" }}
+        people={people}
+      />,
+    );
+    const panel = screen.getByRole(onPhone ? "dialog" : "region", { name: "Chef de PAPS" });
+    expect(within(panel).getAllByText("Chef de PAPS")).toHaveLength(1);
+    expect(within(panel).getByRole("link", { name: "Voir dans l'annuaire" })).toHaveAttribute(
+      "href",
+      "/benevoles?avec=CHEF_PAPS",
+    );
+  });
+
   it("nobody can do it: no link to an empty directory", () => {
     render(
       <SkillPeople
+        name="PSE"
         skill={{ ...skill, valid: 0, expiring: 0 }}
         people={[person("Alix", "EXPIRED", "2026-11-03")]}
       />,
@@ -118,8 +137,8 @@ describe("SkillPeople", () => {
     const user = userEvent.setup();
     render(
       <>
-        <SkillList skills={[skill]} chosen="PSE" />
-        <SkillPeople skill={skill} people={people} />
+        <SkillList skills={[skill]} chosen="PSE" names={{ PSE: "PSE" }} />
+        <SkillPeople name="PSE" skill={skill} people={people} />
       </>,
     );
     const dialog = screen.getByRole("dialog", { name: "PSE" });

@@ -149,6 +149,35 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await expect(bar).toBeHidden();
   });
 
+  test("à 1024 px, avec un choix, la barre ne cache rien et reste seule à copier", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await loginAs(page, "topaze");
+    await page.goto(`/benevoles?${ALL_STATUSES}`);
+    const whole = page.getByRole("link", { name: "Exporter la liste (CSV)" });
+    await expect(whole).toBeVisible();
+    await page.getByRole("link", { name: "Page suivante" }).click();
+    const back = page.getByRole("link", { name: "Première page" });
+    await expect(back).toBeVisible();
+    await page
+      .getByRole("checkbox", { name: /^Choisir (?!toute)/ })
+      .first()
+      .check({ force: true });
+    const bar = page.getByRole("region", { name: "Personnes choisies" });
+    await expect(bar).toBeVisible();
+    await expect(whole).toBeHidden();
+    await expect(page.getByRole("button", { name: "Copier les e-mails" })).toHaveCount(1);
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const link = await back.boundingBox();
+    const top = await bar.boundingBox();
+    expect((link?.y ?? 0) + (link?.height ?? Infinity)).toBeLessThanOrEqual(top?.y ?? 0);
+    await bar.getByRole("button", { name: "Annuler" }).click();
+    await expect(whole).toBeVisible();
+  });
+
   test("personne ne correspond : effacer, ou chercher plus large", async ({ page }) => {
     await loginAs(page, "topaze");
     await page.goto("/benevoles?q=zzzz&avec=PSE");

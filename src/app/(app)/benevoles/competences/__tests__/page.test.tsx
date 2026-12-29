@@ -18,6 +18,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/server/auth/page", () => ({ requirePageAccess }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/services/skills", () => ({ skillsView }));
+vi.mock("@/server/services/directorySkills", () => ({
+  skillNames: () => Promise.resolve({ PSE: "PSE", CHEF_PAPS: "Chef de PAPS" }),
+}));
 vi.mock("@/server/services/matrix", () => ({
   matrixView,
   MATRIX_CATEGORIES: ["TRONC_COMMUN", "SECOURS", "FORMATION_IS", "FORMATION_GP"],
@@ -89,6 +92,15 @@ describe("Compétences, by skill", () => {
     expect(skillsView).toHaveBeenCalledWith({}, expect.anything(), "PSE");
     const panel = screen.getByRole("region", { name: "PSE" });
     expect(within(panel).getByRole("link", { name: "Alix Exemple" })).toBeInTheDocument();
+  });
+
+  it("names a skill in words, in the list and above its people", async () => {
+    const paps = { ...pse, code: "CHEF_PAPS", label: "Chef de PAPS (fonction)" };
+    skillsView.mockResolvedValue({ skills: [paps], people: [alix] });
+    await open({ competence: "CHEF_PAPS" });
+    expect(screen.getByRole("region", { name: "Chef de PAPS" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Chef de PAPS/ })).toBeInTheDocument();
+    expect(screen.queryByText("CHEF_PAPS")).toBeNull();
   });
 
   it("an unknown skill opens nothing", async () => {

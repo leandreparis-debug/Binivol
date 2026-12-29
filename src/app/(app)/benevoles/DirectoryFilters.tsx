@@ -65,6 +65,11 @@ function WholeResult({
   return (
     <div className={cn("flex-wrap items-center gap-2", className)}>
       <CopyEmails emails={emails} />
+      {without > 0 && (
+        <p className="text-small text-ink">
+          {`${String(without)} personne${without > 1 ? "s" : ""} sans e-mail`}
+        </p>
+      )}
       {emails.length + without < total && (
         <p className="text-small text-ink">
           Seuls les {emails.length} premiers e-mails sont copiés.
@@ -78,6 +83,18 @@ function WholeResult({
         </Button>
       )}
     </div>
+  );
+}
+
+/** A plain click on a link to another page here: not a call, a download or a new tab. */
+function leavesThePage(event: MouseEvent): boolean {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return false;
+  const link = (event.target as Element).closest("a");
+  return (
+    link !== null &&
+    link.origin === window.location.origin &&
+    !link.hasAttribute("download") &&
+    link.target !== "_blank"
   );
 }
 
@@ -114,16 +131,29 @@ export function DirectoryFilters({
     if (!focused) setTyped(query.q);
   }
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const stopTimer = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stopTimer, []);
+
+  // A link followed while the search waits, anywhere on the page: the search would bring back here.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (timer.current && event.target instanceof Element && leavesThePage(event)) {
+        stopTimer();
+        setTyped(query.q);
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [query.q]);
 
   /** Goes to this query, with what is typed even when its delay is not over. */
   const go = (next: DirectoryQuery, search = typed) => {
-    if (timer.current) clearTimeout(timer.current);
+    stopTimer();
     const target = { ...next, q: search.trim(), apres: null };
     startNavigation(() => {
       setShown(target);
@@ -140,7 +170,7 @@ export function DirectoryFilters({
 
   const onSearch = (value: string) => {
     setTyped(value);
-    if (timer.current) clearTimeout(timer.current);
+    stopTimer();
     timer.current = setTimeout(() => {
       latest.current(latestShown.current, value);
     }, DEBOUNCE_MS);
@@ -150,7 +180,8 @@ export function DirectoryFilters({
   const whole = { query, total, emails, canExport };
 
   return (
-    <div className="flex flex-col gap-4">
+    // With people chosen, the bar has its own buttons, and its place at the end of the page.
+    <div className="group/directory flex flex-col gap-4 lg:has-data-selection:pb-20">
       <section aria-label="Recherche et filtres" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
           <div className="flex min-w-0 grow basis-80 items-center gap-2">
@@ -230,7 +261,10 @@ export function DirectoryFilters({
         </p>
         {total > 0 && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <WholeResult {...whole} className="hidden lg:flex" />
+            <WholeResult
+              {...whole}
+              className="hidden lg:flex lg:group-has-data-selection/directory:hidden"
+            />
             <div
               // The list of a phone does not show the missions.
               className={cn("flex items-center gap-3", shown.tri === "nom" && "max-lg:hidden")}

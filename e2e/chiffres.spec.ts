@@ -44,9 +44,9 @@ test("les effectifs : une carte en vert, « Bénurs » ouvre la bonne liste", as
   expect(value).toBeGreaterThan(0);
   await benurs.click();
   await expect(page).toHaveURL(/\/benevoles\?indicateur=BENURS$/);
-  await expect(page.getByText("Indicateur du tableau de bord : Bénurs")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /personnes?$/ })).toHaveText(
-    people(value),
+  await expect(page.getByRole("button", { name: "Retirer : Bénurs" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^\d+ bénévoles?$/ })).toHaveText(
+    `${String(value)} ${value > 1 ? "bénévoles" : "bénévole"}`,
   );
 });
 

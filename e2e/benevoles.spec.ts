@@ -105,10 +105,10 @@ test("PSE sans ECG depuis le panneau, puis retour depuis une fiche", async ({ pa
     .getByRole("group", { name: "Avec" })
     .getByRole("button", { name: "PSE", exact: true })
     .click();
-  await panel
-    .getByRole("group", { name: "Sans" })
-    .getByRole("button", { name: "ECG", exact: true })
-    .click();
+  // ECG is not among the skills shown first.
+  const without = panel.getByRole("group", { name: "Sans" });
+  await without.getByRole("button", { name: "Toutes les compétences" }).click();
+  await without.getByRole("button", { name: "ECG", exact: true }).click();
   await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
   await panel.getByRole("button", { name: /^Voir/ }).click();
   await expect(panel).toBeHidden();

@@ -148,4 +148,12 @@ describe("DirectoryList", () => {
     expect(screen.queryByRole("region", { name: "Personnes choisies" })).toBeNull();
     expect(table.getByRole("checkbox", { name: "Choisir toute la page" })).toHaveFocus();
   });
+
+  it("an empty page of an old address says so, with nothing to choose", () => {
+    render(
+      <DirectoryList items={[]} query={parseDirectoryQuery({})} today={today} names={NAMES} />,
+    );
+    expect(screen.getByText("Cette page est vide. Reviens à la première page.")).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
 });

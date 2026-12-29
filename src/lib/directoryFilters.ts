@@ -215,7 +215,11 @@ export function activeFilters(
   }
   if (query.mineur) add("mineur", "Mineurs", { mineur: false });
   if (query.formateur) add("formateur", "Formateurs", { formateur: false });
-  if (query.archives) add("archives", "Avec les personnes archivées", { archives: false });
+  if (query.archives) {
+    // Alone, it lists only them; with a status, it adds them.
+    const label = query.statut.length > 0 ? "Avec les personnes archivées" : "Personnes archivées";
+    add("archives", label, { archives: false });
+  }
   return filters;
 }
 
