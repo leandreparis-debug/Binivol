@@ -64,19 +64,20 @@ appellent cette couche ; ils n'importent jamais `@/generated/prisma/client` dire
 
 ## Autres dossiers
 
-| Dossier ou fichier               | Rôle                                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------------- |
-| `services/`                      | la logique métier, un fichier par sujet ; orchestre les repositories dans `withAudit()` |
-| `alerts/`, `reminders/`          | règles d'alerte et moteur des rappels (`docs/alertes.md`)                               |
-| `services/automation.ts`         | la tâche quotidienne (`docs/taches.md`)                                                 |
-| `services/purge.ts`              | la purge RGPD, seule suppression physique (`docs/rgpd.md`)                              |
-| `dashboard/`                     | les indicateurs de « Chiffres » (`docs/tableaux-de-bord.md`)                            |
-| `dossier/`, `signature/`, `pdf/` | dossier en ligne, signature, PDF officiels (`docs/dossier.md`, `docs/signature.md`)     |
-| `import/`                        | import du classeur (`docs/import.md`)                                                   |
-| `mail/`                          | `MailService`, pilotes `log` et `smtp` (`docs/mail.md`)                                 |
-| `geo/`                           | suggestions d'adresse et codes postaux                                                  |
-| `maintenance/`                   | sauvegarde chiffrée et garde-fou de `db:fresh` (`docs/sauvegarde.md`)                   |
-| `deploy/`                        | ancien hébergement de test, ne sert plus (`docs/deploy.md`)                             |
+| Dossier ou fichier               | Rôle                                                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `services/`                      | la logique métier, un fichier par sujet ; orchestre les repositories dans `withAudit()`             |
+| `services/missions.ts`           | missions et présences, ordre des verrous (ADR-076)                                                  |
+| `alerts/`, `reminders/`          | règles d'alerte et moteur des rappels (`docs/alertes.md`)                                           |
+| `services/automation.ts`         | la tâche quotidienne (`docs/taches.md`)                                                             |
+| `services/purge.ts`              | la purge RGPD, seule suppression physique (`docs/rgpd.md`)                                          |
+| `dashboard/`                     | les indicateurs de « Chiffres » (`docs/tableaux-de-bord.md`)                                        |
+| `dossier/`, `signature/`, `pdf/` | dossier en ligne, signature, PDF officiels (`docs/dossier.md`, `docs/signature.md`)                 |
+| `import/`                        | import du classeur (`docs/import.md`)                                                               |
+| `mail/`                          | `MailService`, pilotes `log` et `smtp` (`docs/mail.md`)                                             |
+| `geo/`                           | suggestions d'adresse et codes postaux                                                              |
+| `maintenance/`                   | sauvegarde chiffrée, garde-fou de `db:fresh` (`docs/sauvegarde.md`), `purge:dates` (`docs/rgpd.md`) |
+| `deploy/`                        | ancien hébergement de test, ne sert plus (`docs/deploy.md`)                                         |
 
 ## Règles
 

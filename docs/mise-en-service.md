@@ -192,9 +192,12 @@ pour le lot 2.
 
 ### Avant
 
+Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
+
 1. **Heure calme** (Léandre). Personne ne saisit, aucun import n'est en cours, et la tâche quotidienne
    ne va pas passer. Préviens les responsables.
-2. **Sauvegarde** (Léandre). La base **et** le volume des documents, juste avant, comme pour le lot 2.
+2. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md`, avec le nom
+   `binivol-app:avant-lot4`. Sans la copie de la base, celle des documents et cette image, ne déploie pas.
 3. **Droits donnés d'avance** (Léandre). Dans `psql`, lance `\ddp`, puis cette requête. Le résultat
    attendu est **une liste vide**, puis **0**.
 
@@ -227,8 +230,8 @@ pour le lot 2.
 ### Juste après le démarrage
 
 7. **Migration passée** (Léandre). Le résultat attendu est **1**. Sinon, ne corrige rien à la main dans
-   la base et ne relance pas le déploiement : l'ancienne version peut continuer à servir pendant qu'on
-   cherche.
+   la base. L'ancienne version peut continuer à servir pendant qu'on cherche : suis « Si le script
+   s'arrête en route » dans `docs/deploy.md`.
 
    ```sql
    SELECT count(*) AS migration_passee FROM _prisma_migrations
@@ -258,12 +261,12 @@ pour le lot 2.
 
 À savoir :
 
-- **Retour en arrière** : remettre la version précédente de l'application suffit. Laisse les deux tables
-  en place, avec ce qui a été saisi. L'ancienne version ne montre plus les missions.
+- **Retour en arrière** : remets l'image `binivol-app:avant-lot4` (`docs/deploy.md`, « Revenir en arrière »).
+  Laisse les deux tables en place, avec ce qui a été saisi. L'ancienne version ne montre plus les missions.
 - **Pendant un retour en arrière, aucune purge et aucun export RGPD.** L'ancienne version effacerait les
   présences d'une personne sans anonymiser leur trace dans le journal, et son export oublierait les
   missions. Garde la purge en mode manuel et ne valide rien dans **Purge RGPD**, effacement anticipé
-  compris. Une demande d'une personne attend le retour de la nouvelle version.
+  compris. Ne lance pas non plus `pnpm purge:dates`. Une demande d'une personne attend le retour de la nouvelle version.
 - **Redéployer ensuite** : la migration ne repasse pas, les missions saisies réapparaissent.
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes et ne montrent aucune
   mission.

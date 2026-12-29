@@ -10,7 +10,7 @@ fonctions (TOPAZE, ACTION, LASER, FORMAT, FORMAT GP, DIAMANT) répartissent les 
 sur téléphone.
 
 Fonctions : candidatures et intégration (dossier signé en ligne, assistant Gaia), annuaire et fiche,
-formations, compétences et nominations, points de suivi, parrainage, B3, pauses et départs, alertes et
+formations, compétences et nominations, missions et présences, points de suivi, parrainage, B3, pauses et départs, alertes et
 rappels, « À faire », tableaux de bord, matrice et exports, RGPD.
 
 **Ce dépôt ne contient aucune donnée réelle** : les données de démonstration sont synthétiques et

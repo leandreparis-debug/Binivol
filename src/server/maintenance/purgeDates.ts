@@ -35,6 +35,8 @@ export async function fillPurgeDates(
     const left = await tx.person.findMany({
       where: { status: "LEFT", purgeEligibleAt: null },
       select: { id: true, leftAt: true },
+      // Locked by the updates in id order, as the missions do (`missions.ts`): no deadlock.
+      orderBy: { id: "asc" },
     });
     const result = { missing: 0, alreadyDue: 0, written: 0 };
     for (const { id, leftAt } of left) {

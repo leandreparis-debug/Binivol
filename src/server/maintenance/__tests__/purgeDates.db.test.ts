@@ -59,6 +59,28 @@ describe("fillPurgeDates", () => {
     expect(await db.person.count()).toBe(4);
   });
 
+  it("locks people in id order, as the missions do: the two never block each other", async () => {
+    const left = { status: "LEFT", leftAt: d("2025-06-30") } as const;
+    await makePerson(db, { ...left, id: "z_last" });
+    await makePerson(db, { ...left, id: "a_first" });
+    let filling: Promise<unknown> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM persons WHERE id = 'a_first' FOR SHARE`;
+      filling = fillPurgeDates(db, { today, write: true });
+      await expect
+        .poll(async () => {
+          const [row] = await db.$queryRaw<{ n: bigint }[]>`
+            SELECT count(*) AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          return Number(row?.n);
+        })
+        .toBe(1);
+      // It waits for the first one, holding nobody after her.
+      await tx.$queryRaw`SELECT id FROM persons WHERE id = 'z_last' FOR SHARE NOWAIT`;
+    });
+    await expect(filling).resolves.toMatchObject({ written: 2 });
+  });
+
   it("does nothing the second time", async () => {
     await people();
     await fillPurgeDates(db, { today, write: true });
