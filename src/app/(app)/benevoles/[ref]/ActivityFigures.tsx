@@ -89,14 +89,16 @@ export function ActivityFigures({
           <>
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
               {TYPES.map(({ type, label }) => (
-                <div key={type} className="flex items-center gap-3">
-                  <TypeMark type={type} />
-                  <div>
-                    <dt className="font-semibold">{label}</dt>
-                    <dd className="text-small tabular-nums">
-                      {missionsText(year.byType[type])}, {hoursText(year.minutesByType[type])}
-                    </dd>
-                  </div>
+                <div key={type} className="relative flex min-h-11 flex-col justify-center pl-14">
+                  <dt className="font-semibold">
+                    <span className="absolute inset-y-0 left-0 flex items-center">
+                      <TypeMark type={type} />
+                    </span>
+                    {label}
+                  </dt>
+                  <dd className="text-small tabular-nums">
+                    {missionsText(year.byType[type])}, {hoursText(year.minutesByType[type])}
+                  </dd>
                 </div>
               ))}
             </dl>

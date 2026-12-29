@@ -61,6 +61,9 @@ describe("figures of the year", () => {
     expect(term("Réseaux")).toHaveTextContent("1 mission, 12 heures");
     expect(term("Urgences")).toHaveTextContent("0 mission, 0 heure");
     expect(term("Autres")).toHaveTextContent("0 mission, 0 heure");
+    // Valid HTML: one group per type, right under the list.
+    for (const dt of screen.getAllByRole("term"))
+      expect(dt.parentElement?.parentElement?.tagName).toBe("DL");
     // The heading, 12 months, the total.
     const chart = screen.getByRole("figure");
     expect(within(chart).getAllByRole("row", { hidden: true })).toHaveLength(14);
