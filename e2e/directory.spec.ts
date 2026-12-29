@@ -168,12 +168,15 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await expect(bar).toBeVisible();
     await expect(whole).toBeHidden();
     await expect(page.getByRole("button", { name: "Copier les e-mails" })).toHaveCount(1);
-    await page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
-    });
-    const link = await back.boundingBox();
-    const top = await bar.boundingBox();
-    expect((link?.y ?? 0) + (link?.height ?? Infinity)).toBeLessThanOrEqual(top?.y ?? 0);
+    // The room under the list comes one frame later (globals.css, reduced motion): scroll again then.
+    await expect(async () => {
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      const link = await back.boundingBox();
+      const top = await bar.boundingBox();
+      expect((link?.y ?? 0) + (link?.height ?? Infinity)).toBeLessThanOrEqual(top?.y ?? 0);
+    }).toPass({ timeout: 5_000 });
     await bar.getByRole("button", { name: "Annuler" }).click();
     await expect(whole).toBeVisible();
   });
