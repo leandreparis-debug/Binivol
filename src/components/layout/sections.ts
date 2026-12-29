@@ -54,6 +54,7 @@ export const SECTIONS: readonly Section[] = [
       { href: "/candidats/suivi", label: "Suivi", access: "followUp.manage" },
       { href: "/formations/matrice", label: "Compétences", access: "training.read" },
       { href: "/formations/trouver", label: "Trouver", access: "training.read" },
+      { href: "/benevoles/missions", label: "Missions", access: "mission.manage" },
     ],
   },
   {

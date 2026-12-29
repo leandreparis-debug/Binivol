@@ -66,6 +66,12 @@ describe("same rights for every active account", () => {
     }
   });
 
+  it("mission.manage needs no function and no person", () => {
+    expect(POLICY_ACTIONS).toContain("mission.manage");
+    for (const profiles of PROFILE_SETS)
+      expect(can({ userId: "u0", profiles }, "mission.manage").allowed).toBe(true);
+  });
+
   it("the person page is always the full one", () => {
     for (const profiles of PROFILE_SETS)
       for (const person of [candidate, volunteer, archived])

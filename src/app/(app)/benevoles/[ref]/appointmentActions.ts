@@ -15,7 +15,7 @@ import {
   endAppointment,
 } from "@/server/services/trainings";
 
-/* Appointments (step 10): the profiles of the function's `managedBy`, and TOPAZE. */
+/* Appointments (step 10): `appointment.write`, on the person and the function. */
 
 const refresh = () => {
   revalidatePath("/benevoles/[ref]", "page");

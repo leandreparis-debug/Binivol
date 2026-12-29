@@ -231,7 +231,7 @@ const seenOf = (item: ReferenceOption) => ({
   prerequisiteIds: item.prerequisites.map((p) => p.id),
 });
 
-/** Edits one item of the reference list (TOPAZE, FORMAT). Never deleted: « Active ». */
+/** Edits one item of the reference list. Never deleted: « Active ». */
 export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: ReferenceOption[] }) {
   // The item as it was when the dialog opened, whatever a refresh brings since.
   const [opened, setOpened] = useState<ReferenceOption | null>(null);

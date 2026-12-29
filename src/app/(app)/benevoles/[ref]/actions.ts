@@ -71,7 +71,7 @@ export const changeStatusAction = defineAction({
   },
 });
 
-/** « Retour d'un ancien » (TOPAZE, DIAMANT): LEFT → ACTIVE with a reason. */
+/** « Retour d'un ancien »: LEFT → ACTIVE with a reason. */
 export const returnFormerAction = defineAction({
   action: "person.return",
   input: z.object({

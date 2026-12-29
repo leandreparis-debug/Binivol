@@ -83,6 +83,9 @@ test("captures", async ({ browser }) => {
     ["/a-faire/projets", "a-faire-projets"],
     ["/a-faire/projets/seed_tp_forum", "a-faire-projet"],
     ["/a-faire?tache=seed_todo_shared", "a-faire-panneau"],
+    ["/benevoles/missions", "missions"],
+    ["/benevoles/missions/nouvelle", "mission-nouvelle"],
+    ["/benevoles/missions/seed_ms_to_confirm", "mission-presences"],
     ["/moi", "moi"],
     ["/design", "design"],
   ] as const) {

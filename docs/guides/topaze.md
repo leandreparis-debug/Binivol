@@ -32,7 +32,10 @@ Les pages d'administration sont dans le menu du compte, **Administration**.
 - **Créer un compte responsable** : **Comptes**, « Inviter un responsable ». Coche ses fonctions, ou
   aucune : il pourra tout ouvrir dans les deux cas.
 - **Un responsable s'en va** : **Comptes**, « Désactiver » sur sa ligne, le jour même. Il n'a plus
-  accès à rien. Ses tâches et ses projets passent à d'autres.
+  accès à rien. Les tâches qu'on lui a confiées reviennent à leurs auteurs, ses projets passent à un
+  autre membre. Ses tâches privées restent cachées, personne ne les voit : avant son départ,
+  demande-lui de les confier à quelqu'un ou de les ranger dans un projet. Réactiver le compte ne
+  rend pas les tâches confiées.
 - **Traiter les alertes** : **Aujourd'hui**, onglet **Alertes**, filtre « Haute ». « Toutes »
   montre celles de tout le monde. Clique une
   alerte : la fiche s'ouvre au bon onglet. Une alerte disparaît dès que la donnée est corrigée.

@@ -43,10 +43,16 @@ test.describe("RGPD et administration", () => {
       const ref = /P-\d+/.exec(download.suggestedFilename())?.[0] ?? "?";
       await page.goto("/admin/journaux");
       await page.getByRole("link", { name: "Consultations sensibles" }).click();
+      // One line says it all: who, whose data, and that it was an export.
       await expect(
-        page.getByTestId("access-log").getByText(demoAccount(key).name).first(),
+        page
+          .getByTestId("access-log")
+          .getByRole("row")
+          .filter({ hasText: demoAccount(key).name })
+          .filter({ hasText: `(${ref})` })
+          .filter({ has: page.getByRole("cell", { name: "Export", exact: true }) })
+          .first(),
       ).toBeVisible();
-      await expect(page.getByTestId("access-log")).toContainText(ref);
     });
   }
 

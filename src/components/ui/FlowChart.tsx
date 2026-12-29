@@ -73,8 +73,10 @@ export function FlowChart({
         style={{ gridTemplateColumns: `repeat(${String(data.length)}, minmax(0, 1fr))` }}
       >
         {data.map((d) => (
-          <span key={d.label} className="truncate text-center">
-            {d.label.split(" ")[0]}
+          <span key={d.label} className="text-center">
+            {/* A phone has no room for « sept. » under twelve bars. */}
+            <span className="sm:hidden">{d.label.charAt(0).toUpperCase()}</span>
+            <span className="max-sm:hidden">{d.label.split(" ")[0]}</span>
           </span>
         ))}
       </div>

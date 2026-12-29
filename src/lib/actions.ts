@@ -16,6 +16,7 @@ export const POLICY_ACTIONS = [
   "training.write",
   "trainingSession.manage",
   "trainingWish.manage",
+  "mission.manage",
   "appointment.read",
   "appointment.write",
   "candidacy.manage",

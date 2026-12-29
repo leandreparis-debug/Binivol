@@ -281,11 +281,14 @@ test.describe("À faire (bureau)", () => {
     const indexOf = async (title: string) =>
       (await page.getByTestId("todo-row").allTextContents()).findIndex((t) => t.includes(title));
     const before = await indexOf(second);
-    await page.getByRole("button", { name: `Déplacer : ${second}` }).focus();
+    const menuButton = page.getByRole("button", { name: `Déplacer : ${second}` });
+    await menuButton.focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Descendre" }).focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => indexOf(second)).toBe(before + 1);
+    // The menu gives the focus back to its button: only then does the keyboard go on.
+    await expect(menuButton).toBeFocused();
 
     await page.getByRole("checkbox", { name: `Terminer : ${first}` }).focus();
     await page.keyboard.press("Space");

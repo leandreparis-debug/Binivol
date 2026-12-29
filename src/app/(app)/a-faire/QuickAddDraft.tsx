@@ -11,6 +11,8 @@ function useDraftState() {
   const [manualAssignees, setManualAssignees] = useState<string[]>([]);
   const [manualProject, setManualProject] = useState("");
   const [person, setPerson] = useState<TodoOption | null>(null);
+  // What will be linked, from the first instant: `person` is only shown once she is found.
+  const link = useRef<Promise<TodoOption | null> | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -30,6 +32,7 @@ function useDraftState() {
     setManualProject,
     person,
     setPerson,
+    link,
     optionsOpen,
     setOptionsOpen,
     error,

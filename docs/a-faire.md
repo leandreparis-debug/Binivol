@@ -36,6 +36,22 @@ son auteur (`isPrivateTodo`). Toute autre tâche est ouverte à tous les comptes
 - Rattacher une personne exige `person.directory.read` sur elle, que tout compte actif a. Si la
   fiche n'est plus lisible, « Personne non accessible » la remplace.
 - Retirer un membre retire aussi ses assignations sur les tâches ouvertes du projet.
+- « Ce n'est pas pour moi » : l'auteur ne peut pas quitter sa tâche s'il est le dernier à l'avoir.
+- Le panneau n'envoie que les champs modifiés : un panneau resté ouvert n'efface pas la note d'un
+  collègue et ne sort pas la tâche de son projet.
+
+## Changements au même moment
+
+Un seul ordre de verrous pour toutes les écritures (`lockInOrder`, `todos.ts`) : les comptes qui
+peuvent recevoir une tâche, puis les projets, puis les tâches, chacun par id. Ensuite tout est relu
+avant de décider : membres, assignés, droits. Une tâche devenue privée entre-temps répond « Tâche
+introuvable. » ; une tâche qui vient de changer de projet demande de recommencer. Tests :
+`todosLocks.db.test.ts`.
+
+La purge RGPD d'une personne verrouille d'abord cette personne, puis ses tâches, par id. Une écriture
+qui tient une tâche n'attend une personne que pour lui rattacher cette tâche : la tâche n'est pas
+encore dans la liste de la purge, les deux ne se bloquent donc pas. Les missions ne touchent à aucune
+tâche : la mission, puis les personnes par id, puis les lignes de présence (`missions.ts`).
 
 ## Journal d'audit
 
@@ -61,11 +77,14 @@ Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique ri
 ## Cycle de vie
 
 - **Désactivation d'un compte** (`setActive`) : ses assignations sont retirées ; une tâche qui
-  n'a plus personne revient à son auteur ; les tâches qu'il avait confiées restent visibles de
+  n'a plus personne revient à son auteur, qui est prévenu (à celui qui désactive si l'auteur est
+  inactif) ; une tâche faite ou supprimée revient à son auteur sans notification, jamais à un
+  autre ; les tâches qu'il avait confiées restent visibles de
   leurs assignés ; s'il était le dernier OWNER d'un projet, le membre actif le plus ancien
-  devient OWNER (tracé dans l'audit).
+  devient OWNER (à ancienneté égale, le premier par id ; tracé dans l'audit).
 - **RGPD** : l'export d'une personne inclut `taches_liees` (titre, dates), sans les tâches
-  privées des autres responsables ; il le dit toujours, qu'il y en ait ou non. La purge détache
+  privées des autres responsables ; il le dit toujours, qu'il y en ait ou non,
+  et rappelle que personne ne voit celles d'un compte désactivé. La purge détache
   ses tâches (`person_id` à nul) sans les supprimer.
 - **Restauration** : une tâche ou un projet archivé se restaure pendant 30 jours.
 
@@ -76,7 +95,8 @@ Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique ri
 - Ajout rapide (`src/lib/todos.ts`, `parseQuickAdd`) : « aujourd'hui », « demain »,
   « après-demain », un jour de la semaine (le prochain, jamais aujourd'hui), « 12/11 » (cette
   année, ou la suivante si passée), « 12/11/2026 » ; `@Prénom` (ou `@prénom.nom`) ; `#projet`.
-  Tout est aussi choisissable par menus (« Options »).
+  Tout est aussi choisissable par menus (« Options »). Depuis la fiche d'une personne, l'envoi
+  attend qu'elle soit trouvée ; si elle ne l'est pas, l'écran le dit avant d'ajouter la tâche.
 - **Projets** : « Mes projets » (ceux dont on est membre), puis « Autres projets ».
 - Navigation : rubrique **Aujourd'hui** (onglets Ma liste, Confiées, Projets), avec le nombre de
   tâches en retard ou du jour ; sur **En bref** (`/`) : carte

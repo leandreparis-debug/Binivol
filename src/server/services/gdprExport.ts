@@ -5,6 +5,9 @@ import {
   CANDIDACY_STAGE_LABELS,
   DOCUMENT_KIND_LABELS,
   FOLLOW_UP_KIND_LABELS,
+  MISSION_ATTENDANCE_STATE_LABELS,
+  MISSION_ROLE_LABELS,
+  MISSION_TYPE_LABELS,
   PERSON_STATUS_LABELS,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
@@ -29,9 +32,12 @@ import { createZip, type ZipEntry } from "../zip";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
-/** Keeps what the standard PDF font can draw (Latin-1 and common French punctuation). */
+/**
+ * Keeps what the standard PDF font can draw (Latin-1 and common French punctuation). A control
+ * character (tab, line break…) becomes a space: pdf-lib throws on it, and the export would fail.
+ */
 function printable(text: string): string {
-  return text.replace(/[^\u0000-ÿŒœ€‘’“”…–]/g, "?");
+  return text.replace(/\p{Cc}/gu, " ").replace(/[^\u0000-ÿŒœ€‘’“”…–]/g, "?");
 }
 
 async function summaryPdf(title: string, sections: { heading: string; lines: string[] }[]) {
@@ -103,6 +109,8 @@ export async function gdprExport(
       trainingRecords: { include: { reference: { select: { code: true, label: true } } } },
       trainingWishes: { include: { reference: { select: { code: true } } } },
       appointments: { include: { reference: { select: { code: true, label: true } } } },
+      // Removed lines and cancelled missions included: they are data about her.
+      attendances: { include: { mission: true }, orderBy: { mission: { date: "asc" } } },
       candidacies: { include: { events: true } },
       followUps: true,
       menteeships: {
@@ -208,6 +216,19 @@ export async function gdprExport(
       fin: iso(a.endDate),
       annulee: a.cancelledAt !== null,
     })),
+    missions: person.attendances.map((a) => ({
+      type: MISSION_TYPE_LABELS[a.mission.type],
+      nom: a.mission.name,
+      date: iso(a.mission.date),
+      debut: a.mission.startTime,
+      duree_minutes: a.mission.durationMinutes,
+      lieu: a.mission.place,
+      etat: MISSION_ATTENDANCE_STATE_LABELS[a.state],
+      role: MISSION_ROLE_LABELS[a.role],
+      minutes_de_la_personne: a.minutes,
+      mission_annulee: a.mission.cancelledAt !== null,
+      retiree_le: a.removedAt ? iso(toParisDay(a.removedAt)) : null,
+    })),
     candidatures: person.candidacies.map((c) => ({
       etape: CANDIDACY_STAGE_LABELS[c.stage],
       creee_le: iso(c.createdAt),
@@ -299,6 +320,13 @@ export async function gdprExport(
       lines: person.appointments.map(
         (a) =>
           `${a.reference.code}${a.startDate ? ` depuis le ${formatDate(a.startDate)}` : ""}${a.endDate ? `, fin le ${formatDate(a.endDate)}` : ""}`,
+      ),
+    },
+    {
+      heading: "Missions",
+      lines: person.attendances.map(
+        (a) =>
+          `${MISSION_TYPE_LABELS[a.mission.type]} : ${a.mission.name}, le ${formatDate(a.mission.date)} : ${MISSION_ATTENDANCE_STATE_LABELS[a.state]} (${MISSION_ROLE_LABELS[a.role]})${a.mission.cancelledAt ? ", mission annulée" : ""}${a.removedAt ? `, retirée de la liste le ${formatDate(a.removedAt)}` : ""}`,
       ),
     },
     {

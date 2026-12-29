@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Purge RGPD" };
 export const dynamic = "force-dynamic";
 
 /**
- * Purge RGPD (step 14, TOPAZE, docs/rgpd.md): the people whose retention is
+ * Purge RGPD (step 14, docs/rgpd.md): the people whose retention is
  * over, validated by hand (MANUAL mode, the default), early erasure with a
  * reason, and the stored files whose deletion failed.
  */

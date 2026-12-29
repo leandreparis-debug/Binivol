@@ -38,6 +38,8 @@ erDiagram
   Person ||--o{ DossierSubmission : "dossiers"
   Person ||--o{ Document : "documents"
   Person ||--o{ Notification : "concerne"
+  Person ||--o{ MissionAttendance : "inscrite ou présente"
+  Mission ||--o{ MissionAttendance : "liste"
 
   ReferenceItem ||--o{ ReferenceItemPrerequisite : "exige"
   ReferenceItem ||--o{ ReferenceItemPrerequisite : "prérequis de"
@@ -156,7 +158,8 @@ entités qu'ils décrivent (voir plus bas).
   paginer (ADR-025).
 - **Documents** : la ligne `documents` est créée **après** l'écriture du fichier par
   `StorageService` (clé aléatoire, type vérifié par signature, SHA-256) ; jamais d'URL publique
-  (`docs/storage.md`, ADR-026 et ADR-027). Un document archivé n'est visible que par TOPAZE.
+  (`docs/storage.md`, ADR-026 et ADR-027). Tout compte actif voit
+  aussi les documents archivés (ADR-074).
 
 ## Contraintes posées en SQL
 
@@ -192,6 +195,13 @@ migrations futures.
 | `todo_comments_body_length`                                          | todo_comments                | commentaire 1 à 1 000 caractères, non vide après `btrim`                |
 | `todos_completed_by`                                                 | todos                        | `completed_at` et `completed_by_id` nuls ou remplis ensemble            |
 | `todo_assignees_one_active`, `todo_project_members_one_active`       | (index partiels)             | une seule assignation / adhésion active (`removed_at` nul) par couple   |
+| `missions_name_length`, `missions_place_length`                      | missions                     | nom 1 à 120 caractères, non vide après `btrim` ; lieu ≤ 120             |
+| `missions_start_time_format`                                         | missions                     | heure nulle ou `HH:MM`, de 00:00 à 23:59                                |
+| `missions_duration_range`                                            | missions                     | durée de 1 à 10 080 minutes (7 jours)                                   |
+| `missions_cancelled_complete`                                        | missions                     | date, auteur et motif d'annulation tous nuls ou tous remplis            |
+| `mission_attendances_mission_id_person_id_key` (unique)              | mission_attendances          | une ligne par personne et par mission, même retirée                     |
+| `mission_attendances_minutes`                                        | mission_attendances          | `minutes` nul, ou état PRESENT et 1 à 10 080                            |
+| `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
 
 Les violations connues sont traduites en `DomainError` avec un message français par
 `translateDbError()` (`src/server/errors.ts`).
@@ -261,6 +271,21 @@ d'après `reference_items.perimeters`.
 | `candidacy_events` | Historique des étapes, un par passage, dans la transaction du passage                                                  | `from_stage`, `to_stage`, `at`, `author_id`, `note`                                                                                                                                                         | N     |
 | `mentorships`      | Parrainage                                                                                                             | `mentee_id`, `mentor_id`, dates                                                                                                                                                                             | N     |
 | `follow_ups`       | Points de suivi (3 mois, annuel)                                                                                       | `kind`, `scheduled_at`, `done_at`, `conducted_by_id`, `next_date`                                                                                                                                           | N     |
+
+### Missions et présences
+
+| Table                 | Rôle                                    | Champs clés                                                                                                                                              | Sens. |
+| --------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `missions`            | Mission passée ou à venir               | `type` (`POSTE`, `RESEAU`, `URGENCE`, `AUTRE`), `name`, `date`, `start_time` (`HH:MM`, heure de Paris), `duration_minutes`, `place`, annulation          | N     |
+| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `minutes`, `removed_at`, `removed_by_id` | N     |
+
+- **Toute lecture ignore les lignes retirées (`removed_at` rempli) et les missions annulées
+  (`cancelled_at` rempli)** : elles ne comptent nulle part. Seuls l'export RGPD et la purge les
+  prennent.
+- Le statut d'une mission (à venir, à confirmer, faite, annulée) est **calculé**, jamais stocké.
+- `minutes` n'est rempli que si la durée de la personne diffère de celle de la mission.
+- Retirer une personne remplit `removed_at` ; la remettre réutilise la même ligne.
+- La purge d'une personne supprime ses lignes ; la mission et les autres lignes restent.
 
 ### Dossier, documents, signature
 
@@ -359,11 +384,12 @@ Source : `prisma/seed/referenceData.ts`.
 Les notes « Interprétation à valider » portent le texte complet « Interprétation à valider
 (équipage d'évacuation interdit aux mineurs, permis requis) ».
 
-- **Périmètres** (`perimeters`, visibilité des profils) : ajout de Binivol, inchangé depuis
+- **Périmètres** (`perimeters` : quelles personnes une fonction suit, sans effet sur les droits, ADR-074) : ajout de Binivol, inchangé depuis
   l'étape 2. La case « Formateur » d'une personne (`is_trainer`) ajoute aussi FORMAT_GP.
 - **Qui nomme à quelle fonction** (`managed_by`) : **répartition par défaut, à confirmer**.
   CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER ;
-  ASSIST_FORM par FORMAT GP. TOPAZE peut nommer à toutes les fonctions. Vide pour les
+  ASSIST_FORM par FORMAT GP. Cette répartition est indicative : tout
+  compte actif peut nommer à toutes les fonctions (ADR-074). Vide pour les
   formations (contrainte `reference_items_managed_by_functions_only`).
 - **Échéance au 31/12** : le 31 décembre de l'année d'obtention, même pour une obtention en
   décembre (confirmé par la note de FCCI : « à refaire tous les ans, échéance au 31/12 »).
@@ -497,7 +523,7 @@ avec un avertissement.
 | SAUVEGARDES_A_GARDER  | importée → `BACKUPS_TO_KEEP`             |                                                                         |
 | CLASSIFICATION        | importée → `DATA_CLASSIFICATION`         |                                                                         |
 | MAILS_VOEUX_ACTIFS    | importée → `GREETING_EMAILS_ENABLED`     |                                                                         |
-| EMAILS_ALERTES        | non reprise                              | destinataires définis par profil (`reminder_rules`)                     |
+| EMAILS_ALERTES        | non reprise                              | destinataires définis par fonction (`reminder_rules`)                   |
 | EDITEURS              | non reprise                              | « comptes à créer depuis l'administration » ; adresses jamais recopiées |
 | DOSSIER_SAUVEGARDE_ID | non reprise                              | dossier Google Drive, remplacé par `StorageService`                     |
 | DOSSIER_BENEVOLES_ID  | non reprise (présente deux fois)         | dossier Google Drive, remplacé par `StorageService`                     |

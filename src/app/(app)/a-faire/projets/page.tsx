@@ -43,18 +43,10 @@ function ProjectCards({ projects }: { projects: ProjectView[] }) {
               <span className="line-clamp-2 text-small text-ink-2">{p.description}</span>
             )}
             <span className="mt-auto flex items-center justify-between gap-3">
-              <span className="flex -space-x-2" aria-label={`${String(p.members.length)} membres`}>
+              <span className="flex gap-1" aria-label={`${String(p.members.length)} membres`}>
                 {p.members.slice(0, 5).map((m) => {
                   const [first, last] = split(m.name);
-                  return (
-                    <Avatar
-                      key={m.id}
-                      firstName={first}
-                      lastName={last}
-                      size="sm"
-                      className="ring-2 ring-surface"
-                    />
-                  );
+                  return <Avatar key={m.id} firstName={first} lastName={last} size="sm" />;
                 })}
               </span>
             </span>

@@ -1,0 +1,93 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import RegisterPage from "../[id]/inscrire/page";
+import EditPage from "../[id]/modifier/page";
+import NewPage from "../nouvelle/page";
+
+const { missionDetail, missionCandidates, requirePageAccess } = vi.hoisted(() => ({
+  missionDetail: vi.fn(),
+  missionCandidates: vi.fn(),
+  requirePageAccess: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("404");
+  },
+  redirect: (url: string) => {
+    throw new Error(`redirect ${url}`);
+  },
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+}));
+vi.mock("@/server/auth/page", () => ({ requirePageAccess }));
+vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/server/services/missions", () => ({ missionDetail, missionCandidates }));
+vi.mock("../actions", () => ({}));
+
+const mission = {
+  id: "mission1",
+  type: "POSTE",
+  name: "Forum",
+  date: new Date("2027-01-02T00:00:00.000Z"),
+  startTime: null,
+  durationMinutes: 480,
+  place: null,
+  status: "UPCOMING",
+  registered: 0,
+  present: 0,
+  absent: 0,
+  cancelReason: null,
+  lines: [],
+};
+const anne = {
+  id: "p1",
+  ref: "P-00001",
+  firstName: "Anne",
+  lastName: "Adam",
+  status: "ACTIVE",
+  leftAt: null,
+};
+const at = (id: string) => ({ params: Promise.resolve({ id }) });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  requirePageAccess.mockResolvedValue({ userId: "u1" });
+  missionDetail.mockResolvedValue(mission);
+  missionCandidates.mockResolvedValue([anne]);
+});
+
+describe.each([
+  ["/modifier", EditPage],
+  ["/inscrire", RegisterPage],
+])("%s", (_, Page) => {
+  it("asks for the right", async () => {
+    await Page(at("mission1"));
+    expect(requirePageAccess).toHaveBeenCalledWith("mission.manage");
+  });
+
+  it("gives a 404 for an unknown or malformed id", async () => {
+    await expect(Page(at("../x"))).rejects.toThrow("404");
+    expect(missionDetail).not.toHaveBeenCalled();
+    missionDetail.mockResolvedValue(null);
+    await expect(Page(at("mission1"))).rejects.toThrow("404");
+  });
+
+  it("sends a cancelled mission back to its page", async () => {
+    missionDetail.mockResolvedValue({ ...mission, status: "CANCELLED" });
+    await expect(Page(at("mission1"))).rejects.toThrow("redirect /benevoles/missions/mission1");
+  });
+});
+
+it("/nouvelle asks for the right and offers the people", async () => {
+  render(await NewPage());
+  expect(requirePageAccess).toHaveBeenCalledWith("mission.manage");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nouvelle mission");
+  expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeInTheDocument();
+});
+
+it("/inscrire says when everybody is already there", async () => {
+  missionCandidates.mockResolvedValue([]);
+  render(await RegisterPage(at("mission1")));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ajouter des personnes");
+  expect(screen.getByText("Tout le monde est déjà sur la liste.")).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+});

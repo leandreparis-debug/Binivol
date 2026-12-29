@@ -11,6 +11,7 @@ const PAGES = [
   "/candidats",
   "/formations/saisie",
   "/formations/matrice",
+  "/benevoles/missions",
   "/alertes",
   "/admin/comptes",
   "/admin/reglages",
@@ -101,6 +102,7 @@ test.describe("Mêmes droits pour tous", () => {
 
     const row = page.locator(`[data-testid="account-row"][data-email="${email}"]`);
     await row.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(row.getByRole("status")).toHaveText(
       "Compte désactivé, ses sessions sont fermées.",
     );

@@ -50,20 +50,21 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 | TOPAZE      | `alert.admin.read`       | TOPAZE                                                                                 |
 | référentiel | `reference.manage`       | TOPAZE, FORMAT                                                                         |
 
-- **Pour moi** : ce que suit une des fonctions du compte. C'est le nombre d'**Aujourd'hui**, la vue
+- **Pour moi** : ce que suit une des fonctions du compte, et les alertes d'intégration des candidats
+  dont il est responsable (candidature ouverte), quelle que soit sa fonction. C'est le nombre d'**Aujourd'hui**, la vue
   par défaut de `/alertes` et le contenu du récapitulatif par e-mail.
 - **Toutes** : la même liste pour tout le monde. C'est aussi le compte affiché dans l'annuaire et en
   tête d'une fiche.
 - **Rien ne se perd** : une alerte qu'aucun compte actif ne suit par ses fonctions est « pour moi »
   chez tout le monde. **Comptes** signale les fonctions que personne n'a.
-- Un compte sans fonction a une page « Pour moi » vide (« Rien pour toi en ce moment. »), sauf ce
-  cas.
+- Un compte sans fonction a une page « Pour moi » vide (« Rien pour toi en ce moment. »), sauf dans
+  ces deux cas.
 
 ## Affichage
 
 - `/alertes` (rubrique « Aujourd'hui », onglet « Alertes ») : choix « Pour moi » ou « Toutes »
   (`?pour=moi`, `?pour=tous`), regroupées par priorité, filtres priorité, règle,
-  responsable (« Mes candidats » : responsable de la dernière candidature) ; un clic ouvre la
+  responsable (« Mes candidats » : responsable de la candidature ouverte, sinon de la dernière) ; un clic ouvre la
   fiche au bon onglet. `?personne=P-00012` limite à une personne. Un lien avec une règle ou une
   personne, sans `pour`, ouvre « Toutes ».
 - Le **nombre d'alertes** s'affiche dans l'annuaire (pastille près du nom) et en tête de la
@@ -83,6 +84,10 @@ Réglables dans `/admin/reglages` : active, délai, fonctions destinataires. Un 
 2. sinon à tous les comptes qui ont une fonction destinataire. C'est le cas d'une reprise de pause
    ou d'un point de suivi pour une personne que DIAMANT ne suit plus ;
 3. sinon, si personne n'a ces fonctions, à tous les comptes actifs.
+
+**En plus**, le responsable d'une candidature ouverte reçoit les rappels d'intégration de son
+candidat, quelle que soit sa fonction, et jamais deux fois. Il ne remplace personne. Si son compte est
+désactivé, il ne reçoit rien et les trois règles ci-dessus suffisent.
 
 | Règle               | Par défaut                                                             | Destinataires         |
 | ------------------- | ---------------------------------------------------------------------- | --------------------- |

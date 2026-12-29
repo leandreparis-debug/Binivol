@@ -4,6 +4,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { gdprExport } from "@/server/services/gdprExport";
+import { makeMission, makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 import { pdfText } from "@/test/pdfText";
 
@@ -82,7 +83,7 @@ describe("GDPR export of a person", () => {
   });
 
   const PRIVATE_TASKS_NOTICE =
-    "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne.";
+    "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne. Personne ne voit celles d'un compte désactivé : pour les vérifier, il faut d'abord réactiver ce compte.";
 
   async function exportedTodos(actor: Actor, personId: string) {
     const files = names((await gdprExport(db, null, actor, personId)).zip);
@@ -152,5 +153,140 @@ describe("GDPR export of a person", () => {
       expect(result.titles).toEqual([]);
       expect(result.pdf).toContain(PRIVATE_TASKS_NOTICE);
     }
+  });
+
+  async function exportedMissions(personId: string) {
+    const topaze = actors.topaze;
+    if (!topaze) throw new Error("topaze");
+    const files = names((await gdprExport(db, null, topaze, personId)).zip);
+    const raw = files.get("donnees.json")?.toString("utf8") ?? "";
+    const pdf = await pdfText(files.get("resume.pdf") ?? Buffer.alloc(0));
+    return {
+      raw,
+      pdf,
+      missions: (JSON.parse(raw) as { missions: Record<string, unknown>[] }).missions,
+      section: /Missions\s+(.*?)\s+Candidatures et suivi/s.exec(pdf)?.[1] ?? "",
+    };
+  }
+
+  it("holds her missions, removed lines and cancelled missions included, and nobody else", async () => {
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const other = await makePerson(db, {
+      status: "ACTIVE",
+      nivol: testNivol(),
+      firstName: "Zébulon",
+      lastName: "Autreparticipant",
+    });
+    const on = (d: string) => new Date(`${d}T00:00:00.000Z`);
+    const poste = await makeMission(db, {
+      name: "Poste fictif du parc",
+      date: on("2026-10-24"),
+      startTime: "09:30",
+      place: "Parc fictif",
+    });
+    const reseau = await makeMission(db, {
+      type: "RESEAU",
+      name: "Réseau fictif",
+      date: on("2026-10-25"),
+      cancelledAt: new Date("2026-10-20T10:00:00Z"),
+      cancelledById: "user_fictif",
+      cancelReason: "Météo (fictif)",
+    });
+    const autre = await makeMission(db, {
+      type: "AUTRE",
+      name: "Réunion fictive",
+      date: on("2026-10-26"),
+      durationMinutes: 90,
+    });
+    const line = { personId: person.id };
+    await db.missionAttendance.createMany({
+      data: [
+        {
+          ...line,
+          missionId: autre.id,
+          removedAt: new Date("2026-10-21T22:30:00Z"),
+          removedById: "user_fictif",
+        },
+        { ...line, missionId: poste.id, state: "PRESENT", role: "TRAINEE", minutes: 240 },
+        { ...line, missionId: reseau.id },
+        { personId: other.id, missionId: poste.id, state: "PRESENT" },
+      ],
+    });
+
+    const result = await exportedMissions(person.id);
+    expect(result.missions).toEqual([
+      {
+        type: "Poste",
+        nom: "Poste fictif du parc",
+        date: "2026-10-24",
+        debut: "09:30",
+        duree_minutes: 480,
+        lieu: "Parc fictif",
+        etat: "Présent",
+        role: "Stagiaire",
+        minutes_de_la_personne: 240,
+        mission_annulee: false,
+        retiree_le: null,
+      },
+      {
+        type: "Réseau",
+        nom: "Réseau fictif",
+        date: "2026-10-25",
+        debut: null,
+        duree_minutes: 480,
+        lieu: null,
+        etat: "Inscrit",
+        role: "Bénévole",
+        minutes_de_la_personne: null,
+        mission_annulee: true,
+        retiree_le: null,
+      },
+      {
+        type: "Autre",
+        nom: "Réunion fictive",
+        date: "2026-10-26",
+        debut: null,
+        duree_minutes: 90,
+        lieu: null,
+        etat: "Inscrit",
+        role: "Bénévole",
+        minutes_de_la_personne: null,
+        mission_annulee: false,
+        retiree_le: "2026-10-22",
+      },
+    ]);
+    expect(result.section).toContain("Poste fictif du parc, le 24/10/2026 : Présent");
+    expect(result.section).toContain("mission annulée");
+    expect(result.section).toContain("retirée de la liste le 22/10/2026");
+    for (const text of [result.raw, result.pdf]) {
+      expect(text).not.toContain("Autreparticipant");
+      expect(text).not.toContain("Zébulon");
+      expect(text).not.toContain(other.id);
+      expect(text).not.toContain(other.ref);
+    }
+  });
+
+  it("says « Aucune donnée. » without missions", async () => {
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const result = await exportedMissions(person.id);
+    expect(result.missions).toEqual([]);
+    expect(result.section).toBe("Aucune donnée.");
+  });
+
+  it("exports a person whose texts hold control characters", async () => {
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    // Texts already printed before the missions: the address.
+    await db.personSensitive.create({
+      data: { personId: person.id, street: "1 rue\tFictive\nBât. B", city: "Ville\u0085Test" },
+    });
+    const name = "Poste\tdu parc\nfictif\u0085nord";
+    const mission = await makeMission(db, { name });
+    await db.missionAttendance.create({ data: { missionId: mission.id, personId: person.id } });
+
+    const result = await exportedMissions(person.id);
+    expect(result.section).toContain("Poste du parc fictif nord");
+    expect(result.pdf).toContain("1 rue Fictive Bât. B Ville Test");
+    // The JSON keeps the text as it was typed.
+    expect(result.missions).toMatchObject([{ nom: name }]);
   });
 });

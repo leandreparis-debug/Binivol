@@ -19,6 +19,7 @@ import {
   withdrawFromTodoAction,
 } from "./actions";
 import { ConfirmButton } from "./ConfirmButton";
+import { PeopleList } from "./PeopleList";
 import { ProjectOptions } from "./ProjectOptions";
 import type { TodoOption } from "./types";
 
@@ -55,10 +56,11 @@ export function TodoPanel({ actorId, responsibles, projects }: TodoPanelProps) {
     if (result.ok) {
       setTodo(result.data);
       setLoadError(null);
-    } else {
-      setTodo(null);
-      setLoadError("Cette tâche n'est pas accessible.");
+      return result.data;
     }
+    setTodo(null);
+    setLoadError("Cette tâche n'est pas accessible.");
+    return null;
   }, []);
 
   useEffect(() => {
@@ -93,8 +95,9 @@ export function TodoPanel({ actorId, responsibles, projects }: TodoPanelProps) {
               responsibles={responsibles}
               projects={projects}
               onChanged={async () => {
-                await load(todo.id);
+                const fresh = await load(todo.id);
                 router.refresh();
+                return fresh;
               }}
               onClosed={() => {
                 close();
@@ -120,7 +123,8 @@ function PanelBody({
   actorId: string;
   responsibles: TodoOption[];
   projects: TodoOption[];
-  onChanged: () => Promise<void>;
+  /** Reads the task again (null: no longer accessible). */
+  onChanged: () => Promise<TodoDetail | null>;
   onClosed: () => void;
 }) {
   const ids = useId();
@@ -160,9 +164,9 @@ function PanelBody({
     todo.assignees.map((a) => a.id),
   );
   const willBePrivate = onlyAuthor(projectId, assignees);
-  // Without anybody, the task of an inactive author goes to who saves.
-  const comesToMe =
-    !projectId && assignees.length === 0 && !responsibles.some((r) => r.id === todo.owner.id);
+  // Without any active account, the task of an inactive author goes to who saves.
+  const isActive = (id: string) => responsibles.some((r) => r.id === id);
+  const comesToMe = !projectId && !assignees.some(isActive) && !isActive(todo.owner.id);
   /** Somebody else's task that only its author will see: the panel cannot show it again. */
   const lost = !isMine && willBePrivate && !comesToMe;
   const visibility = (): string => {
@@ -181,7 +185,15 @@ function PanelBody({
   };
   const notice = visibility();
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: () => void) => {
+  const reload = async () => {
+    setSaved("Enregistré.");
+    return onChanged();
+  };
+
+  const run = (
+    fn: () => Promise<{ ok: boolean; error?: string }>,
+    done: () => unknown = reload,
+  ) => {
     startTransition(async () => {
       const result = await fn();
       if (!result.ok) {
@@ -189,14 +201,22 @@ function PanelBody({
         return;
       }
       setError(null);
-      if (done) done();
-      else {
-        setSaved("Enregistré.");
-        await onChanged();
-      }
+      await done();
     });
   };
 
+  /** Shows the task as saved, a colleague's changes included; what was typed meanwhile stays. */
+  const refill = async () => {
+    const fresh = await reload();
+    if (!fresh) return;
+    setTitle((now) => (now === title ? fresh.title : now));
+    setNote((now) => (now === note ? (fresh.note ?? "") : now));
+    setDueDate((now) => (now === dueDate ? (fresh.dueDate ?? "") : now));
+    setProjectId((now) => (now === projectId ? (fresh.project?.id ?? "") : now));
+    setAssignees((now) => (now === assignees ? fresh.assignees.map((a) => a.id) : now));
+  };
+
+  /** Sends only what changed here: an old panel never undoes the change of a colleague. */
   const save = () => {
     const same =
       assignees.length === todo.assignees.length &&
@@ -205,14 +225,14 @@ function PanelBody({
       () =>
         updateTodoAction({
           todoId: todo.id,
-          title,
-          note: note.trim() ? note : null,
-          dueDate: dueDate || null,
-          projectId: projectId || null,
-          ...(same ? {} : { assigneeIds: assignees }),
+          ...(title === todo.title ? {} : { title }),
+          ...(note === (todo.note ?? "") ? {} : { note: note.trim() ? note : null }),
+          ...(dueDate === (todo.dueDate ?? "") ? {} : { dueDate: dueDate || null }),
+          ...(moved ? { projectId: projectId || null } : {}),
+          ...(same ? {} : { assigneeIds: comesToMe ? [] : assignees }),
         }),
       // The panel could not read the task again.
-      lost ? onClosed : undefined,
+      lost ? onClosed : refill,
     );
   };
 
@@ -317,7 +337,7 @@ function PanelBody({
             {choices.length === 0 && (
               <p className="text-small text-muted">Aucun responsable actif dans ce projet.</p>
             )}
-            <div className="flex max-h-56 flex-col overflow-y-auto">
+            <PeopleList>
               {choices.map((r) => (
                 <Checkbox
                   key={r.id}
@@ -331,7 +351,7 @@ function PanelBody({
                   }}
                 />
               ))}
-            </div>
+            </PeopleList>
           </fieldset>
           {/* Always there, so that a screen reader says the text when it comes. */}
           <p

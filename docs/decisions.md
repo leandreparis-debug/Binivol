@@ -1219,7 +1219,8 @@ responsable avec un compte actif voit tout et peut tout modifier (voir la spec,
 2. **Les e-mails d'alertes.** Ils étaient filtrés par les droits : chacun aurait reçu les alertes de
    toute l'unité. Le récapitulatif, l'accueil et « Pour moi » suivent maintenant les fonctions. Une
    alerte que personne ne suit arrive à tout le monde. Un rappel sans destinataire va aux comptes
-   qui ont la fonction réglée, sinon à tout le monde.
+   qui ont la fonction réglée, sinon à tout le monde. Le responsable d'une candidature ouverte reçoit
+   en plus les alertes et les rappels d'intégration de son candidat, quelle que soit sa fonction.
 3. **Les blocs de « Chiffres ».** Chaque bloc compte les personnes que sa fonction suit, et non
    celles que le compte peut voir. Le tableau de bord DLUS est montré à tous.
 4. **Les liens d'accès aux comptes.** Celui qui crée un lien de nouveau mot de passe voit ce lien et
@@ -1233,3 +1234,28 @@ rencontre. Le journal d'audit montre l'existence d'une tâche privée (auteur, �
 liée), jamais son texte. L'export d'une personne laisse de côté les tâches privées des autres et le
 dit. `binivol_share` ne change pas : Binitenue garde ses propres règles et lit encore la fonction
 TOPAZE.
+
+## ADR-076 — Missions et présences
+
+**Contexte.** L'unité veut noter ses missions (poste, réseau, urgence, autre), qui y est inscrit et
+qui était là, depuis un téléphone (spec, § 3 et § 8).
+
+**Décision.**
+
+- **Deux tables**, `missions` et `mission_attendances`, et un seul droit, `mission.manage`, accordé
+  comme les autres à tout compte actif (ADR-074). Aucune fonction n'y change rien.
+- **Le statut est calculé**, jamais stocké : annulée, à confirmer, à venir, faite.
+- **Une seule ligne par personne et par mission**, garantie par la base. Retirer quelqu'un remplit
+  `removed_at` ; le remettre réutilise sa ligne. Une mission annulée garde ses lignes, qui ne comptent
+  nulle part.
+- **Une présence se confirme à partir du jour de la mission.** « Présent » est proposé à l'écran, rien
+  n'est enregistré avant le bouton. Un candidat ne peut pas être ajouté.
+- **Deux responsables en même temps** : chaque ligne envoyée porte les valeurs lues. Si elles ont changé,
+  tout l'enregistrement est refusé. Verrous : la mission, puis les personnes par id, puis les lignes.
+- **RGPD** : l'export contient toutes les missions de la personne, retirées et annulées comprises. La
+  purge verrouille la personne, supprime ses lignes et anonymise leur trace. Ce qui concerne une
+  personne est donc écrit dans l'audit sous sa ligne, jamais sous la mission.
+
+**Conséquences.** Le nom, le lieu et le motif d'annulation sont du texte libre que la purge ne relit
+pas : l'écran demande de n'y mettre aucun nom. Pas encore de statistiques, d'import de l'historique ni
+d'export CSV. `binivol_share` ne lit pas ces tables.

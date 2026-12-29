@@ -69,10 +69,13 @@ mot de passe ferme toutes les sessions du compte, puis renvoie vers `/connexion`
   personne reçoit donc une notification dans la cloche (« … a créé un nouveau lien d'accès pour ton
   compte »), sans le lien, et la création est dans le journal d'audit avec son auteur.
 - **Fonctions** : à cocher sur la ligne du compte. Aucune n'est obligatoire. Un message en haut de la
-  page signale celles que personne n'a.
+  page signale celles que personne n'a. Donner ou retirer **TOPAZE** demande une confirmation, parce
+  que cette fonction ouvre Binitenue. Rien n'empêche de retirer le dernier TOPAZE : le message en
+  haut de la page le dit alors.
 - **Désactiver** : le compte est déconnecté partout et perd l'accès aussitôt. Personne ne désactive
   son propre compte, et **le dernier compte actif** ne peut pas être désactivé. Un compte ne se
-  supprime jamais.
+  supprime jamais. Une confirmation rappelle que les tâches confiées reviennent à leurs auteurs, et
+  que réactiver le compte ne les lui rend pas.
 
 Binitenue utilise les mêmes comptes mais garde ses propres règles : la fonction **TOPAZE** y ouvre
 encore l'accès. Un compte sans fonction lui arrive avec une liste vide (`docs/binivol-share.md`).

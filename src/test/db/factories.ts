@@ -38,6 +38,20 @@ export function makeReference(
   });
 }
 
+/** A « poste » of 8 hours, not cancelled, without anybody on the list. */
+export function makeMission(db: DbOrTx, data: Partial<Prisma.MissionUncheckedCreateInput> = {}) {
+  counter += 1;
+  return db.mission.create({
+    data: {
+      type: "POSTE",
+      name: `Mission test ${counter}`,
+      date: new Date("2026-11-04T00:00:00.000Z"),
+      durationMinutes: 480,
+      ...data,
+    },
+  });
+}
+
 export function makeUser(db: Db, data: Partial<Prisma.UserUncheckedCreateInput> = {}) {
   counter += 1;
   return db.user.create({
