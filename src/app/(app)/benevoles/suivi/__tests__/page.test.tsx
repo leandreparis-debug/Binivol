@@ -143,6 +143,8 @@ describe("/benevoles/suivi", () => {
     expect(chip).toHaveAttribute("href", "/benevoles/suivi?voir=retard");
     // The other cards keep it.
     expect(card(/^Ce mois/)).toHaveAttribute("href", "/benevoles/suivi?voir=mois&responsable=moi");
+    // Except « À relancer », where nobody is assigned.
+    expect(card(/^À relancer/)).toHaveAttribute("href", "/benevoles/suivi?voir=relancer");
   });
 
   it("everybody by default; « Seulement avec moi » is offered", async () => {
@@ -158,14 +160,18 @@ describe("/benevoles/suivi", () => {
     expect(chip).toHaveAttribute("href", "/benevoles/suivi?responsable=moi");
   });
 
-  it("« Seulement avec moi » stays near the cards when only « À relancer » is shown", async () => {
+  it("« À relancer » has nobody assigned: « avec moi » is ignored there, and not offered", async () => {
     await show({ voir: "relancer", responsable: "moi" });
-    const chip = within(screen.getByRole("navigation", { name: "Filtrer le suivi" })).getByRole(
-      "link",
-      { name: "Seulement avec moi" },
+    expect(followUpBoard).toHaveBeenCalledWith(
+      {},
+      { userId: "u1" },
+      { owner: "all" },
+      expect.any(Date),
     );
-    expect(chip).toHaveAttribute("aria-current", "page");
-    expect(chip).toHaveAttribute("href", "/benevoles/suivi?voir=relancer");
+    expect(region("À relancer")).toHaveTextContent("Noé Garnier");
+    expect(screen.queryByRole("link", { name: "Seulement avec moi" })).toBeNull();
+    expect(card(/^En retard/)).toHaveAttribute("href", "/benevoles/suivi?voir=retard");
+    expect(card(/^À relancer/)).toHaveAttribute("href", "/benevoles/suivi");
   });
 
   it.each<[Record<string, string>, string]>([
@@ -195,7 +201,7 @@ describe("/benevoles/suivi", () => {
     expect(card(/^À relancer/)).toHaveTextContent("25");
     expect(card(/^Voir tout \(25\)/)).toHaveAttribute(
       "href",
-      "/benevoles/suivi?voir=relancer&responsable=moi&tous=1",
+      "/benevoles/suivi?voir=relancer&tous=1",
     );
     cleanup();
     await show({ voir: "relancer", tous: "1" });

@@ -12,7 +12,7 @@ export type View = (typeof VIEWS)[number];
 export function followUpHref(view: View | null, mine: boolean, all = false): string {
   const query = new URLSearchParams({
     ...(view && { voir: view }),
-    ...(mine && { responsable: "moi" }),
+    ...(mine && view !== "relancer" && { responsable: "moi" }),
     ...(all && { tous: "1" }),
   });
   return query.size > 0 ? `${PATH}?${query.toString()}` : PATH;
@@ -44,7 +44,7 @@ const CARDS = [
 
 /**
  * The filters of « Suivi »: three figures (the chosen one shows all again), and
- * « Seulement avec moi », always in view as the cards keep it.
+ * « Seulement avec moi », except on « À relancer » where nobody is assigned.
  */
 export function FollowUpCards({
   counts,
@@ -88,14 +88,16 @@ export function FollowUpCards({
           );
         })}
       </div>
-      <Link
-        href={followUpHref(view, !mine, all)}
-        scroll={false}
-        aria-current={mine ? "page" : undefined}
-        className={filterClasses(mine)}
-      >
-        <SteadyLabel>Seulement avec moi</SteadyLabel>
-      </Link>
+      {view !== "relancer" && (
+        <Link
+          href={followUpHref(view, !mine, all)}
+          scroll={false}
+          aria-current={mine ? "page" : undefined}
+          className={filterClasses(mine)}
+        >
+          <SteadyLabel>Seulement avec moi</SteadyLabel>
+        </Link>
+      )}
     </nav>
   );
 }

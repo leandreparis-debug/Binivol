@@ -49,8 +49,9 @@ const POINTS = {
 export default async function FollowUpPage({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("followUp.manage");
   const raw = await searchParams;
-  const mine = first(raw.responsable) === "moi";
   const view = VIEWS.find((v) => v === first(raw.voir)) ?? null;
+  // Nobody is assigned to the people of « À relancer »: an old link opens with everybody.
+  const mine = view !== "relancer" && first(raw.responsable) === "moi";
   const all = first(raw.tous) === "1";
   const today = toParisDay();
   const db = getDb();
