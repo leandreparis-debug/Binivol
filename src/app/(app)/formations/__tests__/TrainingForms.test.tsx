@@ -51,7 +51,7 @@ describe("results in bulk", () => {
     expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-12");
     await userEvent.click(button());
     expect(actions.setResultsAction).toHaveBeenCalledWith({
-      lines: [{ id: "r1", seenResult: "REGISTERED" }],
+      lines: [{ id: "r1", seenResult: "REGISTERED", seenDate: "2026-12-12" }],
       result: "PASSED",
       date: "2026-12-12",
     });
@@ -137,9 +137,42 @@ describe("results in bulk, on a page that is not up to date", () => {
     expect(screen.getByLabelText(/^Résultat/)).toHaveValue("ABSENT");
     await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
     expect(actions.setResultsAction).toHaveBeenLastCalledWith({
-      lines: [{ id: "r1", seenResult: "REGISTERED" }],
+      lines: [{ id: "r1", seenResult: "REGISTERED", seenDate: "2026-12-12" }],
       result: "ABSENT",
       date: "",
+    });
+  });
+
+  it("a date moved by somebody else: same way out, with the new day", async () => {
+    actions.setResultsAction.mockResolvedValueOnce({
+      ok: false,
+      error: "La date de Anne E. a changé. Recharge la page.",
+    });
+    function View() {
+      const [day, setDay] = useState("2026-12-12");
+      refresh.mockImplementation(() => {
+        setDay("2026-12-19");
+      });
+      return <ResultsForm lines={[anne]} start={day} day={day} today="2026-12-29" />;
+    }
+    render(<View />);
+    await userEvent.click(screen.getByRole("checkbox", { name: /Anne/ }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "PASSED");
+    await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("La date de Anne E. a changé.");
+    expect(screen.getByRole("checkbox", { name: /Anne/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Changé entre-temps, donc plus coché : Anne Exemple.",
+    );
+    expect(screen.getByLabelText(/^Résultat/)).toHaveValue("PASSED");
+    expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-19");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Anne/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
+    expect(actions.setResultsAction).toHaveBeenLastCalledWith({
+      lines: [{ id: "r1", seenResult: "REGISTERED", seenDate: "2026-12-19" }],
+      result: "PASSED",
+      date: "2026-12-19",
     });
   });
 

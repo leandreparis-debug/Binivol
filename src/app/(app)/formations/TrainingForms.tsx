@@ -503,12 +503,14 @@ export function ResultsForm({
   day: string;
   today: string;
 }) {
-  /** The people ticked, each with the result shown at that moment. */
+  /** The people ticked, each with the result and the day shown at that moment. */
   const [selected, setSelected] = useState<
-    ReadonlyMap<string, { name: string; seenResult: TrainingResult }>
+    ReadonlyMap<string, { name: string; seenResult: TrainingResult; seenDate: string }>
   >(new Map());
   const [result, setResult] = useState("");
-  const [date, setDate] = useState(obtentionDay(day, today));
+  /** Null: the day proposed, which follows the page. */
+  const [typedDate, setDate] = useState<string | null>(null);
+  const date = typedDate ?? obtentionDay(day, today);
   const [note, setNote] = useState<FormFeedback | null>(null);
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<{
     updated: number;
@@ -524,7 +526,8 @@ export function ResultsForm({
   });
   // A line which changed since it was ticked is no longer the one chosen: said, never silent.
   const changed = [...selected].filter(
-    ([id, seen]) => lines.find((l) => l.id === id)?.result !== seen.seenResult,
+    ([id, seen]) =>
+      seen.seenDate !== start || lines.find((l) => l.id === id)?.result !== seen.seenResult,
   );
   if (changed.length > 0) {
     const gone = new Set(changed.map(([id]) => id));
@@ -555,7 +558,11 @@ export function ResultsForm({
         return (
           refused ??
           (await setResultsAction({
-            lines: [...selected].map(([id, { seenResult }]) => ({ id, seenResult })),
+            lines: [...selected].map(([id, { seenResult, seenDate }]) => ({
+              id,
+              seenResult,
+              seenDate,
+            })),
             result,
             date: result === "PASSED" ? date : "",
           }))
@@ -607,7 +614,8 @@ export function ResultsForm({
                 onKeyDown={ignoreEnter}
                 onChange={(e) => {
                   const next = new Map(selected);
-                  if (e.target.checked) next.set(l.id, { name: l.name, seenResult: l.result });
+                  if (e.target.checked)
+                    next.set(l.id, { name: l.name, seenResult: l.result, seenDate: start });
                   else next.delete(l.id);
                   setSelected(next);
                   change("lines");
