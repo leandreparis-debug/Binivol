@@ -3,7 +3,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { listDirectory, parseDirectoryQuery } from "@/server/services/directory";
-import { skillOptions } from "@/server/services/directorySkills";
+import { skillNames, skillOptions } from "@/server/services/directorySkills";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -44,6 +44,8 @@ it("leaves out an inactive skill", async () => {
     const codes = (await skillOptions(db, actor, day)).map((o) => o.code);
     expect(codes).not.toContain("PSC");
     expect(codes).toContain("PSE");
+    // Somebody may still hold it: it keeps its name.
+    expect(await skillNames(db)).toMatchObject({ PSC: "PSC", CHEF_PAPS: "Chef de PAPS" });
   } finally {
     await db.referenceItem.update({ where: { code: "PSC" }, data: { active: true } });
   }

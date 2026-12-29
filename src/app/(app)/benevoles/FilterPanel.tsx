@@ -13,17 +13,17 @@ import type { SkillOption } from "@/server/services/directorySkills";
 
 type Side = "avec" | "sans";
 
+/** Skills shown at first on each side, with the chosen ones. */
+const FIRST_SKILLS = 8;
 /** The address keeps 10 skills per side. */
 const MAX_SKILLS = 10;
 
 const SITUATIONS: [PersonStatus, string][] = [
   ["ACTIVE", "Actif"],
   ["PAUSED", "En pause"],
-];
-const OTHER_SITUATIONS: [PersonStatus, string][] = [
-  ["SUSPENDED", "Suspendus"],
-  ["INACTIVE", "Inactifs"],
-  ["LEFT", "Partis"],
+  ["SUSPENDED", "Suspendu"],
+  ["INACTIVE", "Inactif"],
+  ["LEFT", "Parti"],
 ];
 const MODES: Record<Side, [string, string]> = {
   avec: ["Toutes", "L'une ou l'autre"],
@@ -77,16 +77,24 @@ function SkillGroup({
   side,
   query,
   skills,
+  names,
   onChange,
 }: {
   side: Side;
   query: DirectoryQuery;
   skills: readonly SkillOption[];
+  names: Readonly<Record<string, string>>;
   onChange: (query: DirectoryQuery) => void;
 }) {
   const other = side === "avec" ? "sans" : "avec";
   const { codes, any } = query[side];
+  const [all, setAll] = useState(false);
+  // Chosen since the panel opened: they stay in place once taken off, and keep the focus.
+  const [kept, setKept] = useState<readonly string[]>(codes);
+  const isFirst = (skill: SkillOption, i: number) => i < FIRST_SKILLS || kept.includes(skill.code);
+  const shown = all ? skills : skills.filter(isFirst);
   const toggle = (code: string) => {
+    setKept([...kept, code]);
     onChange({
       ...query,
       [side]: { codes: toggled(codes, code), any },
@@ -96,7 +104,7 @@ function SkillGroup({
   return (
     <Group label={side === "avec" ? "Avec" : "Sans"}>
       <div className="flex flex-wrap gap-2">
-        {skills.map(({ code, label }) => (
+        {shown.map(({ code, label }) => (
           <Choice
             key={code}
             title={label}
@@ -106,9 +114,28 @@ function SkillGroup({
               toggle(code);
             }}
           >
-            {code}
+            {names[code] ?? code}
           </Choice>
         ))}
+        {skills.length > FIRST_SKILLS && (
+          <button
+            type="button"
+            aria-expanded={all}
+            onClick={() => {
+              setAll(!all);
+            }}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-2 text-small font-semibold text-ink underline underline-offset-4 focus-ring"
+          >
+            Toutes les compétences
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-4 transition-transform motion-reduce:transition-none",
+                all && "rotate-180",
+              )}
+            />
+          </button>
+        )}
       </div>
       {codes.length > 1 && (
         <div className="flex flex-wrap gap-1 rounded-[26px] bg-band p-1">
@@ -140,6 +167,7 @@ export interface FilterPanelProps {
   total: number;
   /** The most held first. */
   skills: readonly SkillOption[];
+  names: Readonly<Record<string, string>>;
   canSeeArchived: boolean;
   onChange: (query: DirectoryQuery) => void;
   triggerRef?: React.Ref<HTMLButtonElement>;
@@ -167,17 +195,15 @@ export function FilterPanel({ triggerRef, ...props }: FilterPanelProps) {
   );
 }
 
-/** Mounted with the dialog: what is folded starts afresh each time. */
+/** Mounted with the dialog: the skills are folded again each time. */
 function PanelBody({
   query,
   total,
   skills,
+  names,
   canSeeArchived,
   onChange,
 }: Omit<FilterPanelProps, "triggerRef">) {
-  const [othersOpen] = useState(
-    query.archives || OTHER_SITUATIONS.some(([status]) => query.statut.includes(status)),
-  );
   const situation = ([status, label]: [PersonStatus, string]) => (
     <Choice
       key={status}
@@ -203,29 +229,19 @@ function PanelBody({
   return (
     <div className={cn("flex flex-col gap-5", aboveDialogBar)}>
       <Group label="Situation">
-        <div className="flex flex-wrap gap-2">{SITUATIONS.map(situation)}</div>
+        <div className="flex flex-wrap gap-2">
+          {SITUATIONS.map(situation)}
+          {canSeeArchived && flag("archives", "Archivé")}
+        </div>
       </Group>
-      <SkillGroup side="avec" query={query} skills={skills} onChange={onChange} />
-      <SkillGroup side="sans" query={query} skills={skills} onChange={onChange} />
+      <SkillGroup side="avec" query={query} skills={skills} names={names} onChange={onChange} />
+      <SkillGroup side="sans" query={query} skills={skills} names={names} onChange={onChange} />
       <Group label="Seulement les">
         <div className="flex flex-wrap gap-2">
           {flag("formateur", "Formateurs")}
           {flag("mineur", "Mineurs")}
         </div>
       </Group>
-      <details open={othersOpen} className="group/others">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control text-body font-semibold text-ink focus-ring">
-          Autres filtres
-          <ChevronDown
-            aria-hidden="true"
-            className="size-4 transition-transform group-open/others:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-        <div className="mt-1 flex flex-wrap gap-2">
-          {OTHER_SITUATIONS.map(situation)}
-          {canSeeArchived && flag("archives", "Archivés")}
-        </div>
-      </details>
       <p role="status" className="sr-only">
         {total > 0 ? peopleCount(total) : see}
       </p>

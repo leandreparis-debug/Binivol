@@ -17,7 +17,7 @@ import {
   listDirectory,
   parseDirectoryQuery,
 } from "@/server/services/directory";
-import { skillOptions } from "@/server/services/directorySkills";
+import { skillNames, skillOptions } from "@/server/services/directorySkills";
 import { DirectoryFilters } from "./DirectoryFilters";
 import { DirectoryList, type DirectoryItem } from "./DirectoryList";
 
@@ -68,10 +68,11 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const query = parseDirectoryQuery(await searchParams);
   const db = getDb();
   const today = toParisDay();
-  const [page, emails, skills, indicators] = await Promise.all([
+  const [page, emails, skills, names, indicators] = await Promise.all([
     listDirectory(db, actor, query, { day: today }),
     directoryEmails(db, actor, query, today),
     skillOptions(db, actor, today),
+    skillNames(db),
     loadIndicators(db),
   ]);
   const items = page.rows.map((row): DirectoryItem => ({
@@ -98,6 +99,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         total={page.total}
         shortcuts={page.shortcuts}
         skills={skills}
+        names={names}
         indicators={indicators}
         canSeeArchived={directoryShowsArchived(actor)}
         emails={emails}
@@ -111,6 +113,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
             items={items}
             query={query}
             today={today}
+            names={names}
           />
         )}
         {(query.apres ?? page.nextCursor) && (

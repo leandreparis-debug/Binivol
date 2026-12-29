@@ -5,23 +5,38 @@ import { describe, expect, it } from "vitest";
 import { directoryHref, parseDirectoryQuery, type DirectoryQuery } from "@/lib/directoryFilters";
 import { FilterPanel } from "../FilterPanel";
 
-const SKILLS = ["PSE", "PSC", "OPR", "ECG", "CI", "TCAU", "FCPSE", "TCEO", "RARE", "UNIQUE"].map(
+const SKILLS = ["PSE", "PSC", "OPR", "ECG", "CI", "TCAU", "FCPSE", "TCEO", "I_GQS", "UNIQUE"].map(
   (code) => ({ code, label: `Formation ${code}` }),
 );
 
-function Harness({ start, total }: { start: DirectoryQuery; total: number }) {
+function Harness({
+  start,
+  total,
+  skills = SKILLS,
+}: {
+  start: DirectoryQuery;
+  total: number;
+  skills?: typeof SKILLS;
+}) {
   const [query, setQuery] = useState(start);
   return (
     <>
       <output data-testid="address">{directoryHref(query)}</output>
-      <FilterPanel query={query} total={total} skills={SKILLS} canSeeArchived onChange={setQuery} />
+      <FilterPanel
+        query={query}
+        total={total}
+        skills={skills}
+        names={{ I_GQS: "Initiateur GQS" }}
+        canSeeArchived
+        onChange={setQuery}
+      />
     </>
   );
 }
 
-async function open(params: Record<string, string> = {}, total = 12) {
+async function open(params: Record<string, string> = {}, total = 12, skills = SKILLS) {
   const user = userEvent.setup();
-  render(<Harness start={parseDirectoryQuery(params)} total={total} />);
+  render(<Harness start={parseDirectoryQuery(params)} total={total} skills={skills} />);
   await user.click(screen.getByRole("button", { name: /^Filtres/ }));
   const panel = screen.getByRole("dialog", { name: "Filtres" });
   const group = (name: string) => within(within(panel).getByRole("group", { name }));
@@ -67,14 +82,34 @@ describe("FilterPanel", () => {
     expect(panel.getByRole("button", { name: "Effacer" })).toHaveFocus();
   });
 
-  it("offers every skill on both sides, in the order given", async () => {
-    const { group } = await open({ avec: "UNIQUE" });
-    for (const side of ["Avec", "Sans"])
-      expect(
-        group(side)
-          .getAllByRole("button")
-          .map((b) => b.textContent),
-      ).toEqual(SKILLS.map((s) => s.code));
+  it("shows the 8 most held skills and the chosen ones, then all of them", async () => {
+    const { user, group, chip } = await open({ avec: "UNIQUE" });
+    const shown = (side: string) =>
+      group(side)
+        .getAllByRole("button")
+        .map((b) => b.textContent);
+    const first = SKILLS.slice(0, 8).map((s) => s.code);
+    expect(shown("Avec")).toEqual([...first, "UNIQUE", "Toutes les compétences"]);
+    expect(shown("Sans")).toEqual([...first, "Toutes les compétences"]);
+    // Taken off, it stays in place: the focus is not lost.
+    await user.click(chip("Avec", "UNIQUE"));
+    expect(chip("Avec", "UNIQUE")).toHaveFocus();
+    const all = chip("Avec", "Toutes les compétences");
+    expect(all).toHaveAttribute("aria-expanded", "false");
+    await user.click(all);
+    expect(all).toHaveAttribute("aria-expanded", "true");
+    expect(all).toHaveFocus();
+    expect(shown("Avec")).toEqual([...first, "Initiateur GQS", "UNIQUE", "Toutes les compétences"]);
+    // A skill chosen in the whole list stays once it is folded again.
+    await user.click(chip("Avec", "Initiateur GQS"));
+    await user.click(all);
+    expect(chip("Avec", "Initiateur GQS")).toHaveAttribute("aria-pressed", "true");
+    expect(shown("Sans")).toEqual([...first, "Toutes les compétences"]);
+  });
+
+  it("shows no « Toutes les compétences » when nothing is left out", async () => {
+    const { panel } = await open({}, 12, SKILLS.slice(0, 8));
+    expect(panel.queryByRole("button", { name: "Toutes les compétences" })).toBeNull();
   });
 
   it("filters by situation, trainers and minors", async () => {
@@ -85,13 +120,16 @@ describe("FilterPanel", () => {
     expect(address()).toBe("/benevoles?statut=PAUSED&mineur=1&formateur=1");
   });
 
-  it("folds the other situations, open when one is in use", async () => {
-    const first = await open();
-    expect(first.panel.getByText("Suspendus")).not.toBeVisible();
-    await first.user.click(first.panel.getByText("Autres filtres"));
-    await first.user.click(first.panel.getByRole("button", { name: "Suspendus" }));
-    await first.user.click(first.panel.getByRole("button", { name: "Archivés" }));
-    expect(first.address()).toBe("/benevoles?statut=SUSPENDED&archives=1");
+  it("« Situation » also offers suspended, inactive, left and archived people", async () => {
+    const { user, group, chip, address } = await open();
+    expect(
+      group("Situation")
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Actif", "En pause", "Suspendu", "Inactif", "Parti", "Archivé"]);
+    await user.click(chip("Situation", "Suspendu"));
+    await user.click(chip("Situation", "Archivé"));
+    expect(address()).toBe("/benevoles?statut=SUSPENDED&archives=1");
   });
 
   it("« Effacer » keeps the search, the shortcut and the sort", async () => {
@@ -106,7 +144,6 @@ describe("FilterPanel", () => {
       perimetre: "LASER",
       echeance: "proche",
     });
-    expect(panel.getByRole("button", { name: "Partis" })).toBeVisible();
     await user.click(panel.getByRole("button", { name: "Effacer" }));
     expect(address()).toBe("/benevoles?q=anne&raccourci=recycler&tri=mission");
   });

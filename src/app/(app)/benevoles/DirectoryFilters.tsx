@@ -40,6 +40,8 @@ export interface DirectoryFiltersProps {
   /** Totals with the same search and filters, without a shortcut and with each. */
   shortcuts: Record<"tous" | Shortcut, number>;
   skills: readonly SkillOption[];
+  /** How each skill reads, by code. */
+  names: Readonly<Record<string, string>>;
   /** For the label of `?indicateur=`. */
   indicators: readonly DashboardIndicator[];
   canSeeArchived: boolean;
@@ -90,6 +92,7 @@ export function DirectoryFilters({
   total,
   shortcuts,
   skills,
+  names,
   indicators,
   canSeeArchived,
   emails,
@@ -143,7 +146,7 @@ export function DirectoryFilters({
     }, DEBOUNCE_MS);
   };
 
-  const filters = activeFilters(shown, indicators);
+  const filters = activeFilters(shown, indicators, names);
   const whole = { query, total, emails, canExport };
 
   return (
@@ -171,6 +174,7 @@ export function DirectoryFilters({
               query={shown}
               total={total}
               skills={skills}
+              names={names}
               canSeeArchived={canSeeArchived}
               onChange={go}
               triggerRef={filterButton}

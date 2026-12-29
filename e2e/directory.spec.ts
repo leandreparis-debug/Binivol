@@ -88,6 +88,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
       panel.getByRole("button", { name: `Voir ${String(all - withPse)} bénévoles` }),
     ).toBeVisible();
     await skill("Avec", "PSE").click();
+    await skill("Sans", "Toutes les compétences").click();
     await skill("Sans", "ECG").click();
     await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
     await expectNoSeriousViolation(page);

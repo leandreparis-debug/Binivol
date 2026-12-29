@@ -54,9 +54,14 @@ const PROBLEM_LABELS: Record<Exclude<SettleItem["kind"], "EXPIRED" | "EXPIRING">
   NO_BIRTH_DATE: "Date de naissance manquante",
 };
 
-function settleLabel({ kind, code }: SettleItem): string {
-  if (kind === "EXPIRED") return `Formation ${code ?? ""} expirée`;
-  if (kind === "EXPIRING") return `${code ?? ""} à recycler`;
+type Names = Readonly<Record<string, string>>;
+
+function settleLabel({ kind, code }: SettleItem, names: Names): string {
+  const name = names[code ?? ""] ?? code ?? "";
+  // A label may already begin with « Formation ».
+  if (kind === "EXPIRED")
+    return name === code ? `Formation ${name} expirée` : `${name} : date dépassée`;
+  if (kind === "EXPIRING") return `${name} à recycler`;
   return PROBLEM_LABELS[kind];
 }
 
@@ -74,8 +79,10 @@ function firstToSettle(items: readonly SettleItem[], shortcut: DirectoryQuery["r
 function ToSettle({
   items,
   shortcut,
+  names,
 }: {
   items: readonly SettleItem[];
+  names: Names;
   shortcut: DirectoryQuery["raccourci"];
 }) {
   const first = firstToSettle(items, shortcut);
@@ -87,7 +94,7 @@ function ToSettle({
         tone={first.kind === "EXPIRED" ? "danger" : "warn"}
         className="h-auto min-h-7 py-0.5 font-medium whitespace-normal"
       >
-        {settleLabel(first)}
+        {settleLabel(first, names)}
       </Chip>
       {first.plannedOn && <span>date prise le {formatDate(first.plannedOn)}</span>}
       {others > 0 && <span>{`et ${String(others)} autre${others > 1 ? "s" : ""}`}</span>}
@@ -172,12 +179,16 @@ export function DirectoryList({
   items,
   query,
   today,
+  names,
 }: {
   items: DirectoryItem[];
   query: DirectoryQuery;
   today: Date;
+  /** How each skill reads, by code. */
+  names: Names;
 }) {
   const [selected, setSelected] = useState<readonly string[]>([]);
+  const named = (codes: readonly string[]) => codes.map((code) => names[code] ?? code);
   const tickAll = useRef<HTMLInputElement>(null);
   const chosen = items.filter((i) => selected.includes(i.ref));
   const allChosen = chosen.length === items.length;
@@ -229,7 +240,7 @@ export function DirectoryList({
                   </td>
                   <td className="px-2 py-2">
                     <QualificationPills
-                      codes={item.skills.slice(0, MAX_SKILLS)}
+                      codes={named(item.skills.slice(0, MAX_SKILLS))}
                       extra={Math.max(0, item.skills.length - MAX_SKILLS)}
                     />
                   </td>
@@ -242,7 +253,7 @@ export function DirectoryList({
                     {item.lastMission && <p>Dernière le {shortDay(item.lastMission, today)}</p>}
                   </td>
                   <td className="px-2 py-2">
-                    <ToSettle items={item.toSettle} shortcut={query.raccourci} />
+                    <ToSettle items={item.toSettle} shortcut={query.raccourci} names={names} />
                   </td>
                   <td className="w-70 min-w-70 px-2 py-2">
                     <ContactButtons name={item.name} phone={item.phone} email={item.email} />
@@ -267,11 +278,11 @@ export function DirectoryList({
               {/* The whole row opens the person; the buttons stay above. */}
               <Name item={item} className="min-h-6 after:absolute after:inset-0" />
               <p className="text-small wrap-anywhere text-ink">
-                {item.skills.length > 0 ? item.skills.join(", ") : "Aucune compétence"}
+                {item.skills.length > 0 ? named(item.skills).join(", ") : "Aucune compétence"}
               </p>
               <Status item={item} always={false} />
               <div className="mt-1 empty:hidden">
-                <ToSettle items={item.toSettle} shortcut={query.raccourci} />
+                <ToSettle items={item.toSettle} shortcut={query.raccourci} names={names} />
               </div>
             </div>
             <div className="relative max-sm:hidden">

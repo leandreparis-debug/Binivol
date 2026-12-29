@@ -22,6 +22,7 @@ function ui(params: Record<string, string> = {}, props: Partial<DirectoryFilters
       total={12}
       shortcuts={{ tous: 48, recycler: 6, secouristes: 21, corriger: 4 }}
       skills={[{ code: "PSE", label: "Premiers secours en équipe" }]}
+      names={{ CHEF_PAPS: "Chef de PAPS" }}
       indicators={DEFAULT_INDICATORS}
       canSeeArchived
       emails={{ emails: ["anne@exemple.test"], without: 11 }}
@@ -67,9 +68,9 @@ describe("DirectoryFilters", () => {
     expect(button("Filtres 2")).toHaveFocus();
   });
 
-  it("reads « ou » by default", () => {
-    render(ui({ sans: "ECG,OPR" }));
-    expect(button("Retirer : Sans ECG ou OPR")).toBeVisible();
+  it("reads « ou » by default, and names the skills in words", () => {
+    render(ui({ sans: "ECG,CHEF_PAPS" }));
+    expect(button("Retirer : Sans ECG ou Chef de PAPS")).toBeVisible();
   });
 
   it("keeps a removable chip for the filters without a control", () => {

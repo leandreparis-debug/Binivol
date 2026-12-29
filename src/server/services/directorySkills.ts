@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { toParisDay } from "@/lib/dates";
 import { parseDirectoryQuery } from "@/lib/directoryFilters";
+import { skillLabels } from "@/lib/skillLabel";
 import type { DbOrTx } from "../db";
 import { authorize, canSome } from "../policy/can";
 import type { Actor } from "../policy/types";
@@ -49,4 +50,9 @@ export async function skillOptions(
     .map((skill, i) => ({ skill, held: row?.held[i] ?? 0 }))
     .sort((a, b) => b.held - a.held)
     .map(({ skill }) => skill);
+}
+
+/** How each skill reads on screen, by code; the inactive ones too, people may still hold them. */
+export async function skillNames(db: DbOrTx): Promise<Record<string, string>> {
+  return skillLabels(await db.referenceItem.findMany({ select: { code: true, label: true } }));
 }

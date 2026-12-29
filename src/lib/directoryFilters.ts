@@ -178,6 +178,8 @@ export interface ActiveFilter {
 export function activeFilters(
   query: DirectoryQuery,
   indicators: readonly DashboardIndicator[] = DEFAULT_INDICATORS,
+  /** How the skills read (`skillLabels`); the code otherwise. */
+  names: Readonly<Record<string, string>> = {},
 ): ActiveFilter[] {
   const filters: ActiveFilter[] = [];
   const add = (key: string, label: string, without: Partial<DirectoryQuery>) => {
@@ -185,16 +187,17 @@ export function activeFilters(
   };
   const none: SkillFilter = { codes: [], any: false };
   const { avec, sans } = query;
+  const named = (codes: readonly string[]) => codes.map((code) => names[code] ?? code);
   for (const status of query.statut) {
     add(`statut-${status}`, PERSON_STATUS_LABELS[status], {
       statut: query.statut.filter((s) => s !== status),
     });
   }
   if (avec.codes.length > 0) {
-    add("avec", `Avec ${enumerate(avec.codes, avec.any ? "ou" : "et")}`, { avec: none });
+    add("avec", `Avec ${enumerate(named(avec.codes), avec.any ? "ou" : "et")}`, { avec: none });
   }
   if (sans.codes.length > 0) {
-    add("sans", `Sans ${enumerate(sans.codes, sans.any ? "ni" : "ou")}`, { sans: none });
+    add("sans", `Sans ${enumerate(named(sans.codes), sans.any ? "ni" : "ou")}`, { sans: none });
   }
   for (const perimeter of query.perimetre) {
     add(`perimetre-${perimeter}`, `Périmètre ${perimeter.replace("_", " ")}`, {

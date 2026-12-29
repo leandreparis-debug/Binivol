@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parseDirectoryQuery } from "@/lib/directoryFilters";
 import { DirectoryList, type DirectoryItem } from "../DirectoryList";
 
+const NAMES = { CHEF_PAPS: "Chef de PAPS", F_CH: "Formation chauffeur" };
 const today = new Date("2026-12-29T00:00:00.000Z");
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const anne: DirectoryItem = {
@@ -30,7 +31,9 @@ const settle = (kind: DirectoryItem["toSettle"][number]["kind"], code: string | 
 });
 
 function show(items: DirectoryItem[], params: Record<string, string> = {}) {
-  render(<DirectoryList items={items} query={parseDirectoryQuery(params)} today={today} />);
+  render(
+    <DirectoryList items={items} query={parseDirectoryQuery(params)} today={today} names={NAMES} />,
+  );
   const table = screen.getByRole("table", { name: "Annuaire des bénévoles" });
   const list = screen.getByRole("list", { name: "Annuaire des bénévoles" });
   return {
@@ -52,6 +55,12 @@ describe("DirectoryList", () => {
     expect(row.getByText("37 missions")).toBeVisible();
     expect(row.getByText("Dernière le 5 novembre")).toBeVisible();
     expect(row.getByRole("button", { name: "Téléphone, Anne Adam" })).toBeInTheDocument();
+  });
+
+  it("names the skills in words, never by a code with an underscore", () => {
+    const { row, line } = show([{ ...anne, skills: ["PSE", "CHEF_PAPS"] }]);
+    expect(row.getByText("Chef de PAPS")).toBeVisible();
+    expect(line.getByText("PSE, Chef de PAPS")).toBeInTheDocument();
   });
 
   it("on a phone: name, skills and what to settle; the usual status is left out", () => {
@@ -91,6 +100,8 @@ describe("DirectoryList", () => {
   it.each([
     [settle("EXPIRED", "PSE"), "Formation PSE expirée"],
     [settle("EXPIRING", "PSE"), "PSE à recycler"],
+    [settle("EXPIRED", "F_CH"), "Formation chauffeur : date dépassée"],
+    [settle("EXPIRING", "F_CH"), "Formation chauffeur à recycler"],
     [settle("NIVOL_MISSING"), "NIVOL manquant"],
     [settle("NIVOL_INVALID"), "NIVOL à vérifier"],
     [settle("NO_PARENTAL_AUTH"), "Autorisation parentale manquante"],
