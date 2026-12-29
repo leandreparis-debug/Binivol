@@ -16,6 +16,9 @@ contexte `export:<type>:<n> lignes`) avant que le fichier parte, et passe par la
 | Annuaire   | `/benevoles` (« Exporter la liste ») | `person.export`          | la liste filtrée à l'écran ; colonnes non sensibles : référence, nom, prénom, NIVOL, statut, e-mail, téléphone, compétences                                                                   |
 | Matrice    | `/formations/matrice`                | `training.matrix.export` | la vue filtrée (catégorie), bénévoles présents ; symboles en clair                                                                                                                            |
 
+Le rapport d'un import (`/admin/import`, route `/api/import/<id>/rapport`, droit `import.run`) laisse
+la même trace : `export:rapport-import:<n> lignes`, où `<n>` compte les remarques du rapport.
+
 Jamais de donnée sensible dans un export (ni date de naissance, ni adresse, ni B3).
 
 ## Matrice des compétences

@@ -20,8 +20,12 @@ le nom de l'unité locale.
   corps chiffré en AES-256-GCM (`sealed.ts`, clé dérivée d'`AUTH_SECRET`). Un lien de dossier
   n'est donc jamais stocké en clair, même dans ce journal.
 - Tout responsable lit ces messages dans le menu du compte, **Administration**, **E-mails envoyés**
-  (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage et rend les
-  liens cliquables : c'est ainsi que les tests e2e récupèrent le lien du dossier.
+  (`/admin/courriels`, action `mail.log.read`). La page déchiffre pour l'affichage. Chaque
+  ouverture écrit une ligne dans `access_logs` (contexte `courriels:<n> messages`).
+- **Les liens personnels sont masqués** (« lien masqué ») : un lien de dossier, d'invitation ou de
+  nouveau mot de passe porte un jeton, qui permettrait d'agir au nom de quelqu'un d'autre. Pour
+  transmettre un lien, copie-le au moment où tu le crées. En mode démonstration
+  (`AUTH_DEMO_LOGIN`), ils restent affichés et cliquables : les tests e2e s'en servent.
 - Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et la ligne de l'administration disparaît.
 - Si `AUTH_SECRET` change, les messages déjà consignés ne se déchiffrent plus (« contenu
   illisible ») : c'est un outil de test, pas un historique.

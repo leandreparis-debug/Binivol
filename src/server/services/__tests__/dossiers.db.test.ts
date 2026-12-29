@@ -10,8 +10,10 @@ import {
   saveDraft,
   submitDraft,
 } from "@/server/dossier/store";
-import { hashDossierToken } from "@/server/dossier/token";
+import { accessLinkUrl } from "@/server/auth/credentials";
+import { dossierLinkUrl, hashDossierToken, newDossierToken } from "@/server/dossier/token";
 import { logMail, openMail } from "@/server/mail";
+import { accessLinkMail, dossierLinkMail } from "@/server/mail/templates";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { createCandidate } from "@/server/services/candidacies";
@@ -480,5 +482,57 @@ describe("mail log (/admin/courriels)", () => {
     const mails = await listOutboundMails(db, who("topaze"));
     expect(mails[0]).toMatchObject({ to: "lu@exemple.test", text: "Corps fictif" });
     expect(await listOutboundMails(db, who("diamant"))).toEqual(mails);
+  });
+
+  it("hides the personal links outside the demo mode, and only them", async () => {
+    const { token } = newDossierToken();
+    const expiresAt = new Date("2026-11-20T00:00:00Z");
+    const base = { ulName: "UL fictive", expiresAt };
+    const links = [
+      dossierLinkMail({
+        ...base,
+        firstName: "Lu",
+        url: dossierLinkUrl("https://binivole.exemple.org", token),
+      }),
+      ...(["INVITE", "RESET"] as const).map((purpose) =>
+        accessLinkMail({
+          ...base,
+          name: "Lu",
+          purpose,
+          url: accessLinkUrl("https://binivole.exemple.org", token),
+        }),
+      ),
+    ];
+    for (const mail of links) await logMail(db, null).send({ to: "lu@exemple.test", ...mail });
+    await logMail(db, null).send({
+      to: "lu@exemple.test",
+      subject: "Sans jeton",
+      text: "Pour corriger : https://binivole.exemple.org/alertes",
+    });
+
+    const texts = async (demo: boolean) =>
+      (await listOutboundMails(db, who("topaze"), { demo, limit: 4 })).map((m) => m.text ?? "");
+    const hidden = await texts(false);
+    expect(hidden).toContain("Pour corriger : https://binivole.exemple.org/alertes");
+    expect(hidden.filter((t) => t.includes("\nlien masqué\n"))).toHaveLength(3);
+    expect(hidden.join("\n")).not.toContain(token);
+    expect((await texts(true)).filter((t) => t.includes(`#${token}`))).toHaveLength(3);
+  });
+
+  it("each opening is written in the access log, with its author", async () => {
+    const count = () => db.accessLog.count({ where: { userId: who("diamant").userId } });
+    const before = await count();
+    const mails = await listOutboundMails(db, who("diamant"));
+    expect(await count()).toBe(before + 1);
+    expect(
+      await db.accessLog.findFirstOrThrow({
+        where: { userId: who("diamant").userId },
+        orderBy: { at: "desc" },
+      }),
+    ).toMatchObject({
+      personId: null,
+      scope: "SENSITIVE_VIEW",
+      context: `courriels:${String(mails.length)} messages`,
+    });
   });
 });
