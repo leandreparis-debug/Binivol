@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   attendanceSchema,
   cancelMissionSchema,
+  canBePresent,
   canJoinMission,
   createMissionSchema,
   defaultAttendanceState,
@@ -95,6 +96,15 @@ describe("canJoinMission", () => {
     expect(canJoinMission(left, TODAY)).toBe(true);
     expect(canJoinMission(left, TOMORROW)).toBe(false);
     expect(canJoinMission({ ...left, leftAt: null }, YESTERDAY)).toBe(false);
+  });
+});
+
+describe("canBePresent", () => {
+  it("not a candidate, nor somebody gone before the mission", () => {
+    expect(canBePresent({ status: "ACTIVE", leftAt: null }, TODAY)).toBe(true);
+    expect(canBePresent({ status: "CANDIDATE", leftAt: null }, TODAY)).toBe(false);
+    expect(canBePresent({ status: "LEFT", leftAt: TODAY }, TODAY)).toBe(true);
+    expect(canBePresent({ status: "LEFT", leftAt: YESTERDAY }, TODAY)).toBe(false);
   });
 });
 
@@ -255,7 +265,14 @@ describe("the other inputs", () => {
   });
 
   it("own hours are typed as text, or sent back as the minutes loaded", () => {
-    const line = { attendanceId: "a", from: "REGISTERED", state: "PRESENT", role: "TRAINEE" };
+    const line = {
+      attendanceId: "a",
+      from: "REGISTERED",
+      fromRole: "VOLUNTEER",
+      fromMinutes: null,
+      state: "PRESENT",
+      role: "TRAINEE",
+    };
     const minutes = (value: unknown) =>
       attendanceSchema.parse({ missionId: "m", lines: [{ ...line, minutes: value }] }).lines[0]
         ?.minutes;
@@ -271,11 +288,31 @@ describe("the other inputs", () => {
     }
   });
 
+  it("a line says everything that was loaded", () => {
+    const line = {
+      attendanceId: "a",
+      from: "PRESENT",
+      fromRole: "VOLUNTEER",
+      fromMinutes: 90,
+      state: "PRESENT",
+      role: "VOLUNTEER",
+      minutes: null,
+    };
+    const parse = (value: unknown) =>
+      attendanceSchema.safeParse({ missionId: "m", lines: [value] });
+    expect(parse(line).data?.lines[0]).toEqual(line);
+    for (const key of ["from", "fromRole", "fromMinutes"]) {
+      expect(parse({ ...line, [key]: undefined }).success, key).toBe(false);
+    }
+  });
+
   it("saves at most 200 lines", () => {
     const lines = (n: number) =>
       Array.from({ length: n }, (_, i) => ({
         attendanceId: `a${String(i)}`,
         from: "REGISTERED",
+        fromRole: "VOLUNTEER",
+        fromMinutes: 90,
         state: "ABSENT",
         role: "VOLUNTEER",
         minutes: null,

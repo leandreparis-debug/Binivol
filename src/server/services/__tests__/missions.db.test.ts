@@ -31,6 +31,7 @@ const STALE = "La liste a changé. Recharge la page.";
 const CANCELLED = "Cette mission est annulée.";
 const TOO_EARLY = "Tu pourras confirmer les présences le jour de la mission.";
 const CONFIRMED = "Des présences sont déjà confirmées. Choisis une date passée ou aujourd'hui.";
+const NOT_PRESENT = "Une personne de la liste ne peut pas être notée présente à cette date.";
 const NOT_FOUND = "Mission introuvable.";
 
 /** Two accounts without any function: every active account has the same rights. */
@@ -86,6 +87,8 @@ async function withOne(over: Partial<MissionInput> = {}) {
 const change = (attendanceId: string, over: Partial<AttendanceChange> = {}): AttendanceChange => ({
   attendanceId,
   from: "REGISTERED",
+  fromRole: "VOLUNTEER",
+  fromMinutes: null,
   state: "PRESENT",
   role: "VOLUNTEER",
   minutes: null,
@@ -409,6 +412,154 @@ describe("saveAttendance", () => {
   });
 });
 
+describe("who can be noted present", () => {
+  const impossible: [string, Prisma.PersonUncheckedUpdateInput][] = [
+    ["her integration undone", { status: "CANDIDATE" }],
+    ["gone before the mission", { status: "LEFT", leftAt: YESTERDAY, leftReason: "MOVED" }],
+  ];
+
+  it.each(impossible)("%s: not present, but absent, another role or removed", async (_l, data) => {
+    const { missionId, person, line } = await withOne();
+    await db.person.update({ where: { id: person.id }, data });
+    expect((await missionDetail(db, actor, missionId, TODAY))?.lines[0]?.canBePresent).toBe(false);
+    const save = (over: Partial<AttendanceChange>) =>
+      saveAttendance(db, actor, { missionId, lines: [change(line.id, over)] }, TODAY);
+    await expect(save({})).rejects.toThrow(NOT_PRESENT);
+    expect(await linesOf(missionId)).toEqual([line]);
+
+    await save({ state: "REGISTERED", role: "TRAINEE" });
+    await save({ fromRole: "TRAINEE", state: "ABSENT" });
+    await expect(save({ from: "ABSENT" })).rejects.toThrow(NOT_PRESENT);
+    await removeFromMission(db, actor, { missionId, attendanceId: line.id });
+  });
+
+  it("gone on the day, or archived since: she was there", async () => {
+    for (const data of [
+      { status: "LEFT", leftAt: TODAY, leftReason: "MOVED" },
+      { archivedAt: new Date() },
+    ] as const) {
+      const { missionId, person, line } = await withOne();
+      await db.person.update({ where: { id: person.id }, data });
+      expect(await saveAttendance(db, actor, { missionId, lines: [change(line.id)] }, TODAY)).toBe(
+        1,
+      );
+    }
+  });
+
+  it("a line already present keeps its hours editable", async () => {
+    const { missionId, person, line } = await withOne();
+    await saveAttendance(db, actor, { missionId, lines: [change(line.id)] }, TODAY);
+    await db.person.update({ where: { id: person.id }, data: { status: "CANDIDATE" } });
+    const hours = change(line.id, { from: "PRESENT", minutes: 90 });
+    expect(await saveAttendance(db, actor, { missionId, lines: [hours] }, TODAY)).toBe(1);
+  });
+
+  it("the date does not move past the departure of a present person", async () => {
+    const person = await gone(YESTERDAY);
+    const missionId = await create([person.id], { date: YESTERDAY });
+    const move = (over: Partial<MissionInput>) =>
+      updateMission(db, actor, { ...fields(over), missionId }, TODAY);
+    await expect(move({ date: TODAY })).rejects.toThrow(NOT_PRESENT);
+    await move({ date: day("2026-11-04") });
+    await move({ date: YESTERDAY });
+    // Absent, she blocks nothing.
+    const [line] = await linesOf(missionId);
+    const absent = change(line?.id ?? "", { from: "PRESENT", state: "ABSENT" });
+    await saveAttendance(db, actor, { missionId, lines: [absent] }, TODAY);
+    await move({ date: TODAY });
+  });
+
+  it("the other fields change even when a present person could not be added any more", async () => {
+    const { missionId, person } = await withOne({ date: YESTERDAY });
+    await db.person.update({ where: { id: person.id }, data: { status: "CANDIDATE" } });
+    await updateMission(
+      db,
+      actor,
+      { ...fields({ date: YESTERDAY, name: "Autre nom (fictif)" }), missionId },
+      TODAY,
+    );
+  });
+
+  it("a departure or a purge at the same moment comes first", async () => {
+    const race = async (write: (tx: Prisma.TransactionClient, id: string) => Promise<unknown>) => {
+      const { missionId, person, line } = await withOne();
+      const runs: Promise<unknown>[] = [];
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM persons WHERE id = ${person.id} FOR UPDATE`;
+        await write(tx, person.id);
+        runs.push(saveAttendance(db, actor, { missionId, lines: [change(line.id)] }, TODAY));
+        runs[0]?.catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      return { run: runs[0], missionId, line };
+    };
+    const left = await race((tx, id) =>
+      tx.person.update({
+        where: { id },
+        data: { status: "LEFT", leftAt: YESTERDAY, leftReason: "MOVED" },
+      }),
+    );
+    await expect(left.run).rejects.toThrow(NOT_PRESENT);
+    const purged = await race((tx, id) => tx.person.delete({ where: { id } }));
+    await expect(purged.run).rejects.toThrow(STALE);
+    await expect(
+      removeFromMission(db, actor, { missionId: purged.missionId, attendanceId: purged.line.id }),
+    ).rejects.toThrow(STALE);
+  });
+
+  it("a removal waits for a purge, then says the list changed", async () => {
+    const { missionId, person, line } = await withOne();
+    let removal: Promise<void> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.person.delete({ where: { id: person.id } });
+      removal = removeFromMission(db, actor, { missionId, attendanceId: line.id });
+      removal.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await expect(removal).rejects.toThrow(STALE);
+  });
+});
+
+describe("two saves from the same loaded page: the second is refused", () => {
+  const check = async (
+    { missionId, line }: Awaited<ReturnType<typeof withOne>>,
+    first: AttendanceChange,
+    second: AttendanceChange,
+  ) => {
+    const save = (who: Actor, sent: AttendanceChange) =>
+      saveAttendance(db, who, { missionId, lines: [sent] }, TODAY);
+    expect(await save(actor, first)).toBe(1);
+    const entries = await auditCount();
+    // The same save again: nothing more.
+    expect(await save(actor, first)).toBe(0);
+    await expect(save(other, second)).rejects.toThrow(STALE);
+    expect(await auditCount()).toBe(entries);
+    const { state, role, minutes } = first;
+    expect(await linesOf(missionId)).toMatchObject([{ id: line.id, state, role, minutes }]);
+  };
+
+  it("two different hours for a present person", async () => {
+    const mission = await withOne({ date: YESTERDAY });
+    const loaded = { from: "PRESENT", state: "PRESENT" } as const;
+    await check(
+      mission,
+      change(mission.line.id, { ...loaded, minutes: 90 }),
+      change(mission.line.id, { ...loaded, minutes: 120 }),
+    );
+  });
+
+  it("two role changes for a registered person", async () => {
+    const mission = await withOne({ date: TOMORROW });
+    const loaded = { from: "REGISTERED", state: "REGISTERED" } as const;
+    await check(
+      mission,
+      change(mission.line.id, { ...loaded, role: "TRAINEE" }),
+      // Her role as loaded, sent back with the rest of the list.
+      change(mission.line.id, { ...loaded, role: "VOLUNTEER" }),
+    );
+  });
+});
+
 describe("updateMission", () => {
   const update = (missionId: string, over: Partial<MissionInput>) =>
     updateMission(db, other, { ...fields(over), missionId }, TODAY);
@@ -568,9 +719,15 @@ describe("reading", () => {
         state: "ABSENT",
         role: "VOLUNTEER",
         minutes: null,
+        canBePresent: true,
       },
       expect.objectContaining({ name: "Zoé Élan", state: "PRESENT" }),
-      expect.objectContaining({ name: "Léo Fable", personStatus: "LEFT", archived: true }),
+      expect.objectContaining({
+        name: "Léo Fable",
+        personStatus: "LEFT",
+        archived: true,
+        canBePresent: true,
+      }),
     ]);
     expect(await missionDetail(db, actor, "nothing", TODAY)).toBeNull();
 

@@ -7,6 +7,7 @@ import type {
 } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import {
+  canBePresent,
   canJoinMission,
   defaultAttendanceState,
   missionStatus,
@@ -63,6 +64,8 @@ export interface AttendanceLine {
   role: MissionRole;
   /** Own duration; null = the duration of the mission. */
   minutes: number | null;
+  /** False for a candidate, or somebody gone before the mission: « Présent » would be refused. */
+  canBePresent: boolean;
 }
 
 export interface MissionDetail extends MissionRow {
@@ -82,8 +85,10 @@ export interface MissionCandidate {
 
 export interface AttendanceChange {
   attendanceId: string;
-  /** The state loaded with the page. */
+  /** State, role and own hours loaded with the page (`AttendanceLine`). */
   from: MissionAttendanceState;
+  fromRole: MissionRole;
+  fromMinutes: number | null;
   state: MissionAttendanceState;
   role: MissionRole;
   minutes: number | null;
@@ -225,6 +230,7 @@ export async function missionDetail(
               usageName: true,
               status: true,
               archivedAt: true,
+              leftAt: true,
             },
           },
         },
@@ -250,6 +256,7 @@ export async function missionDetail(
       state: line.state,
       role: line.role,
       minutes: line.minutes,
+      canBePresent: canBePresent(person, mission.date),
     }));
   const countOf = (state: MissionAttendanceState) => lines.filter((l) => l.state === state).length;
   return { ...toRow(mission, countOf, today), lines };
@@ -306,6 +313,33 @@ async function lockMission(tx: Tx, missionId: string) {
 }
 
 /**
+ * Locks people, in id order: a change of status, a departure or the GDPR purge
+ * comes first or waits. Always after the mission, and before reading the lines.
+ */
+async function lockPeople(tx: Tx, where: Prisma.Sql) {
+  await tx.$queryRaw`SELECT p.id FROM persons p WHERE ${where} ORDER BY p.id FOR SHARE`;
+}
+
+/** The people of these lines of the mission. */
+const peopleOfLines = (missionId: string, lineIds: readonly string[]) => Prisma.sql`p.id IN (
+  SELECT ma.person_id FROM mission_attendances ma
+  WHERE ma.mission_id = ${missionId} AND ma.id = ANY(${[...lineIds]}))`;
+
+/** Call it once the people are locked. */
+async function requireCanBePresent(tx: Tx, personIds: string[], date: Date) {
+  if (personIds.length === 0) return;
+  const people = await tx.person.findMany({
+    where: { id: { in: personIds } },
+    select: { status: true, leftAt: true },
+  });
+  if (people.every((p) => canBePresent(p, date))) return;
+  throw new DomainError(
+    "INVALID_DATA",
+    "Une personne de la liste ne peut pas être notée présente à cette date.",
+  );
+}
+
+/**
  * Puts people on the list: a new line, or the removed one again with the
  * default values. Those already there are left as they are. One person who
  * cannot join refuses them all. Returns how many were added.
@@ -319,6 +353,7 @@ async function addPeople(
   today: Date,
 ): Promise<number> {
   const wanted = [...new Set(personIds)];
+  await lockPeople(tx, Prisma.sql`p.id = ANY(${wanted})`);
   const existing = new Map(
     (
       await tx.missionAttendance.findMany({
@@ -329,9 +364,6 @@ async function addPeople(
   const ids = wanted.filter((id) => existing.get(id)?.removedAt !== null);
   if (ids.length === 0) return 0;
 
-  // Her status, her departure and the GDPR purge wait until she is on the list, or come first.
-  await tx.$queryRaw`
-    SELECT id FROM persons WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
   const [facts, persons] = await Promise.all([
     loadPersonFactsMany(tx, ids, today),
     tx.person.findMany({ where: { id: { in: ids } }, select: { id: true, leftAt: true } }),
@@ -405,8 +437,8 @@ export async function createMission(
 
 /**
  * Changes a mission. Its lines stay as they are, own hours included. A mission
- * with confirmed people does not move to the future: they would have been
- * present before the day.
+ * with confirmed people does not move to the future, nor past the departure of
+ * somebody present.
  */
 export async function updateMission(
   db: Db,
@@ -427,6 +459,15 @@ export async function updateMission(
           "Des présences sont déjà confirmées. Choisis une date passée ou aujourd'hui.",
         );
       }
+    }
+    if (input.date.getTime() !== before.date.getTime()) {
+      const present = await tx.missionAttendance.findMany({
+        where: { missionId: before.id, removedAt: null, state: "PRESENT" },
+        select: { personId: true },
+      });
+      const personIds = present.map((l) => l.personId);
+      await lockPeople(tx, Prisma.sql`p.id = ANY(${personIds})`);
+      await requireCanBePresent(tx, personIds, input.date);
     }
     const data = missionData(input);
     if (audit.updated("Mission", before.id, { ...before }, { ...data }) === 0) return;
@@ -477,9 +518,9 @@ export async function registerPeople(
  * Saves the states, roles and own hours of a list, all or nothing. Returns how
  * many lines changed.
  *
- * Refused when a line is no longer what the page showed: removed, or in
- * another state than `from`. One exception, the same save sent twice: the line
- * is already exactly as wanted.
+ * Refused when a line is no longer what the page showed: removed, or with
+ * another state, role or own hours. One exception, the same save sent twice:
+ * the line is already exactly as wanted.
  */
 export async function saveAttendance(
   db: Db,
@@ -496,11 +537,12 @@ export async function saveAttendance(
         "Tu pourras confirmer les présences le jour de la mission.",
       );
     }
-    const ids = new Set(input.lines.map((l) => l.attendanceId));
+    const ids = [...new Set(input.lines.map((l) => l.attendanceId))];
+    await lockPeople(tx, peopleOfLines(mission.id, ids));
     const current = new Map(
       (
         await tx.missionAttendance.findMany({
-          where: { missionId: mission.id, removedAt: null, id: { in: [...ids] } },
+          where: { missionId: mission.id, removedAt: null, id: { in: ids } },
         })
       ).map((l) => [l.id, l]),
     );
@@ -508,19 +550,28 @@ export async function saveAttendance(
     if (current.size !== input.lines.length) throw staleList();
 
     let saved = 0;
+    const becomePresent: string[] = [];
     for (const line of input.lines) {
       const before = current.get(line.attendanceId);
       if (!before) throw staleList();
       const own = line.state === "PRESENT" && line.minutes !== mission.durationMinutes;
       const data = { state: line.state, role: line.role, minutes: own ? line.minutes : null };
       if (audit.updated("MissionAttendance", before.id, before, data) === 0) continue;
-      if (before.state !== line.from) throw staleList();
+      const asLoaded =
+        before.state === line.from &&
+        before.role === line.fromRole &&
+        before.minutes === line.fromMinutes;
+      if (!asLoaded) throw staleList();
+      if (line.state === "PRESENT" && before.state !== "PRESENT") {
+        becomePresent.push(before.personId);
+      }
       await tx.missionAttendance.update({
         where: { id: before.id },
         data: { ...data, updatedById: actor.userId },
       });
       saved += 1;
     }
+    await requireCanBePresent(tx, becomePresent, mission.date);
     return saved;
   });
 }
@@ -534,6 +585,7 @@ export async function removeFromMission(
   authorize(actor, "mission.manage");
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const mission = await lockMission(tx, input.missionId);
+    await lockPeople(tx, peopleOfLines(mission.id, [input.attendanceId]));
     const before = await tx.missionAttendance.findFirst({
       where: { id: input.attendanceId, missionId: mission.id },
     });

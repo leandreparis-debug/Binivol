@@ -41,13 +41,21 @@ export function defaultAttendanceState(date: Date, today: Date): "REGISTERED" | 
   return date < today ? "PRESENT" : "REGISTERED";
 }
 
-/** Who can be added: not archived, not a candidate, not gone before the mission. */
+/** Who can be noted present: not a candidate, not gone before the mission. Archived since: yes. */
+export function canBePresent(
+  p: { status: PersonStatus; leftAt: Date | null },
+  date: Date,
+): boolean {
+  if (p.status === "CANDIDATE") return false;
+  return p.status !== "LEFT" || (p.leftAt !== null && p.leftAt >= date);
+}
+
+/** Who can be added: somebody not archived who can be noted present. */
 export function canJoinMission(
   p: { status: PersonStatus; archived: boolean; leftAt: Date | null },
   date: Date,
 ): boolean {
-  if (p.archived || p.status === "CANDIDATE") return false;
-  return p.status !== "LEFT" || (p.leftAt !== null && p.leftAt >= date);
+  return !p.archived && canBePresent(p, date);
 }
 
 // ---------------------------------------------------------------------------
@@ -203,8 +211,10 @@ export const attendanceSchema = z.object({
     .array(
       z.object({
         attendanceId: id,
-        /** The state loaded with the page: a line changed since then refuses the save. */
+        /** State, role and own hours loaded: a line changed since then refuses the save. */
         from: z.enum(MissionAttendanceState),
+        fromRole: z.enum(MissionRole),
+        fromMinutes: z.number().int().nullable(),
         state: z.enum(MissionAttendanceState),
         role: z.enum(MissionRole),
         minutes: ownMinutes,
