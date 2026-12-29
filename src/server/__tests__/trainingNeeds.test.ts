@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PersonStatus } from "@/generated/prisma/enums";
 import { coreCodesFor } from "@/server/trainees";
+import { isValidState, trainingState } from "@/server/qualification";
 import {
+  awaitsConfirmation,
   trainingNeeds,
   type NeedPerson,
   type NeedRecord,
@@ -37,6 +39,10 @@ const failed = (date: string | null) => line({ result: "FAILED", date: date ? d(
 const absent = (date: string | null) => line({ result: "ABSENT", date: date ? d(date) : null });
 const toConfirm = (date: string | null) =>
   line({ result: "TO_CONFIRM", date: date ? d(date) : null });
+const toConfirmOnCancelledDate = (date: string) => ({
+  ...toConfirm(date),
+  session: { startDate: d(date), cancelledAt: CANCELLED },
+});
 /** A registration on a date; `session` and `own`: when each was cancelled. */
 const registered = (
   date: string | null,
@@ -323,6 +329,76 @@ describe("trainingNeeds, the table of the rule", () => {
       [],
     ],
     [
+      "expired, a result to confirm more than 12 months ago",
+      { records: [passed("2022-01-01", "2023-12-31"), toConfirm("2025-09-15")] },
+      ["EXPIRED 2023-12-31"],
+    ],
+    [
+      "expired, a result to confirm exactly 12 months ago",
+      { records: [passed("2022-01-01", "2023-12-31"), toConfirm("2025-11-06")] },
+      ["EXPIRED 2023-12-31"],
+    ],
+    [
+      "expired, a result to confirm one day less than 12 months ago",
+      { records: [passed("2022-01-01", "2023-12-31"), toConfirm("2025-11-07")] },
+      [],
+    ],
+    [
+      "expired, a result to confirm today",
+      { records: [passed("2022-01-01", "2023-12-31"), toConfirm("2026-11-06")] },
+      ["EXPIRED 2023-12-31"],
+    ],
+    [
+      "expired, a result to confirm yesterday",
+      { records: [passed("2022-01-01", "2023-12-31"), toConfirm("2026-11-05")] },
+      [],
+    ],
+    [
+      "expired, a result to confirm on a cancelled date",
+      { records: [passed("2022-01-01", "2023-12-31"), toConfirmOnCancelledDate("2026-10-01")] },
+      ["EXPIRED 2023-12-31"],
+    ],
+    [
+      "failed, then a result to confirm today",
+      { records: [failed("2026-06-01"), toConfirm("2026-11-06")] },
+      ["FAILED 2026-06-01"],
+    ],
+    [
+      "absent, then a result to confirm on a cancelled date",
+      { records: [absent("2026-06-01"), toConfirmOnCancelledDate("2026-10-01")] },
+      ["ABSENT 2026-06-01"],
+    ],
+    [
+      "date cancelled, then a result to confirm today",
+      { records: [dateCancelled("2026-10-10"), toConfirm("2026-11-06")] },
+      ["DATE_CANCELLED 2026-10-10"],
+    ],
+    [
+      "date cancelled, then a result to confirm yesterday",
+      { records: [dateCancelled("2026-10-10"), toConfirm("2026-11-05")] },
+      [],
+    ],
+    [
+      "a date to come cancelled long ago, then a pass that has expired since",
+      {
+        records: [
+          dateCancelled("2026-11-20", new Date("2025-10-01T09:00:00.000Z")),
+          passed("2026-02-01", "2026-06-30"),
+        ],
+      },
+      ["DATE_CANCELLED 2026-11-20", "EXPIRED 2026-06-30"],
+    ],
+    [
+      "a date to come cancelled long ago, then failed more than 12 months ago",
+      {
+        records: [
+          dateCancelled("2026-11-20", new Date("2025-10-01T09:00:00.000Z")),
+          failed("2025-10-15"),
+        ],
+      },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
+    [
       "expired, a result to confirm older than the pass",
       { records: [passed("2024-01-10", "2025-12-31"), toConfirm("2023-10-01")] },
       ["EXPIRED 2025-12-31"],
@@ -474,6 +550,110 @@ describe("trainingNeeds, who and what", () => {
       "failed-a",
       "no-date",
     ]);
+  });
+});
+
+describe("awaitsConfirmation", () => {
+  it.each<[string, NeedRecord, boolean]>([
+    ["yesterday", toConfirm("2026-11-05"), true],
+    ["today", toConfirm("2026-11-06"), false],
+    ["one day less than 12 months ago", toConfirm("2025-11-07"), true],
+    ["exactly 12 months ago", toConfirm("2025-11-06"), false],
+    ["without date", toConfirm(null), false],
+    ["on a cancelled date", toConfirmOnCancelledDate("2026-10-01"), false],
+    ["cancelled", { ...toConfirm("2026-10-01"), cancelledAt: OTHER }, false],
+    ["another result", failed("2026-10-01"), false],
+  ])("%s", (_name, record, expected) => {
+    expect(awaitsConfirmation(record, day)).toBe(expected);
+  });
+});
+
+describe("nobody is lost", () => {
+  const LONG_AGO = new Date("2025-10-01T09:00:00.000Z");
+  const KINDS: Record<string, NeedRecord> = {
+    "registered, date to come": registered("2026-12-01"),
+    "registered, past date": registered("2026-10-10"),
+    "registered, no date": registered(null),
+    "to confirm, recent": toConfirm("2026-10-15"),
+    "to confirm, old": toConfirm("2025-09-15"),
+    "to confirm, today": toConfirm("2026-11-06"),
+    "to confirm, no date": toConfirm(null),
+    "to confirm, cancelled date": toConfirmOnCancelledDate("2026-10-15"),
+    "passed, valid": passed("2026-02-01", "2027-12-31"),
+    "passed, expired": passed("2022-01-01", "2023-12-31"),
+    "passed, expired since": passed("2026-02-01", "2026-06-30"),
+    "passed, no date": passed(null),
+    "failed, recent": failed("2026-06-01"),
+    "failed, old": failed("2025-10-15"),
+    "absent, recent": absent("2026-08-01"),
+    "absent, old": absent("2024-06-01"),
+    "date cancelled, to come": dateCancelled("2026-11-20"),
+    "date cancelled, recent": dateCancelled("2026-10-10"),
+    "date cancelled, old": dateCancelled("2025-06-01", new Date("2025-05-20T09:00:00.000Z")),
+    "date cancelled long ago, to come": dateCancelled("2026-11-20", LONG_AGO),
+    "old version, recent": leftBehind("2026-10-10"),
+    "old version, old": leftBehind("2025-06-01"),
+  };
+  const WISHES = [null, "OPEN", "WAITLISTED", "SCHEDULED", "DONE", "CANCELLED"] as const;
+
+  const PAST_LIMIT = "more than 12 months ago (RETRY_MONTHS), no open request";
+  const UNCLEAR = "an unclear result that « Résultats à saisir » does not show, no open request";
+  const CANDIDATE_EXPIRED = "an expiry is not followed for a candidate, no open request";
+  /** Accepted: somebody without open request who has nothing but these lines. */
+  const ACCEPTED: Record<"ACTIVE" | "CANDIDATE", Record<string, string>> = {
+    ACTIVE: {
+      "failed, old": PAST_LIMIT,
+      "absent, old": PAST_LIMIT,
+      "date cancelled, old": PAST_LIMIT,
+      "old version, old": PAST_LIMIT,
+      "to confirm, old": UNCLEAR,
+      "to confirm, today": UNCLEAR, // Shown from tomorrow.
+      "to confirm, no date": UNCLEAR,
+      "to confirm, cancelled date": UNCLEAR,
+    },
+    CANDIDATE: {},
+  };
+  ACCEPTED.CANDIDATE = {
+    ...ACCEPTED.ACTIVE,
+    "passed, expired": CANDIDATE_EXPIRED,
+    "passed, expired since": CANDIDATE_EXPIRED,
+    // Trained, but an expired pass with a date counts first.
+    "passed, no date": CANDIDATE_EXPIRED,
+  };
+
+  const names = Object.keys(KINDS);
+  const combinations = [
+    [],
+    ...names.map((a) => [a]),
+    ...names.flatMap((a, i) => names.slice(i).map((b) => [a, b])),
+  ];
+
+  it.each(["ACTIVE", "CANDIDATE"] as const)("%s: in a list, or an accepted exception", (status) => {
+    const lost: string[] = [];
+    const used = new Set<string>();
+    for (const combination of combinations) {
+      const records = combination.flatMap((name) => KINDS[name] ?? []);
+      const live = records.filter((r) => r.cancelledAt === null);
+      const trained = isValidState(trainingState(live, day, config.alertDays).status);
+      const isRegistered = live.some(
+        (r) => r.result === "REGISTERED" && r.date !== null && !r.session?.cancelledAt,
+      );
+      const shown = records.some((r) => awaitsConfirmation(r, day));
+      for (const wishStatus of WISHES) {
+        const wishes = wishStatus ? [wish({ status: wishStatus })] : [];
+        const needs = trainingNeeds([person({ records, wishes }, { status })], config);
+        if (trained || isRegistered || shown || needs.length > 0) continue;
+        const open = wishStatus !== null && !["DONE", "CANCELLED"].includes(wishStatus);
+        if (!open && combination.every((name) => name in ACCEPTED[status])) {
+          for (const name of combination) used.add(name);
+        } else {
+          lost.push(`${combination.join(" + ") || "no line"}, request ${wishStatus ?? "none"}`);
+        }
+      }
+    }
+    expect(lost).toEqual([]);
+    // No exception kept without need.
+    expect([...used].sort()).toEqual(Object.keys(ACCEPTED[status]).sort());
   });
 });
 

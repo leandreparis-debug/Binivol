@@ -70,19 +70,44 @@ export const NEED_STATUSES: readonly PersonStatus[] = ["CANDIDATE", "ACTIVE", "P
 /** Results of the same day: the first one counts. */
 const RESULT_ORDER: readonly TrainingResult[] = ["PASSED", "TO_CONFIRM", "FAILED", "ABSENT"];
 
+/** First day that is too old to count: exactly `RETRY_MONTHS` before `day`. */
+const retryCutoff = (day: Date) => addMonthsUtc(day, -RETRY_MONTHS);
+
+/**
+ * A result to confirm that « Résultats à saisir » shows: live, dated before
+ * `day` and less than `RETRY_MONTHS` ago, not on a cancelled date. The only
+ * ones that may replace a need: any other is ignored by the rule.
+ */
+export function awaitsConfirmation(
+  record: Pick<NeedRecord, "result" | "date" | "cancelledAt"> & {
+    session: { cancelledAt: Date | null } | null;
+  },
+  day: Date,
+): boolean {
+  return (
+    record.result === "TO_CONFIRM" &&
+    record.cancelledAt === null &&
+    !record.session?.cancelledAt &&
+    record.date !== null &&
+    record.date.getTime() < day.getTime() &&
+    record.date.getTime() > retryCutoff(day).getTime()
+  );
+}
+
 const registrationDay = (r: NeedRecord) => r.session?.startDate ?? r.date;
 
 /**
  * The latest cancelled date the person was registered on, unless something
  * newer replaced it. The line has the same `cancelledAt` as its session; the
  * old version left the line live. A line cancelled on its own is not one, nor
- * is a day on or before `cutoff`.
+ * is a day `RETRY_MONTHS` ago or more.
  */
 function cancelledDate(
   records: readonly NeedRecord[],
   outcomes: readonly NeedRecord[],
-  cutoff: Date,
+  today: Date,
 ) {
+  const cutoff = retryCutoff(today);
   const days = records.flatMap((r) => {
     const at = r.session?.cancelledAt;
     if (!r.session || !at || r.result !== "REGISTERED") return [];
@@ -91,10 +116,13 @@ function cancelledDate(
     if (day.getTime() <= cutoff.getTime()) return [];
     // Another date may come before the cancelled one: count from the cancellation.
     const since = Math.min(day.getTime(), toParisDay(at).getTime());
-    const replaced = outcomes.some((o) =>
-      o.date
-        ? o.date.getTime() >= since
-        : o.result === "PASSED" && o.createdAt.getTime() > at.getTime(),
+    // A pass that has expired since replaces nothing.
+    const replaced = outcomes.some(
+      (o) =>
+        isValidOn(o.expiresAt, today) &&
+        (o.date
+          ? o.date.getTime() >= since
+          : o.result === "PASSED" && o.createdAt.getTime() > at.getTime()),
     );
     return replaced ? [] : [day];
   });
@@ -103,7 +131,7 @@ function cancelledDate(
 
 /**
  * Results that decide on the expiry. A result to confirm hides it only when it
- * is dated after the pass that counts: undated and older ones are left out.
+ * is dated after the pass that counts.
  */
 function expiryRecords(outcomes: readonly NeedRecord[]): NeedRecord[] {
   const lastPass = Math.max(
@@ -136,7 +164,13 @@ function needOf(
   const registrations = live.filter((r) => r.result === "REGISTERED" && !r.session?.cancelledAt);
   if (registrations.some((r) => registrationDay(r) !== null)) return null;
 
-  const outcomes = live.filter((r) => r.result !== "REGISTERED");
+  const cutoff = retryCutoff(config.day);
+  // Only what may replace a need: a result that counts by itself or is shown elsewhere.
+  const outcomes = live.filter((r) => {
+    if (r.result === "PASSED") return true;
+    if (r.result === "TO_CONFIRM") return awaitsConfirmation(r, config.day);
+    return r.result !== "REGISTERED" && r.date !== null && r.date.getTime() > cutoff.getTime();
+  });
   const undated =
     training.referenceActive && registrations.some((r) => !passedSince(r, outcomes, config.day));
 
@@ -155,7 +189,6 @@ function needOf(
   }
 
   if (training.referenceActive) {
-    const cutoff = addMonthsUtc(config.day, -RETRY_MONTHS);
     const latest = outcomes
       .flatMap((r) => (r.date ? [{ result: r.result, date: r.date }] : []))
       .sort(
@@ -166,13 +199,12 @@ function needOf(
     if (
       latest &&
       (latest.result === "FAILED" || latest.result === "ABSENT") &&
-      latest.date.getTime() > cutoff.getTime() &&
       !outcomes.some((r) => r.result === "PASSED" && r.date === null)
     ) {
       reasons.push({ kind: latest.result, at: latest.date });
     }
 
-    const cancelled = cancelledDate(training.records, outcomes, cutoff);
+    const cancelled = cancelledDate(training.records, outcomes, config.day);
     if (cancelled) reasons.push({ kind: "DATE_CANCELLED", at: cancelled });
 
     if (person.status !== "CANDIDATE") {
