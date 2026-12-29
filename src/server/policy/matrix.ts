@@ -121,12 +121,9 @@ export const MATRIX = {
 /** Every action of the matrix, in the documented order. */
 export const MATRIX_ACTIONS: readonly PolicyAction[] = POLICY_ACTIONS;
 
-/** French wording of each condition (docs, `/moi`). */
+/** French wording of each condition (docs). */
 export const CONDITION_LABELS: Record<Condition, string> = {
   always: "Oui",
   todoShared: "Oui, sauf la tâche privée d'un autre responsable",
   inScope: "Si la personne relève de la fonction",
 };
-
-/** From the most to the least permissive, to summarise several grants. */
-export const CONDITION_ORDER: readonly Condition[] = ["always", "todoShared", "inScope"];

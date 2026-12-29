@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createAccount,
   grantAccount,
-  listAccounts,
   revokeAccount,
   setActive,
   setProfiles,
@@ -58,7 +57,6 @@ describe("createAccount", () => {
   it.each([
     ["a malformed address", "camille@", ["ACTION"], "INVALID_EMAIL"],
     ["a malformed identifier", "camille@exemple.org", ["ACTION"], "INVALID_USERNAME"],
-    ["no profile", "camille@croix-rouge.fr", [], "NO_PROFILE"],
   ] as const)("refuses %s", async (_label, email, profiles, code) => {
     await expect(
       createAccount(db, cli, {
@@ -70,67 +68,88 @@ describe("createAccount", () => {
     ).rejects.toMatchObject({ code });
   });
 
+  it("creates an active account without any function", async () => {
+    await expect(
+      createAccount(db, cli, { email: "camille@exemple.org", name: "Camille", profiles: [] }),
+    ).resolves.toMatchObject({ active: true, profiles: [] });
+  });
+
   it("refuses a duplicate address", async () => {
     await topaze();
     await expect(topaze("DLUS@croix-rouge.fr")).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
   });
 });
 
-describe("TOPAZE guards", () => {
-  it("refuses to deactivate or demote the last active TOPAZE", async () => {
+describe("guard on the last active account", () => {
+  const LAST = {
+    code: "LAST_ACTIVE_ACCOUNT",
+    message: "Impossible : c'est le dernier compte actif.",
+  };
+  const activeCount = () => db.user.count({ where: { active: true } });
+
+  it("refuses to deactivate the last active account, whatever its functions", async () => {
     const only = await topaze();
-    await expect(setActive(db, cli, { userId: only.id, active: false })).rejects.toMatchObject({
-      code: "LAST_TOPAZE",
-      message: "Impossible : c'est le dernier compte TOPAZE actif.",
-    });
-    await expect(
-      setProfiles(db, cli, { userId: only.id, profiles: ["ACTION"] }),
-    ).rejects.toMatchObject({ code: "LAST_TOPAZE" });
-    expect((await listAccounts(db))[0]).toMatchObject({ active: true, profiles: ["TOPAZE"] });
+    await expect(setActive(db, cli, { userId: only.id, active: false })).rejects.toMatchObject(
+      LAST,
+    );
+    await setProfiles(db, cli, { userId: only.id, profiles: [] });
+    await expect(setActive(db, cli, { userId: only.id, active: false })).rejects.toMatchObject(
+      LAST,
+    );
+    expect(await activeCount()).toBe(1);
   });
 
-  it("allows it once another TOPAZE is active", async () => {
+  it("the last TOPAZE can go while another account is active, even without a function", async () => {
     const first = await topaze();
-    await topaze("adjoint@croix-rouge.fr");
-    await expect(
-      setProfiles(db, cli, { userId: first.id, profiles: ["ACTION"] }),
-    ).resolves.toMatchObject({ profiles: ["ACTION"] });
+    await createAccount(db, cli, { email: "noa@croix-rouge.fr", name: "Noa", profiles: [] });
+    await expect(setActive(db, cli, { userId: first.id, active: false })).resolves.toMatchObject({
+      active: false,
+    });
   });
 
-  it("counts only active TOPAZE accounts", async () => {
+  it("counts only the active accounts", async () => {
     const first = await topaze();
     const second = await topaze("adjoint@croix-rouge.fr");
     await setActive(db, cli, { userId: second.id, active: false });
-    await expect(setActive(db, cli, { userId: first.id, active: false })).rejects.toMatchObject({
-      code: "LAST_TOPAZE",
-    });
+    await expect(setActive(db, cli, { userId: first.id, active: false })).rejects.toMatchObject(
+      LAST,
+    );
   });
 
-  it("refuses to remove one's own TOPAZE or to deactivate oneself", async () => {
+  it("nobody deactivates their own account", async () => {
     const me = await topaze();
     await topaze("adjoint@croix-rouge.fr");
-    const self = { userId: me.id, label: "DLUS fictif" };
     await expect(
-      setProfiles(db, self, { userId: me.id, profiles: ["ACTION"] }),
-    ).rejects.toMatchObject({
-      code: "SELF_TOPAZE_REMOVAL",
-    });
-    await expect(setActive(db, self, { userId: me.id, active: false })).rejects.toMatchObject({
-      code: "SELF_DEACTIVATION",
-    });
+      setActive(db, { userId: me.id, label: "DLUS fictif" }, { userId: me.id, active: false }),
+    ).rejects.toMatchObject({ code: "SELF_DEACTIVATION" });
+    expect(await activeCount()).toBe(2);
   });
 
-  it("does not let two concurrent changes remove the last two TOPAZE", async () => {
+  it("does not let two concurrent deactivations close the last two accounts", async () => {
     const a = await topaze("a@croix-rouge.fr");
     const b = await topaze("b@croix-rouge.fr");
+    // Each one deactivates the other, one from the screen and one from the command line.
     const results = await Promise.allSettled([
-      setActive(db, cli, { userId: a.id, active: false }),
-      setActive(db, cli, { userId: b.id, active: false }),
+      setActive(db, { userId: b.id, label: "B" }, { userId: a.id, active: false }),
+      revokeAccount(db, cli, "b@croix-rouge.fr"),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(
-      await db.user.count({ where: { active: true, profiles: { some: { profile: "TOPAZE" } } } }),
-    ).toBe(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: LAST });
+    expect(await activeCount()).toBe(1);
+  });
+});
+
+describe("functions", () => {
+  it("all of them can be removed, one's own and those of another", async () => {
+    const me = await topaze();
+    const other = await topaze("adjoint@croix-rouge.fr");
+    const self = { userId: me.id, label: "DLUS fictif" };
+    for (const userId of [me.id, other.id]) {
+      await expect(setProfiles(db, self, { userId, profiles: [] })).resolves.toMatchObject({
+        active: true,
+        profiles: [],
+      });
+    }
   });
 });
 
@@ -174,17 +193,31 @@ describe("grantAccount and revokeAccount (pnpm admin:*)", () => {
     });
   });
 
-  it("refuses to revoke the last TOPAZE and an unknown address", async () => {
+  it("accepts no function at all, for a new and for an existing account", async () => {
+    await topaze();
+    const input = { email: "sacha@croix-rouge.fr", profiles: [] };
+    expect(await grantAccount(db, cli, input)).toMatchObject({
+      created: true,
+      account: { active: true, profiles: [] },
+    });
+    await revokeAccount(db, cli, input.email);
+    expect(await grantAccount(db, cli, input)).toMatchObject({
+      created: false,
+      account: { active: true, profiles: [] },
+    });
+  });
+
+  it("refuses to revoke the last active account and an unknown address", async () => {
     await topaze();
     await expect(revokeAccount(db, cli, "dlus@croix-rouge.fr")).rejects.toMatchObject({
-      code: "LAST_TOPAZE",
+      code: "LAST_ACTIVE_ACCOUNT",
     });
     await expect(revokeAccount(db, cli, "absent@croix-rouge.fr")).rejects.toMatchObject({
       code: "ACCOUNT_NOT_FOUND",
     });
   });
 
-  it("the CLI creates the first TOPAZE with an audit entry labelled CLI", async () => {
+  it("the CLI creates the first account with an audit entry labelled CLI", async () => {
     const url = resolveTestDatabaseUrl();
     const env = {
       ...process.env,
@@ -230,13 +263,18 @@ describe("grantAccount and revokeAccount (pnpm admin:*)", () => {
         encoding: "utf8",
         stdio: "pipe",
       }),
-    ).toThrow(/Profil inconnu/);
+    ).toThrow(/Fonction inconnue/);
     expect(() =>
       execFileSync("pnpm", ["--silent", "admin:revoke", "premier.dlus@croix-rouge.fr"], {
         env,
         encoding: "utf8",
         stdio: "pipe",
       }),
-    ).toThrow(/dernier compte TOPAZE/);
+    ).toThrow(/dernier compte actif/);
+    const bare = execFileSync("pnpm", ["--silent", "admin:grant", "sans@exemple.org"], {
+      env,
+      encoding: "utf8",
+    });
+    expect(bare).toContain("Compte créé : sans@exemple.org (aucune fonction), actif.");
   });
 });

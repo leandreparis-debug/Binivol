@@ -58,6 +58,14 @@ describe("binivol_share", () => {
     expect(qualifications).toEqual([{ code: "PSE_TEST", status: "VALID" }]);
   });
 
+  it("lists an account without function, with an empty array", async () => {
+    const user = await makeUser(db);
+    const accounts = await asReader(
+      (tx) => tx.$queryRaw`SELECT id, active, profiles FROM binivol_share.accounts`,
+    );
+    expect(accounts).toEqual([{ id: user.id, active: true, profiles: [] }]);
+  });
+
   it("gives the hash of one exact identifier only, and no table to the reader", async () => {
     const user = await makeUser(db, {
       username: "fictif.test",

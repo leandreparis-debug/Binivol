@@ -14,8 +14,8 @@ import { accountDenial, type SignInDenial } from "./signIn";
  * - After `RATE_RULES.signInFailure.limit` failures in the window, the
  *   identifier is refused (`rate_limited`) without checking the password,
  *   whatever the client. The per-client limit is applied by the action.
- * - Deactivated accounts and accounts without profile are refused, and said so,
- *   only once the password is right.
+ * - Deactivated accounts are refused, and said so, only once the password is
+ *   right.
  * - Every refusal writes LOGIN_DENIED (identifier and reason, never the
  *   password); a success creates the database session and writes LOGIN.
  */
@@ -49,7 +49,6 @@ export async function signInWithPassword(
             id: true,
             active: true,
             passwordHash: true,
-            _count: { select: { profiles: true } },
           },
         });
 
@@ -62,11 +61,7 @@ export async function signInWithPassword(
     return deny("bad_credentials", user?.id);
   }
 
-  const denial = accountDenial({
-    id: user.id,
-    active: user.active,
-    profileCount: user._count.profiles,
-  });
+  const denial = accountDenial(user);
   if (denial) return deny(denial, user.id);
 
   const session = await createUserSession(db, user.id, "password", now);

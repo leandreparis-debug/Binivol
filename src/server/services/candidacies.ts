@@ -68,28 +68,19 @@ export interface OwnerOption {
   name: string;
 }
 
-/** Possible owners: active accounts allowed to create candidates (DIAMANT, TOPAZE). */
+/** Possible owners: every active account. */
 export async function ownerOptions(db: DbOrTx): Promise<OwnerOption[]> {
-  const users = await db.user.findMany({
+  return db.user.findMany({
     where: { active: true },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, profiles: { select: { profile: true } } },
+    select: { id: true, name: true },
   });
-  return users
-    .filter(
-      (u) =>
-        can({ profiles: new Set(u.profiles.map((p) => p.profile)) }, "candidacy.create").allowed,
-    )
-    .map((u) => ({ id: u.id, name: u.name }));
 }
 
 async function assertOwner(tx: Tx, ownerId: string | null): Promise<void> {
   if (ownerId === null) return;
   if (!(await ownerOptions(tx)).some((o) => o.id === ownerId)) {
-    throw new DomainError(
-      "INVALID_DATA",
-      "Le responsable doit être un compte actif avec le profil DIAMANT ou TOPAZE.",
-    );
+    throw new DomainError("INVALID_DATA", "Le responsable doit avoir un compte actif.");
   }
 }
 

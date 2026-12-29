@@ -8,7 +8,7 @@ import {
   inviteAccount,
   issueAccessLink,
 } from "@/server/services/accountAccess";
-import { createAccount, setActive } from "@/server/services/accounts";
+import { createAccount, setActive, setProfiles } from "@/server/services/accounts";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -19,7 +19,7 @@ const tokenOf = (url: string) => url.split("#")[1] ?? "";
 
 beforeEach(async () => {
   await resetDatabase(db);
-  // A TOPAZE so that the guards never block the tests.
+  // Another active account, so that the guard never blocks the tests.
   await createAccount(db, cli, {
     email: "dlus@exemple.org",
     name: "DLUS fictif",
@@ -192,13 +192,94 @@ describe("link validity", () => {
   });
 });
 
-describe("password sign-in", () => {
-  async function activated() {
-    const { account, link } = await invite("camille.f");
-    await completeAccessLink(db, { token: tokenOf(link.url), password: PASSWORD });
-    return account;
-  }
+async function activated() {
+  const { account, link } = await invite("camille.f");
+  await completeAccessLink(db, { token: tokenOf(link.url), password: PASSWORD });
+  return account;
+}
 
+describe("notice to the owner of the account", () => {
+  const BODY = "Si tu ne l'as pas demandé, préviens les autres responsables.";
+  const dlus = async () => {
+    const user = await db.user.findUniqueOrThrow({ where: { email: "dlus@exemple.org" } });
+    return { userId: user.id, label: user.name };
+  };
+
+  it("a new link made by someone else rings the bell, without link nor token", async () => {
+    const account = await activated();
+    const author = await dlus();
+    const first = await issueAccessLink(db, author, account.id, { baseUrl: BASE, mail: null });
+    const second = await issueAccessLink(db, author, account.id, { baseUrl: BASE, mail: null });
+
+    const notices = await db.notification.findMany();
+    expect(notices).toHaveLength(2);
+    for (const notice of notices) {
+      expect(notice).toMatchObject({
+        userId: account.id,
+        title: "DLUS fictif a créé un nouveau lien d'accès pour ton compte",
+        body: BODY,
+        href: null,
+        readAt: null,
+        createdById: author.userId,
+      });
+    }
+    const written = JSON.stringify(notices);
+    const tokens = await db.accountToken.findMany({ select: { tokenHash: true } });
+    for (const secret of [
+      tokenOf(first.url),
+      tokenOf(second.url),
+      "/acces",
+      ...tokens.map((t) => t.tokenHash),
+    ]) {
+      expect(written).not.toContain(secret);
+    }
+  });
+
+  it("a link made from the command line names nobody", async () => {
+    const account = await activated();
+    await issueAccessLink(db, cli, account.id, { baseUrl: BASE, mail: null });
+    expect(await db.notification.findMany()).toMatchObject([
+      {
+        userId: account.id,
+        title: "Un nouveau lien d'accès a été créé pour ton compte",
+        body: BODY,
+        createdById: null,
+      },
+    ]);
+  });
+
+  it("nothing for one's own link, nor for an account without password", async () => {
+    const account = await activated();
+    await issueAccessLink(db, { userId: account.id, label: account.name }, account.id, {
+      baseUrl: BASE,
+      mail: null,
+    });
+    // The DLUS account has never chosen a password: an invitation, no notice.
+    const author = await dlus();
+    const link = await issueAccessLink(
+      db,
+      { userId: account.id, label: "Camille" },
+      author.userId,
+      {
+        baseUrl: BASE,
+        mail: null,
+      },
+    );
+    expect(link.purpose).toBe("INVITE");
+    expect(await db.notification.count()).toBe(0);
+  });
+
+  it("no notice when the link is refused", async () => {
+    const account = await activated();
+    await setActive(db, cli, { userId: account.id, active: false });
+    await expect(
+      issueAccessLink(db, await dlus(), account.id, { baseUrl: BASE, mail: null }),
+    ).rejects.toMatchObject({ code: "ACCOUNT_INACTIVE" });
+    expect(await db.notification.count()).toBe(0);
+  });
+});
+
+describe("password sign-in", () => {
   it("refuses a wrong password and an unknown identifier the same way, journaled", async () => {
     const account = await activated();
     expect(
@@ -245,6 +326,14 @@ describe("password sign-in", () => {
     expect(
       await signInWithPassword(db, { username: "camille.f", password: PASSWORD }, later),
     ).toMatchObject({ ok: true });
+  });
+
+  it("accepts an active account without any function", async () => {
+    const account = await activated();
+    await setProfiles(db, cli, { userId: account.id, profiles: [] });
+    expect(
+      await signInWithPassword(db, { username: "camille.f", password: PASSWORD }),
+    ).toMatchObject({ ok: true, userId: account.id });
   });
 
   it("refuses a deactivated account once the password is right", async () => {

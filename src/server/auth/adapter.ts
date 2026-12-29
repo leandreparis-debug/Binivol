@@ -7,14 +7,14 @@ import { normalizeEmail } from "./signIn";
  *
  * Why not `@auth/prisma-adapter`: it targets `@prisma/client` up to v6, creates
  * a `User` on first sign-in and stores every OAuth token. Here:
- * - `createUser` always throws: accounts are created by TOPAZE only;
+ * - `createUser` always throws: accounts are only created by a responsible;
  * - `linkAccount` keeps the provider identifiers, never the tokens;
- * - a session of an inactive or profile-less user is treated as absent.
+ * - a session of a deactivated user is treated as absent.
  */
 
 export class AccountCreationForbiddenError extends Error {
   constructor() {
-    super("Création de compte refusée : seul TOPAZE ajoute des comptes.");
+    super("Création de compte refusée : seul un responsable ajoute des comptes.");
     this.name = "AccountCreationForbiddenError";
   }
 }
@@ -105,11 +105,10 @@ export function createAdapter(db: DbOrTx): Adapter {
           sessionToken: true,
           userId: true,
           expires: true,
-          user: { select: { ...userSelect, active: true, _count: { select: { profiles: true } } } },
+          user: { select: { ...userSelect, active: true } },
         },
       });
-      if (!found) return null;
-      if (!found.user.active || found.user._count.profiles === 0) return null;
+      if (!found?.user.active) return null;
       const session: AdapterSession = {
         sessionToken: found.sessionToken,
         userId: found.userId,

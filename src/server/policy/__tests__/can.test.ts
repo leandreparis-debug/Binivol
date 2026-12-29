@@ -12,7 +12,6 @@ import {
   personPageAccess,
   relevesOf,
 } from "@/server/policy/can";
-import { allowedActions } from "@/server/policy/describe";
 import { ALL_PROFILES, ANY, MATRIX, type ActionRule } from "@/server/policy/matrix";
 import type { FunctionFacts, PersonFacts, TodoFacts } from "@/server/policy/types";
 
@@ -71,14 +70,6 @@ describe("same rights for every active account", () => {
     for (const profiles of PROFILE_SETS)
       for (const person of [candidate, volunteer, archived])
         expect(personPageAccess({ profiles }, person)).toBe("full");
-  });
-
-  it("the list of allowed actions is the same for everybody, and complete", () => {
-    for (const profiles of PROFILE_SETS) {
-      const actions = allowedActions({ profiles });
-      expect(actions.map((a) => a.action)).toEqual(POLICY_ACTIONS);
-      expect(actions).toEqual(allowedActions(none));
-    }
   });
 });
 
