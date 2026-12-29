@@ -91,6 +91,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           label="Relances en retard"
           value={board.stats.overdue}
           icon={<AlarmClock aria-hidden="true" />}
+          iconTone="salmon"
         />
         <StatCard
           label="Intégrés sur 12 mois"

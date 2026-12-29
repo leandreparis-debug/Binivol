@@ -25,7 +25,6 @@ import {
   updateCandidacyAction,
 } from "../../candidats/actions";
 
-const DIALOG = "max-h-[90dvh] overflow-y-auto";
 const get = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
@@ -89,7 +88,7 @@ function TransitionDialog({
       <DialogTrigger asChild>
         <Button variant={transition.kind === "advance" ? "primary" : "outline"}>{label}</Button>
       </DialogTrigger>
-      <DialogContent title={label} className={DIALOG}>
+      <DialogContent title={label}>
         <form
           noValidate
           className="flex flex-col gap-4"
@@ -196,7 +195,6 @@ function FinalizeDialog({
       <DialogContent
         title="Finaliser l'intégration"
         description="La personne devient bénévole active, et un point de suivi à 3 mois est planifié."
-        className={DIALOG}
       >
         <form
           noValidate
@@ -278,7 +276,7 @@ function EditDialog({ candidacy, tab }: { candidacy: CandidacyView; tab: Integra
           Modifier le suivi
         </Button>
       </DialogTrigger>
-      <DialogContent title="Modifier le suivi de la candidature" className={DIALOG}>
+      <DialogContent title="Modifier le suivi de la candidature">
         <form
           noValidate
           className="grid grid-cols-1 gap-4 sm:grid-cols-2"
@@ -474,7 +472,6 @@ function MentorDialog({
       <DialogContent
         title="Attribuer un parrain"
         description="Bénévoles actifs et majeurs, ceux qui ont le moins de filleuls en premier."
-        className={DIALOG}
       >
         {tab.mentorSuggestions.length === 0 ? (
           <p className="text-body text-muted">Aucun parrain disponible.</p>
@@ -552,7 +549,7 @@ export function EndMentorship({
           Terminer
         </Button>
       </DialogTrigger>
-      <DialogContent title="Terminer le parrainage" className={DIALOG}>
+      <DialogContent title="Terminer le parrainage">
         <form
           noValidate
           className="flex flex-col gap-4"

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { cn } from "@/lib/cn";
 import { CheckboxBox } from "./Checkbox";
+import { ScrollRegion } from "./ScrollRegion";
 
 export interface DataTableColumn<Row> {
   key: string;
@@ -110,7 +111,7 @@ export function DataTable<Row extends Record<string, unknown>>({
   return (
     <div className={cn("w-full", className)} {...rest}>
       {/* Table, from 640 px */}
-      <div className="relative hidden overflow-x-auto rounded-inner border border-line sm:block">
+      <ScrollRegion label={caption} className="hidden rounded-inner border border-line sm:block">
         <table className="w-full border-collapse text-body" aria-labelledby={captionId}>
           <caption id={captionId} className="sr-only">
             {caption}
@@ -187,7 +188,7 @@ export function DataTable<Row extends Record<string, unknown>>({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
 
       {/* Card list, under 640 px */}
       <ul className="flex flex-col gap-3 sm:hidden" aria-label={caption}>

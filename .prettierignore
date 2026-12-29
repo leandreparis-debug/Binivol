@@ -12,3 +12,4 @@ next-env.d.ts
 src/generated
 prisma/migrations/**/*.sql
 docs/permissions.md
+.superpowers

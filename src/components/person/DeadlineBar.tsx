@@ -4,7 +4,7 @@ import type { DeadlineClass } from "@/lib/deadlines";
 const SEGMENTS: { key: DeadlineClass; label: string; className: string }[] = [
   { key: "ok", label: "À jour", className: "bg-hatch-ink" },
   { key: "soon", label: "À échéance", className: "bg-warn" },
-  { key: "expired", label: "Expirées", className: "bg-danger" },
+  { key: "expired", label: "Expirées", className: "bg-danger-soft" },
   { key: "none", label: "Sans date", className: "bg-hatch-track" },
 ];
 
@@ -33,7 +33,7 @@ export function DeadlineBar({
           SEGMENTS.filter((s) => counts[s.key] > 0).map((s) => (
             <span
               key={s.key}
-              className={cn("h-full", s.className)}
+              className={cn("h-full border-r border-ink last:border-r-0", s.className)}
               style={{ width: `${String((counts[s.key] / total) * 100)}%` }}
             />
           ))}

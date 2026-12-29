@@ -21,8 +21,6 @@ import {
   setResultsAction,
 } from "./actions";
 
-const DIALOG = "max-h-[90dvh] overflow-y-auto";
-
 export interface TrainingOption {
   id: string;
   code: string;
@@ -130,7 +128,7 @@ export function NewSessionDialog({ trainings }: { trainings: TrainingOption[] })
           Nouvelle session
         </Button>
       </DialogTrigger>
-      <DialogContent title="Nouvelle session" className={DIALOG}>
+      <DialogContent title="Nouvelle session">
         <form
           noValidate
           className="flex flex-col gap-4"

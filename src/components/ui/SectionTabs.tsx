@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isActivePath } from "@/components/layout/activePath";
 import { cn } from "@/lib/cn";
+import { SteadyLabel, tabClasses } from "./Chosen";
 
 export interface SectionTabItem {
   href: string;
@@ -24,7 +25,7 @@ export interface SectionTabsProps extends React.HTMLAttributes<HTMLElement> {
 
 /**
  * Horizontal sub-navigation of a section (Formations, Rappels…): items on a
- * pale green rail, the active one white with `aria-current="page"`. On a phone
+ * pale green rail, the active one white, outlined in ink, with `aria-current="page"`. On a phone
  * the tabs share the full width. Scrolls horizontally when space is short. The main
  * navigation is `SideNav` (computer, tablet) and `BottomNav` (phone).
  */
@@ -47,15 +48,12 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-mark px-4 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none",
-                  active ? "bg-surface" : "hover:bg-action/45",
-                )}
+                className={tabClasses(active)}
               >
                 {item.icon && (
                   <span className="inline-flex shrink-0 [&>svg]:size-4">{item.icon}</span>
                 )}
-                {item.label}
+                <SteadyLabel>{item.label}</SteadyLabel>
                 {item.badge && item.badge.count > 0 && (
                   <>
                     <span

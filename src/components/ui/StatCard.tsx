@@ -6,7 +6,7 @@ export type StatCardIconTone = "salmon" | "yellow" | "lilac" | "sky" | "green";
 
 export interface StatCardProps extends React.HTMLAttributes<HTMLDivElement> {
   label: string;
-  /** Main value, rendered large with tabular figures. */
+  /** Main value, rendered large. */
   value: React.ReactNode;
   /** Icon in a disc nested in the top right corner. */
   icon?: React.ReactNode;
@@ -99,13 +99,13 @@ export function StatCard({
     >
       {mark && <Corner tone={iconTone}>{mark}</Corner>}
       <p className={cn("text-small font-medium", mark && "pr-11")}>{label}</p>
-      <p className="mt-1 font-display text-figure tabular-nums">{value}</p>
+      <p className="mt-1 font-display text-figure">{value}</p>
       {(delta ?? footer) && (
         <div className="mt-1 flex flex-wrap items-center gap-2 text-small">
           {delta && (
             <span
               className={cn(
-                "inline-flex h-6 items-center rounded-pill px-2.5 font-semibold text-ink tabular-nums",
+                "inline-flex h-6 items-center rounded-pill px-2.5 font-semibold text-ink",
                 deltaTone === "down" ? "bg-danger-soft" : "bg-surface",
               )}
             >

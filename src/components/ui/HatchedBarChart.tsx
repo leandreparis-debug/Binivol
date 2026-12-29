@@ -87,7 +87,11 @@ export function HatchedBarChart({
                 >
                   {secondaryPct > 0 && (
                     <div
-                      className="rounded-t-bar bg-hatch-accent"
+                      className={cn(
+                        "rounded-t-bar bg-hatch-accent",
+                        // White gap: the stripes do not run into the ink below.
+                        primaryPct > 0 && "border-b-2 border-surface",
+                      )}
                       style={{ height: `${secondaryPct}%` }}
                     />
                   )}

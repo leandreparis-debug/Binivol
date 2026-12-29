@@ -5,6 +5,7 @@ import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { formatDateTime } from "@/lib/dates";
 import { getEnv } from "@/lib/env";
@@ -77,13 +78,9 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
               <Link
                 href={t.href}
                 aria-current={journal === t.key ? "page" : undefined}
-                className={
-                  journal === t.key
-                    ? "inline-flex min-h-11 items-center rounded-control bg-action px-4 text-body text-ink focus-ring"
-                    : "inline-flex min-h-11 items-center rounded-control bg-band px-4 text-body text-ink focus-ring hover:bg-action/45"
-                }
+                className={filterClasses(journal === t.key)}
               >
-                {t.label}
+                <SteadyLabel>{t.label}</SteadyLabel>
               </Link>
             </li>
           ))}

@@ -21,8 +21,6 @@ import {
   sendDossierLinkAction,
 } from "./dossierActions";
 
-const DIALOG = "max-h-[90dvh] overflow-y-auto";
-
 interface Created {
   linkId: string;
   token: string;
@@ -75,7 +73,6 @@ function CreateLinkDialog({
             ? "Ce lien ne sera plus affiché : copiez-le ou envoyez-le maintenant."
             : "Le candidat remplit son dossier sur son téléphone, sans compte. Le lien reste utilisable jusqu'à l'envoi du dossier."
         }
-        className={DIALOG}
       >
         {created ? (
           <div className="flex flex-col gap-4">

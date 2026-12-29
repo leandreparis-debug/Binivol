@@ -280,7 +280,7 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
                 id={inputId}
                 type="file"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="min-h-11 w-full rounded-field border border-ink bg-surface px-3 py-2 text-[16px] focus-ring"
+                className="min-h-12 w-full rounded-field border border-ink bg-surface px-3 py-2 text-[16px] focus-ring"
                 onChange={(e) => {
                   setFile(e.target.files?.[0] ?? null);
                   setSimulation(null);

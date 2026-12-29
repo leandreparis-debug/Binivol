@@ -5,6 +5,7 @@ import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { getEnv } from "@/lib/env";
@@ -92,16 +93,16 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
           <Link
             href="/candidats/suivi"
             aria-current={owner !== "moi" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-control bg-band px-4 text-body text-ink focus-ring hover:bg-action/45 aria-[current=page]:bg-action"
+            className={filterClasses(owner !== "moi")}
           >
-            Tous les responsables
+            <SteadyLabel>Tous les responsables</SteadyLabel>
           </Link>
           <Link
             href="/candidats/suivi?responsable=moi"
             aria-current={owner === "moi" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-control bg-band px-4 text-body text-ink focus-ring hover:bg-action/45 aria-[current=page]:bg-action"
+            className={filterClasses(owner === "moi")}
           >
-            Mes candidats
+            <SteadyLabel>Mes candidats</SteadyLabel>
           </Link>
         </nav>
       </div>

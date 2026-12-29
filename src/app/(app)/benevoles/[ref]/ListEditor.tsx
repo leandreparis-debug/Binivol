@@ -197,7 +197,7 @@ function ItemDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent title={title} className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent title={title}>
         <ItemForm
           kind={kind}
           personId={personId}

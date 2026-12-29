@@ -66,7 +66,7 @@ export function ReferenceEditor({ item, all }: { item: ReferenceOption; all: Ref
           Modifier
         </Button>
       </DialogTrigger>
-      <DialogContent title={`Modifier ${item.code}`} className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent title={`Modifier ${item.code}`}>
         <form
           noValidate
           className="flex flex-col gap-4"

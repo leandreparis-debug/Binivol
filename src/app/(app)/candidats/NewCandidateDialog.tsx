@@ -108,7 +108,6 @@ export function NewCandidateDialog({ sources }: { sources: string[] }) {
             ? "Ces fiches ressemblent au candidat saisi. Vérifiez avant de créer une nouvelle fiche."
             : "Prénom, nom, et un e-mail ou un téléphone suffisent."
         }
-        className="max-h-[90dvh] overflow-y-auto"
       >
         {matches && draft ? (
           <div className="flex flex-col gap-4">

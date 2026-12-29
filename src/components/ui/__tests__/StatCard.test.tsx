@@ -7,7 +7,7 @@ describe("StatCard", () => {
     render(
       <StatCard label="Bénévoles" value="128" delta="+4" deltaTone="up" footer="sur 30 jours" />,
     );
-    expect(screen.getByText("128")).toHaveClass("tabular-nums");
+    expect(screen.getByText("128")).not.toHaveClass("tabular-nums");
     expect(screen.getByText("Bénévoles").closest("[data-variant]")).toHaveAttribute(
       "data-variant",
       "default",

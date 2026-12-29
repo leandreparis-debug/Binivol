@@ -8,7 +8,8 @@ function Example({ className }: { className?: string }) {
     <Dialog>
       <DialogTrigger>Ouvrir</DialogTrigger>
       <DialogContent title="Nouvelle session" description="Choisis une date." className={className}>
-        <p>Contenu</p>
+        <input aria-label="Date" />
+        <button type="button">Enregistrer</button>
       </DialogContent>
     </Dialog>
   );
@@ -26,6 +27,24 @@ describe("Dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
     await userEvent.click(screen.getByRole("button", { name: "Fermer" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the focus inside, then gives it back to the trigger", async () => {
+    render(
+      <>
+        <Example />
+        <button type="button">Ailleurs</button>
+      </>,
+    );
+    const trigger = screen.getByRole("button", { name: "Ouvrir" });
+    await userEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    for (let i = 0; i < 4; i++) {
+      await userEvent.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await userEvent.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
   });
 
   it("scrolls inside when it is taller than the screen", async () => {

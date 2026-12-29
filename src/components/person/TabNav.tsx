@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cn } from "@/lib/cn";
+import { SteadyLabel, tabClasses } from "@/components/ui/Chosen";
 
 export interface TabLink {
   key: string;
@@ -9,7 +9,7 @@ export interface TabLink {
 
 /**
  * Segmented navigation between the tabs of a page, kept in the URL
- * (`?onglet=`). Pale green rail; the active tab is white and carries `aria-current="page"`.
+ * (`?onglet=`). Pale green rail; the active tab is white, outlined in ink, and carries `aria-current="page"`.
  */
 export function TabNav({
   tabs,
@@ -34,12 +34,9 @@ export function TabNav({
                 href={tab.href}
                 scroll={false}
                 aria-current={current ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-11 w-full items-center justify-center rounded-mark px-4 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none",
-                  current ? "bg-surface" : "hover:bg-action/45",
-                )}
+                className={tabClasses(current)}
               >
-                {tab.label}
+                <SteadyLabel>{tab.label}</SteadyLabel>
               </Link>
             </li>
           );

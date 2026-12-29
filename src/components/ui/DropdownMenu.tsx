@@ -37,7 +37,7 @@ export const DropdownMenuItem = forwardRef<
       ref={ref}
       className={cn(
         "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-mark px-3 text-body outline-none select-none",
-        "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-band",
+        "focus-visible:inset-ring-2 focus-visible:inset-ring-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-band",
         "[&>svg]:size-4 [&>svg]:text-muted",
         className,
       )}

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ListTodo } from "lucide-react";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { cn } from "@/lib/cn";
 import { toParisDay } from "@/lib/dates";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
@@ -44,12 +44,9 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
                 key={p.id ?? "all"}
                 href={p.id ? `/a-faire?projet=${p.id}` : "/a-faire"}
                 aria-current={active ? "true" : undefined}
-                className={cn(
-                  "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
-                  active ? "bg-action text-ink" : "bg-band text-ink hover:bg-action/45",
-                )}
+                className={filterClasses(active)}
               >
-                {p.name}
+                <SteadyLabel>{p.name}</SteadyLabel>
               </Link>
             );
           })}

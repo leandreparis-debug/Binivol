@@ -2,10 +2,10 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BarChart } from "@/components/ui/BarChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { FlowChart } from "@/components/ui/FlowChart";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusDot } from "@/components/ui/StatusDot";
-import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { CANDIDACY_STAGE_LABELS } from "@/lib/labels";
 import {
@@ -90,14 +90,9 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                     href={p === "12mois" ? "/" : `/?periode=${p}`}
                     scroll={false}
                     aria-current={arrivals.period === p ? "true" : undefined}
-                    className={cn(
-                      "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
-                      arrivals.period === p
-                        ? "bg-action text-ink"
-                        : "bg-band text-ink hover:bg-action/45",
-                    )}
+                    className={filterClasses(arrivals.period === p)}
                   >
-                    {ARRIVAL_PERIOD_LABELS[p]}
+                    <SteadyLabel>{ARRIVAL_PERIOD_LABELS[p]}</SteadyLabel>
                   </Link>
                 ))}
               </nav>
@@ -120,7 +115,7 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                 ].map(([label, value]) => (
                   <div key={label} className="flex flex-col gap-1 rounded-inner bg-veil/60 p-3">
                     <dt className="text-small text-ink-2">{label}</dt>
-                    <dd className="font-display text-section text-ink tabular-nums">{value}</dd>
+                    <dd className="font-display text-section text-ink">{value}</dd>
                   </div>
                 ))}
               </dl>
@@ -142,9 +137,7 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                         <span className="text-small text-ink-2">
                           {CANDIDACY_STAGE_LABELS[s.stage]}
                         </span>
-                        <span className="font-display text-section text-ink tabular-nums">
-                          {s.count}
-                        </span>
+                        <span className="font-display text-section text-ink">{s.count}</span>
                       </Link>
                     </li>
                   ))}

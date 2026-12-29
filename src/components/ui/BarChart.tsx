@@ -88,6 +88,10 @@ export function BarChart({
                 {s > 0 && (
                   <rect x={p} y="0" width={s} height="10" rx="1.5" fill={`url(#hatch-${id})`} />
                 )}
+                {/* White gap: the stripes do not run into the ink before them. */}
+                {p > 0 && s > 0 && (
+                  <rect x={p} y="0" width="0.6" height="10" className="fill-surface" data-gap />
+                )}
               </svg>
               <span className="min-w-8 text-right font-mono text-small text-ink tabular-nums">
                 {d.note ?? String(d.primary + (d.secondary ?? 0))}

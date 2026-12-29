@@ -29,7 +29,7 @@ export const COLOR_TOKENS = [
 
 export const TYPE_SCALE = [
   { name: "display", className: "text-display", spec: "34 / 43 · 700 · −0,025em" },
-  { name: "figure", className: "text-figure tabular-nums", spec: "34 / 40 · 700 · tabular-nums" },
+  { name: "figure", className: "text-figure", spec: "34 / 40 · 700" },
   { name: "title", className: "text-title", spec: "26 / 33 · 700" },
   { name: "section", className: "text-section", spec: "18 / 26 · 700" },
   { name: "body", className: "text-body", spec: "15 / 22 · 400" },

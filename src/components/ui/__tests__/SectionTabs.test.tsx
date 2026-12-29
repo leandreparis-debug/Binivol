@@ -14,9 +14,9 @@ function expectRail(label: string, current: string) {
     .getAllByRole("link")
     .filter((l) => l.getAttribute("aria-current") === "page");
   expect(active.map((l) => l.textContent)).toEqual([current]);
-  expect(active[0]).toHaveClass("bg-surface", "h-11");
+  expect(active[0]).toHaveClass("bg-surface", "inset-ring-ink", "font-bold", "min-h-11");
   for (const link of within(nav).getAllByRole("link")) {
-    if (link !== active[0]) expect(link).not.toHaveClass("bg-surface");
+    if (link !== active[0]) expect(link).not.toHaveClass("inset-ring-ink");
   }
 }
 
