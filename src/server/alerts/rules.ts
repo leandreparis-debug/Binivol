@@ -282,7 +282,12 @@ export function personAlerts(
   const { day } = config;
   const out: Alert[] = [];
   const subject = `${person.firstName} ${person.lastName}`;
-  const push = (code: AlertCode, message: string, referenceId: string | null = null) => {
+  const push = (
+    code: AlertCode,
+    message: string,
+    referenceId: string | null = null,
+    place?: PersonPlace,
+  ) => {
     if (config.disabled.has(code)) return;
     const rule: AlertRuleDef = ALERT_RULES[code];
     out.push({
@@ -293,7 +298,7 @@ export function personAlerts(
       referenceId,
       subject,
       message,
-      href: personHref(person.ref, rule.place),
+      href: personHref(person.ref, place ?? rule.place),
     });
   };
 
@@ -459,7 +464,11 @@ export function personAlerts(
   if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
     lacking.push("dates d'obtention");
   }
-  if (lacking.length > 0) push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`);
+  if (lacking.length > 0) {
+    // The dates of the trainings are corrected with them, the rest in « Dossier ».
+    const place = person.email && person.age !== null ? "formations" : "dossier";
+    push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`, null, place);
+  }
 
   return out;
 }

@@ -280,6 +280,16 @@ describe("alert rules", () => {
     });
   });
 
+  it("a file that lacks dates of trainings only leads to « Formations »", () => {
+    const undated = {
+      records: clean().records.map((r) => ({ ...r, date: null })),
+    };
+    const href = (patch: Parameters<typeof clean>[0]) =>
+      personAlerts(clean(patch), REFS, config()).find((a) => a.code === "PROFILE_INCOMPLETE")?.href;
+    expect(href(undated)).toBe("/benevoles/P-00001?onglet=formations");
+    expect(href({ ...undated, email: null })).toBe("/benevoles/P-00001?onglet=dossier");
+  });
+
   it("every rule leads to a place of the person page", () => {
     const places: Record<PersonPlace, true> = {
       apercu: true,
