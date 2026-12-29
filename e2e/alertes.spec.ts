@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * Step 12: TOPAZE opens /alertes and reaches the right person page; the bell;
@@ -33,7 +33,7 @@ test.describe("Alertes, rappels et réglages", () => {
   }) => {
     await loginAs(page, "topaze");
     await page.goto("/rappels");
-    await page.getByRole("link", { name: "Alertes", exact: true }).click();
+    await sectionNav(page).getByRole("link", { name: "Alertes", exact: true }).click();
     await expect(page).toHaveURL(/\/alertes$/);
     const high = page.getByTestId("alerts-high");
     await expect(high).toBeVisible();

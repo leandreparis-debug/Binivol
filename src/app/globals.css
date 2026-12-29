@@ -112,7 +112,7 @@
 @theme {
   /* Radii: large soft cards, round controls. */
   --radius-card: 24px;
-  /* Floating side navigation. */
+  /* Menu pill, header menus. */
   --radius-panel: 28px;
   --radius-inner: 16px;
   --radius-field: 16px;
@@ -161,7 +161,9 @@
 
   /* Spacing: 4 px grid (Tailwind default). Layout constants. */
   --spacing-gutter: 16px;
-  --container-app: 1440px;
+  --container-app: 1360px;
+  /* Side margins of the header and of the page. */
+  --spacing-page: clamp(16px, 3vw, 40px);
 
   --animate-spin-slow: spin 1.2s linear infinite;
 
@@ -279,12 +281,28 @@
   }
 
   html {
-    /* The sticky top bar (80 px) never hides a scrolled-to element or title. */
-    scroll-padding-top: 5rem;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  /* The floating menu never hides the element that takes the focus. */
+  @media (width < 64rem) and (min-height: 321px) {
+    html:has([data-floating-nav]) {
+      scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom));
+    }
+  }
+
+  /* Bell and account panels: a sheet at the bottom of a small screen. Radix sets
+     the position inline on this wrapper, hence `!important`. */
+  @media (width < 64rem) {
+    [data-radix-popper-content-wrapper]:has(> [data-header-menu]) {
+      position: fixed !important;
+      inset: auto 0 0 !important;
+      min-width: 0 !important;
+      transform: none !important;
+    }
   }
 
   body {

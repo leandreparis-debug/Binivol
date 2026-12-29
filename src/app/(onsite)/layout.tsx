@@ -1,4 +1,4 @@
-import { Logo } from "@/components/ui/Logo";
+import { PlainShell } from "@/components/layout/PlainShell";
 import { requireActor } from "@/server/auth/actor";
 
 /**
@@ -9,14 +9,5 @@ import { requireActor } from "@/server/auth/actor";
  */
 export default async function OnSiteLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await requireActor();
-  return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <header className="flex justify-center px-gutter py-5">
-        <Logo size={24} />
-      </header>
-      <main id="contenu" className="mx-auto w-full max-w-lg flex-1 px-gutter pb-10">
-        {children}
-      </main>
-    </div>
-  );
+  return <PlainShell>{children}</PlainShell>;
 }

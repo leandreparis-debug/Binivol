@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { FlaskConical, Lock } from "lucide-react";
-import { Logo } from "@/components/ui/Logo";
 import { Chip } from "@/components/ui/Chip";
 import { getEnv, isDemoLoginEnabled } from "@/lib/env";
 import { getActor } from "@/server/auth/actor";
@@ -30,9 +29,8 @@ export default async function SignInPage({
   const demoAccounts = demo ? await listDemoAccounts(getDb()) : [];
 
   return (
-    <div className="w-full max-w-md rounded-card bg-surface p-6 sm:p-8">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <Logo size={34} />
+    <div>
+      <div className="flex flex-col gap-2">
         <h1 className="text-title text-ink">Connexion</h1>
         <p className="text-body text-muted">
           Espace réservé aux responsables de l'unité locale de Versailles.
@@ -62,7 +60,7 @@ export default async function SignInPage({
       <div className="mt-6">
         <PasswordSignInForm />
       </div>
-      <p className="mt-3 text-center text-small text-muted">
+      <p className="mt-3 text-small text-muted">
         Mot de passe oublié ? Demandez un nouveau lien au DLUS.
       </p>
 
@@ -84,7 +82,7 @@ export default async function SignInPage({
         </section>
       )}
 
-      <p className="mt-8 flex items-center justify-center gap-2 border-t border-line pt-4 text-small text-muted">
+      <p className="mt-8 flex items-center gap-2 border-t border-line pt-4 text-small text-muted">
         <Lock aria-hidden="true" className="size-4" />
         Données confidentielles (C3)
       </p>

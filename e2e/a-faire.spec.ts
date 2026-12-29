@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * « À faire » (step 16): quick add on a phone, check and undo, a task
@@ -90,7 +90,7 @@ test.describe("À faire (bureau)", () => {
     await page.goto("/a-faire");
     const title = `Préparer le planning ${unique()}`;
     await quickAdd(page, `${title} @Sacha`);
-    await page.getByRole("link", { name: "Confiées" }).click();
+    await sectionNav(page).getByRole("link", { name: "Confiées" }).click();
     await expect(row(page, title)).toBeVisible();
 
     const laser = await asUser(browser, "laser");

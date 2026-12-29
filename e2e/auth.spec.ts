@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { NAV_ITEMS } from "../src/components/layout/navigation";
+import { allowedSections } from "../src/components/layout/sections";
 import { canSome } from "../src/server/policy/can";
 import { allowedActions } from "../src/server/policy/describe";
 import { DEMO_ACCOUNTS, isMobileProject, loginAs, mainNav } from "./helpers";
@@ -44,11 +44,12 @@ test.describe("Chaque compte de démonstration", () => {
       await loginAs(page, account.key);
       const actor = { profiles: new Set(account.profiles) };
 
-      const expectedNav = NAV_ITEMS.filter(
-        (item) => item.action === null || canSome(actor, item.action),
-      ).map((i) => i.label);
+      // /alertes is never the only page of its section: its access does not change the menu.
+      const expectedNav = allowedSections(
+        (access) => access !== "alerts" && canSome(actor, access),
+      ).map((section) => section.label);
       const nav = mainNav(page, testInfo);
-      // A menu entry may carry a badge (overdue follow-ups on « Candidats »).
+      // A menu entry may carry a badge (overdue follow-ups on « Parcours »).
       await expect(nav.getByRole("link")).toHaveText(
         expectedNav.map((label) => new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))),
       );

@@ -1,0 +1,33 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { SectionTabs } from "@/components/ui/SectionTabs";
+import { sectionOf, type AllowedSection } from "./sections";
+
+/**
+ * Tabs of the open section, at the top of the page. Nothing when the section
+ * has a single page, or outside the sections (/moi, /admin…).
+ */
+export function SectionNav({ sections }: { sections: AllowedSection[] }) {
+  const pathname = usePathname();
+  const root = useRef<HTMLDivElement>(null);
+  const key = sectionOf(pathname);
+  const pages = sections.find((section) => section.key === key)?.pages ?? [];
+
+  // On a phone the row scrolls sideways: bring the current tab into view.
+  useEffect(() => {
+    const row = root.current?.querySelector("nav");
+    const tab = row?.querySelector<HTMLElement>("[aria-current=page]");
+    if (!row || !tab) return;
+    const offset = tab.getBoundingClientRect().left - row.getBoundingClientRect().left;
+    row.scrollLeft += offset - (row.clientWidth - tab.clientWidth) / 2;
+  }, [pathname]);
+
+  if (pages.length < 2) return null;
+  return (
+    <div ref={root} className="mb-5">
+      <SectionTabs items={pages} label="Dans cette rubrique" />
+    </div>
+  );
+}

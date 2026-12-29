@@ -11,7 +11,6 @@ import {
 } from "@/app/(app)/rappels/actions";
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -20,9 +19,10 @@ import {
 import { IconButton } from "@/components/ui/IconButton";
 import { formatRelative } from "@/lib/dates";
 import type { NotificationView } from "@/server/services/notifications";
+import { HeaderMenuContent, HeaderMenuScrim } from "./HeaderMenu";
 
 /**
- * The bell of the top bar (step 12): unread count, a panel with the latest
+ * The bell of the header (step 12): unread count, a panel with the latest
  * reminders (loaded when opened), « Tout marquer comme lu » and a link to
  * /rappels.
  */
@@ -30,6 +30,7 @@ export function BellMenu({ unread }: { unread: number }) {
   const router = useRouter();
   const [items, setItems] = useState<NotificationView[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const badge = unread > 9 ? "9+" : String(unread);
 
@@ -47,17 +48,24 @@ export function BellMenu({ unread }: { unread: number }) {
     <DropdownMenu
       // Non-modal: the page is not hidden from assistive technologies while it is open.
       modal={false}
-      onOpenChange={(open) => {
-        if (open) load();
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) load();
       }}
     >
+      <HeaderMenuScrim open={open} />
       <DropdownMenuTrigger asChild>
         <IconButton
           aria-label={`Notifications, ${String(unread)} non lue${unread > 1 ? "s" : ""}`}
           variant="surface"
           data-testid="bell"
+          // One continuous white shape with its neighbours: the hover stays inside it.
+          className="group hover:bg-surface focus-visible:z-10"
         >
-          <Bell className="size-5" />
+          <span className="inline-flex size-9 items-center justify-center rounded-pill group-hover:bg-band">
+            <Bell className="size-5" />
+          </span>
           {unread > 0 && (
             <span
               aria-hidden="true"
@@ -68,7 +76,7 @@ export function BellMenu({ unread }: { unread: number }) {
           )}
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+      <HeaderMenuContent>
         <DropdownMenuLabel>
           {unread > 0
             ? `${String(unread)} rappel${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`
@@ -90,7 +98,7 @@ export function BellMenu({ unread }: { unread: number }) {
               onClick={() => {
                 if (!n.read) void markReadAction({ id: n.id });
               }}
-              className="flex-col items-start gap-0.5 py-2"
+              className="flex-col items-start gap-0.5 rounded-inner py-2"
             >
               <span
                 className={n.read ? "text-small text-ink-2" : "text-small font-semibold text-ink"}
@@ -125,7 +133,7 @@ export function BellMenu({ unread }: { unread: number }) {
             Voir tous les rappels
           </Link>
         </DropdownMenuItem>
-      </DropdownMenuContent>
+      </HeaderMenuContent>
     </DropdownMenu>
   );
 }

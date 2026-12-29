@@ -207,6 +207,8 @@ export function TodoList({
           message={toast.message}
           {...(toast.undo ? { actionLabel: "Annuler", onAction: toast.undo } : {})}
           onClose={closeToast}
+          // Above the floating menu, which is there under 1024 px.
+          className="bottom-[calc(88px+env(safe-area-inset-bottom))] sm:bottom-[calc(88px+env(safe-area-inset-bottom))] lg:bottom-6"
         />
       )}
     </div>

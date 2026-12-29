@@ -103,3 +103,11 @@ export function sectionOf(pathname: string): SectionKey | null {
   ).sort((a, b) => b.prefix.length - a.prefix.length);
   return match?.key ?? null;
 }
+
+/** Spoken meaning of a menu badge (Aujourd'hui: tasks; Parcours: late follow-ups). */
+export function badgeLabel(key: SectionKey, count: number): string {
+  const s = count > 1 ? "s" : "";
+  return key === "aujourdhui"
+    ? `${String(count)} tâche${s} en retard ou du jour`
+    : `${String(count)} relance${s} en retard`;
+}

@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { isMobileProject, loginAs, mainNav } from "./helpers";
+import { isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
 
+// TOPAZE holds everything: each section opens on its first page.
 const SECTIONS = [
-  { href: "/benevoles", label: "Bénévoles" },
-  { href: "/candidats", label: "Candidats" },
-  { href: "/formations", label: "Formations" },
-  { href: "/rappels", label: "Rappels" },
-  { href: "/", label: "Accueil" },
+  { url: /\/benevoles$/, label: "Bénévoles" },
+  { url: /\/candidats$/, label: "Parcours" },
+  { url: /\/formations\/sessions$/, label: "Formations" },
+  { url: /\/chiffres$/, label: "Chiffres" },
+  { url: /:\d+\/$/, label: "Aujourd'hui" },
 ];
 
 test.describe("Navigation (TOPAZE)", () => {
@@ -14,14 +15,12 @@ test.describe("Navigation (TOPAZE)", () => {
     await loginAs(page, "topaze");
   });
 
-  test("chaque section est accessible et aria-current suit", async ({ page }, testInfo) => {
+  test("chaque rubrique est accessible et aria-current suit", async ({ page }, testInfo) => {
     const nav = mainNav(page, testInfo);
+    await expect(nav.getByRole("link")).toHaveCount(SECTIONS.length);
     for (const section of SECTIONS) {
       await nav.getByRole("link", { name: section.label }).click();
-      // A section may open on one of its sub-pages (/formations → /formations/sessions).
-      await expect(page).toHaveURL(
-        new RegExp(section.href === "/" ? "/$" : `${section.href}(/[a-z-]+)?$`),
-      );
+      await expect(page).toHaveURL(section.url);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       const current = nav.locator("a[aria-current='page']");
       await expect(current).toHaveCount(1);
@@ -29,22 +28,46 @@ test.describe("Navigation (TOPAZE)", () => {
     }
   });
 
-  test("la barre basse remplace les pilules sous 640 px", async ({ page }, testInfo) => {
-    test.skip(!isMobileProject(testInfo), "Ne concerne que la largeur 390 px du projet mobile.");
-    const bottomNav = page.getByTestId("bottom-nav");
-    await expect(bottomNav).toBeVisible();
-    await expect(bottomNav.getByRole("link")).toHaveCount(6);
-    await expect(
-      page.getByRole("navigation", { name: "Navigation principale", exact: true }),
-    ).toBeHidden();
+  test("les onglets de la rubrique mènent à ses pages", async ({ page }) => {
+    await page.goto("/benevoles");
+    await sectionNav(page).getByRole("link", { name: "Suivi" }).click();
+    await expect(page).toHaveURL(/\/candidats\/suivi$/);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Suivi");
+    await page.goto("/candidats");
+    await expect(sectionNav(page)).toHaveCount(0);
   });
 
-  test("les pilules sont visibles sur bureau, sans barre basse", async ({ page }, testInfo) => {
-    test.skip(isMobileProject(testInfo), "Ne concerne que la largeur 1440 px du projet bureau.");
-    await expect(page.getByTestId("bottom-nav")).toBeHidden();
-    await expect(
-      page.getByRole("navigation", { name: "Navigation principale" }).first(),
-    ).toBeVisible();
+  test("le menu bas remplace celui du bandeau sous 1024 px", async ({ page }) => {
+    const bottomNav = page.getByTestId("bottom-nav");
+    const headerNav = page.getByRole("navigation", { name: "Navigation principale", exact: true });
+    await page.setViewportSize({ width: 1023, height: 768 });
+    await expect(bottomNav).toBeVisible();
+    await expect(bottomNav.getByRole("link")).toHaveCount(5);
+    await expect(headerNav).toBeHidden();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(bottomNav).toBeHidden();
+    await expect(headerNav).toBeVisible();
+  });
+
+  test("le menu du compte ouvre Administration, puis Comptes", async ({ page }) => {
+    await page.getByRole("button", { name: /Menu du compte/ }).click();
+    await page.getByRole("menuitem", { name: /Administration/ }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Administration" })).toBeVisible();
+    await page.getByRole("link", { name: /^Comptes/ }).click();
+    await expect(page).toHaveURL(/\/admin\/comptes$/);
+  });
+
+  test("la recherche ouvre l'annuaire", async ({ page }, testInfo) => {
+    if (isMobileProject(testInfo)) {
+      await page.getByRole("link", { name: "Chercher un bénévole" }).click();
+      await expect(page).toHaveURL(/\/benevoles$/);
+      return;
+    }
+    const field = page.getByRole("searchbox", { name: "Nom, prénom ou NIVOL" }).first();
+    await field.fill("martin");
+    await field.press("Enter");
+    await expect(page).toHaveURL(/\/benevoles\?q=martin$/);
   });
 
   test("une route inconnue mène à la 404 personnalisée", async ({ page }) => {
@@ -62,8 +85,18 @@ test.describe("Navigation (TOPAZE)", () => {
   });
 });
 
+test("sans aucune page permise, pas de lien Administration et /admin est refusée", async ({
+  page,
+}) => {
+  await loginAs(page, "laser");
+  await page.getByRole("button", { name: /Menu du compte/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Mon compte" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Administration/ })).toHaveCount(0);
+  expect((await page.goto("/admin"))?.status()).toBe(403);
+});
+
 test("sans session, une page de l'app renvoie vers /connexion", async ({ page }) => {
-  for (const path of ["/", "/benevoles", "/moi", "/admin/comptes"]) {
+  for (const path of ["/", "/benevoles", "/moi", "/admin", "/admin/comptes"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/connexion$/);
   }

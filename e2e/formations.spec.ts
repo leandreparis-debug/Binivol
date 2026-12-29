@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { isMobileProject, loginAs } from "./helpers";
+import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * Step 10: group entry with a warning accepted (FORMAT), Trouver (ACTION),
@@ -30,7 +30,7 @@ test.describe("Formations (bureau)", () => {
     await page.goto("/formations");
     await expect(page).toHaveURL(/\/formations\/sessions$/);
     await expectNoSeriousViolation(page);
-    await page.getByRole("link", { name: "Saisie de groupe" }).click();
+    await sectionNav(page).getByRole("link", { name: "Saisie de groupe" }).click();
     await page.locator("#ge-ref").selectOption({ label: "GQS — Gestes qui sauvent" });
     // A date in the future: a warning, never a block.
     const future = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
@@ -47,8 +47,10 @@ test.describe("Formations (bureau)", () => {
       page.getByRole("status").filter({ hasText: "5 lignes enregistrées." }),
     ).toBeVisible();
 
+    // « Trouver » belongs to Bénévoles: the menu comes back to Formations afterwards.
+    const local = page.getByRole("navigation", { name: "Sections des formations" });
     for (const tab of ["Listes d'attente", "Référentiel", "Trouver", "Sessions"]) {
-      await page.getByRole("link", { name: tab, exact: true }).click();
+      await local.getByRole("link", { name: tab, exact: true }).click();
       await expectNoSeriousViolation(page);
     }
     await page

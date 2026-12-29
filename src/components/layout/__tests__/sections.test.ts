@@ -1,7 +1,8 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { canSome } from "@/server/policy/can";
-import { allowedSections, SECTIONS, sectionOf, type SectionAccess } from "../sections";
+import { ALL_PROFILES } from "@/server/policy/matrix";
+import { allowedSections, badgeLabel, SECTIONS, sectionOf, type SectionAccess } from "../sections";
 
 /** Grants exactly the listed accesses. */
 const only =
@@ -78,4 +79,49 @@ it("every page exists", () => {
   const hrefs = SECTIONS.flatMap((s) => s.pages.map((p) => p.href));
 
   expect(hrefs.filter((href) => !routes.includes(href))).toEqual([]);
+});
+
+it("asks for each page the access that the page itself checks", () => {
+  const access = Object.fromEntries(
+    SECTIONS.flatMap((s) => s.pages.map((p) => [p.href, p.access] as const)),
+  );
+
+  expect(access).toEqual({
+    "/": null,
+    "/a-faire": "todo.read",
+    "/a-faire/confiees": "todo.read",
+    "/a-faire/projets": "todo.read",
+    "/rappels": "notification.readOwn",
+    "/alertes": "alerts",
+    "/benevoles": "person.directory.read",
+    "/candidats/suivi": "followUp.manage",
+    "/formations/matrice": "training.read",
+    "/formations/trouver": "training.read",
+    "/candidats": "candidacy.manage",
+    "/formations/sessions": "trainingSession.manage",
+    "/formations/saisie": "trainingSession.manage",
+    "/formations/attente": "trainingSession.manage",
+    "/formations/referentiel": "reference.manage",
+    "/chiffres": null,
+  });
+});
+
+// The layout of /formations asks for training.read before the page asks for its own action.
+it.each(["trainingSession.manage", "reference.manage"] as const)(
+  "every profile holding %s also holds training.read",
+  (action) => {
+    const holders = ALL_PROFILES.filter((p) => canSome({ profiles: new Set([p]) }, action));
+
+    expect(holders).not.toEqual([]);
+    expect(holders.filter((p) => !canSome({ profiles: new Set([p]) }, "training.read"))).toEqual(
+      [],
+    );
+  },
+);
+
+it("says what a badge counts", () => {
+  expect(badgeLabel("aujourdhui", 1)).toBe("1 tâche en retard ou du jour");
+  expect(badgeLabel("aujourdhui", 4)).toBe("4 tâches en retard ou du jour");
+  expect(badgeLabel("parcours", 1)).toBe("1 relance en retard");
+  expect(badgeLabel("parcours", 3)).toBe("3 relances en retard");
 });

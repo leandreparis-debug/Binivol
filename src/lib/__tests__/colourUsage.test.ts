@@ -83,8 +83,6 @@ const ON_DARK_PARENT: [file: string, classes: string][] = [
     "components/ui/Toast.tsx",
     "inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-control px-4 font-semibold text-white underline underline-offset-4 focus-ring hover:bg-white/10",
   ],
-  // Paragraph inside the bg-ink import card of the side navigation.
-  ["components/layout/SideNav.tsx", "text-small text-white/80"],
 ];
 
 describe("colour usage rules", () => {

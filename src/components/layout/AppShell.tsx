@@ -1,6 +1,6 @@
 import { BottomNav } from "./BottomNav";
+import { SectionNav } from "./SectionNav";
 import { SessionKeepAlive } from "./SessionKeepAlive";
-import { SideNav } from "./SideNav";
 import { TopBar } from "./TopBar";
 import type { ShellProps } from "./types";
 
@@ -9,27 +9,24 @@ export interface AppShellProps extends ShellProps {
 }
 
 /**
- * Canvas background; floating side navigation (sidebar from 1024 px, rail
- * from 640 px) or bottom navigation on a phone; top bar and the 1440 px content.
+ * Green band with the header, then the page on a white sheet that starts with
+ * the tabs of the open section. Under 1024 px the menu floats at the bottom: the
+ * sheet keeps 100 px free under the content.
  */
 export function AppShell({ children, ...shell }: AppShellProps) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <SideNav
-        allowedHrefs={shell.allowedHrefs}
-        navBadges={shell.navBadges}
-        canImport={shell.user.canImport}
-      />
-      <div className="flex min-h-dvh flex-col sm:pl-30 lg:pl-70">
-        <TopBar {...shell} />
+    <div className="flex min-h-dvh flex-col bg-band">
+      <TopBar {...shell} />
+      <div className="flex-1 rounded-t-sheet bg-surface lg:rounded-t-[40px]">
         <main
           id="contenu"
-          className="mx-auto w-full max-w-app flex-1 px-gutter py-6 pb-24 sm:px-6 sm:pb-8"
+          className="mx-auto w-full max-w-app px-page pt-[18px] pb-[calc(100px+env(safe-area-inset-bottom))] lg:pt-8 lg:pb-12 [@media(max-height:320px)]:pb-6"
         >
+          <SectionNav sections={shell.sections} />
           {children}
         </main>
+        <BottomNav sections={shell.sections} {...(shell.badges && { badges: shell.badges })} />
       </div>
-      <BottomNav allowedHrefs={shell.allowedHrefs} navBadges={shell.navBadges} />
       <SessionKeepAlive />
     </div>
   );
