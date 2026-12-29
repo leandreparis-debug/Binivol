@@ -102,6 +102,7 @@ export async function loadAlertPeople(
         ref: true,
         firstName: true,
         lastName: true,
+        usageName: true,
         status: true,
         nivol: true,
         email: true,

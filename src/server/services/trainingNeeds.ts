@@ -37,6 +37,7 @@ interface PersonRow {
   ref: string;
   firstName: string;
   lastName: string;
+  usageName: string | null;
   status: PersonStatus;
 }
 
@@ -152,6 +153,7 @@ export async function loadTrainingNeeds(
   const only = personIds ? Prisma.sql`AND p.id = ANY(${[...personIds]}::text[])` : Prisma.empty;
   const persons = await db.$queryRaw<PersonRow[]>`
     SELECT p.id, p.ref, p.first_name AS "firstName", p.last_name AS "lastName",
+      p.usage_name AS "usageName",
       p.status::text AS status
     FROM persons p
     WHERE ${visibleSql(actor, "trainingWish.manage", { day, newVolunteerMonths })}
@@ -182,7 +184,7 @@ export async function loadTrainingNeeds(
     const p = personOf.get(need.personId);
     if (!p) continue;
     const list = people.get(need.referenceId) ?? [];
-    list.push({ ...need, ref: p.ref, name: `${p.firstName} ${p.lastName}` });
+    list.push({ ...need, ref: p.ref, name: `${p.firstName} ${p.usageName ?? p.lastName}` });
     people.set(need.referenceId, list);
   }
   return references.flatMap((r) => {

@@ -38,7 +38,8 @@ describe("loadTrainingNeeds", () => {
       status: "ACTIVE",
       nivol: testNivol(),
       firstName: "Alix",
-      lastName: "Exemple",
+      lastName: "Naissance",
+      usageName: "Exemple",
       email: "alix@exemple.test",
       phone: "0600000000",
     });
