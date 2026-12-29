@@ -16,6 +16,7 @@ import { personHref } from "@/lib/personTabs";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { canSome } from "@/server/policy/can";
+import { skillNames } from "@/server/services/directorySkills";
 import { MATRIX_CATEGORIES, matrixView, type MatrixView } from "@/server/services/matrix";
 import { skillsView } from "@/server/services/skills";
 import { MatrixTable } from "./MatrixTable";
@@ -61,7 +62,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Raw
             canExport={canSome(actor, "training.matrix.export")}
           />
         ) : (
-          <BySkill {...await skillsView(getDb(), actor, code)} code={code} />
+          <BySkill
+            {...await skillsView(getDb(), actor, code)}
+            names={await skillNames(getDb())}
+            code={code}
+          />
         )}
       </div>
     </>
@@ -71,8 +76,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Raw
 function BySkill({
   skills,
   people,
+  names,
   code,
-}: Awaited<ReturnType<typeof skillsView>> & { code: string | null }) {
+}: Awaited<ReturnType<typeof skillsView>> & {
+  names: Record<string, string>;
+  code: string | null;
+}) {
   if (skills.length === 0) {
     return (
       <EmptyState
@@ -85,9 +94,14 @@ function BySkill({
   const skill = skills.find((s) => s.code === code);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <SkillList skills={skills} chosen={skill?.code ?? null} />
+      <SkillList skills={skills} names={names} chosen={skill?.code ?? null} />
       {skill ? (
-        <SkillPeople key={skill.code} skill={skill} people={people} />
+        <SkillPeople
+          key={skill.code}
+          skill={skill}
+          name={names[skill.code] ?? skill.code}
+          people={people}
+        />
       ) : (
         <EmptyState
           className="sticky top-4 max-lg:hidden"

@@ -31,7 +31,16 @@ function skillWords({ valid, expiring, expired, planned }: SkillRow): string {
 }
 
 /** « Qui peut faire quoi »: one row per skill, all the bars on the same scale. */
-export function SkillList({ skills, chosen }: { skills: SkillRow[]; chosen: string | null }) {
+export function SkillList({
+  skills,
+  names,
+  chosen,
+}: {
+  skills: SkillRow[];
+  /** How each skill reads, by code. */
+  names: Record<string, string>;
+  chosen: string | null;
+}) {
   const total = (s: SkillRow) => s.valid + s.expiring + s.expired;
   const max = Math.max(1, ...skills.map(total));
   return (
@@ -51,6 +60,7 @@ export function SkillList({ skills, chosen }: { skills: SkillRow[]; chosen: stri
         <ul className="-mx-3 flex flex-col divide-y divide-line">
           {skills.map((s) => {
             const open = s.code === chosen;
+            const name = names[s.code] ?? s.code;
             const able = s.valid + s.expiring;
             return (
               <li key={s.code} className="py-1">
@@ -65,14 +75,14 @@ export function SkillList({ skills, chosen }: { skills: SkillRow[]; chosen: stri
                   )}
                 >
                   <span className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 font-semibold wrap-anywhere">{s.code}</span>
+                    <span className="min-w-0 font-semibold wrap-anywhere">{name}</span>
                     <span className="text-section tabular-nums">
                       {able}
                       <span className="sr-only">{able > 1 ? " personnes" : " personne"}</span>
                     </span>
                   </span>
                   <span className="flex flex-wrap justify-between gap-x-3 text-small font-normal">
-                    <span className="min-w-0">{s.label}</span>
+                    <span className="min-w-0">{s.label !== name && s.label}</span>
                     <span>{skillWords(s)}</span>
                   </span>
                   <span aria-hidden="true" className="mt-1 flex h-3 gap-0.5">
