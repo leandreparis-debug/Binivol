@@ -132,7 +132,7 @@ async function submitted(options: { minor?: boolean } = {}) {
   await saveDraft(db, draft.submissionId, data);
   const result = await submitDraft(db, {
     submissionId: draft.submissionId,
-    day,
+    now: day,
     structure: "Unité locale de Versailles",
   });
   if (!result.ok) throw new Error(JSON.stringify(result.issues));

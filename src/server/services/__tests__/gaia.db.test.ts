@@ -154,7 +154,7 @@ async function signedAtGaia(storage: ReturnType<typeof memoryStorage>): Promise<
   await saveDraft(db, draft.submissionId, dossier(last, email));
   const submitted = await submitDraft(db, {
     submissionId: draft.submissionId,
-    day,
+    now: day,
     structure: "Unité locale de Versailles",
   });
   if (!submitted.ok) throw new Error("submit");

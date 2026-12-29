@@ -1,5 +1,5 @@
 import type { DocumentKind, SubmissionStatus } from "@/generated/prisma/enums";
-import { formatDate } from "@/lib/dates";
+import { formatDate, toParisDay } from "@/lib/dates";
 import {
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
@@ -272,13 +272,13 @@ export type SubmitOutcome = { ok: true; submittedAt: Date } | { ok: false; issue
 
 /**
  * Submits a draft: old activity labels renamed, complete rules (minors on the
- * submission day), normalised data stored with its `schemaVersion`,
+ * submission day, in Paris), normalised data stored with its `schemaVersion`,
  * attachments turned into documents of the person. All in one transaction;
  * nothing written when the dossier is incomplete.
  */
 export async function submitDraft(
   db: DbOrTx,
-  input: { submissionId: string; day: Date; structure: string },
+  input: { submissionId: string; now: Date; structure: string },
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<SubmitOutcome> {
   return withAudit(db, actor, async (tx, audit) => {
@@ -291,14 +291,16 @@ export async function submitDraft(
     }
     // Whatever the stored version: after a rollback, an old label can come back.
     const data = modernizeDraft(migrateDossierData(before.data, before.schemaVersion).data);
+    // One instant for both: sent at midnight, the age is the one of the recorded day.
+    const submittedAt = input.now;
+    const day = toParisDay(submittedAt);
     const issues = submissionIssues(data, {
-      day: input.day,
+      day,
       attachmentKinds: before.attachments.map((a) => a.kind),
     });
     if (issues.length > 0) return { ok: false as const, issues };
 
-    const normalized = { ...normalizeSubmission(data, input.day), structure: input.structure };
-    const submittedAt = new Date();
+    const normalized = { ...normalizeSubmission(data, day), structure: input.structure };
     const after = await tx.dossierSubmission.update({
       where: { id: before.id },
       data: {

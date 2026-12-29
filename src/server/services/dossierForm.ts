@@ -158,7 +158,7 @@ export async function submitDossierForm(
   const { ulName } = await dossierSettings(db);
   const outcome = await submitDraft(
     db,
-    { submissionId: context.draft.submissionId, day: toParisDay(), structure: ulName },
+    { submissionId: context.draft.submissionId, now: new Date(), structure: ulName },
     actor,
   );
   return outcome.ok

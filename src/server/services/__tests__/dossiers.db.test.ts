@@ -257,7 +257,7 @@ describe("draft, submission and review", () => {
     await saveDraft(db, draft.submissionId, { identity: { firstName: "Lilou" } });
     const refused = await submitDraft(db, {
       submissionId: draft.submissionId,
-      day,
+      now: day,
       structure: "Unité locale de Versailles",
     });
     expect(refused.ok).toBe(false);
@@ -265,7 +265,7 @@ describe("draft, submission and review", () => {
     await saveDraft(db, draft.submissionId, completeDossier());
     const ok = await submitDraft(db, {
       submissionId: draft.submissionId,
-      day,
+      now: day,
       structure: "Unité locale de Versailles",
     });
     expect(ok.ok).toBe(true);
@@ -318,7 +318,11 @@ describe("draft, submission and review", () => {
     expect(draft?.data.profile).toEqual(profile);
     expect(draft?.data.crf?.activities).toEqual(["Formation du public", "Ancien choix"]);
 
-    const sent = await submitDraft(db, { submissionId: first.submissionId, day, structure: "UL" });
+    const sent = await submitDraft(db, {
+      submissionId: first.submissionId,
+      now: day,
+      structure: "UL",
+    });
     expect(sent.ok).toBe(true);
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: first.submissionId } });
     expect(row.schemaVersion).toBe(4);
@@ -342,7 +346,7 @@ describe("draft, submission and review", () => {
       ...completeDossier(),
       crf: { activities: ["Secourisme (postes de secours)"] },
     });
-    await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    await submitDraft(db, { submissionId: draft.submissionId, now: day, structure: "UL" });
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
     expect(row.data).toMatchObject({ crf: { activities: ["Secourisme"] } });
   });
@@ -365,7 +369,11 @@ describe("draft, submission and review", () => {
     };
     await saveDraft(db, draft.submissionId, { ...completeDossier(born), guardian });
     expect((await loadDraft(db, c.personId))?.data.guardian).toEqual(guardian);
-    const sent = await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    const sent = await submitDraft(db, {
+      submissionId: draft.submissionId,
+      now: day,
+      structure: "UL",
+    });
     expect(sent.ok).toBe(true);
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
     expect("guardian" in (row.data as object)).toBe(kept);
@@ -380,7 +388,7 @@ describe("draft, submission and review", () => {
     await saveDraft(db, draft.submissionId, completeDossier("2011-02-01")); // 15 years old
     const refused = await submitDraft(db, {
       submissionId: draft.submissionId,
-      day,
+      now: day,
       structure: "UL",
     });
     expect(refused.ok).toBe(false);
@@ -413,11 +421,31 @@ describe("draft, submission and review", () => {
       fileName: "autorisation.pdf",
       bytes: PDF,
     });
-    const ok = await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    const ok = await submitDraft(db, {
+      submissionId: draft.submissionId,
+      now: day,
+      structure: "UL",
+    });
     expect(ok.ok).toBe(true);
     const docs = await db.document.findMany({ where: { personId: c.personId } });
     expect(docs.map((d) => d.kind)).toEqual(["PARENTAL_AUTH"]);
     expect(storage.files.size).toBe(1);
+  });
+
+  it("age and sending date come from one instant, around midnight in Paris", async () => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const draft = await loadDraft(db, c.personId);
+    if (!draft) throw new Error("draft");
+    // 18 years old on 6 November 2026, which starts at 23:00 UTC the day before.
+    await saveDraft(db, draft.submissionId, completeDossier("2008-11-06"));
+    const send = (now: string) =>
+      submitDraft(db, { submissionId: draft.submissionId, now: new Date(now), structure: "UL" });
+    expect(await send("2026-11-05T22:59:59.999Z")).toMatchObject({ ok: false });
+    const midnight = "2026-11-05T23:00:00.000Z";
+    expect(await send(midnight)).toEqual({ ok: true, submittedAt: new Date(midnight) });
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
+    expect(row.submittedAt).toEqual(new Date(midnight));
   });
 
   it("refuses a diploma copy, even called without the form (ADR-049)", async () => {
@@ -462,7 +490,7 @@ describe("draft, submission and review", () => {
     const draft = await loadDraft(db, c.personId);
     if (!draft) throw new Error("draft");
     await saveDraft(db, draft.submissionId, completeDossier());
-    await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    await submitDraft(db, { submissionId: draft.submissionId, now: day, structure: "UL" });
     const facts = await loadPersonFacts(db, c.personId);
     if (!facts) throw new Error("facts");
     const logs = await db.accessLog.count({ where: { personId: c.personId, context: "dossier" } });
