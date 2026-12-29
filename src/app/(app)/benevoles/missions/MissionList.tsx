@@ -7,7 +7,7 @@ import type { MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import { formatDayWithWeekday } from "@/lib/dates";
 import { MISSION_TYPE_LABELS } from "@/lib/labels";
-import { formatDuration } from "@/lib/missions";
+import { formatMissionStart } from "@/lib/missions";
 import type { MissionRow } from "@/server/services/missions";
 
 const PATH = "/benevoles/missions";
@@ -73,8 +73,7 @@ function MissionLine({ mission }: { mission: MissionRow }) {
   const day = formatDayWithWeekday(mission.date);
   const facts = [
     MISSION_TYPE_LABELS[mission.type],
-    day.toLowerCase(),
-    formatDuration(mission.durationMinutes),
+    formatMissionStart(mission).toLowerCase(),
     mission.place,
   ]
     .filter(Boolean)

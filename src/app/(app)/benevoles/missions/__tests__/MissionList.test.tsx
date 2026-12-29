@@ -36,20 +36,20 @@ const show = (props: Partial<MissionListProps> = {}) =>
 const line = () => screen.getByRole("listitem");
 
 describe("a line", () => {
-  it("links the name and says the type, the day, the duration and the place", () => {
-    show({ upcoming: [row()] });
+  it("links the name and says the type, the day, the start time and the place", () => {
+    show({ upcoming: [row({ startTime: "09:00", durationMinutes: 510 })] });
 
     expect(within(line()).getByRole("link", { name: "Course du parc" })).toHaveAttribute(
       "href",
       "/benevoles/missions/m1",
     );
-    expect(within(line()).getByText("Poste, samedi 24/10/2026, 8 h, Parc")).toBeVisible();
+    expect(within(line()).getByText("Poste, samedi 24/10/2026 à 09:00, Parc")).toBeVisible();
   });
 
-  it("leaves out an empty place", () => {
+  it("leaves out an empty place and an unknown start time", () => {
     show({ upcoming: [row({ place: null, durationMinutes: 90 })] });
 
-    expect(within(line()).getByText("Poste, samedi 24/10/2026, 1 h 30")).toBeVisible();
+    expect(within(line()).getByText("Poste, samedi 24/10/2026")).toBeVisible();
   });
 
   it.each([

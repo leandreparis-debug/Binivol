@@ -5,6 +5,7 @@ import {
   MissionType,
   type PersonStatus,
 } from "@/generated/prisma/enums";
+import { formatDayWithWeekday } from "@/lib/dates";
 
 /**
  * Rules and inputs of the missions (/benevoles/missions). Pure and
@@ -88,6 +89,12 @@ export function formatDuration(minutes: number): string {
   const m = minutes % 60;
   if (h === 0) return `${String(m)} min`;
   return m === 0 ? `${String(h)} h` : `${String(h)} h ${String(m).padStart(2, "0")}`;
+}
+
+/** « Samedi 24/10/2026 à 09:00 », or the day alone when the start time is unknown. */
+export function formatMissionStart(m: { date: Date; startTime: string | null }): string {
+  const day = formatDayWithWeekday(m.date);
+  return m.startTime ? `${day} à ${m.startTime}` : day;
 }
 
 // ---------------------------------------------------------------------------

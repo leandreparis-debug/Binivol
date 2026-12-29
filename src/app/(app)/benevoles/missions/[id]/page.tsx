@@ -6,9 +6,9 @@ import { BackLink } from "@/components/layout/BackLink";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
-import { formatDayWithWeekday, toParisDay } from "@/lib/dates";
+import { toParisDay } from "@/lib/dates";
 import { MISSION_ATTENDANCE_STATE_LABELS, MISSION_TYPE_LABELS } from "@/lib/labels";
-import { formatDuration, type MissionStatus } from "@/lib/missions";
+import { formatDuration, formatMissionStart, type MissionStatus } from "@/lib/missions";
 import type { Tone } from "@/lib/status";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -45,10 +45,7 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   ].filter(Boolean);
   const facts = [
     ["Type", MISSION_TYPE_LABELS[mission.type]],
-    [
-      "Date",
-      `${formatDayWithWeekday(mission.date)}${mission.startTime ? ` à ${mission.startTime}` : ""}`,
-    ],
+    ["Date", formatMissionStart(mission)],
     ["Durée", formatDuration(mission.durationMinutes)],
     ["Lieu", mission.place],
     ["Motif de l'annulation", mission.cancelReason],
