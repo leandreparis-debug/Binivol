@@ -1,12 +1,12 @@
 # Dossier bénévole en ligne (étape 7)
 
-Le candidat remplit son dossier sur son téléphone, sans compte, depuis un lien sécurisé. DIAMANT
+Le candidat remplit son dossier sur son téléphone, sans compte, depuis un lien sécurisé. Un responsable
 le relit, puis reporte dans la fiche les champs choisis. La signature (étape 8) et Gaia (étape 9)
 ne sont pas traitées ici.
 
 ## Parcours
 
-1. **Lien.** Depuis l'onglet Intégration de la fiche (bloc « Dossier »), DIAMANT crée un lien
+1. **Lien.** Depuis l'onglet Intégration de la fiche (bloc « Dossier »), un responsable crée un lien
    (7 jours par défaut, paramètre `DOSSIER_LINK_DAYS`, de 1 à 30). Le lien s'affiche **une
    seule fois** : « Copier le lien », ou « Envoyer par e-mail » avec `MAIL_DRIVER=smtp` seulement
    (`docs/mail.md`). Avec `log`, rien ne part : le lien se copie et se transmet.
@@ -21,7 +21,7 @@ ne sont pas traitées ici.
 3. **Envoi.** À la relecture, le candidat coche la case d'information sur ses données
    (`RGPD_NOTICE`) et envoie. Le dossier passe à `SUBMITTED` ; les pièces jointes deviennent des
    `Document` de la personne ; le lien est marqué utilisé (`usedAt`).
-4. **Revue et report.** DIAMANT ouvre « Voir le dossier » (`/benevoles/[ref]/dossier`), affiche
+4. **Revue et report.** Le responsable ouvre « Voir le dossier » (`/benevoles/[ref]/dossier`), affiche
    la comparaison à la demande (consultation journalisée), coche les champs et clique
    « Reporter dans la fiche ».
 

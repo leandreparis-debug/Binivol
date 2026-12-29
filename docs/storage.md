@@ -1,8 +1,9 @@
 # Stockage des documents
 
-Les fichiers (justificatifs aujourd'hui ; signatures et PDF signés aux étapes suivantes) passent
-par une seule interface, `StorageService` (`src/server/storage/`). Le pilote se choisit par
-variable d'environnement, sans changer le code : `STORAGE_DRIVER=local` ou `STORAGE_DRIVER=s3`.
+Les fichiers (justificatifs, pièces du dossier, images de signature, PDF signés) passent par une
+seule interface, `StorageService` (`src/server/storage/`). Le pilote se choisit par variable
+d'environnement : `local` ou `s3`. **En production : `local`**, dans le volume Docker `storage`, monté
+sur `/var/lib/binivol/storage`.
 
 Données personnelles C3 : **aucun fichier n'est public**, aucun n'entre dans Git.
 
@@ -17,10 +18,11 @@ Données personnelles C3 : **aucun fichier n'est public**, aucun n'entre dans Gi
 
 La clé ne contient jamais le nom de la personne. Un fichier n'est accepté que s'il est un PDF, un
 JPEG ou un PNG d'après sa **signature binaire** (ses premiers octets), 10 Mo au maximum : un
-`.exe` renommé `.pdf` est refusé. Un document n'est jamais supprimé : il est archivé, et reste
-lisible par tout compte actif (`document.archived.read`).
+`.exe` renommé `.pdf` est refusé. Un document ne se supprime pas : il est archivé, et reste lisible
+par tout compte actif (`document.archived.read`). Seule la purge RGPD efface les fichiers
+(`docs/rgpd.md`).
 
-## Pilote `local` (développement, VPS)
+## Pilote `local` (production et développement)
 
 ```bash
 STORAGE_DRIVER=local
@@ -30,64 +32,30 @@ STORAGE_LOCAL_DIR=./storage
 - Le dossier est créé au premier dépôt ; les fichiers sont écrits en mode `600`.
 - Toute clé qui sortirait du dossier (`..`, chemin absolu, antislash) est refusée avant
   d'accéder au disque.
-- `./storage/` est ignoré par Git et par Docker.
-- **Sur un VPS** : un dossier hors de l'application, par exemple `/var/lib/binivol/storage`,
-  appartenant à l'utilisateur du service, droits `700`. En Docker, un volume nommé monté sur ce
-  chemin.
+- `./storage/`, le dossier par défaut, est ignoré par Git et par Docker.
+- **La copie de la base ne contient pas ces fichiers** : sauvegarde aussi le volume
+  (`docs/sauvegarde.md`). Ne supprime jamais un volume Docker.
 
-### Sauvegarde sur VPS
+## Pilote `s3` (non utilisé en production)
 
-Le dossier se sauvegarde **avec** la base, au même moment, pour que les lignes `documents` et
-les fichiers restent cohérents :
-
-```bash
-pg_dump --format=custom "$DIRECT_URL" > binivol-$(date +%F).dump
-```
-
-```bash
-tar --create --gzip --file binivol-storage-$(date +%F).tar.gz -C /var/lib/binivol storage
-```
-
-Les deux archives contiennent des données C3 : chiffrées (par exemple `age` ou `gpg`) et
-conservées hors du serveur, avec la durée de rétention décidée avec le DPO. Restauration : la
-base, puis le dossier ; un document dont le fichier manque s'affiche « Fichier absent ».
-
-## Pilote `s3` (Supabase Storage en test, MinIO ou autre ensuite)
+Pour un service compatible S3 (MinIO ou autre) :
 
 ```bash
 STORAGE_DRIVER=s3
-S3_ENDPOINT=https://<projet>.supabase.co/storage/v1/s3
-S3_REGION=<région du projet>
+S3_ENDPOINT=https://s3.exemple.org
+S3_REGION=us-east-1
 S3_BUCKET=binivol-documents
 S3_ACCESS_KEY_ID=<clé>
 S3_SECRET_ACCESS_KEY=<secret>
 S3_FORCE_PATH_STYLE=true
 ```
 
-Le pilote utilise le client S3 générique `@aws-sdk/client-s3` (ADR-026), **jamais le SDK
-Supabase**. Les cinq premières variables sont obligatoires avec `s3` : le serveur refuse de
-démarrer sinon.
-
-### Configurer Supabase Storage
-
-1. Tableau de bord du projet → **Storage** → **New bucket** : nom `binivol-documents`,
-   **Public bucket décoché** (compartiment privé). Pas de politique d'accès anonyme.
-2. **Storage → Settings → S3 Connection** : activer la connexion S3, recopier **le point d'accès
-   affiché** (`S3_ENDPOINT`, de la forme `https://<projet>.supabase.co/storage/v1/s3`) et la
-   région (`S3_REGION`). Les libellés du tableau de bord peuvent changer : se fier à la page S3
-   Connection.
-3. Même page, **S3 Access Keys → New access key** : noter l'identifiant et le secret
-   (`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), puis les mettre dans les variables Vercel
-   (Production et Preview), jamais dans le dépôt.
-4. Garder `S3_FORCE_PATH_STYLE=true`.
-
-Ces clés donnent accès à tous les compartiments du projet : à réserver au serveur.
-
-### MinIO ou autre service compatible
-
-Même variables : point d'accès du service, région (`us-east-1` pour MinIO par défaut),
-compartiment privé, clés d'un compte limité à ce compartiment. `S3_FORCE_PATH_STYLE=true` pour
-MinIO.
+- Compartiment **privé**, sans accès anonyme, et clés limitées à ce compartiment.
+- Les cinq premières variables `S3_*` sont obligatoires : sans elles, l'application refuse de démarrer.
+- `S3_FORCE_PATH_STYLE=true` pour MinIO (valeur par défaut).
+- Le pilote utilise le client générique `@aws-sdk/client-s3` (ADR-026), jamais le SDK d'un hébergeur.
+- Changer de pilote **ne déplace pas** les fichiers déjà déposés : il faut d'abord les copier, avec
+  les mêmes clés.
 
 ## Pourquoi jamais d'URL publique ni présignée
 

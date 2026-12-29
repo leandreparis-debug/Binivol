@@ -36,6 +36,9 @@ signature externe** n'est utilisé.
       3 PDF, le règlement du bénévolat et le code de conduite. Avec `log`, rien ne part : le
       responsable télécharge les documents et les remet au bénévole.
 
+   L'écran de fin dit lequel des deux s'est passé (`docs/mail.md`), et ouvre dans tous les cas le
+   règlement et le code de conduite.
+
    Une contresignature en cours est « réservée » (`countersignStartedAt`) : un second
    responsable qui contresigne en même temps est refusé. **Stockage indisponible** : la réserve
    est levée, rien n'est marqué signé côté UL, les fichiers déjà écrits sont effacés, le message
@@ -64,8 +67,9 @@ la personne », au nom du responsable connecté, est obligatoire.
 | `SESSION`      | représentant de la CRF | sa session (compte Binivole ouvert sur invitation)                    |
 | `OTP_EMAIL`    | bénévole, représentant | **ancienne méthode** : code à 6 chiffres reçu par e-mail (historique) |
 
-**Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat ou transmis par le
-responsable, échangé contre le cookie du dossier (`docs/dossier.md`) ; il ne rouvre plus que les écrans de signature après l'envoi,
+**Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat ou copié et transmis par le
+responsable, échangé contre le cookie
+du dossier (`docs/dossier.md`) ; il ne rouvre plus que les écrans de signature après l'envoi,
 et il est marqué utilisé quand toutes les signatures sont réunies. Avant l'ADR-072, un code à
 6 chiffres envoyé par e-mail était demandé en plus ; les signatures faites ainsi gardent leur
 méthode `OTP_EMAIL` et leur ligne `otp_challenges` (empreinte du code seulement).
@@ -129,7 +133,7 @@ article 25) :
   en cas de contestation, c'est à l'unité locale de démontrer, par un **faisceau d'éléments**,
   que la personne a bien signé et que le document n'a pas changé depuis.
 
-Ce faisceau : la détention du lien personnel du dossier, envoyé à l'adresse du candidat (ou la
+Ce faisceau : la détention du lien personnel du dossier, transmis au candidat (ou la
 vérification en présence par un responsable identifié), l'horodatage du serveur, le navigateur, l'empreinte de l'IP, le tracé
 (ou le nom saisi), les empreintes SHA-256 des fichiers finaux, et le journal d'audit.
 
@@ -140,7 +144,8 @@ documents internes à l'association, pour lesquels la loi n'impose pas de forme 
 distance, et, depuis l'ADR-072, l'accès à la boîte e-mail n'est plus prouvé au moment de
 signer (seule la détention du lien l'est) ; le représentant légal d'un mineur signe sur le
 lien du candidat, rien ne prouve qu'il a signé lui-même ; il n'y a ni certificat qualifié, ni
-horodatage par un tiers de confiance. Un acte qui exigerait une signature avancée ou qualifiée
+horodatage par un tiers de confiance. Quand le lien est copié et transmis à la main, Binivole ne garde
+pas la trace de l'adresse ou du moyen utilisé. Un acte qui exigerait une signature avancée ou qualifiée
 ne doit pas passer par ce circuit. L'avis du DPO et du service juridique de la Croix-Rouge est
 à recueillir avant l'usage réel.
 
@@ -148,12 +153,12 @@ ne doit pas passer par ce circuit. L'avis du DPO et du service juridique de la C
 
 Les documents signés, la preuve et les lignes `Signature` suivent la durée de conservation du
 dossier du bénévole (paramètre `RETENTION_YEARS_AFTER_LEAVE`, 5 ans après le départ par
-défaut) ; la purge relève de l'étape 14. Les anciens codes (`otp_challenges`) ne gardent que
+défaut) ; la purge est décrite dans `docs/rgpd.md`. Les anciens codes (`otp_challenges`) ne gardent que
 leur empreinte. Les images de tracé restent dans le stockage tant que le dossier existe.
 
-## Démo hébergée
+## Ancien hébergement de test (Vercel)
 
-Sans stockage S3 (`STORAGE_DRIVER=local` sur Vercel, système de fichiers en lecture seule), un
+Sans stockage S3 (`STORAGE_DRIVER=local`, système de fichiers en lecture seule), un
 tracé ne peut pas être rangé : le candidat peut signer en **saisissant son nom**. La
 contresignature affiche le message « Le stockage des documents est indisponible : rien n'a été
 signé côté unité locale ».
@@ -164,7 +169,7 @@ signé côté unité locale ».
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Au tour du parent ou tuteur, sur place (390)                                        | `docs/captures/signature-parent-390.png`                                                                    |
 | Signature au clavier, nom en police manuscrite (390)                                | `docs/captures/signature-clavier-390.png`                                                                   |
-| Confirmation avant « Signer » (390), à générer avec le script de captures           | `docs/captures/signature-confirmation-390.png`                                                              |
+| Confirmation avant « Signer » (390)                                                 | `docs/captures/signature-confirmation-390.png`                                                              |
 | Dossier signé (390)                                                                 | `docs/captures/signature-signe-390.png`                                                                     |
 | Bloc « Dossier » : en attente du parent, à contresigner                             | `signature-bloc-parent-1440.png`, `signature-bloc-acontresigner-1440.png`                                   |
 | Contresignature, puis dossier complet                                               | `contresignature-1440.png`, `contresignature-faite-1440.png`                                                |

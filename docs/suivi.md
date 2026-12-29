@@ -1,6 +1,6 @@
 # Suivi des bénévoles (étape 11)
 
-Points de suivi, parrainages, attestation B3, pauses, départs et retours. Les règles pures sont
+Points de suivi, parrainages, attestation B3 (bulletin n° 3 du casier judiciaire), pauses, départs et retours. Les règles pures sont
 dans `src/server/statusRules.ts` (testées par `src/server/__tests__/statusRules.test.ts`), les
 services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePersonStatus`) et
 `src/server/sensitive.ts` (B3).
@@ -14,7 +14,8 @@ services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePers
   29/02 → 28/02). Si aucun autre point n'est prévu, un **point annuel** est créé à cette date.
   Un point déjà complété ne peut pas l'être deux fois (écriture conditionnelle).
 - Le compte rendu n'est **pas sensible** mais n'apparaît **dans aucune liste** (ADR-055).
-- **Liste** : `/candidats/suivi` (bouton « Suivi des bénévoles » de `/candidats`). Trois colonnes :
+- **Liste** : `/candidats/suivi` (rubrique « Bénévoles », onglet « Suivi » ; aussi le bouton « Suivi
+  des bénévoles » de `/candidats`). Trois colonnes :
   en retard (pastille rouge + « En retard »), cette semaine, ce mois-ci ; filtre « Mes
   candidats » (responsable de la dernière candidature). Filtrée en SQL par `visibleSql()`.
   Seules les personnes actives ou en pause y figurent.
@@ -23,8 +24,8 @@ services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePers
 
 - Tableau des parrainages en cours sur `/candidats/suivi` : filleul, parrain, depuis, dernier
   point fait ; bouton « Terminer » (date de fin, note).
-- Un parrain ne peut pas être son propre filleul et doit être présent (actif ou en pause)
-  (`mentorProblem`).
+- Un parrain ne peut pas être son propre filleul et doit être actif et majeur (`assignMentor`,
+  `src/server/services/candidacies.ts`).
 - Après `NEW_VOLUNTEER_MONTHS` mois (12 par défaut), « Fin proposée » s'affiche : la fin n'est
   jamais imposée (`mentorshipEndSuggested`).
 
@@ -53,7 +54,8 @@ transitions sont décidées par `decideStatusChange` :
 | `LEFT` → `ACTIVE`   | « Retour d'un ancien », motif obligatoire ; `purgeEligibleAt` effacé. Changement de statut, ou bouton « Retour d'un ancien » (`person.return`)                                                   |
 
 Une personne candidate ne change de statut que par son intégration ; un retour au statut
-candidat est refusé. La reprise prévue d'une pause donnera un rappel à l'étape 12.
+candidat est refusé. La reprise prévue d'une pause donne une alerte une
+fois dépassée, et un rappel quand la tâche quotidienne tourne (`docs/alertes.md`).
 
 ## Frise chronologique
 

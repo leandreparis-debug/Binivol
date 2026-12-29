@@ -1,45 +1,136 @@
-# Tâches planifiées (étape 12)
+# Tâche quotidienne
 
-Une **route unique**, appelée une fois par jour, fait tout le travail planifié : rappels,
-relances de dossier, récapitulatifs d'alertes, e-mails d'anniversaire, purge, et le matin les
-tâches « À faire » dues aujourd'hui (une notification par assigné actif, `dedupeKey`
-`todo:due:<tâche>:<jour>` : rejouée, elle ne prévient personne deux fois ; étape 16).
+Elle ne tourne que si **deux conditions** sont réunies : un secret `CRON_SECRET` réglé sur le serveur, et
+un appel de la route chaque jour. Sans elle, il n'y a :
 
-## La route
+- aucun rappel et aucune notification de tâche due dans la cloche ;
+- aucun récapitulatif, aucune relance de dossier, aucun message d'anniversaire ;
+- aucun avis de fiche à purger, et aucune purge automatique.
 
-`POST /api/taches/quotidienne` (cron système) et `GET /api/taches/quotidienne` (Vercel Cron),
-code dans `src/app/api/taches/quotidienne/route.ts` → `runDailyTask`
-(`src/server/services/automation.ts`).
+Les alertes (`/alertes`) ne sont pas concernées : elles sont calculées à l'ouverture de la page. La
+purge à la main (`/admin/purge`) fonctionne aussi sans la tâche.
+
+## Ce qu'elle fait
+
+Une seule route, `POST /api/taches/quotidienne` (ou `GET`), appelle `runDailyTask`
+(`src/server/services/automation.ts`). Dans l'ordre :
+
+1. les rappels des règles actives, dans la cloche ;
+2. la relance par e-mail des dossiers non signés ;
+3. le récapitulatif des alertes, le 1er du mois par défaut ;
+4. les messages d'anniversaire, désactivés par défaut ;
+5. la purge : elle prévient en mode manuel, elle **supprime** en mode automatique (`docs/rgpd.md`) ;
+6. les tâches « À faire » dues aujourd'hui. Une tâche déjà en retard ne prévient personne.
+
+Règles de la route :
 
 - En-tête obligatoire : `Authorization: Bearer <CRON_SECRET>`, comparé en temps constant
-  (`src/server/cron.ts`, empreintes SHA-256 des deux côtés).
-- **Sans `CRON_SECRET` configuré, la route refuse tout** (503) et l'écrit dans les logs, sans
-  aucune valeur. Mauvais secret : 401.
-- **Idempotente** : une ligne `job_runs` par tâche et par jour de Paris (unique). Relancée le
-  même jour, elle répond `already` et ne fait rien. Une exécution en échec peut être relancée ;
-  chaque étape est elle-même dédoublonnée (notifications par `dedupeKey`, e-mails par
-  `automated_messages.dedupe_key`).
-- Le code métier ne dépend pas de Vercel.
+  (`src/server/cron.ts`).
+- Sans secret, ou avec moins de 32 caractères, elle répond 503 et ne fait rien. Mauvais secret : 401.
+- **Une exécution par jour de Paris** (table `job_runs`). Rappelée le même jour, elle répond `already`.
+  Une exécution en échec peut être relancée : rappels et messages ont chacun une clé qui évite les
+  doublons.
+- Si l'application s'arrête en pleine exécution, la ligne reste « en cours » et ce jour-là ne se
+  relance pas. Le lendemain, la tâche repart normalement.
 
-## Aujourd'hui : Vercel Cron
+## Avant la première exécution
 
-`vercel.json` déclare **un** cron quotidien à **05:00 UTC** (le plan gratuit n'en autorise
-qu'un par jour). Vercel envoie lui-même `Authorization: Bearer $CRON_SECRET` quand la
-variable `CRON_SECRET` existe dans le projet.
+La première exécution rattrape d'un coup ce qui est déjà dû. Regarde ces points **avant** :
 
-**À faire par Léandre** : créer la variable `CRON_SECRET` dans Vercel (Production), 32
-caractères aléatoires au moins (`openssl rand -hex 32`), puis redéployer. Ne jamais l'écrire
-ailleurs.
+- **La purge.** Ouvre **Administration**, **Purge RGPD** : la page dit le mode et liste les fiches
+  éligibles. En mode **manuel** (par défaut), la tâche envoie seulement un avis. En mode
+  **automatique, elle supprimerait toutes ces fiches d'un coup, pour toujours**. Vérifie que la page dit
+  « manuel ». Le mode se règle dans **Administration**, **Paramètres de l'unité locale**.
+- **Les rappels.** Chaque destinataire reçoit une notification **par personne concernée**. La règle
+  « Bénévole sans activité depuis 6 mois » compte aussi les bénévoles sans aucune activité connue :
+  après un import, TOPAZE peut en recevoir beaucoup. Pour l'éviter, désactive la règle dans
+  **Administration**, **Alertes, rappels et e-mails**. En janvier s'ajoute un rappel de B3 par
+  encadrant de mineurs non vérifié dans l'année.
+- **Les e-mails.** Avec `MAIL_DRIVER=log`, rien ne part : les relances et récapitulatifs sont consignés et
+  notés « Non envoyé ». Le jour où les e-mails partiront vraiment, **ces relances ne repartiront pas**. Si tu
+  comptes passer bientôt en `smtp` (`docs/mail.md`), fais-le avant.
+- **La date.** Le 1er du mois, elle écrit aussi un récapitulatif par responsable.
 
-## Demain : cron système (VPS)
+## Mettre en route
 
-```cron
-0 6 * * * curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://binivol.exemple.org/api/taches/quotidienne
-```
+Sur le serveur, dans `/opt/apps/binivol`. Fais d'abord une sauvegarde (`docs/sauvegarde.md`).
 
-Le secret vient de l'environnement du service (fichier protégé, jamais versionné).
+1. **Le secret.** Vérifie qu'il n'existe pas déjà :
 
-## Suivi
+   ```bash
+   cd /opt/apps/binivol
+   grep -c '^CRON_SECRET=' .env
+   ```
 
-`/admin/reglages` montre les 7 dernières exécutions et les e-mails automatiques en
-échec (type, date, erreur générique ; jamais d'adresse ni de contenu).
+   **Seulement si la réponse est 0**, crée-le. Il s'écrit dans `.env` sans s'afficher : ne le copie nulle
+   part.
+
+   ```bash
+   printf '\nCRON_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+   ```
+
+2. **La variable de l'application.** Dans `docker-compose.yml`, service `app`, partie `environment`,
+   ajoute à côté des autres variables :
+
+   ```yaml
+   CRON_SECRET: ${CRON_SECRET:-}
+   ```
+
+   Puis vérifie le fichier et redémarre l'application. Garde `--quiet` : sans lui, la commande affiche
+   les secrets.
+
+   ```bash
+   docker compose config --quiet && docker compose up -d app
+   ```
+
+3. **Le script d'appel.** Crée `/opt/apps/binivol/tache-quotidienne.sh`. L'appel part de l'intérieur du
+   conteneur, qui connaît déjà le secret : il n'apparaît ni dans ce fichier, ni dans le cron, ni dans
+   la liste des processus.
+
+   ```bash
+   #!/bin/sh
+   cd /opt/apps/binivol || exit 1
+   exec docker compose exec -T app node -e '
+   fetch("http://127.0.0.1:3000/api/taches/quotidienne", {
+     method: "POST",
+     headers: { Authorization: "Bearer " + process.env.CRON_SECRET },
+   })
+     .then(async (r) => {
+       console.log(new Date().toISOString(), r.status, await r.text());
+       process.exitCode = r.ok ? 0 : 1;
+     })
+     .catch((e) => {
+       console.error(new Date().toISOString(), e.name);
+       process.exitCode = 1;
+     });
+   '
+   ```
+
+   ```bash
+   chmod 700 tache-quotidienne.sh
+   ```
+
+4. **Le premier appel, à la main.** Il fait le vrai travail du jour :
+
+   ```bash
+   ./tache-quotidienne.sh
+   ```
+
+   La réponse attendue est `200` et `"status":"done"`, avec des nombres et aucun nom. `503` : le secret
+   n'arrive pas à l'application (étapes 1 et 2).
+
+5. **Le cron.** Avec `crontab -e`, ajoute la ligne ci-dessous. L'heure est celle du serveur (`date`) ;
+   5 h passe après la sauvegarde de 3 h.
+
+   ```cron
+   0 5 * * * /opt/apps/binivol/tache-quotidienne.sh >> /opt/apps/binivol/tache-quotidienne.log 2>&1
+   ```
+
+## Vérifier
+
+**Administration**, **Alertes, rappels et e-mails** (`/admin/reglages`), carte « Tâche quotidienne » :
+les 7 dernières exécutions, avec leur état et leur heure. À côté, les e-mails automatiques en échec.
+Regarde le lendemain de la mise en route, puis de temps en temps : **l'application ne prévient personne
+si la tâche ne tourne plus**.
+
+Pour l'arrêter : retire la ligne du cron.

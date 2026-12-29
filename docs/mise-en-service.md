@@ -1,59 +1,20 @@
-# Mise en service : avant de mettre de vraies données
+# Mise en service
 
-L'application tourne sur le **serveur de l'UL** (Docker). Le script de déploiement prend la branche
-`main`, applique les migrations pendant que l'ancienne version sert encore, puis démarre la nouvelle.
-Avant la moindre donnée réelle, chaque point ci-dessous doit être fait et coché. **Qui** le fait et
-**où** sont indiqués. Une installation déjà en service passe aussi par les parties « Passage au lot 1 »
-et « Passage au lot 2 ».
+Ce qu'il faut avoir fait pour utiliser Binivole avec de vraies données. L'avancement est dans les notes
+privées du responsable, hors dépôt. Pour mettre à jour l'application, lis `docs/deploy.md`.
 
-| #   | Point                                                                                                                                                                                                                                                                                                                        | Qui           | Où                                                                                    |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------- |
-| 1   | Accord écrit du DPO de la Croix-Rouge française (ou de la délégation territoriale) sur le traitement, le registre (`docs/rgpd.md`) et le texte d'information (`RGPD_NOTICE`). **Lui présenter que tous les responsables ouvrent toutes les fiches**, données sensibles et B3 compris (`docs/rgpd.md`, « Qui accède à quoi ») | Léandre, DLUS | Échange avec le DPO                                                                   |
-| 2   | Serveur et base PostgreSQL en France, au nom de l'UL, accès au serveur limité et nominatif                                                                                                                                                                                                                                   | Léandre       | Hébergeur                                                                             |
-| 3   | Stockage des documents configuré : volume dédié, ou `STORAGE_DRIVER=s3` et les variables `S3_*` (compartiment **privé**)                                                                                                                                                                                                     | Léandre       | Serveur (variables)                                                                   |
-| 4   | Envoi d'e-mails réel (`MAIL_DRIVER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`) et un essai d'envoi                                                                                                                                                                                           | Léandre       | Serveur (variables)                                                                   |
-| 5   | `CRON_SECRET` (32 caractères aléatoires ou plus) pour la tâche quotidienne ; vérifier sa première exécution dans `/admin/reglages`                                                                                                                                                                                           | Léandre       | Serveur (variables) ; Binivole, Administration, Alertes, rappels et e-mails           |
-| 6   | Connexion : `AUTH_SECRET`, `APP_URL` (liens d'invitation), premier compte par `pnpm admin:grant` (ADR-070)                                                                                                                                                                                                                   | Léandre       | Serveur (variables) ; terminal                                                        |
-| 7   | **Retirer** `AUTH_DEMO_LOGIN` (la connexion démo disparaît, l'import du classeur redevient possible)                                                                                                                                                                                                                         | Léandre       | Serveur (variables)                                                                   |
-| 8   | Partir d'une base vide : migrations et `db:seed:base` **seulement** (jamais `db:seed:demo`)                                                                                                                                                                                                                                  | Léandre       | Script de déploiement                                                                 |
-| 9   | Comptes des responsables créés, avec leurs fonctions. **Chaque compte actif ouvre tout** : inviter seulement les personnes prévues, en garder au moins deux                                                                                                                                                                  | DLUS (TOPAZE) | Binivole, Administration, Comptes                                                     |
-| 10  | Paramètres relus : nom et ville de l'UL, adresse de contact, délais, textes                                                                                                                                                                                                                                                  | DLUS          | Binivole, Administration, Paramètres de l'unité locale et Alertes, rappels et e-mails |
-| 11  | Import du classeur réel, d'abord en simulation, puis pour de bon ; vérifier quelques fiches                                                                                                                                                                                                                                  | DLUS          | Binivole, Administration, Importer le classeur                                        |
-| 12  | Sauvegarde vérifiée : `pnpm db:backup` avec une clé gardée hors du serveur, puis `pnpm db:restore` sur un poste local                                                                                                                                                                                                        | Léandre       | Poste de Léandre (`docs/sauvegarde.md`)                                               |
-| 13  | Les guides (`/aide`) présentés aux responsables                                                                                                                                                                                                                                                                              | DLUS          | Réunion d'équipe                                                                      |
-
-## Passage au lot 1
-
-Pour une base déjà en service avant la refonte (nom « Binivole », nouvel aspect, menu à cinq
-rubriques, tutoiement). Une base créée après le lot 1 a déjà les bons textes.
-
-Le lot 1 ne contient **aucune migration**. Le seed de base ne met pas non plus à jour les textes
-déjà enregistrés : pour les paramètres et le référentiel, il ajoute seulement les lignes qui
-manquent. Il ne peut pas distinguer un ancien texte d'origine d'un texte que l'UL a corrigé, et
-il ne doit jamais effacer une correction. Les deux premiers points se font donc à la main.
-
-1. **Information RGPD** (TOPAZE). Menu du compte, **Administration**, **Paramètres de l'unité
-   locale**, partie « Textes », champ « Information sur le traitement des données ». Passe le texte
-   au tutoiement et remplace « Binivol » par « Binivole », puis « Enregistrer ». Le texte d'origine
-   à jour est dans `prisma/seed/index.ts` (`RGPD_NOTICE_DRAFT`). L'accord du DPO (point 1 du
-   tableau ci-dessus) reste nécessaire : le texte modifié doit lui être soumis avant tout usage réel.
-2. **Libellé du TCAS** (TOPAZE ou FORMAT). **Formations**, onglet **Référentiel**, ligne TCAS,
-   « Modifier », champ « Libellé » : « Module du tronc commun », puis « Enregistrer ».
-3. **Expéditeur des e-mails** (Léandre). Dans `SMTP_FROM`, le nom affiché devient « Binivole » ;
-   l'adresse ne change pas. Exemple : `Binivole <no-reply@exemple.org>`.
-4. **Nom de l'application** (Léandre). `NEXT_PUBLIC_APP_NAME` peut être retirée : le nom par défaut
-   est « Binivole », et l'ancienne valeur « Binivol » est lue comme « Binivole ».
-
-À savoir :
-
-- **Import d'un ancien classeur** : il donne un avertissement de plus, sur le libellé du TCAS, qui
-  diffère de celui du référentiel. Le référentiel n'est pas modifié, il n'y a rien à corriger.
-- **Application installée** sur un téléphone ou un ordinateur : l'ancienne icône et l'ancien nom
-  peuvent rester affichés un moment. Pour ne pas attendre, désinstalle puis réinstalle
-  l'application.
-- **Retour en arrière** : remettre la version précédente de l'application suffit, la base n'a rien
-  à changer. Les textes modifiés aux points 1 et 2 restent tels quels et fonctionnent avec les deux
-  versions.
+| Point                                                                                                                                                                                                                                                                                                         | Qui              | Où                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- |
+| Accord écrit du DPO de la Croix-Rouge française (ou de la délégation territoriale) sur le traitement, le registre (`docs/rgpd.md`), le texte d'information et le lieu du serveur (Allemagne, ADR-078). **Lui présenter que tous les responsables ouvrent toutes les fiches**, données sensibles et B3 compris | Léandre, DLUS    | Échange avec le DPO                                                     |
+| Texte d'information relu : nom « Binivole », tutoiement, accès de tous les responsables, plus de mention « BROUILLON » une fois validé. Un déploiement ne change jamais un texte déjà enregistré                                                                                                              | DLUS             | **Administration**, **Paramètres de l'unité locale**, partie « Textes » |
+| Serveur, HTTPS, base, volume des documents, secrets ; `AUTH_DEMO_LOGIN` à `false`                                                                                                                                                                                                                             | Léandre          | Serveur (`docs/deploy.md`)                                              |
+| Sauvegarde de la base **et** des documents, copie chiffrée hors du serveur, restauration essayée                                                                                                                                                                                                              | Léandre          | Serveur (`docs/sauvegarde.md`)                                          |
+| Envoi d'e-mails, ou choix assumé de transmettre les liens à la main                                                                                                                                                                                                                                           | Léandre          | Serveur (`docs/mail.md`)                                                |
+| Tâche quotidienne mise en route, première exécution vérifiée                                                                                                                                                                                                                                                  | Léandre          | Serveur (`docs/taches.md`)                                              |
+| Comptes : seulement les personnes prévues, au moins deux comptes actifs avec un mot de passe                                                                                                                                                                                                                  | DLUS             | **Administration**, **Comptes**                                         |
+| Paramètres relus : nom et ville de l'UL, adresse de contact, délais, textes                                                                                                                                                                                                                                   | DLUS             | **Administration**, **Paramètres de l'unité locale**                    |
+| Libellé du TCAS : « Module du tronc commun » (base créée avant le lot 1)                                                                                                                                                                                                                                      | TOPAZE ou FORMAT | **Formations**, onglet **Référentiel**                                  |
+| Guides présentés aux responsables                                                                                                                                                                                                                                                                             | DLUS             | **Aide** (`/aide`)                                                      |
 
 ## Passage au lot 2
 
@@ -231,9 +192,12 @@ pour le lot 2.
 
 ### Avant
 
+Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
+
 1. **Heure calme** (Léandre). Personne ne saisit, aucun import n'est en cours, et la tâche quotidienne
    ne va pas passer. Préviens les responsables.
-2. **Sauvegarde** (Léandre). La base **et** le volume des documents, juste avant, comme pour le lot 2.
+2. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md`, avec le nom
+   `binivol-app:avant-lot4`. Sans la copie de la base, celle des documents et cette image, ne déploie pas.
 3. **Droits donnés d'avance** (Léandre). Dans `psql`, lance `\ddp`, puis cette requête. Le résultat
    attendu est **une liste vide**, puis **0**.
 
@@ -266,8 +230,8 @@ pour le lot 2.
 ### Juste après le démarrage
 
 7. **Migration passée** (Léandre). Le résultat attendu est **1**. Sinon, ne corrige rien à la main dans
-   la base et ne relance pas le déploiement : l'ancienne version peut continuer à servir pendant qu'on
-   cherche.
+   la base. L'ancienne version peut continuer à servir pendant qu'on cherche : suis « Si le script
+   s'arrête en route » dans `docs/deploy.md`.
 
    ```sql
    SELECT count(*) AS migration_passee FROM _prisma_migrations
@@ -297,23 +261,37 @@ pour le lot 2.
 
 À savoir :
 
-- **Retour en arrière** : remettre la version précédente de l'application suffit. Laisse les deux tables
-  en place, avec ce qui a été saisi. L'ancienne version ne montre plus les missions.
+- **Retour en arrière** : remets l'image `binivol-app:avant-lot4` (`docs/deploy.md`, « Revenir en arrière »).
+  Laisse les deux tables en place, avec ce qui a été saisi. L'ancienne version ne montre plus les missions.
 - **Pendant un retour en arrière, aucune purge et aucun export RGPD.** L'ancienne version effacerait les
   présences d'une personne sans anonymiser leur trace dans le journal, et son export oublierait les
   missions. Garde la purge en mode manuel et ne valide rien dans **Purge RGPD**, effacement anticipé
-  compris. Une demande d'une personne attend le retour de la nouvelle version.
+  compris. Ne lance pas non plus `pnpm purge:dates`. Une demande d'une personne attend le retour de la nouvelle version.
 - **Redéployer ensuite** : la migration ne repasse pas, les missions saisies réapparaissent.
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes et ne montrent aucune
   mission.
 
 ## Passage au lot 10
 
-Le dossier du candidat passe à quatre étapes (ADR-077). Des candidats peuvent être en train de le
-remplir : ce lot se met en ligne **à une heure calme** (tard le soir ou tôt le matin), **après avoir
-compté les brouillons et les liens actifs**.
+Pour une base déjà passée au lot 4. Le dossier du candidat passe à quatre étapes (ADR-077).
 
-1. **Compter** (Léandre). Requête en lecture seule, qui ne donne que des nombres, aucun nom :
+Le lot 10 contient **une migration**, `20261230110000_undeclared_levels`. Elle ajoute une colonne à deux
+tables, avec une valeur par défaut. Elle ne réécrit aucune ligne et ne convertit aucun brouillon. Le script
+de déploiement l'applique pendant que l'ancienne version sert encore : celle-ci continue de fonctionner.
+
+Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres. Ouvre `psql` comme
+pour le lot 2.
+
+### Avant
+
+Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
+
+1. **Heure calme** (Léandre), tard le soir ou tôt le matin : un candidat peut être en train de remplir son
+   dossier. Préviens les responsables.
+2. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+   `binivol-app:avant-lot10`, pris sur le conteneur en service. Sans la copie de la base, celle des
+   documents et cette image, ne déploie pas.
+3. **Brouillons et liens actifs** (Léandre) :
 
    ```sql
    SELECT 'dossiers ' || status AS quoi, count(*) AS nombre
@@ -327,17 +305,34 @@ compté les brouillons et les liens actifs**.
      FROM dossier_submissions WHERE status = 'DRAFT' AND updated_at > now() - interval '1 hour';
    ```
 
-   Si un brouillon a été modifié depuis une heure, attends. Note les nombres : ils doivent être les
-   mêmes après la mise en ligne, sauf activité entre les deux.
+   Si un brouillon a été modifié depuis une heure, attends. Note les nombres.
 
-2. **Sauvegarder** la base (`docs/sauvegarde.md`).
-3. **Mettre en ligne.** La migration `20261230110000_undeclared_levels` ajoute deux colonnes avec
-   une valeur par défaut. Elle ne réécrit aucune ligne et ne convertit aucun brouillon.
-4. **Vérifier** : recompter, puis ouvrir un dossier d'essai avec un candidat fictif.
-5. **Corriger les fausses dates d'envoi** (Léandre), avec l'accord du DLUS et après la sauvegarde du
-   point 2. Avant ce lot, un dossier contresigné affichait « E-mail envoyé » alors que l'e-mail était
-   seulement consigné. La commande se lance dans le service `migrate`. Sans option, elle **n'écrit
-   rien** et ne donne que des nombres :
+4. **Écritures longues** (Léandre), au dernier moment : la requête du point 6 du lot 4. Le résultat attendu
+   est **0**. Sinon, attends.
+
+### Juste après le démarrage
+
+5. **Migration passée** (Léandre). Le résultat attendu est **1**. Sinon, ne corrige rien à la main dans la
+   base : suis « Si le script s'arrête en route » dans `docs/deploy.md`.
+
+   ```sql
+   SELECT count(*) AS migration_passee FROM _prisma_migrations
+   WHERE migration_name = '20261230110000_undeclared_levels'
+     AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+6. **Recompter** (Léandre), avec la requête du point 3. Les nombres sont les mêmes, sauf activité entre les
+   deux.
+7. **Pages déjà ouvertes** (tous). Une page de dossier ouverte pendant la mise en ligne n'enregistre plus :
+   **il faut la recharger**, ou rouvrir le lien. Le candidat retrouve son dernier enregistrement. Préviens
+   ceux qui sont en train de remplir leur dossier.
+8. **Un tour dans l'application** (DLUS). Ouvre la fiche d'une personne dont le dossier est complet, onglet
+   Intégration : le bloc « Dossier » s'affiche. N'invente pas de candidat d'essai : une fiche se purge, elle
+   ne s'efface pas d'un clic.
+9. **Dates d'envoi des documents** (Léandre), avec l'accord du DLUS et la sauvegarde du point 2. Seulement si
+   des dossiers ont été contresignés avec `MAIL_DRIVER=log` : leur date d'envoi correspond alors à un e-mail
+   consigné, pas envoyé. La commande se lance dans le service `migrate`. Sans option, elle **n'écrit rien**
+   et ne donne que des nombres :
 
    ```bash
    docker compose run --rm migrate pnpm dossier:mail-dates
@@ -359,13 +354,12 @@ compté les brouillons et les liens actifs**.
 
 À savoir :
 
-- **Page déjà ouverte pendant la mise en ligne** : ses boutons peuvent ne plus répondre. Le candidat
-  recharge la page ou rouvre son lien, et retrouve son dernier enregistrement.
 - **Dossier commencé avant** : il s'ouvre dans les nouvelles étapes, sans rien perdre. Les niveaux,
   années et organismes déjà saisis ne sont plus affichés ni envoyés.
 - **Dossier envoyé ou signé avant** : inchangé. Ses PDF montrent ce qui a été signé.
-- **Retour en arrière** : remettre la version précédente de l'application, sans toucher à la base
-  (les deux colonnes restent). Dans ce cas :
+- **Retour en arrière** : remets l'image `binivol-app:avant-lot10` (`docs/deploy.md`, « Revenir en
+  arrière »), sans toucher à la base : les deux colonnes restent. Les pages de dossier ouvertes sont à
+  recharger, comme au point 7. Tant qu'il dure :
   - un brouillon de la version 4 s'ouvre avec toutes ses réponses et l'avertissement « Une partie de
     tes réponses précédentes… » ; l'ancien formulaire redemande les niveaux et les trois
     « oui ou non » ;
@@ -375,3 +369,7 @@ compté les brouillons et les liens actifs**.
   - une compétence déjà reportée sans niveau s'affiche « Débutant » ou « Notions » jusqu'au retour
     de la nouvelle version. Un niveau choisi pendant ce temps sur une telle ligne reste masqué
     ensuite, jusqu'à ce que la ligne soit modifiée de nouveau.
+  - une contresignature faite avec `MAIL_DRIVER=log` note de nouveau une date d'envoi : refais le point 9
+    après le retour de la nouvelle version.
+- **Redéployer ensuite** : la migration ne repasse pas.
+- **Binitenue** ne change pas.

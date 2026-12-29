@@ -125,6 +125,38 @@ describe("simulation", () => {
   });
 });
 
+const purgeDay = async (n: number) =>
+  (await db.person.findUniqueOrThrow({ where: { nivol: nivol(n) } })).purgeEligibleAt
+    ?.toISOString()
+    .slice(0, 10) ?? null;
+
+/** Changed in the app: the audit entry keeps the import from putting the workbook value back. */
+async function setRetention(value: number) {
+  const key = "RETENTION_YEARS_AFTER_LEAVE";
+  const { id } = await db.setting.upsert({
+    where: { key },
+    create: { key, value },
+    update: { value },
+  });
+  await db.auditLog.create({ data: { action: "UPDATE", entity: "Setting", entityId: id } });
+}
+
+describe("purge date of an imported departure", () => {
+  it("follows the retention setting", async () => {
+    await setRetention(3);
+    await simulateAndImport();
+    expect(await purgeDay(5)).toBe("2027-06-30");
+  });
+
+  it("is left alone when the same departure is imported again after the setting changed", async () => {
+    await simulateAndImport();
+    await setRetention(2);
+    const again = await simulateAndImport();
+    expect(again.report?.counts.Benevoles.unchanged).toBe(20);
+    expect(await purgeDay(5)).toBe("2029-06-30");
+  });
+});
+
 describe("real import", () => {
   it("is refused without a simulation, with another file, by another account or after 30 minutes", async () => {
     await expect(importFor()).resolves.toMatchObject({
@@ -159,6 +191,9 @@ describe("real import", () => {
     expect(
       (await db.person.findUniqueOrThrow({ where: { nivol: nivol(5) } })).leftAt?.toISOString(),
     ).toBe("2024-06-30T00:00:00.000Z");
+    // …and the purge date of a normal departure.
+    expect(await purgeDay(5)).toBe("2029-06-30");
+    expect(await purgeDay(6)).toBeNull();
     // Empty yes/no: unknown.
     const six = await db.person.findUniqueOrThrow({ where: { nivol: nivol(6) } });
     expect([six.isMember, six.otherAasc]).toEqual([null, null]);

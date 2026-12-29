@@ -25,7 +25,8 @@ Une tâche pour toi seul reste privée. Confiée ou dans un projet, tous les res
   au clavier aussi.
 - **Ouvrir une tâche** (clic sur son titre) : note, échéance, personne liée, responsables,
   commentaires.
-- **Supprimer** archive la tâche : elle se restaure pendant 30 jours (« Supprimées récemment »).
+- **Supprimer** archive la tâche : son auteur peut la restaurer pendant 30 jours (« Supprimées
+  récemment »).
 
 ## Confier, partager, projets
 
@@ -40,8 +41,9 @@ Une tâche pour toi seul reste privée. Confiée ou dans un projet, tous les res
 ## À savoir
 
 - La cloche te prévient quand on te confie une tâche, qu'on t'ajoute à un projet, qu'on commente une
-  tâche où tu es, ou qu'une tâche que tu as confiée est faite ou refusée ; et le matin, pour les
-  tâches du jour.
+  tâche où tu es, ou qu'une tâche que tu as confiée est faite, refusée ou supprimée.
+- Le matin, elle signale aussi les tâches du jour, mais seulement quand les rappels automatiques sont
+  activés. Ne compte pas dessus : ouvre **Ma liste** chaque jour.
 - **N'écris pas de donnée de santé ni d'information sensible** dans une tâche, une note ou un
   commentaire.
 - Si la personne liée à une tâche n'est plus accessible, la tâche affiche « Personne non

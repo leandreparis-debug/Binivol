@@ -11,7 +11,7 @@ actif. Le code est dans `src/server/candidacy/` (règles pures), `src/server/ser
 | 1   | Premier contact     | `FIRST_CONTACT` | un message, un appel, un salon, le site internet                                                               |
 | 2   | Rencontre           | `MEETING`       | un entretien à l'unité locale (date et heure : `meetingAt`)                                                    |
 | 3   | Engagement confirmé | `CONFIRMED`     | la personne veut s'engager                                                                                     |
-| 4   | Dossier             | `FILE`          | dossier en ligne (`docs/dossier.md`) : créer le lien depuis « Confirmé » y fait passer ; signature à l'étape 8 |
+| 4   | Dossier             | `FILE`          | dossier en ligne (`docs/dossier.md`) : créer le lien depuis « Confirmé » y fait passer ; la signature y a lieu |
 | 5   | Création Gaia       | `GAIA`          | compte dans l'outil national, NIVOL et e-mail CRF : bloc « Gaia » (fiche à copier, liste à cocher)             |
 | 6   | Intégré             | `DONE`          | bénévole actif, par la **finalisation** uniquement                                                             |
 | —   | Abandon             | `ABANDONED`     | depuis n'importe quelle étape ouverte, avec un motif                                                           |
@@ -84,7 +84,8 @@ responsable reçoit « La candidature a changé entre-temps : recharge la page. 
   warn. Les retards sont comptés dans la carte « Relances en retard » de `/candidats` et dans la
   pastille de la rubrique « Parcours ».
 - **Sans action depuis N jours** : depuis le dernier événement de la candidature.
-- Pas de notification ni d'e-mail à cette étape : c'est l'étape 12.
+- Une relance échue donne une alerte. Les rappels et la relance du candidat par e-mail dépendent de la
+  tâche quotidienne et de l'envoi d'e-mails (`docs/alertes.md`, `docs/taches.md`).
 
 ## Création et doublons
 
@@ -92,7 +93,7 @@ Un nouveau candidat demande le prénom, le nom, et un e-mail **ou** un télépho
 facultatif : source (suggestions tirées des sources existantes, regroupées sans casse ni
 accents), intérêt, date du premier contact (aujourd'hui par défaut), note.
 
-Avant d'enregistrer, Binivol cherche les personnes de **tous statuts** qui ont :
+Avant d'enregistrer, Binivole cherche les personnes de **tous statuts** qui ont :
 
 - le même e-mail ;
 - ou le même téléphone normalisé ;
@@ -133,7 +134,7 @@ n'écrit rien. L'écran propose ensuite d'attribuer un parrain.
 
 ## Assistant Gaia (étape 9)
 
-Binivol **n'appelle jamais Gaia**, l'outil national (ADR-050) : il aide à la saisie, puis
+Binivole **n'appelle jamais Gaia**, l'outil national (ADR-050) : il aide à la saisie, puis
 enregistre le résultat. Le bloc « Gaia » de l'onglet Intégration (`candidacy.manage`) apparaît
 quand la candidature est à « Création Gaia », et dans les 7 jours qui suivent la clôture.
 
@@ -153,7 +154,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
   `normalizeNivol()` ; un doublon est refusé avec le nom de la fiche si l'acteur peut la voir. L'e-
   mail Croix-Rouge finit par `@croix-rouge.fr` et doit être **unique** parmi les personnes
   (comparaison sans casse) ; même message nominatif.
-- **Attestation d'aptitude** : après la clôture, Binivol régénère l'attestation avec le NIVOL
+- **Attestation d'aptitude** : après la clôture, Binivole régénère l'attestation avec le NIVOL
   (nouvelle version de la copie UL, l'ancienne archivée, jamais effacée ; son empreinte est
   ajoutée à la preuve, dans `documentHashes`, sous « <fichier> (NIVOL …) »). Si le stockage
   manque (démo hébergée), la clôture réussit quand même et le bloc propose « Compléter
@@ -172,7 +173,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
 **actif**, **majeur** (date de naissance connue), différent du filleul, sans parrainage en cours
 avec lui. Les parrains proposés sont classés par nombre de filleuls actuels (croissant), puis par
 ancienneté. Un parrainage se termine avec une date de fin et une note ; un autre peut ensuite
-commencer. Le suivi détaillé vient à l'étape 11.
+commencer. Le suivi détaillé est dans `docs/suivi.md`.
 
 ## Droits
 

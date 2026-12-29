@@ -1,31 +1,30 @@
 # Partage avec Binitenue (`binivol_share`)
 
-Binitenue (gestion des tenues de l'unité) partage la base PostgreSQL de Binivol. Binivol lui
-publie, dans le schéma **`binivol_share`**, des **vues en lecture seule** et une fonction. C'est
-ce document qui fait foi pour le contrat ; Binitenue s'y aligne (`src/server/binivol/contract.ts`
+Binitenue (gestion des tenues de l'unité) partage la base PostgreSQL de Binivole, sur le
+même serveur. Binivole lui publie, dans le schéma **`binivol_share`**, des **vues en lecture seule** et
+une fonction. C'est ce document qui fait foi pour le contrat ; Binitenue s'y aligne (`src/server/binivol/contract.ts`
 dans son dépôt).
 
 Migration : `prisma/migrations/20261117090000_binivol_share`. Test : `src/test/db/binivolShare.db.test.ts`.
 
 ## Rôles
 
-| Rôle                   | Droits                                                                                        | Créé par                         |
-| ---------------------- | --------------------------------------------------------------------------------------------- | -------------------------------- |
-| `binivol_share_reader` | `USAGE` sur `binivol_share`, `SELECT` sur ses vues, `EXECUTE` sur `account_password_hash`     | La migration (si `CREATEROLE`)   |
-| `binitenue_app`        | Connexion de Binitenue : membre de `binivol_share_reader`, propriétaire du schéma `binitenue` | À la main, une fois (ci-dessous) |
+| Rôle                   | Droits                                                                                        | Créé par                              |
+| ---------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `binivol_share_reader` | `USAGE` sur `binivol_share`, `SELECT` sur ses vues, `EXECUTE` sur `account_password_hash`     | La migration (si `CREATEROLE`)        |
+| `binitenue_app`        | Connexion de Binitenue : membre de `binivol_share_reader`, propriétaire du schéma `binitenue` | L'installation de Binitenue, une fois |
 
-`binitenue_app` n'a **aucun droit** sur les tables de Binivol (`public`) : les vues s'exécutent
+`binitenue_app` n'a **aucun droit** sur les tables de Binivole (`public`) : les vues s'exécutent
 avec les droits de leur propriétaire.
 
-Création, une fois, par le responsable (le mot de passe vient d'un fichier, jamais d'un
-terminal ni d'une conversation) :
+Le rôle `binitenue_app` est créé par l'installation de Binitenue, côté Binitenue. Son mot de passe se
+saisit sur le serveur, jamais dans une conversation.
 
-```sql
-CREATE ROLE binitenue_app LOGIN PASSWORD '<mot de passe>';
-GRANT binivol_share_reader TO binitenue_app;
-GRANT CONNECT ON DATABASE <base> TO binitenue_app;
-CREATE SCHEMA binitenue AUTHORIZATION binitenue_app;
-```
+## Conséquences sur le serveur
+
+- **La sauvegarde de Binivole contient aussi Binitenue** (schéma `binitenue`). Restaurer la base ramène
+  les deux à la même date (`docs/sauvegarde.md`).
+- Redéployer Binivole ne demande rien à Binitenue, sauf si une migration touche à ces vues.
 
 ## Vues
 
@@ -48,7 +47,7 @@ fonction TOPAZE y ouvre encore l'accès. Le contrat ne change pas.
 d'**un seul** compte, celui dont l'identifiant correspond exactement (casse et espaces ignorés).
 Elle ne liste jamais les hash. Binitenue vérifie le mot de passe elle-même, avec les mêmes
 paramètres (ADR-070) : un responsable se connecte aux deux applications avec le même identifiant
-et le même mot de passe. Un changement de mot de passe dans Binivol vaut aussitôt pour Binitenue.
+et le même mot de passe. Un changement de mot de passe dans Binivole vaut aussitôt pour Binitenue.
 
 ## Faire évoluer le contrat
 

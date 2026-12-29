@@ -29,9 +29,8 @@ la base gardent `Profile`, `user_profiles`) :
 - Next.js 15 App Router, Server Components par défaut, React 19, TypeScript strict
   (`noUncheckedIndexedAccess`), Tailwind v4 (CSS-first, `@theme`), pnpm.
 - PostgreSQL standard, Prisma comme seul accès aux données (à partir de l'étape 2).
-- Test sur Vercel + Supabase (**PostgreSQL uniquement**), puis migration vers un VPS. Donc :
-  - **jamais** de SDK Supabase, Supabase Auth, Edge Functions, ni de dépendance propre à Vercel
-    dans le code métier ;
+- Production sur un VPS, avec Docker (ADR-078, `docs/deploy.md`). L'application reste portable :
+  - **jamais** de SDK ni de service propre à un hébergeur dans le code métier (Supabase, Vercel…) ;
   - fichiers derrière `StorageService`, mails derrière `MailService` (SMTP), tâches planifiées
     via une route HTTP protégée ;
   - Docker fourni et fonctionnel.
@@ -47,8 +46,11 @@ la base gardent `Profile`, `user_profiles`) :
 Les données de bénévoles sont des données personnelles classées C3 confidentiel. Dans le dépôt,
 les tests, les seeds, les captures et les exemples : **uniquement des données synthétiques**,
 marquées « Données fictives » à l'écran (`FakeDataBanner`) **en mode démonstration seulement**
-(`AUTH_DEMO_LOGIN`, `DemoDataBanner`) : un serveur sans données de démonstration (VPS de test,
-production) n'affiche pas ce bandeau. Jamais de vrai nom, NIVOL, mail, téléphone ni adresse.
+(`AUTH_DEMO_LOGIN`, `DemoDataBanner`) : la production n'affiche pas ce bandeau. Jamais de vrai
+nom, NIVOL, mail, téléphone ni adresse.
+
+**La production, elle, contient de vraies personnes** : ne jamais lire ni copier leurs fiches. Des
+totaux seulement, si c'est nécessaire.
 
 ## Langue
 
@@ -154,22 +156,25 @@ est le même pour tous. Une page que la matrice interdirait n'aurait pas d'ongle
   un `CandidacyEvent` dans la même transaction (`docs/integration.md`).
 - Le compte et ses fonctions se relisent en base à chaque requête (`getActor`) : ne jamais les mettre en
   cache dans un cookie ou une session.
-- La connexion démo (`AUTH_DEMO_LOGIN`) n'existe jamais sur Vercel ; le serveur refuse de
-  démarrer si `VERCEL_ENV` est défini. **Seule exception** (ADR-035, décidée par le
-  responsable du projet) : un déploiement de **test** à données fictives, avec en plus
-  `AUTH_DEMO_ON_VERCEL=true` ; l'import de classeur y est alors refusé. Jamais en production
-  réelle.
+- La connexion démo (`AUTH_DEMO_LOGIN`) sert au développement et aux tests, **jamais en
+  production** (`false` dans le `docker-compose.yml` du serveur). `AUTH_DEMO_ON_VERCEL` (ADR-035)
+  ne concerne que l'ancien hébergement de test.
 
-## Base hébergée (Supabase) et déploiement
+## Production et déploiement
 
-- **Aucune commande ne modifie le schéma ou les données de la base hébergée en dehors du build
-  de production** (`pnpm vercel-build`, `src/server/deploy/buildPlan.ts`). Une prévisualisation
-  ne migre ni ne seede jamais.
-- **Pas de `migrate reset`, de `db push`, ni de SQL d'écriture lancé à la main sur Supabase.**
-- **Les secrets ne passent jamais par la conversation** : on les saisit directement dans Vercel
-  (ou sur le VPS). Ni mot de passe, ni clé, ni jeton dans un message, un commit ou un log.
-- Fonctions en `cdg1` (Paris, `vercel.json`), au plus près de Supabase `eu-west-3`
-  (`docs/deploy.md`).
+- https://binivole.fr tourne sur le VPS, dans `/opt/apps/binivol`. **Suivre `docs/deploy.md`** ; la
+  connexion au serveur est dans `VPS-README.md`, hors dépôt. Ne plus utiliser Vercel ni Supabase.
+- `deploy.sh` déploie `main`, migre puis lance `db:seed:base` **pendant que l'ancienne version sert
+  encore** : une migration doit fonctionner avec les deux versions.
+- **Sauvegarder la base et les documents avant chaque déploiement** (`docs/sauvegarde.md`).
+- **Pas de `migrate reset`, de `db push`, ni de SQL d'écriture à la main en production.**
+- Jamais de `ports` sur une base, jamais de volume Docker supprimé. Demander avant toute action
+  destructive sur le serveur.
+- **Les secrets ne passent jamais par la conversation** : on les saisit sur le serveur. Ni mot de
+  passe, ni clé, ni jeton dans un message, un commit ou un log.
+- **Le dépôt est public** : jamais l'état du jour du serveur (ce qui manque, ce qui ne tourne pas, chemins
+  des sauvegardes) dans un fichier versionné ou un commit. Le dépôt garde la règle et le mode
+  d'emploi ; l'état va dans les notes privées du responsable.
 
 ## Workflow
 

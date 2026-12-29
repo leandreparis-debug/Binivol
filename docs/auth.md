@@ -59,7 +59,7 @@ mot de passe ferme toutes les sessions du compte, puis renvoie vers `/connexion`
 
 - **Inviter un responsable** : adresse e-mail, nom, identifiant (facultatif) et fonctions (facultatives). Le lien
   d'invitation s'affiche **une seule fois**, avec un bouton **Copier**. Si `MAIL_DRIVER=smtp`, il
-  est aussi envoyé par e-mail ; avec `MAIL_DRIVER=log` (serveur de test), rien ne part :
+  est aussi envoyé par e-mail ; avec `MAIL_DRIVER=log`, rien ne part :
   copie-le et transmets-le par un canal sûr.
 - **Nouveau lien d'invitation** (compte sans mot de passe) ou **Lien de nouveau mot de passe**
   (mot de passe oublié) : même mécanisme. L'ancien mot de passe reste valable jusqu'à
@@ -93,22 +93,25 @@ encore l'accès. Un compte sans fonction lui arrive avec une liste vide (`docs/b
 
 ## 2. Variables d'environnement
 
-| Variable          | Rôle                                                                         | Exemple                       |
-| ----------------- | ---------------------------------------------------------------------------- | ----------------------------- |
-| `AUTH_SECRET`     | Secret d'Auth.js et des clés de limitation, 32 caractères minimum            | —                             |
-| `APP_URL`         | URL publique, pour construire les liens (sinon `AUTH_URL`, sinon la requête) | `https://binivol.exemple.org` |
-| `AUTH_URL`        | URL publique de l'app, si elle ne peut pas être déduite de la requête        | `https://binivol.exemple.org` |
-| `MAIL_DRIVER`     | `smtp` pour envoyer les liens par e-mail, `log` pour ne rien envoyer         | `smtp`                        |
-| `AUTH_DEMO_LOGIN` | Connexion de démonstration (défaut `false`), **jamais sur Vercel**           | `false`                       |
+| Variable          | Rôle                                                                         | Exemple               |
+| ----------------- | ---------------------------------------------------------------------------- | --------------------- |
+| `AUTH_SECRET`     | Secret d'Auth.js et des clés de limitation, 32 caractères minimum            | —                     |
+| `APP_URL`         | URL publique, pour construire les liens (sinon `AUTH_URL`, sinon la requête) | `https://binivole.fr` |
+| `AUTH_URL`        | URL publique de l'app, si elle ne peut pas être déduite de la requête        | `https://binivole.fr` |
+| `MAIL_DRIVER`     | `smtp` pour envoyer les liens par e-mail, `log` pour ne rien envoyer         | `log`                 |
+| `AUTH_DEMO_LOGIN` | Connexion de démonstration (défaut `false`), **jamais en production**        | `false`               |
 
 `pnpm admin:grant` exige `APP_URL` ou `AUTH_URL` pour construire le lien. Les anciennes
 variables `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` et `AUTH_ALLOWED_DOMAIN` ne sont plus lues : on
 peut les retirer. Toutes ces variables sont validées au démarrage (`src/lib/env.ts`).
+**Changer `AUTH_SECRET`** rend illisibles les e-mails consignés (`docs/mail.md`) : ne le fais que s'il a
+fuité.
 
 ## 3. Premier compte, et secours
 
 Personne ne peut se connecter tant qu'aucun compte n'existe. Le premier compte se crée en
-ligne de commande, depuis une machine qui a accès à la base (`DIRECT_URL` ou `DATABASE_URL`) :
+ligne de commande, depuis une machine qui a accès à la base (`DIRECT_URL` ou `DATABASE_URL`). En
+production, cette machine est le serveur (plus bas) :
 
 ```bash
 pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom" --username prenom.nom
@@ -127,12 +130,12 @@ pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom" --username p
 - Chaque changement est journalisé avec le libellé « CLI ». Le dernier compte actif ne
   peut pas être désactivé.
 
-Sur le VPS (Docker), l'image finale ne contient ni `tsx` ni Prisma : la commande se lance dans
+**Sur le serveur**, l'image finale ne contient ni `tsx` ni Prisma : la commande se lance dans
 le service `migrate` (image `builder`), depuis `/opt/apps/binivol`, en lui passant l'URL publique
 si ce service ne la reçoit pas déjà :
 
 ```bash
-docker compose run --rm -e APP_URL=https://<domaine> migrate pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom"
+docker compose run --rm -e APP_URL=https://binivole.fr migrate pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom"
 ```
 
 ## 4. Connexion de démonstration
@@ -143,17 +146,9 @@ une vraie session en base, avec les mêmes contrôles qu'une connexion par mot d
 actif) et le même journal. Le seed compte huit comptes : un par fonction, un FORMAT + DIAMANT, et un
 sans fonction.
 
-**Elle est interdite sur Vercel** : si `AUTH_DEMO_LOGIN=true` alors que `VERCEL_ENV` est défini
-(production, prévisualisation ou développement Vercel), la validation de l'environnement
-échoue et le serveur refuse de démarrer. Raison : n'importe qui pourrait se connecter
-sur une URL publique, et accéder à des données C3. Elle n'accepte de toute façon que des
-adresses `@binivol.test`, qui n'existent pas en production.
+**Elle est interdite en production** : n'importe qui pourrait entrer et lire des données C3.
+`AUTH_DEMO_LOGIN` reste à `false` dans le `docker-compose.yml` du serveur. Elle n'accepte de toute façon que
+des adresses `@binivol.test`, que le seed de base ne crée pas.
 
-Comme la connexion par mot de passe, elle crée la session par `src/server/auth/session.ts`.
-
-## Démo hébergée (test uniquement, ADR-035)
-
-Pour un déploiement Vercel **de test** à données fictives : `AUTH_DEMO_LOGIN=true`
-et `AUTH_DEMO_ON_VERCEL=true`. La page `/connexion` propose alors les comptes `@binivol.test`,
-l'import de classeur est refusé, et la base ne doit contenir que le seed de démonstration.
-Jamais sur la base de production.
+L'ancienne démonstration sur Vercel utilisait en plus `AUTH_DEMO_ON_VERCEL=true` (ADR-035). Elle ne
+sert plus.
