@@ -1,12 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
-import { loadAlertPeople, loadAlertReferences } from "@/server/alerts/load";
-import { statesOf } from "@/server/alerts/rules";
 import { loadActor } from "@/server/auth/loadActor";
 import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
-import { isValidState } from "@/server/qualification";
 import { candidacyBoard } from "@/server/services/candidacies";
 import { dashboardFor } from "@/server/services/dashboard";
 import { directoryExport, matrixExport, prefectureExport } from "@/server/services/exports";
@@ -49,46 +46,105 @@ async function seenByCan(actor: Actor, action: Parameters<typeof can>[1], status
     .map((f) => f.personId);
 }
 
-describe("home page by profile", () => {
-  it("one block per profile, in a stable order, without duplicates", async () => {
+describe("figures by function", () => {
+  it("one block per function, in a stable order, without duplicates", async () => {
     const blocks = await dashboardFor(db, who("format-diamant"), day);
     expect(blocks.map((b) => b.profile)).toEqual(["FORMAT", "DIAMANT"]);
     // TOPAZE: the DLUS dashboard replaces the block (step 16, dlusDashboard.db.test.ts).
     expect((await dashboardFor(db, who("topaze"), day)).map((b) => b.profile)).toEqual([]);
   });
 
-  it("ACTION counts only the PSE of the people it sees", async () => {
-    const [block] = await dashboardFor(db, who("action"), day);
-    const ids = await seenByCan(who("action"), "training.read", ["ACTIVE", "PAUSED"]);
-    const references = await loadAlertReferences(db);
-    const pse = [...references.values()].find((r) => r.code === "PSE");
-    const { people } = await loadAlertPeople(db, ids, day);
-    const expected = people.filter((p) => {
-      const state = pse ? statesOf(p, day, 60).get(pse.id) : undefined;
-      return state !== undefined && isValidState(state.status);
-    }).length;
-    expect(block?.stats.find((s) => s.label === "PSE valides")?.value).toBe(expected);
-    // FORMAT GP sees fewer people than everyone: its counts are its own.
-    const all = await db.person.count({ where: { status: { in: ["ACTIVE", "PAUSED"] } } });
-    const trainers = await seenByCan(who("format-gp"), "training.read", ["ACTIVE"]);
-    expect(trainers.length).toBeLessThan(all);
-    const [gpBlock] = await dashboardFor(db, who("format-gp"), day);
-    expect(gpBlock?.stats.find((s) => s.label === "Formateurs et assistants actifs")?.value).toBe(
-      trainers.length,
-    );
+  /*
+   * Recorded on the demo data BEFORE every account got the same rights, when a
+   * block counted what its profile could see. A block still counts the people
+   * its function follows, not everybody.
+   */
+  const FORMAT = { "Sessions à venir": 4, "Résultats à reporter": 1, "En liste d'attente": 5 };
+  const DIAMANT = {
+    "Relances échues": 1,
+    "Dossiers à contresigner": 1,
+    "Points de suivi à venir": 2,
+    "Nouveaux bénévoles": 5,
+  };
+  const FORMAT_TODO = ["fcpse", "pse", "dash_fpsc", "tcau"].map(
+    (s) => `/formations/sessions/seed_session_${s}`,
+  );
+  const DIAMANT_TODO = ["P-00053", "P-00054"].map((ref) => `/benevoles/${ref}?onglet=suivi`);
+  const trainings = (...refs: string[]) => refs.map((ref) => `/benevoles/${ref}?onglet=formations`);
+
+  it.each<[string, { stats: Record<string, number>; todo: string[] }[]]>([
+    ["topaze", []],
+    [
+      "action",
+      [
+        {
+          stats: {
+            "PSE valides": 45,
+            "PSE qui expirent": 1,
+            "Tronc commun incomplet": 46,
+            "Équipiers disponibles": 42,
+          },
+          todo: trainings("P-00038"),
+        },
+      ],
+    ],
+    [
+      "laser",
+      [
+        {
+          stats: { "TCAU valides": 22, "CI et CI SDIS nommés": 3, "Expirations à venir": 1 },
+          todo: trainings("P-00038"),
+        },
+      ],
+    ],
+    ["format", [{ stats: FORMAT, todo: FORMAT_TODO }]],
+    [
+      "format-gp",
+      [
+        {
+          stats: { "Formateurs et assistants actifs": 15, "Recyclages à faire": 9 },
+          todo: trainings("P-00013", "P-00018", "P-00022", "P-00033", "P-00043"),
+        },
+      ],
+    ],
+    ["diamant", [{ stats: DIAMANT, todo: DIAMANT_TODO }]],
+    [
+      "format-diamant",
+      [
+        { stats: FORMAT, todo: FORMAT_TODO },
+        { stats: DIAMANT, todo: DIAMANT_TODO },
+      ],
+    ],
+  ])("%s: same figures as before", async (key, expected) => {
+    const blocks = await dashboardFor(db, who(key), day);
+    expect(
+      blocks.map((b) => ({
+        stats: Object.fromEntries(b.stats.map((s) => [s.label, s.value])),
+        todo: b.todo.map((t) => t.href),
+      })),
+    ).toEqual(expected);
   });
 
-  it("DIAMANT counts the newcomers of its scope; the funnel has every open stage", async () => {
-    const [block] = await dashboardFor(db, who("diamant"), day);
-    const ids = await seenByCan(who("diamant"), "candidacy.manage", ["ACTIVE"]);
-    const since = new Date("2025-11-06T00:00:00.000Z");
-    const expected = await db.person.count({
-      where: { id: { in: ids }, entryDate: { gt: since } },
-    });
-    expect(block?.stats.find((s) => s.label === "Nouveaux bénévoles")?.value).toBe(expected);
-    expect(block?.funnel?.length).toBe(5);
-    expect(block?.funnel?.some((s) => s.count > 0)).toBe(true);
-    expect(block?.cohorts?.length).toBe(8);
+  it("charts, funnel and cohorts: same as before", async () => {
+    const [format, diamant] = await dashboardFor(db, who("format-diamant"), day);
+    expect(format?.charts.map((c) => c.data)).toEqual([
+      [
+        { label: "PSE", primary: 3 },
+        { label: "TCAU", primary: 2 },
+      ],
+    ]);
+    expect(diamant?.funnel?.map((s) => [s.stage, s.count])).toEqual([
+      ["FIRST_CONTACT", 1],
+      ["MEETING", 1],
+      ["CONFIRMED", 2],
+      ["FILE", 3],
+      ["GAIA", 1],
+    ]);
+    expect(diamant?.cohorts?.map((c) => [c.entered, c.retained])).toEqual([
+      ...Array.from({ length: 6 }, () => [0, 0]),
+      [1, 0],
+      [0, 0],
+    ]);
   });
 
   it("« Relances échues » opens the list of the candidates it counts", async () => {

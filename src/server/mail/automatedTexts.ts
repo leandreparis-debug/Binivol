@@ -51,7 +51,7 @@ export function digestMail(input: {
   const text = [
     `Bonjour ${input.name},`,
     "",
-    `Voici le récapitulatif des alertes de ton périmètre : ${String(input.total)} au total.`,
+    `Voici le récapitulatif des alertes pour toi : ${String(input.total)} au total.`,
     input.counts.map((c) => `${c.label} : ${String(c.count)}`).join("\n"),
     "",
     input.lines.map((l) => `[${l.priority}] ${l.subject} : ${l.label}. ${l.message}`).join("\n"),

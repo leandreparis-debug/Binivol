@@ -36,7 +36,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     urgentTodos(db, actor, { limit: 5 }),
     listNotifications(db, actor.userId, 5),
     countUnreadNotifications(db, actor.userId),
-    canSeeAlerts(actor) ? alertsFor(db, actor) : null,
+    canSeeAlerts(actor) ? alertsFor(db, actor, { scope: "mine" }) : null,
   ]);
   const figures = [
     {
@@ -59,9 +59,9 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       ? ([
           {
             href: "/alertes",
-            label: "Alertes",
+            label: "Alertes pour toi",
             value: alerts.length,
-            footer: "dans ton périmètre",
+            footer: "à traiter",
             icon: <TriangleAlert />,
             iconTone: "salmon",
           },
@@ -120,7 +120,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           {alerts && (
             <Card>
               <CardHeader>
-                <CardTitle as="h2">Alertes de ton périmètre</CardTitle>
+                <CardTitle as="h2">Alertes pour toi</CardTitle>
               </CardHeader>
               <CardContent>
                 <ul className="flex flex-col divide-y divide-line">

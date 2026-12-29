@@ -1,0 +1,443 @@
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Profile } from "@/generated/prisma/enums";
+import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
+import { alertCounts, alertsFor } from "@/server/alerts/load";
+import { loadActor } from "@/server/auth/loadActor";
+import { openMail } from "@/server/mail/sealed";
+import {
+  concernsActor,
+  concernsSql,
+  staffedProfiles,
+  topicFunctionSql,
+  concernedBy,
+  type PersonTopic,
+} from "@/server/policy/concern";
+import { loadPersonFactsMany } from "@/server/policy/facts";
+import { ALL_PROFILES } from "@/server/policy/matrix";
+import type { Actor, PersonFacts } from "@/server/policy/types";
+import type { VisibilityContext } from "@/server/policy/visibility";
+import { runReminders } from "@/server/reminders/engine";
+import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
+import { runDigest } from "@/server/services/automation";
+import { dashboardFor } from "@/server/services/dashboard";
+import { runPurge } from "@/server/services/purge";
+import type { StorageService } from "@/server/storage/types";
+import { getTestDb } from "@/test/db/testDatabase";
+
+/*
+ * Who receives what. The numbers below were recorded on the demo data BEFORE
+ * every account got the same rights, when alerts, reminders and digests were
+ * filtered by the rights of each profile: « Pour moi » must keep them.
+ */
+
+const db = getTestDb();
+const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const day = d("2026-11-06");
+const KEYS = USERS.map((u) => u.key);
+const actors = new Map<string, Actor>();
+const keyOf = new Map<string, string>();
+let bare: Actor;
+
+const storage: StorageService = {
+  driver: "local",
+  put: () => Promise.resolve(),
+  get: () => Promise.reject(new Error("absent")),
+  delete: () => Promise.resolve(),
+};
+
+function who(key: string): Actor {
+  const actor = actors.get(key);
+  if (!actor) throw new Error(key);
+  return actor;
+}
+
+const tally = (keys: string[]) => {
+  const out: Record<string, number> = {};
+  for (const k of keys) out[k] = (out[k] ?? 0) + 1;
+  return out;
+};
+
+async function deactivate(...profiles: Profile[]) {
+  await db.user.updateMany({
+    where: { profiles: { some: { profile: { in: profiles } } } },
+    data: { active: false },
+  });
+}
+
+beforeAll(async () => {
+  await seedDemo(db, { today: day });
+  // The wall clock must not matter: same pinned dates as the recording.
+  await db.$executeRaw`UPDATE candidacies SET updated_at = '2026-10-20T00:00:00Z'`;
+  await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET LOCAL binivol.allow_purge = 'on'");
+    await tx.$executeRaw`UPDATE candidacy_events SET at = '2026-10-20T00:00:00Z' WHERE at > '2026-11-07T00:00:00Z'`;
+  });
+  for (const key of KEYS) {
+    const row = await db.user.findUniqueOrThrow({ where: { email: seedUserEmail(key) } });
+    const actor = await loadActor(db, row.id);
+    if (!actor) throw new Error(key);
+    actors.set(key, actor);
+    keyOf.set(row.id, key);
+  }
+  // An active account without any function, built here (it holds no profile row).
+  bare = { userId: "sans-fonction", name: "Charlie", email: "c@exemple.test", profiles: new Set() };
+}, 180_000);
+
+afterEach(async () => {
+  await db.user.updateMany({ where: { id: { in: [...keyOf.keys()] } }, data: { active: true } });
+  await db.notification.deleteMany();
+  await db.automatedMessage.deleteMany();
+});
+
+const FORMAT_ALERTS = {
+  COMPANION_MISSING: 46,
+  CORE_INCOMPLETE: 46,
+  INACTIVE_REFERENCE: 1,
+  MINOR_FORBIDDEN_FUNCTION: 1,
+  PREREQUISITE_MISSING: 1,
+  RESULT_PENDING: 1,
+  TRAINING_EXPIRED: 13,
+  TRAINING_EXPIRING: 18,
+};
+const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 16 };
+const DIAMANT_ALERTS = { CANDIDACY_FOLLOW_UP_LATE: 1, PROFILE_INCOMPLETE: 2 };
+const EVERY_ALERT = {
+  ...FORMAT_ALERTS,
+  ...REFERENCE_ALERTS,
+  B3_DUE: 3,
+  CANDIDACY_FOLLOW_UP_LATE: 1,
+  FOLLOW_UP_OVERDUE: 1,
+  MINOR_NO_PARENTAL_AUTH: 1,
+  NIVOL_INVALID: 1,
+  PAUSE_RETURN_PASSED: 1,
+  PROFILE_INCOMPLETE: 7,
+  PURGE_DUE: 1,
+};
+/** Alerts by rule of each demo account, before the change. */
+const MINE: Record<string, Record<string, number>> = {
+  topaze: EVERY_ALERT,
+  action: FORMAT_ALERTS,
+  laser: FORMAT_ALERTS,
+  format: { ...FORMAT_ALERTS, ...REFERENCE_ALERTS },
+  "format-gp": {
+    COMPANION_MISSING: 14,
+    CORE_INCOMPLETE: 15,
+    MINOR_FORBIDDEN_FUNCTION: 1,
+    TRAINING_EXPIRED: 6,
+    TRAINING_EXPIRING: 4,
+  },
+  diamant: DIAMANT_ALERTS,
+  "format-diamant": { ...FORMAT_ALERTS, ...REFERENCE_ALERTS, ...DIAMANT_ALERTS },
+};
+
+describe("concern in SQL mirrors concernedBy()", () => {
+  const TOPICS: PersonTopic[] = ["training", "integration", "admin"];
+  let ctx: VisibilityContext;
+  let facts: PersonFacts[];
+
+  beforeAll(async () => {
+    ctx = { day, newVolunteerMonths: 12 };
+    const ids = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
+    facts = [...(await loadPersonFactsMany(db, ids, day)).values()];
+  });
+
+  const expected = (keep: (p: PersonFacts) => boolean) =>
+    facts
+      .filter(keep)
+      .map((p) => p.personId)
+      .sort();
+
+  it("same people for every topic and function, archived ones included", async () => {
+    const { id } = await db.person.findFirstOrThrow({ where: { status: "ACTIVE" } });
+    await db.person.update({ where: { id }, data: { archivedAt: new Date() } });
+    facts = facts.map((f) => (f.personId === id ? { ...f, archived: true } : f));
+    try {
+      for (const topic of TOPICS) {
+        for (const profile of ALL_PROFILES) {
+          const rows = await db.$queryRaw<{ id: string }[]>`
+            SELECT p.id FROM persons p WHERE ${topicFunctionSql(topic, profile, ctx)}`;
+          expect({ topic, profile, ids: rows.map((r) => r.id).sort() }).toEqual({
+            topic,
+            profile,
+            ids: expected((p) => concernedBy(topic, p).has(profile)),
+          });
+        }
+      }
+    } finally {
+      await db.person.update({ where: { id }, data: { archivedAt: null } });
+      facts = facts.map((f) => (f.personId === id ? { ...f, archived: false } : f));
+    }
+  });
+
+  it("same people for every account, whatever functions are held", async () => {
+    const staffings: ReadonlySet<Profile>[] = [
+      new Set(ALL_PROFILES),
+      new Set<Profile>(["DIAMANT", "LASER"]),
+      new Set<Profile>(),
+    ];
+    for (const staffed of staffings) {
+      for (const actor of [...actors.values(), bare]) {
+        for (const topic of TOPICS) {
+          const rows = await db.$queryRaw<{ id: string }[]>`
+            SELECT p.id FROM persons p WHERE ${concernsSql(actor, topic, staffed, ctx)}`;
+          expect(rows.map((r) => r.id).sort()).toEqual(
+            expected((p) => concernsActor(actor, topic, p, staffed)),
+          );
+        }
+      }
+    }
+  });
+});
+
+describe("staffedProfiles", () => {
+  it("counts the functions held by an active account only", async () => {
+    expect([...(await staffedProfiles(db))].sort()).toEqual([...ALL_PROFILES].sort());
+    await deactivate("DIAMANT");
+    // FORMAT stays held by its own account.
+    expect([...(await staffedProfiles(db))].sort()).toEqual([
+      "ACTION",
+      "FORMAT",
+      "FORMAT_GP",
+      "LASER",
+      "TOPAZE",
+    ]);
+  });
+});
+
+describe("alerts", () => {
+  it.each(KEYS)("%s: « Pour moi » keeps the numbers of before, rule by rule", async (key) => {
+    const alerts = await alertsFor(db, who(key), { day, scope: "mine" });
+    expect(tally(alerts.map((a) => a.code))).toEqual(MINE[key]);
+  });
+
+  it("« Toutes » gives the whole set to everybody, function or not", async () => {
+    const reference = await alertsFor(db, who("topaze"), { day, scope: "mine" });
+    for (const actor of [...actors.values(), bare]) {
+      expect(await alertsFor(db, actor, { day, scope: "all" })).toEqual(reference);
+    }
+  });
+
+  it("an account without function has an empty « Pour moi »", async () => {
+    expect(await alertsFor(db, bare, { day, scope: "mine" })).toEqual([]);
+    const page = await alertsPage(db, bare, parseAlertFilters({}), day);
+    expect(page).toMatchObject({ alerts: [], total: 0 });
+    expect(await dashboardFor(db, bare, day)).toEqual([]);
+  });
+
+  it("an alert that no active account follows reaches everybody", async () => {
+    await deactivate("DIAMANT", "TOPAZE");
+    const own = { ...FORMAT_ALERTS, ...DIAMANT_ALERTS };
+    for (const actor of [who("laser"), bare]) {
+      const codes = tally((await alertsFor(db, actor, { day, scope: "mine" })).map((a) => a.code));
+      expect(codes).toMatchObject({
+        CANDIDACY_FOLLOW_UP_LATE: 1,
+        B3_DUE: 3,
+        PURGE_DUE: 1,
+        PAUSE_RETURN_PASSED: 1,
+        PROFILE_INCOMPLETE: 7,
+      });
+      // Trainings are still followed by FORMAT: they do not spill over.
+      expect(codes.TRAINING_EXPIRED).toBe(actor === bare ? undefined : own.TRAINING_EXPIRED);
+      expect(codes.REFERENCE_NO_VALIDITY).toBeUndefined();
+    }
+  });
+
+  it("the page opens on the number of the home page; old links open « Toutes »", async () => {
+    for (const actor of [who("laser"), who("diamant"), bare]) {
+      const home = await alertsFor(db, actor, { day, scope: "mine" });
+      const opened = await alertsPage(db, actor, parseAlertFilters({}), day);
+      expect(opened?.total).toBe(home.length);
+      expect(opened?.alerts).toHaveLength(home.length);
+      const old = await alertsPage(db, actor, parseAlertFilters({ regle: "B3_DUE" }), day);
+      expect(old?.alerts).toHaveLength(3);
+    }
+  });
+
+  it("the badge of the directory counts every alert, for everybody", async () => {
+    const ids = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
+    const reference = await alertCounts(db, who("topaze"), ids, day);
+    expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(159 - 16);
+    for (const actor of [who("diamant"), bare]) {
+      expect(await alertCounts(db, actor, ids, day)).toEqual(reference);
+    }
+  });
+});
+
+describe("reminders", () => {
+  /** Rule → account → number of reminders, on emptied notifications. */
+  async function received(on: string) {
+    await db.notification.deleteMany();
+    await runReminders(db, d(on));
+    const rules = new Map(
+      (await db.reminderRule.findMany({ select: { id: true, key: true } })).map((r) => [
+        r.id,
+        r.key,
+      ]),
+    );
+    const out: Record<string, Record<string, number>> = {};
+    for (const n of await db.notification.findMany({ select: { ruleId: true, userId: true } })) {
+      const rule = rules.get(n.ruleId ?? "") ?? "?";
+      const key = keyOf.get(n.userId) ?? "?";
+      const row = (out[rule] ??= {});
+      row[key] = (row[key] ?? 0) + 1;
+    }
+    return out;
+  }
+  const diamants = (n: number) => ({ diamant: n, "format-diamant": n });
+  const formats = (n: number) => ({ format: n, "format-diamant": n });
+
+  /**
+   * As before, except PAUSE_RETURN and FOLLOWUP_DUE. Both rules are addressed
+   * to DIAMANT alone: when the person is no newcomer, nobody was told. The
+   * holders of DIAMANT now are (« WANTED », detailed in the next test).
+   */
+  const EXPECTED: Record<string, Record<string, Record<string, number>>> = {
+    "2026-11-06": {
+      CANDIDACY_IDLE: diamants(7),
+      DOSSIER_UNSIGNED: diamants(1),
+      PERSON_INACTIVE: { topaze: 20 },
+      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(18) },
+      FOLLOWUP_DUE: diamants(1), // WANTED: 0 before
+      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+    },
+    "2026-12-01": {
+      CANDIDACY_IDLE: diamants(8),
+      DOSSIER_UNSIGNED: diamants(2),
+      PERSON_INACTIVE: { topaze: 20 },
+      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(18) },
+      FOLLOWUP_DUE: diamants(2), // WANTED: 1 before
+      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+    },
+    "2026-12-31": {
+      CANDIDACY_IDLE: diamants(8),
+      DOSSIER_UNSIGNED: diamants(2),
+      PERSON_INACTIVE: { topaze: 21 },
+      GREETINGS_REVIEW: { topaze: 1 },
+      TRAINING_EXPIRING: formats(16),
+      FOLLOWUP_DUE: diamants(5), // WANTED: 2 before
+      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+    },
+    "2027-01-04": {
+      B3_ANNUAL: { topaze: 4 },
+      CANDIDACY_IDLE: diamants(8),
+      DOSSIER_UNSIGNED: diamants(2),
+      PERSON_INACTIVE: { topaze: 21 },
+      FOLLOWUP_DUE: diamants(5), // WANTED: 2 before
+      PAUSE_RETURN: diamants(1), // WANTED: 0 before
+    },
+  };
+
+  it.each(Object.keys(EXPECTED))("%s: same recipients as before for each rule", async (on) => {
+    expect(await received(on)).toEqual(EXPECTED[on]);
+  });
+
+  it("the only new reminders are about people outside the DIAMANT scope", async () => {
+    const PAUSE = "PAUSE_RETURN P-00002";
+    const LATE = "FOLLOWUP_DUE P-00026";
+    const DECEMBER = [LATE, "FOLLOWUP_DUE P-00029", "FOLLOWUP_DUE P-00030", PAUSE];
+    const WANTED: Record<string, string[]> = {
+      "2026-11-06": [LATE, PAUSE],
+      "2026-12-01": [LATE, PAUSE],
+      "2026-12-31": DECEMBER,
+      "2027-01-04": DECEMBER,
+    };
+    for (const [on, wanted] of Object.entries(WANTED)) {
+      await received(on);
+      const notes = await db.notification.findMany({
+        where: { userId: who("diamant").userId },
+        select: { personId: true, rule: { select: { key: true } }, person: true },
+      });
+      const facts = await loadPersonFactsMany(
+        db,
+        notes.map((n) => n.personId ?? ""),
+        d(on),
+      );
+      const outside = notes
+        .filter((n) => !facts.get(n.personId ?? "")?.inDiamantScope)
+        .map((n) => `${n.rule?.key ?? "?"} ${n.person?.ref ?? "?"}`);
+      expect(outside.sort(), on).toEqual(wanted);
+    }
+  });
+
+  it("nobody holds DIAMANT any more: its reminders reach every active account", async () => {
+    await deactivate("DIAMANT");
+    const result = await received("2026-11-06");
+    const everybody = (n: number) =>
+      Object.fromEntries(["topaze", "action", "laser", "format", "format-gp"].map((k) => [k, n]));
+    expect(result.CANDIDACY_IDLE).toEqual(everybody(7));
+    expect(result.PAUSE_RETURN).toEqual(everybody(1));
+    expect(result.PERSON_INACTIVE).toEqual({ topaze: 20 });
+  });
+
+  it("what was already received is never sent again, nor twice to the same account", async () => {
+    await runReminders(db, day);
+    const before = await db.notification.findMany();
+    // A reminder received before this change, by its stable key.
+    await db.notification.updateMany({ data: { readAt: day } });
+    expect(await runReminders(db, day)).toBe(0);
+    const after = await db.notification.findMany();
+    expect(after).toHaveLength(before.length);
+    expect(after.every((n) => n.readAt !== null)).toBe(true);
+    const keys = after.map((n) => `${n.userId}|${n.title}|${n.href ?? ""}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("purge notice", () => {
+  const told = async () =>
+    (await db.notification.findMany({ where: { dedupeKey: { startsWith: "PURGE_PENDING:" } } }))
+      .map((n) => keyOf.get(n.userId))
+      .sort();
+
+  it("TOPAZE as before, once; every active account when nobody holds TOPAZE", async () => {
+    await runPurge(db, storage, day);
+    await runPurge(db, storage, day);
+    expect(await told()).toEqual(["topaze"]);
+    await db.notification.deleteMany();
+    await deactivate("TOPAZE");
+    await runPurge(db, storage, day);
+    expect(await told()).toEqual(KEYS.filter((k) => k !== "topaze").sort());
+  });
+});
+
+describe("digest", () => {
+  it("same alerts as before for each account, sent once", async () => {
+    const due = d("2026-12-01");
+    const totals: Record<string, number> = {};
+    for (const key of KEYS) {
+      totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
+    }
+    expect(totals).toEqual({
+      topaze: 172,
+      action: 134,
+      laser: 134,
+      format: 150,
+      "format-gp": 43,
+      diamant: 9,
+      "format-diamant": 159,
+    });
+    await db.outboundMail.deleteMany();
+    expect(await runDigest(db, day)).toBe(0);
+    expect(await runDigest(db, due)).toBe(7);
+    expect(await runDigest(db, due)).toBe(0);
+    const mails = await db.outboundMail.findMany();
+    expect(mails).toHaveLength(7);
+    const mailOf = (key: string) => mails.find((m) => m.to === who(key).email);
+    for (const key of KEYS) {
+      expect(mailOf(key)?.subject, key).toBe(
+        `Binivole : ${String(totals[key])} alertes à regarder`,
+      );
+    }
+    // LASER receives no line about a candidate, DIAMANT does.
+    const candidates = await db.person.findMany({ where: { status: "CANDIDATE" } });
+    const named = (key: string) => {
+      const text = openMail(mailOf(key)?.payload ?? "")?.text ?? "";
+      expect(text).toContain("alertes pour toi");
+      return candidates.filter((c) => text.includes(`${c.firstName} ${c.lastName}`)).length;
+    };
+    expect(named("diamant")).toBeGreaterThan(0);
+    expect(named("laser")).toBe(0);
+    const lines = await alertsFor(db, who("laser"), { day: due, scope: "mine" });
+    expect(lines.some((a) => candidates.some((c) => c.id === a.personId))).toBe(false);
+  });
+});

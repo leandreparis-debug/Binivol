@@ -4,7 +4,6 @@ import { toParisDay } from "@/lib/dates";
 import { getEnv } from "@/lib/env";
 import { alertsFor } from "../alerts/load";
 import { ALERT_PRIORITY_LABELS, ALERT_PRIORITIES, ALERT_RULES } from "../alerts/rules";
-import { loadActor } from "../auth/loadActor";
 import { anniversaryOn, digestDue, engagementYears } from "../automationRules";
 import { automationSettings } from "../automationSettings";
 import type { Db, DbOrTx } from "../db";
@@ -15,7 +14,7 @@ import {
   digestMail,
   dossierReminderMail,
 } from "../mail/automatedTexts";
-import { dossierLinksUnsigned, runReminders } from "../reminders/engine";
+import { activeActors, dossierLinksUnsigned, runReminders } from "../reminders/engine";
 import { birthdaysOn } from "../sensitive";
 import { dossierSettings } from "../settings";
 import { getStorage } from "../storage";
@@ -85,13 +84,10 @@ function appUrl(): string {
 export async function runDigest(db: DbOrTx, day: Date): Promise<number> {
   const { digestFrequency } = await automationSettings(db);
   if (!digestDue(digestFrequency, day)) return 0;
-  const users = await db.user.findMany({ where: { active: true }, select: { id: true } });
   let sent = 0;
-  for (const u of users) {
-    const actor = await loadActor(db, u.id);
-    if (!actor) continue;
-    // Alerts the recipient may see, and only those (visibility of each topic).
-    const alerts = await alertsFor(db, actor, { day });
+  for (const actor of await activeActors(db)) {
+    // « Pour moi » only: the same alerts as on the home page.
+    const alerts = await alertsFor(db, actor, { day, scope: "mine" });
     if (alerts.length === 0) continue;
     const text = digestMail({
       name: actor.name,
