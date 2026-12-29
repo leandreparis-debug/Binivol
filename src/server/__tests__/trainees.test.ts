@@ -79,7 +79,13 @@ describe("modules", () => {
     for (const records of [
       [],
       [record({ result: "REGISTERED", date: null })],
-      [record({ result: "TO_CONFIRM", date: null })],
+      [
+        record({
+          result: "TO_CONFIRM",
+          date: SOON,
+          session: session(SOON, { cancelledAt: PAST }),
+        }),
+      ],
       [record({ result: "FAILED" })],
       [record({ result: "ABSENT" })],
       [record({ expiresAt: at("2026-11-03") })],
@@ -110,6 +116,42 @@ describe("modules", () => {
     expect(moduleOf([waiting, record({ result: "REGISTERED", date: SOON })])).toMatchObject({
       on: SOON,
     });
+  });
+
+  it("a declared diploma is to confirm, and still missing", () => {
+    const declared = record({ result: "TO_CONFIRM", date: PAST });
+    expect(moduleOf([declared])).toMatchObject({ state: "TO_CONFIRM", on: PAST });
+    expect(moduleOf([record({ result: "TO_CONFIRM", date: null })])).toMatchObject({
+      state: "TO_CONFIRM",
+      on: null,
+    });
+    const steps = traineeSteps(input({ modules: [moduleLine("TCAS", [declared])] }), day);
+    expect(steps.missing).toMatchObject([{ kind: "MODULE", code: "TCAS" }]);
+    expect(steps).toMatchObject({ ready: false, next: "MODULE" });
+    // Once dated, she no longer needs it; expired, it is worth nothing; cancelled neither.
+    expect(moduleOf([declared, record({ result: "REGISTERED", date: SOON })])).toMatchObject({
+      state: "PLANNED",
+    });
+    for (const data of [{ expiresAt: at("2026-11-03") }, { cancelledAt: PAST }])
+      expect(moduleOf([{ ...declared, ...data }])).toMatchObject({ state: "MISSING", on: null });
+  });
+
+  it("a past line without a result does not count after a later failure or absence", () => {
+    const waiting = record({ result: "REGISTERED", date: at("2026-09-01") });
+    for (const result of ["FAILED", "ABSENT"] as const) {
+      expect(moduleOf([waiting, record({ result })])).toMatchObject({ state: "MISSING" });
+      // An older one, or a cancelled one, takes nothing away.
+      expect(moduleOf([waiting, record({ result, date: at("2026-08-01") })])).toMatchObject({
+        state: "PLANNED",
+      });
+      expect(moduleOf([waiting, record({ result, cancelledAt: PAST })])).toMatchObject({
+        state: "PLANNED",
+      });
+    }
+    // A coming date stands whatever came before.
+    expect(
+      moduleOf([record({ result: "FAILED" }), record({ result: "REGISTERED", date: SOON })]),
+    ).toMatchObject({ state: "PLANNED", on: SOON });
   });
 
   it("GQS is a module of a trainee", () => {
@@ -240,6 +282,23 @@ describe("PSE", () => {
   });
 });
 
+describe("PSE declared or to confirm", () => {
+  const pseOf = (line: StepRecord) => traineeSteps(input({ pse: [line] }), day);
+
+  it("a declared PSE is no registration", () => {
+    for (const date of [PAST, SOON, null])
+      expect(pseOf(record({ result: "TO_CONFIRM", date }))).toMatchObject({
+        pse: { state: "MISSING", recordId: null, awaitsResult: false },
+        next: "PSE",
+      });
+  });
+
+  it("to confirm on a date that stands is one", () => {
+    const line = record({ result: "TO_CONFIRM", date: null, session: session(SOON) });
+    expect(pseOf(line).pse).toMatchObject({ state: "REGISTERED", on: SOON });
+  });
+});
+
 describe("next step", () => {
   const none = { modules: [moduleLine("CRB", [])], gearDoneOn: null, posts: [] };
   const pse = (date: Date) => [record({ result: "REGISTERED", date })];
@@ -276,10 +335,12 @@ describe("texts of the refusal", () => {
       pseRefusal([
         { personId: "1", name: "Louise", missing: missing.slice(2) },
         { personId: "2", name: "Noé", missing: [{ kind: "NIVOL" }] },
+        { personId: "3", name: "Zoé", missing: [{ kind: "ARRIVAL" }] },
       ]),
     ).toBe(
       "Louise ne peut pas encore s'inscrire au PSE. Il manque : matériel, poste de secours. " +
-        "Noé n'a pas encore son NIVOL. L'inscription au PSE vient après.",
+        "Noé n'a pas encore son NIVOL. L'inscription au PSE vient après. " +
+        "Zoé ne peut pas encore s'inscrire au PSE. Termine d'abord son arrivée.",
     );
   });
 });

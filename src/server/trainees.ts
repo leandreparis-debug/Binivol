@@ -62,8 +62,12 @@ export interface ModuleStep {
   referenceId: string;
   code: string;
   label: string;
-  state: StepState;
-  /** Day obtained (null: unknown) or planned. */
+  /**
+   * `TO_CONFIRM`: a declared diploma, not checked yet (« Diplôme à confirmer »).
+   * The module is still missing.
+   */
+  state: StepState | "TO_CONFIRM";
+  /** Day obtained or declared (null: unknown), or planned. */
   on: Date | null;
 }
 
@@ -113,20 +117,36 @@ function validPass(records: readonly StepRecord[], day: Date): { on: Date | null
 
 /**
  * The line without a result on a date that stands: the next one, otherwise the
- * latest one past, which waits for its result.
+ * latest one past, which waits for its result, unless she failed or missed a
+ * later date. To confirm without a session: a declared diploma, no registration.
  */
 function datedLine(records: readonly StepRecord[], day: Date) {
-  const dated = records
-    .flatMap((record) => {
-      if (record.cancelledAt || record.session?.cancelledAt) return [];
-      if (record.result !== "REGISTERED" && record.result !== "TO_CONFIRM") return [];
-      const on = record.session?.startDate ?? record.date;
-      if (!on) return [];
-      return [{ record, on, past: (record.session?.endDate ?? on).getTime() < day.getTime() }];
-    })
+  const live = records.flatMap((record) => {
+    if (record.cancelledAt || record.session?.cancelledAt) return [];
+    const on = record.session?.startDate ?? record.date;
+    if (!on) return [];
+    return [{ record, on, past: (record.session?.endDate ?? on).getTime() < day.getTime() }];
+  });
+  const missed = live.filter(({ record: r }) => r.result === "FAILED" || r.result === "ABSENT");
+  const dated = live
+    .filter(
+      ({ record: r, on, past }) =>
+        (r.result === "REGISTERED" || (r.result === "TO_CONFIRM" && r.session !== null)) &&
+        !(past && missed.some((m) => m.on.getTime() > on.getTime())),
+    )
     .sort((a, b) => byTime(a.on, b.on));
   return dated.find((l) => !l.past) ?? dated.at(-1) ?? null;
 }
+
+/** A diploma she declared, still worth something, that nobody has checked. */
+const declaredLine = (records: readonly StepRecord[], day: Date) =>
+  records.find(
+    (r) =>
+      r.result === "TO_CONFIRM" &&
+      r.session === null &&
+      r.cancelledAt === null &&
+      (r.expiresAt === null || r.expiresAt.getTime() >= day.getTime()),
+  );
 
 function postStep(posts: readonly TraineePost[], day: Date): PostStep {
   const lines = posts
@@ -179,7 +199,10 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
       const pass = validPass(records, day);
       if (pass) return { ...reference, state: "DONE", on: pass.on };
       const line = datedLine(records, day);
-      return { ...reference, state: line ? "PLANNED" : "MISSING", on: line?.on ?? null };
+      if (line) return { ...reference, state: "PLANNED", on: line.on };
+      const declared = declaredLine(records, day);
+      if (declared) return { ...reference, state: "TO_CONFIRM", on: declared.date };
+      return { ...reference, state: "MISSING", on: null };
     });
   const gear: TraineeSteps["gear"] = input.gearDoneOn
     ? { state: "DONE", on: input.gearDoneOn }
@@ -188,7 +211,9 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   const pse = pseStep(input.pse, day);
 
   const missing: MissingStep[] = modules.flatMap(({ referenceId, code, label, state }) =>
-    state === "MISSING" ? [{ kind: "MODULE" as const, referenceId, code, label }] : [],
+    state === "MISSING" || state === "TO_CONFIRM"
+      ? [{ kind: "MODULE" as const, referenceId, code, label }]
+      : [],
   );
   const modulesInOrder = missing.length === 0;
   if (gear.state !== "DONE") missing.push({ kind: "GEAR" });
@@ -205,11 +230,14 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   return { modules, gear, post, pse, missing, ready, next };
 }
 
-/** Somebody who cannot be registered for the PSE yet. `NIVOL`: a candidate. */
+/**
+ * Somebody who cannot be registered for the PSE yet. `NIVOL`: a candidate, who
+ * has none; `ARRIVAL`: she comes back with her NIVOL, her candidacy is open.
+ */
 export interface PseBlock {
   personId: string;
   name: string;
-  missing: (MissingStep | { kind: "NIVOL" })[];
+  missing: (MissingStep | { kind: "NIVOL" } | { kind: "ARRIVAL" })[];
 }
 
 /** Names of what is missing, as the screens say them. */
@@ -225,6 +253,8 @@ export function missingNames(missing: PseBlock["missing"]): string[] {
         return "poste de secours";
       case "NIVOL":
         return "NIVOL";
+      case "ARRIVAL":
+        return "arrivée";
     }
   });
 }
@@ -232,10 +262,13 @@ export function missingNames(missing: PseBlock["missing"]): string[] {
 /** The refusal, one sentence per person: the same on every path to the PSE. */
 export function pseRefusal(blocks: readonly PseBlock[]): string {
   return blocks
-    .map(({ name, missing }) =>
-      missing.some((m) => m.kind === "NIVOL")
-        ? `${name} n'a pas encore son NIVOL. L'inscription au PSE vient après.`
-        : `${name} ne peut pas encore s'inscrire au PSE. Il manque : ${missingNames(missing).join(", ")}.`,
-    )
+    .map(({ name, missing }) => {
+      if (missing.some((m) => m.kind === "NIVOL"))
+        return `${name} n'a pas encore son NIVOL. L'inscription au PSE vient après.`;
+      const refused = `${name} ne peut pas encore s'inscrire au PSE.`;
+      return missing.some((m) => m.kind === "ARRIVAL")
+        ? `${refused} Termine d'abord son arrivée.`
+        : `${refused} Il manque : ${missingNames(missing).join(", ")}.`;
+    })
     .join(" ");
 }

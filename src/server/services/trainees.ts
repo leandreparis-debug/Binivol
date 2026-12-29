@@ -98,10 +98,10 @@ async function lockTrack(tx: Tx, personId: string, day: Date) {
     SELECT p.status::text AS status, p.archived_at IS NOT NULL AS archived,
       ${heldSql("PSE", day)} AS "holdsPse"
     FROM persons p WHERE p.id = ${personId}`;
-  // At most one is open, and nothing opens after it: the open one is the latest.
+  // The open one if any, otherwise the last that ended.
   const last = await tx.traineeTrack.findFirst({
     where: { personId },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ endedOn: { sort: "desc", nulls: "first" } }, { createdAt: "desc" }, { id: "desc" }],
   });
   return { person, last, open: last?.endedOn === null ? last : null };
 }
@@ -138,6 +138,20 @@ const closeTrack = (
 const reopenTrack = (tx: Tx, audit: AuditRecorder, writer: Writer, track: Track) =>
   updateTrack(tx, audit, writer, track, { endedOn: null, endReason: null });
 
+/** Ended by a PSE that was corrected since: no pass is left, even expired. */
+async function endedByLostPse(tx: Tx, track: Track | null): Promise<boolean> {
+  if (track?.endReason !== "PSE_OBTAINED") return false;
+  const passes = await tx.trainingRecord.count({
+    where: {
+      personId: track.personId,
+      result: "PASSED",
+      cancelledAt: null,
+      reference: { code: { in: [...PSE_CODES] } },
+    },
+  });
+  return passes === 0;
+}
+
 /** Takes her latest track up again when its end allows it, otherwise opens a new one. */
 async function openTrack(
   tx: Tx,
@@ -147,7 +161,7 @@ async function openTrack(
   day: Date,
   last: Track | null,
 ): Promise<void> {
-  if (last?.endReason && RESUMABLE.includes(last.endReason)) {
+  if (last?.endReason && (RESUMABLE.includes(last.endReason) || (await endedByLostPse(tx, last)))) {
     await reopenTrack(tx, audit, writer, last);
     return;
   }
@@ -170,7 +184,8 @@ async function openTrack(
  * Whatever the event, an open track closes when she holds a valid PSE, has
  * left or is a candidate again. A track opens or reopens for three events only:
  * - `NIVOL_ADDED`: opens, or takes the former track up again;
- * - `RETURNED`: reopens a track ended by the departure, never creates one;
+ * - `RETURNED`: reopens a track ended by the departure, or by a PSE corrected
+ *   while she was away, never creates one;
  * - `PSE_RESULT`: reopens a track ended by the PSE when no pass is left. An
  *   expired pass is still a pass.
  */
@@ -201,21 +216,12 @@ export async function settleTrack(
       await openTrack(tx, audit, actor, personId, day, last);
       return;
     case "RETURNED":
-      if (last?.endReason === "LEFT") await reopenTrack(tx, audit, actor, last);
+      if (last && (last.endReason === "LEFT" || (await endedByLostPse(tx, last))))
+        await reopenTrack(tx, audit, actor, last);
       return;
-    case "PSE_RESULT": {
-      if (last?.endReason !== "PSE_OBTAINED") return;
-      const passes = await tx.trainingRecord.count({
-        where: {
-          personId,
-          result: "PASSED",
-          cancelledAt: null,
-          reference: { code: { in: [...PSE_CODES] } },
-        },
-      });
-      if (passes === 0) await reopenTrack(tx, audit, actor, last);
+    case "PSE_RESULT":
+      if (last && (await endedByLostPse(tx, last))) await reopenTrack(tx, audit, actor, last);
       return;
-    }
     case "NIVOL_UNDONE":
     case "LEFT":
     case "IMPORTED":
@@ -430,8 +436,8 @@ async function loadTracks(
 
 /**
  * Who, among these people, cannot be registered for the PSE: a trainee whose
- * modules, gear and post are not all in order, or a candidate, who has no
- * NIVOL yet. To call inside the transaction, after its locks; it takes none.
+ * modules, gear and post are not all in order, a candidate, or somebody who
+ * comes back and whose candidacy is still open (unless her PSE is valid). To call inside the transaction, after its locks; it takes none.
  * The refusal is written with `pseRefusal` (`../trainees.ts`): it is not a
  * warning, and accepting the warnings does not lift it.
  */
@@ -442,24 +448,25 @@ export async function pseGate(
 ): Promise<PseBlock[]> {
   const ids = [...new Set(personIds)];
   if (ids.length === 0) return [];
-  const people = new Map(
-    (
-      await tx.person.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, firstName: true, lastName: true, status: true },
-      })
-    ).map((p) => [p.id, p]),
-  );
+  const rows = await tx.$queryRaw<
+    { id: string; name: string; hasNivol: boolean; candidate: boolean; comesBack: boolean }[]
+  >`
+    SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.nivol IS NOT NULL AS "hasNivol",
+      p.status = 'CANDIDATE'::"PersonStatus" AS candidate,
+      EXISTS (SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL)
+        AND NOT ${heldSql("PSE", day)} AS "comesBack"
+    FROM persons p WHERE p.id = ANY(${ids}::text[])`;
+  const people = new Map(rows.map((p) => [p.id, p]));
   const tracks = await loadTracks(tx, [...(await openTraineeIds(tx, ids, day))], day);
   return ids.flatMap((personId): PseBlock[] => {
     const person = people.get(personId);
     if (!person) return [];
     const missing: PseBlock["missing"] =
-      person.status === "CANDIDATE"
-        ? [{ kind: "NIVOL" }]
+      person.candidate || person.comesBack
+        ? [{ kind: person.hasNivol ? "ARRIVAL" : "NIVOL" }]
         : (tracks.get(personId)?.steps.missing ?? []);
     if (missing.length === 0) return [];
-    return [{ personId, name: `${person.firstName} ${person.lastName}`, missing }];
+    return [{ personId, name: person.name, missing }];
   });
 }
 
@@ -468,7 +475,7 @@ export type TraineeFilter = "MODULES" | "GEAR" | "POST" | "PSE";
 
 const FILTERS: Record<TraineeFilter, (steps: TraineeSteps) => boolean> = {
   /** « Tronc commun, à programmer » */
-  MODULES: ({ modules }) => modules.some((m) => m.state === "MISSING"),
+  MODULES: ({ modules }) => modules.some((m) => m.state !== "DONE" && m.state !== "PLANNED"),
   /** « Matériel, à découvrir » */
   GEAR: ({ gear }) => gear.state === "MISSING",
   /** « Poste, à trouver »: once the gear is done. */

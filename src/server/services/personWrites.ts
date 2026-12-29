@@ -55,6 +55,8 @@ export async function changePersonStatus(
   const { retentionYears } = await numericSettings(db);
   try {
     return await withAudit(db, auditActor(actor), async (tx, audit) => {
+      // Locked before the status is read: a departure and a return never cross.
+      await tx.$queryRaw`SELECT id FROM persons WHERE id = ${input.personId} FOR UPDATE`;
       const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
       const decision = decideStatusChange(before.status, input.status);
       if (!decision.allowed) throw new DomainError("INVALID_DATA", decision.reason);

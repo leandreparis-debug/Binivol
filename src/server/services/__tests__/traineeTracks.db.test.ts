@@ -320,6 +320,37 @@ describe("PSE results", () => {
     expect(await openTraineeIds(db)).toEqual(new Set());
   });
 
+  it("a PSE corrected while she was away: the return, or a new NIVOL, takes the track up again", async () => {
+    const { id: back } = await volunteer();
+    const { id: arrived } = await volunteer();
+    const { id: byHand } = await volunteer();
+    for (const personId of [back, arrived, byHand])
+      await makeTrack(db, {
+        personId,
+        gearDoneOn: plus(-20),
+        endedOn: plus(-9),
+        endReason: "PSE_OBTAINED",
+      });
+    await leave(back);
+    await comeBack(back);
+    await settle(arrived, "NIVOL_ADDED");
+    await startTrack(db, actor, { personId: byHand });
+    for (const personId of [back, arrived, byHand]) {
+      const tracks = await tracksOf(personId);
+      expect(tracks).toHaveLength(1);
+      expect(tracks).toMatchObject([{ gearDoneOn: plus(-20), endedOn: null, endReason: null }]);
+    }
+  });
+
+  it("a return after a PSE that expired reopens nothing", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await record(personId, "PSE", { expiresAt: plus(-1) });
+    await leave(personId);
+    await comeBack(personId);
+    expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
+  });
+
   it("a new NIVOL after a PSE that expired opens a second track", async () => {
     const { id: personId } = await volunteer();
     await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
@@ -359,6 +390,35 @@ describe("settleTrack", () => {
     ]);
     expect(await tracksOf(personId)).toHaveLength(1);
     expect(await trackAudits()).toBe(1);
+  });
+
+  it("reads the open track first, even when an ended one was created later", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, createdAt: plus(-10) });
+    await makeTrack(db, { personId, endedOn: plus(-2), endReason: "LEFT", createdAt: plus(-5) });
+    await settle(personId, "NIVOL_ADDED");
+    await setGear(db, actor, { personId, step: "DONE", on: today });
+    expect(await tracksOf(personId)).toMatchObject([
+      { endedOn: null, gearDoneOn: today },
+      { endReason: "LEFT", gearDoneOn: null },
+    ]);
+  });
+
+  it("a return waits for the departure being written", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, endedOn: today, endReason: "LEFT" });
+    let running: Promise<unknown> = Promise.resolve();
+    await db.$transaction(async (tx) => {
+      await tx.person.update({
+        where: { id: personId },
+        data: { status: "LEFT", leftAt: today, leftReason: "MOVED" },
+      });
+      running = comeBack(personId);
+      running.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await running;
+    expect(await tracksOf(personId)).toMatchObject([{ endedOn: null }]);
   });
 
   it("closes a track left open by the previous version, and opens none for an archived person", async () => {
@@ -506,9 +566,47 @@ describe("pseGate", () => {
     ]);
     expect(await db.$transaction((tx) => pseGate(tx, [], today))).toEqual([]);
   });
+
+  it("stops a person who comes back until her arrival is finished", async () => {
+    const kinds = async (personId: string) =>
+      (await pseGate(db, [personId], today)).flatMap((b) => b.missing.map((m) => m.kind));
+    const again = (personId: string) =>
+      reengagePerson(db, actor, { personId, source: null, interest: null, note: null });
+    const gone = { leftAt: plus(-9), leftReason: "MOVED" as const };
+    const known = await volunteer({ status: "LEFT", ...gone });
+    const unknown = await makePerson(db, { status: "LEFT", ...gone });
+    const holder = await volunteer({ status: "LEFT", ...gone });
+    await record(holder.id, "PSE");
+    const inTrack = await volunteer({ status: "INACTIVE" });
+    await makeTrack(db, { personId: inTrack.id });
+    for (const p of [known, unknown, holder, inTrack]) await again(p.id);
+    expect(await kinds(known.id)).toEqual(["ARRIVAL"]);
+    expect(await kinds(unknown.id)).toEqual(["NIVOL"]);
+    expect(await kinds(holder.id)).toEqual([]);
+    expect(await kinds(inTrack.id)).toEqual(["ARRIVAL"]);
+    // A closed candidacy stops nobody.
+    await db.candidacy.updateMany({
+      where: { personId: known.id },
+      data: { stage: "ABANDONED", abandonReason: "NO_RESPONSE", closedAt: new Date() },
+    });
+    expect(await kinds(known.id)).toEqual([]);
+  });
 });
 
 describe("traineeBoard", () => {
+  it("a module to confirm is in the card of the modules to plan", async () => {
+    const { id: personId } = await volunteer();
+    await startTrack(db, actor, { personId });
+    await complete(personId);
+    await db.trainingRecord.updateMany({
+      where: { personId, referenceId: ref("TCAS") },
+      data: { result: "TO_CONFIRM" },
+    });
+    const board = await traineeBoard(db, actor, { filter: "MODULES" }, today);
+    expect(board.counts).toMatchObject({ MODULES: 1, PSE: 0 });
+    expect(board.rows.map((r) => r.personId)).toEqual([personId]);
+  });
+
   it("cards and rows give the same totals, suspended and inactive people apart", async () => {
     const start = await volunteer({ lastName: "Alpha" });
     const gear = await volunteer({ lastName: "Bravo" });
