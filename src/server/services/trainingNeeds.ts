@@ -68,7 +68,7 @@ export async function loadTrainingNeeds(
         expiresAt: true,
         cancelledAt: true,
         createdAt: true,
-        session: { select: { startDate: true, cancelledAt: true } },
+        session: { select: { startDate: true, endDate: true, cancelledAt: true } },
       },
     }),
     db.trainingWish.findMany({

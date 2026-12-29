@@ -88,7 +88,7 @@ describe("group entry", () => {
       where: { entity: "TrainingRecord", field: "acceptedWarnings" },
       orderBy: { at: "desc" },
     });
-    expect(JSON.stringify(audit.newValue)).toContain("n'est pas présent");
+    expect(audit.newValue).toEqual({ personId: candidate.id, codes: ["NOT_PRESENT"] });
     // The same entry again: a duplicate (same person, training, date) warns.
     const again = await recordTrainingGroup(
       db,

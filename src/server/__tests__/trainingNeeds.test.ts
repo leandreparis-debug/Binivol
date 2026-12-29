@@ -41,7 +41,12 @@ const toConfirm = (date: string | null) =>
   line({ result: "TO_CONFIRM", date: date ? d(date) : null });
 const toConfirmOnCancelledDate = (date: string) => ({
   ...toConfirm(date),
-  session: { startDate: d(date), cancelledAt: CANCELLED },
+  session: { startDate: d(date), endDate: null, cancelledAt: CANCELLED },
+});
+/** A result to confirm on a date of several days. */
+const toConfirmOver = (start: string, end: string) => ({
+  ...toConfirm(start),
+  session: { startDate: d(start), endDate: d(end), cancelledAt: null },
 });
 /** A registration on a date; `session` and `own`: when each was cancelled. */
 const registered = (
@@ -51,7 +56,7 @@ const registered = (
   line({
     date: date ? d(date) : null,
     cancelledAt: own,
-    session: date ? { startDate: d(date), cancelledAt: session } : null,
+    session: date ? { startDate: d(date), endDate: null, cancelledAt: session } : null,
   });
 /** A registration cancelled together with its date. */
 const dateCancelled = (date: string, at = CANCELLED) => registered(date, { session: at, own: at });
@@ -168,7 +173,63 @@ describe("trainingNeeds, the table of the rule", () => {
       { records: [failed("2026-06-01"), toConfirm("2026-08-01")] },
       [],
     ],
-    ["failed without date", { records: [failed(null)] }, []],
+    // Imported without a date: kept until something valid or planned covers it.
+    ["failed without date", { records: [failed(null)] }, ["FAILED ?"]],
+    ["absent without date", { records: [absent(null)] }, ["ABSENT ?"]],
+    ["failed and absent without date", { records: [absent(null), failed(null)] }, ["FAILED ?"]],
+    [
+      "failed without date, valid",
+      { records: [failed(null), passed("2026-01-10", "2027-12-31")] },
+      [],
+    ],
+    ["failed without date, a pass without date", { records: [failed(null), passed(null)] }, []],
+    [
+      "failed without date, a pass that expires soon",
+      { records: [failed(null), passed("2024-01-10", "2026-12-31")] },
+      ["EXPIRING 2026-12-31"],
+    ],
+    [
+      "failed without date, expired",
+      { records: [failed(null), passed("2024-01-10", "2025-12-31")] },
+      ["FAILED ?", "EXPIRED 2025-12-31"],
+    ],
+    [
+      "failed without date, registered on a date",
+      { records: [failed(null), registered("2026-12-01")] },
+      [],
+    ],
+    [
+      "failed without date, a result to confirm",
+      { records: [failed(null), toConfirm("2026-10-01")] },
+      [],
+    ],
+    [
+      "failed without date, absent since",
+      { records: [failed(null), absent("2026-06-01")] },
+      ["ABSENT 2026-06-01"],
+    ],
+    [
+      "failed without date, absent more than 12 months ago",
+      { records: [failed(null), absent("2025-06-01")] },
+      ["FAILED ?"],
+    ],
+    [
+      "failed without its own date, on a known date",
+      {
+        records: [
+          {
+            ...failed(null),
+            session: { startDate: d("2026-06-01"), endDate: null, cancelledAt: null },
+          },
+        ],
+      },
+      ["FAILED 2026-06-01"],
+    ],
+    [
+      "failed without date, entered by mistake and cancelled",
+      { records: [{ ...failed(null), cancelledAt: OTHER }] },
+      [],
+    ],
     [
       "failed one day less than 12 months ago",
       { records: [failed("2025-11-07")] },
@@ -563,6 +624,9 @@ describe("awaitsConfirmation", () => {
     ["on a cancelled date", toConfirmOnCancelledDate("2026-10-01"), false],
     ["cancelled", { ...toConfirm("2026-10-01"), cancelledAt: OTHER }, false],
     ["another result", failed("2026-10-01"), false],
+    ["several days, the last one yesterday", toConfirmOver("2026-11-03", "2026-11-05"), true],
+    ["several days, the last one today", toConfirmOver("2026-11-05", "2026-11-06"), false],
+    ["several days across the 12 months", toConfirmOver("2025-11-05", "2025-11-07"), true],
   ])("%s", (_name, record, expected) => {
     expect(awaitsConfirmation(record, day)).toBe(expected);
   });
@@ -587,6 +651,8 @@ describe("nobody is lost", () => {
     "failed, old": failed("2025-10-15"),
     "absent, recent": absent("2026-08-01"),
     "absent, old": absent("2024-06-01"),
+    "failed, no date": failed(null),
+    "absent, no date": absent(null),
     "date cancelled, to come": dateCancelled("2026-11-20"),
     "date cancelled, recent": dateCancelled("2026-10-10"),
     "date cancelled, old": dateCancelled("2025-06-01", new Date("2025-05-20T09:00:00.000Z")),

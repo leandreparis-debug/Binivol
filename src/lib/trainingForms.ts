@@ -79,11 +79,15 @@ export const editDateSchema = z
   .object({ id, ...dateFields })
   .refine(endsAfterStart, endBeforeStart);
 
-/** « Valider »: `id` is the training line; the date only when it is obtained. */
+/**
+ * « Valider »: `id` is the training line. Obtained: the obtention date.
+ * Otherwise the date of the training, required by the service when the line
+ * has none.
+ */
 export const validateTrainingSchema = z.discriminatedUnion("outcome", [
   z.object({ id, outcome: z.literal("PASSED"), date: isoDay }),
-  z.object({ id, outcome: z.literal("FAILED") }),
-  z.object({ id, outcome: z.literal("ABSENT") }),
+  z.object({ id, outcome: z.literal("FAILED"), date: optionalDay }),
+  z.object({ id, outcome: z.literal("ABSENT"), date: optionalDay }),
 ]);
 
 /** « Changer la date »: `id` is the training line. */

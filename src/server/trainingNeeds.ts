@@ -1,6 +1,6 @@
 import type { PersonStatus, TrainingResult, TrainingWishStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import { trainingState } from "./qualification";
+import { isValidState, trainingState } from "./qualification";
 import { addMonthsUtc, isValidOn } from "./reference";
 
 /**
@@ -11,6 +11,12 @@ import { addMonthsUtc, isValidOn } from "./reference";
  * One line per person and training, with all its reasons. Somebody registered
  * on a date that stands is out, even when the date is past and waits for its
  * result. Days are calendar days at 00:00 UTC (Prisma `@db.Date`).
+ *
+ * A failure or an absence **without a date** (old workbook: the app now asks
+ * for it) has no age, so `RETRY_MONTHS` cannot drop it. Permanent rule: it
+ * keeps the person here, with `at: null`, until something valid or planned
+ * covers it: a pass still valid (dated or not), a registration on a date, a
+ * result about to be confirmed, or a later dated result of its own.
  */
 
 /** A failure, an absence or a cancelled date this old no longer sends the person back. */
@@ -20,7 +26,7 @@ export type NeedReason =
   | { kind: "WISH"; at: Date; priority: number; comment: string | null }
   | {
       kind: "FAILED" | "ABSENT" | "DATE_CANCELLED" | "EXPIRED" | "EXPIRING";
-      /** Day of the result, of the cancelled date, or last day of validity. */
+      /** Day of the result (null: unknown), of the cancelled date, or last day of validity. */
       at: Date | null;
     }
   | { kind: "NO_DATE" };
@@ -31,7 +37,7 @@ export interface NeedRecord {
   expiresAt: Date | null;
   cancelledAt: Date | null;
   createdAt: Date;
-  session: { startDate: Date; cancelledAt: Date | null } | null;
+  session: { startDate: Date; endDate: Date | null; cancelledAt: Date | null } | null;
 }
 
 export interface NeedWish {
@@ -74,23 +80,26 @@ const RESULT_ORDER: readonly TrainingResult[] = ["PASSED", "TO_CONFIRM", "FAILED
 const retryCutoff = (day: Date) => addMonthsUtc(day, -RETRY_MONTHS);
 
 /**
- * A result to confirm that « Résultats à saisir » shows: live, dated before
- * `day` and less than `RETRY_MONTHS` ago, not on a cancelled date. The only
+ * A result to confirm that « Résultats à saisir » shows: live, over before
+ * `day` (last day of its date, else its own day) and less than `RETRY_MONTHS`
+ * ago, not on a cancelled date. The only
  * ones that may replace a need: any other is ignored by the rule.
  */
 export function awaitsConfirmation(
   record: Pick<NeedRecord, "result" | "date" | "cancelledAt"> & {
-    session: { cancelledAt: Date | null } | null;
+    session: { startDate: Date; endDate: Date | null; cancelledAt: Date | null } | null;
   },
   day: Date,
 ): boolean {
+  const { session } = record;
+  const last = session ? (session.endDate ?? session.startDate) : record.date;
   return (
     record.result === "TO_CONFIRM" &&
     record.cancelledAt === null &&
-    !record.session?.cancelledAt &&
-    record.date !== null &&
-    record.date.getTime() < day.getTime() &&
-    record.date.getTime() > retryCutoff(day).getTime()
+    !session?.cancelledAt &&
+    last !== null &&
+    last.getTime() < day.getTime() &&
+    last.getTime() > retryCutoff(day).getTime()
   );
 }
 
@@ -166,10 +175,13 @@ function needOf(
 
   const cutoff = retryCutoff(config.day);
   // Only what may replace a need: a result that counts by itself or is shown elsewhere.
-  const outcomes = live.filter((r) => {
+  const results = live
+    .filter((r) => r.result !== "REGISTERED")
+    .map((r) => ({ ...r, date: r.date ?? r.session?.startDate ?? null }));
+  const outcomes = results.filter((r) => {
     if (r.result === "PASSED") return true;
     if (r.result === "TO_CONFIRM") return awaitsConfirmation(r, config.day);
-    return r.result !== "REGISTERED" && r.date !== null && r.date.getTime() > cutoff.getTime();
+    return r.date !== null && r.date.getTime() > cutoff.getTime();
   });
   const undated =
     training.referenceActive && registrations.some((r) => !passedSince(r, outcomes, config.day));
@@ -196,12 +208,22 @@ function needOf(
           b.date.getTime() - a.date.getTime() ||
           RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result),
       )[0];
-    if (
-      latest &&
-      (latest.result === "FAILED" || latest.result === "ABSENT") &&
-      !outcomes.some((r) => r.result === "PASSED" && r.date === null)
+    const missed = latest?.result === "FAILED" || latest?.result === "ABSENT" ? latest : null;
+    // A date that is not known: nothing says it is old, nor that a pass came after it.
+    const unknown = results
+      .flatMap((r) =>
+        (r.result === "FAILED" || r.result === "ABSENT") && r.date === null ? [r.result] : [],
+      )
+      .sort((a, b) => RESULT_ORDER.indexOf(a) - RESULT_ORDER.indexOf(b))[0];
+    if (missed) {
+      if (!outcomes.some((r) => r.result === "PASSED" && r.date === null))
+        reasons.push({ kind: missed.result as "FAILED" | "ABSENT", at: missed.date });
+    } else if (
+      unknown &&
+      !outcomes.some((r) => r.result === "TO_CONFIRM") &&
+      !isValidState(trainingState(outcomes, config.day, config.alertDays).status)
     ) {
-      reasons.push({ kind: latest.result, at: latest.date });
+      reasons.push({ kind: unknown, at: null });
     }
 
     const cancelled = cancelledDate(training.records, outcomes, config.day);

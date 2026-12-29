@@ -39,7 +39,10 @@ import {
   cancelTrainingDate,
   closeWish,
   covers,
+  DATE_CANCELLED,
+  DATE_REQUIRED,
   ensureTrainingDate,
+  liveSessionId,
   lockLines,
   lockPersons,
   lockTrainings,
@@ -188,8 +191,16 @@ export async function updateReferenceItem(
       before.validityMonths !== after.validityMonths ||
       before.expiresEndOfYear !== after.expiresEndOfYear
     ) {
+      const passed = { referenceId: input.id, result: "PASSED" as const, cancelledAt: null };
+      // The persons before their lines, as every write (`trainingDates.ts`).
+      await lockPersons(
+        tx,
+        (await tx.trainingRecord.findMany({ where: passed, select: { personId: true } })).map(
+          (r) => r.personId,
+        ),
+      );
       const records = await tx.trainingRecord.findMany({
-        where: { referenceId: input.id, result: "PASSED", cancelledAt: null },
+        where: passed,
         select: { id: true, date: true },
       });
       for (const r of records) {
@@ -407,7 +418,7 @@ async function validCodesOf(
  * the whole group are computed at once; if any, nothing is written until the
  * same warnings are accepted. Everything happens in one transaction, under the
  * lock of the training, so the warnings describe what is really written. The
- * accepted ones go to the audit. Real errors (a person not visible, archived,
+ * codes of the accepted ones go to the audit. Real errors (a person not visible, archived,
  * a cancelled date) block.
  *
  * With `REGISTERED` and a date, the people join the live date of that day
@@ -449,13 +460,20 @@ export async function recordTrainingGroup(
     if (input.sessionId && chosen?.referenceId !== reference.id) {
       throw new DomainError("INVALID_DATA", "Date introuvable pour cette formation.");
     }
-    if (chosen?.cancelledAt) throw new DomainError("INVALID_DATA", "Cette date est annulée.");
+    if (chosen?.cancelledAt) throw new DomainError("INVALID_DATA", DATE_CANCELLED);
     // A registration on another day than the date opened belongs to that other day.
-    const session =
-      chosen && registering && input.date && !covers(chosen, input.date) ? null : chosen;
+    const elsewhere =
+      chosen !== null &&
+      registering &&
+      input.date !== null &&
+      input.date.getTime() !== chosen.startDate.getTime() &&
+      (!covers(chosen, input.date) || (await liveSessionId(tx, reference.id, input.date)) !== null);
+    const session = elsewhere ? null : chosen;
     const date = registering
       ? (session?.startDate ?? input.date)
       : (input.date ?? session?.startDate ?? null);
+    if (!date && (input.result === "FAILED" || input.result === "ABSENT"))
+      throw new DomainError("INVALID_DATA", DATE_REQUIRED);
 
     const locked = await lockPersons(tx, ids);
     if (registering) assertCanRegister(locked, ids);
@@ -468,15 +486,22 @@ export async function recordTrainingGroup(
     const valid = await validCodesOf(tx, ids, date ?? today, alertDays);
     const lines = await tx.trainingRecord.findMany({
       where: { personId: { in: ids }, referenceId: reference.id, cancelledAt: null },
-      include: { session: { select: { cancelledAt: true } } },
+      include: { session: { select: { cancelledAt: true, startDate: true } } },
       orderBy: [{ date: "asc" }, { createdAt: "asc" }],
     });
     // A registration left on a cancelled date (old version) is not one any more.
     const registrations = lines.filter((l) => l.result === "REGISTERED" && !l.session?.cancelledAt);
+    // The day of a registration is that of its date, whatever the line says.
+    const dayOf = (l: (typeof lines)[number]) =>
+      (l.result === "REGISTERED" ? l.session?.startDate : null) ?? l.date;
     const already = new Set(
       registering
         ? registrations
-            .filter((l) => (l.date?.getTime() ?? null) === (date?.getTime() ?? null))
+            .filter(
+              (l) =>
+                (session !== null && l.sessionId === session.id) ||
+                (dayOf(l)?.getTime() ?? null) === (date?.getTime() ?? null),
+            )
             .map((l) => l.personId)
         : [],
     );
@@ -489,9 +514,10 @@ export async function recordTrainingGroup(
       );
     }
     const daysOf = (rows: typeof lines, personId: string) =>
-      rows.flatMap((l) =>
-        l.personId === personId && l.date ? [l.date.toISOString().slice(0, 10)] : [],
-      );
+      rows.flatMap((l) => {
+        const at = l.personId === personId ? dayOf(l) : null;
+        return at ? [at.toISOString().slice(0, 10)] : [];
+      });
     const warnings = trainingWarnings(
       {
         reference: {
@@ -530,10 +556,24 @@ export async function recordTrainingGroup(
       }
     }
     const recordIds: string[] = [];
+    // One entry per line, with codes and no name: the purge finds it by the line.
+    const accept = (recordId: string, personId: string) => {
+      const codes = warnings
+        .filter((w) => w.personId === undefined || w.personId === personId)
+        .map((w) => w.code);
+      if (codes.length > 0)
+        audit.log({
+          action: "CREATE",
+          entity: "TrainingRecord",
+          entityId: recordId,
+          field: "acceptedWarnings",
+          newValue: { personId, codes },
+        });
+    };
     for (const personId of ids.filter((id) => !already.has(id))) {
       const undated =
         registering && target
-          ? registrations.find((l) => l.personId === personId && l.date === null)
+          ? registrations.find((l) => l.personId === personId && dayOf(l) === null)
           : undefined;
       if (undated) {
         const { session: _session, ...before } = undated;
@@ -550,6 +590,7 @@ export async function recordTrainingGroup(
         });
         audit.updated("TrainingRecord", undated.id, before, after);
         recordIds.push(undated.id);
+        accept(undated.id, personId);
       } else {
         const row = await tx.trainingRecord.create({
           data: {
@@ -568,18 +609,11 @@ export async function recordTrainingGroup(
         });
         audit.created("TrainingRecord", row.id, row);
         recordIds.push(row.id);
+        accept(row.id, personId);
       }
       if (input.result === "PASSED") await closeWish(tx, audit, actor, personId, reference.id);
       else if (registering && target)
         await settleWish(tx, audit, actor, personId, reference.id, target.id);
-    }
-    if (warnings.length > 0) {
-      audit.log({
-        action: "CREATE",
-        entity: "TrainingRecord",
-        field: "acceptedWarnings",
-        newValue: warnings.map((w) => w.message),
-      });
     }
     return { saved: true as const, recordIds, warnings, reference, date };
   });
@@ -598,7 +632,9 @@ export async function recordTrainingGroup(
 /**
  * Sets the result of lines (one by one or in bulk); `expiresAt` recomputed. A
  * failure or an absence reopens the request. « Inscrit » on another day moves
- * the line, as `moveRegistration` does. Lines cancelled meanwhile are left out.
+ * the line, as `moveRegistration` does, and like it tells nothing to Urgence:
+ * only a result put back to « Inscrit » does. Lines cancelled meanwhile are
+ * left out.
  */
 export async function setTrainingResults(
   db: Db,
@@ -621,15 +657,21 @@ export async function setTrainingResults(
   const written = await withAudit(db, auditActor(actor), async (tx, audit) => {
     const rows = (await lockLines(tx, seen)).filter((r) => !r.cancelledAt);
     if (rows.length === 0) throw new DomainError("INVALID_DATA", LINE_NOT_FOUND);
-    const done: { id: string; reference: (typeof rows)[number]["reference"]; date: Date | null }[] =
-      [];
+    const done: {
+      id: string;
+      reference: (typeof rows)[number]["reference"];
+      date: Date | null;
+      silent?: boolean;
+    }[] = [];
     if (result !== "REGISTERED") {
+      // An unclear result would leave her on a date that no longer stands.
+      if (result === "TO_CONFIRM" && rows.some((r) => r.session?.cancelledAt))
+        throw new DomainError("INVALID_DATA", DATE_CANCELLED);
       await attachLines(tx, audit, actor, rows);
       for (const r of rows) {
         const date = await writeResult(tx, audit, actor, r.id, {
           result,
           date: input.date,
-          today,
         });
         done.push({ id: r.id, reference: r.reference, date });
       }
@@ -638,7 +680,7 @@ export async function setTrainingResults(
     for (const r of rows) {
       const day = input.date ?? r.session?.startDate ?? r.date;
       if (!input.date && r.session?.cancelledAt)
-        throw new DomainError("INVALID_DATA", "Cette date est annulée.");
+        throw new DomainError("INVALID_DATA", DATE_CANCELLED);
       if (day) await placeOnDate(tx, audit, actor, r, day);
       else {
         const { reference: _reference, session: _session, ...before } = r;
@@ -648,13 +690,15 @@ export async function setTrainingResults(
         });
         audit.updated("TrainingRecord", r.id, before, after);
       }
-      done.push({ id: r.id, reference: r.reference, date: day });
+      const silent = r.result === "REGISTERED" || r.result === "TO_CONFIRM";
+      done.push({ id: r.id, reference: r.reference, date: day, silent });
     }
     return done;
   });
   // One notice per training of the batch, after the transaction.
-  for (const referenceId of new Set(written.map((r) => r.reference.id))) {
-    const lines = written.filter((r) => r.reference.id === referenceId);
+  const told = written.filter((r) => !r.silent);
+  for (const referenceId of new Set(told.map((r) => r.reference.id))) {
+    const lines = told.filter((r) => r.reference.id === referenceId);
     const first = lines[0];
     if (!first) continue;
     await notifyUrgence(db, actor, {
@@ -837,7 +881,7 @@ export async function scheduleWish(
   if (!wish || session?.referenceId !== wish.referenceId) {
     throw new DomainError("INVALID_DATA", "Date introuvable pour cette demande.");
   }
-  if (session.cancelledAt) throw new DomainError("INVALID_DATA", "Cette date est annulée.");
+  if (session.cancelledAt) throw new DomainError("INVALID_DATA", DATE_CANCELLED);
   if (wish.status !== "OPEN" && wish.status !== "WAITLISTED") {
     throw new DomainError("INVALID_DATA", "Cette demande n'est plus en attente.");
   }

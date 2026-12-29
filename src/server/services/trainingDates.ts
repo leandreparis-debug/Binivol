@@ -25,8 +25,14 @@ import { notifyUrgence } from "./urgence";
  * Everything is read again after step 1. The purge deletes a person, then her
  * lines and requests by cascade: whoever has the person first (step 3) goes
  * first, and we never hold a line she needs before that. A change of status
- * waits at step 3 too. « À faire » locks its tasks, then at most a person: it
- * never takes steps 1, 2, 4 or 5. So no cycle is possible.
+ * waits at step 3 too. « À faire » locks its tasks, then at most a person.
+ * So neither these writes, nor the purge, nor « À faire » can wait for each
+ * other in a circle.
+ *
+ * Exception, the import of the workbook: it does not take steps 1 and 2, and
+ * holds many persons, then many lines, in the order of the file. It can meet
+ * us in a circle: PostgreSQL then stops one of the two, whole, and it has to
+ * be started again. It is rare, and nothing is written by half.
  */
 
 const auditActor = (actor: Actor): AuditActor => ({ userId: actor.userId, label: actor.name });
@@ -34,7 +40,9 @@ const invalid = (message: string) => new DomainError("INVALID_DATA", message);
 
 export const LINE_NOT_FOUND = "Ligne introuvable. Recharge la page.";
 const ALREADY_ENTERED = "Ce résultat est déjà saisi. Recharge la page.";
-const DATE_CANCELLED = "Cette date est annulée.";
+export const DATE_CANCELLED = "Cette date est annulée.";
+const ALREADY_HERE = "Cette personne est déjà inscrite à cette date. Choisis un autre jour.";
+export const DATE_REQUIRED = "Indique la date de la formation.";
 
 /** Results still to be entered. */
 const PENDING: TrainingResult[] = ["REGISTERED", "TO_CONFIRM"];
@@ -89,7 +97,11 @@ function assertPeriod(startDate: Date, endDate: Date | null | undefined): void {
 }
 
 /** The live date of this training that starts on this day (the oldest, should there be two). */
-async function liveSessionId(tx: Tx, referenceId: string, day: Date): Promise<string | null> {
+export async function liveSessionId(
+  tx: Tx,
+  referenceId: string,
+  day: Date,
+): Promise<string | null> {
   const row = await tx.trainingSession.findFirst({
     where: { referenceId, startDate: day, cancelledAt: null },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -98,12 +110,17 @@ async function liveSessionId(tx: Tx, referenceId: string, day: Date): Promise<st
   return row?.id ?? null;
 }
 
-/** Imported lines of this day without a session join it. */
+/**
+ * Imported lines of this day without a session join it. Somebody who already
+ * has a line on this date keeps that one: the imported duplicate is cancelled,
+ * with its reason. The lines of `keep` are about to be written: never those.
+ */
 export async function attachOrphans(
   tx: Tx,
   audit: AuditRecorder,
   actor: Actor,
   session: { id: string; referenceId: string; startDate: Date },
+  keep: readonly string[] = [],
 ): Promise<void> {
   const where = {
     referenceId: session.referenceId,
@@ -118,13 +135,38 @@ export async function attachOrphans(
     tx,
     found.map((r) => r.personId),
   );
-  const rows = await tx.trainingRecord.findMany({ where, select: { id: true } });
+  const orphans = await tx.trainingRecord.findMany({
+    where,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, personId: true },
+  });
+  const present = new Set((await liveLines(tx, session.id)).map((r) => r.personId));
+  const joining: string[] = [];
+  const duplicates: string[] = [];
+  const kept = (r: { id: string }) => (keep.includes(r.id) ? 0 : 1);
+  for (const r of orphans.sort((a, b) => kept(a) - kept(b))) {
+    if (present.has(r.personId) && !keep.includes(r.id)) duplicates.push(r.id);
+    else joining.push(r.id);
+    present.add(r.personId);
+  }
   await tx.trainingRecord.updateMany({
-    where: { id: { in: rows.map((r) => r.id) } },
+    where: { id: { in: joining } },
     data: { sessionId: session.id, updatedById: actor.userId },
   });
-  for (const r of rows)
-    audit.updated("TrainingRecord", r.id, { sessionId: null }, { sessionId: session.id });
+  for (const id of joining)
+    audit.updated("TrainingRecord", id, { sessionId: null }, { sessionId: session.id });
+  if (duplicates.length === 0) return;
+  const cancelReason = "Inscription en double sur cette date";
+  await tx.trainingRecord.updateMany({
+    where: { id: { in: duplicates } },
+    data: {
+      cancelledAt: new Date(),
+      cancelledById: actor.userId,
+      cancelReason,
+      updatedById: actor.userId,
+    },
+  });
+  for (const id of duplicates) audit.cancelled("TrainingRecord", id, cancelReason);
 }
 
 /**
@@ -142,6 +184,7 @@ export async function ensureTrainingDate(
     place?: string | null;
     pegassUrl?: string | null;
   },
+  keep: readonly string[] = [],
 ): Promise<string> {
   await lockTrainings(tx, [input.referenceId]);
   let id = await liveSessionId(tx, input.referenceId, input.day);
@@ -166,11 +209,8 @@ export async function ensureTrainingDate(
     audit.created("TrainingSession", row.id, row);
     id = row.id;
   }
-  await attachOrphans(tx, audit, actor, {
-    id,
-    referenceId: input.referenceId,
-    startDate: input.day,
-  });
+  const session = { id, referenceId: input.referenceId, startDate: input.day };
+  await attachOrphans(tx, audit, actor, session, keep);
   return id;
 }
 
@@ -212,6 +252,20 @@ async function openSession(tx: Tx, sessionId: string) {
 const liveLines = (tx: Tx, sessionId: string) =>
   tx.trainingRecord.findMany({ where: { sessionId, cancelledAt: null }, orderBy: { id: "asc" } });
 
+/**
+ * A date with a result is neither cancelled nor moved to another day; one
+ * with a line to confirm waits for it.
+ */
+function assertNoResult(
+  lines: readonly { result: TrainingResult }[],
+  refusal: { entered: string; toConfirm: string },
+): void {
+  if (lines.some((r) => !PENDING.includes(r.result)))
+    throw invalid(`Un résultat est déjà saisi pour cette date. ${refusal.entered}`);
+  if (lines.some((r) => r.result === "TO_CONFIRM"))
+    throw invalid(`Un résultat est à confirmer pour cette date. ${refusal.toConfirm}`);
+}
+
 /** « Modifier la date »: the registered people follow the day. */
 export async function editTrainingDate(
   db: Db,
@@ -237,10 +291,10 @@ export async function editTrainingDate(
     );
     const lines = await liveLines(tx, before.id);
     if (!sameDay(before.startDate, input.startDate)) {
-      if (lines.some((r) => r.result !== "REGISTERED"))
-        throw invalid(
-          "Un résultat est déjà saisi pour cette date. Tu ne peux plus changer le jour.",
-        );
+      assertNoResult(lines, {
+        entered: "Tu ne peux plus changer le jour.",
+        toConfirm: "Saisis-le avant de changer le jour.",
+      });
       if (await liveSessionId(tx, before.referenceId, input.startDate))
         throw invalid("Cette formation a déjà une date ce jour-là.");
     }
@@ -296,8 +350,11 @@ export async function cancelTrainingDate(
     const lines = live.filter((r) => r.result === "REGISTERED");
     if (session.cancelledAt) {
       if (lines.length === 0 && wishes.length === 0) throw invalid("Cette date est déjà annulée.");
-    } else if (lines.length < live.length) {
-      throw invalid("Un résultat est déjà saisi pour cette date. Tu ne peux plus l'annuler.");
+    } else {
+      assertNoResult(live, {
+        entered: "Tu ne peux plus l'annuler.",
+        toConfirm: "Saisis-le avant de l'annuler.",
+      });
     }
     const cancelledAt = session.cancelledAt ?? new Date();
     const cancelled = {
@@ -428,26 +485,27 @@ export async function attachLines(
         referenceId: r.referenceId,
         day: r.date,
       });
-  for (const input of days.values()) await ensureTrainingDate(tx, audit, actor, input);
+  const keep = rows.map((r) => r.id);
+  for (const input of days.values()) await ensureTrainingDate(tx, audit, actor, input, keep);
 }
 
-/** Writes a result on a line (never `REGISTERED`: see `placeOnDate`) and settles the request. */
+/**
+ * Writes a result on a line (never `REGISTERED`: see `placeOnDate`) and
+ * settles the request. A failure or an absence needs a date, given or known:
+ * a day is never invented.
+ */
 export async function writeResult(
   tx: Tx,
   audit: AuditRecorder,
   actor: Actor,
   id: string,
-  input: { result: Exclude<TrainingResult, "REGISTERED">; date: Date | null; today: Date },
+  input: { result: Exclude<TrainingResult, "REGISTERED">; date: Date | null },
 ): Promise<Date | null> {
   const row = await tx.trainingRecord.findUniqueOrThrow({ where: { id }, include: lineInclude });
   const { reference, session, ...before } = row;
   const missed = input.result === "FAILED" || input.result === "ABSENT";
-  const date =
-    input.date ??
-    row.date ??
-    session?.startDate ??
-    // Date never known: the day it is noted, or « À inscrire » could not place it in time.
-    (missed && PENDING.includes(row.result) ? input.today : null);
+  const date = input.date ?? row.date ?? session?.startDate ?? null;
+  if (missed && !date) throw invalid(DATE_REQUIRED);
   const after = await tx.trainingRecord.update({
     where: { id },
     data: {
@@ -463,18 +521,37 @@ export async function writeResult(
   return date;
 }
 
-/** Puts an existing line on a day, as a registration; its request follows. */
+/**
+ * Puts an existing line on a day, as a registration; its request follows. The
+ * live date that starts on this day comes first. Another day of the date she
+ * is already on moves nobody: refused. With `mustMove`, so is her own day,
+ * which is otherwise a line saved without a change.
+ */
 export async function placeOnDate(
   tx: Tx,
   audit: AuditRecorder,
   actor: Actor,
   row: TrainingLineRow,
   day: Date,
+  { mustMove = false }: { mustMove?: boolean } = {},
 ): Promise<void> {
   const { reference: _reference, session: current, ...before } = row;
-  const stays = current !== null && !current.cancelledAt && covers(current, day);
-  if (stays && row.result === "REGISTERED" && sameDay(row.date, current.startDate)) return;
+  const own = current && !current.cancelledAt ? current : null;
+  const registered = row.result === "REGISTERED";
+  const starting = sameDay(own?.startDate, day)
+    ? (own?.id ?? null)
+    : await liveSessionId(tx, row.referenceId, day);
+  const stays = own !== null && (starting === own.id || (starting === null && covers(own, day)));
+  if (stays) {
+    const unchanged = starting === own.id || sameDay(row.date, day);
+    if ((mustMove && registered) || (PENDING.includes(row.result) && !unchanged))
+      throw invalid(ALREADY_HERE);
+    if (registered && sameDay(row.date, own.startDate)) return;
+  } else if (mustMove && registered && !current && sameDay(row.date, day)) {
+    throw invalid(ALREADY_HERE);
+  }
   assertCanRegister(await lockPersons(tx, [row.personId]), [row.personId]);
+  const target = stays ? own.id : starting;
   const twin = await tx.trainingRecord.count({
     where: {
       id: { not: row.id },
@@ -482,14 +559,16 @@ export async function placeOnDate(
       referenceId: row.referenceId,
       result: "REGISTERED",
       cancelledAt: null,
-      date: stays ? current.startDate : day,
-      OR: [{ sessionId: null }, { session: { cancelledAt: null } }],
+      OR: [
+        ...(target ? [{ sessionId: target }] : []),
+        { sessionId: null, date: stays ? own.startDate : day },
+      ],
     },
   });
   if (twin > 0) throw invalid("Cette personne est déjà inscrite à cette date.");
   const sessionId = stays
-    ? current.id
-    : await ensureTrainingDate(tx, audit, actor, { referenceId: row.referenceId, day });
+    ? own.id
+    : await ensureTrainingDate(tx, audit, actor, { referenceId: row.referenceId, day }, [row.id]);
   const session = await tx.trainingSession.findUniqueOrThrow({ where: { id: sessionId } });
   const after = await tx.trainingRecord.update({
     where: { id: row.id },
@@ -530,7 +609,7 @@ async function pendingLine(tx: Tx, seen: Awaited<ReturnType<typeof writableLine>
   return row;
 }
 
-/** « Changer la date »: same line, other day; its request follows. */
+/** « Changer la date »: same line, other day; its request follows. No e-mail to Urgence. */
 export async function moveRegistration(
   db: Db,
   actor: Actor,
@@ -539,22 +618,29 @@ export async function moveRegistration(
 ): Promise<void> {
   const seen = await writableLine(db, actor, input.recordId, today);
   await withAudit(db, auditActor(actor), async (tx, audit) => {
-    await placeOnDate(tx, audit, actor, await pendingLine(tx, seen), input.day);
+    const row = await pendingLine(tx, seen);
+    await placeOnDate(tx, audit, actor, row, input.day, { mustMove: true });
   });
 }
 
-/** « Valider »: the result of one planned training, entered once. */
+/**
+ * « Valider »: the result of one planned training, entered once. A failure or
+ * an absence takes the date given, else that of the line; without any, refused.
+ */
 export async function validateTraining(
   db: Db,
   actor: Actor,
   input: { recordId: string } & (
-    { outcome: "PASSED"; date: Date } | { outcome: "FAILED" | "ABSENT" }
+    { outcome: "PASSED"; date: Date } | { outcome: "FAILED" | "ABSENT"; date?: Date | null }
   ),
   today: Date = toParisDay(),
 ): Promise<void> {
-  const obtained = input.outcome === "PASSED" ? input.date : null;
-  if (obtained && obtained.getTime() > today.getTime())
-    throw invalid("La date d'obtention ne peut pas être dans le futur.");
+  if (input.date && input.date.getTime() > today.getTime())
+    throw invalid(
+      input.outcome === "PASSED"
+        ? "La date d'obtention ne peut pas être dans le futur."
+        : "La date de la formation ne peut pas être dans le futur.",
+    );
   const seen = await writableLine(db, actor, input.recordId, today);
   const done = await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
@@ -567,8 +653,7 @@ export async function validateTraining(
     if (count === 0) throw invalid(ALREADY_ENTERED);
     const date = await writeResult(tx, audit, actor, row.id, {
       result: input.outcome,
-      date: obtained,
-      today,
+      date: input.date ?? null,
     });
     return { reference: row.reference, date };
   });
@@ -629,14 +714,15 @@ export async function trainingDates(
     FROM training_records t JOIN persons p ON p.id = t.person_id
     WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
     ORDER BY p.last_name, p.first_name, t.id`;
-  const missesResult = (line: Line) =>
+  const missesResult = (line: Line, session: TrainingDateRow | null) =>
     line.result === "REGISTERED" ||
-    // Its session, if any, is not cancelled: cancelled dates never reach this test.
-    awaitsConfirmation({ ...line, cancelledAt: null, session: null }, day);
+    awaitsConfirmation({ ...line, cancelledAt: null, session }, day);
   const orphans = (
     await lines(Prisma.sql`t.session_id IS NULL AND t.date IS NOT NULL
       AND t.result IN ('REGISTERED'::"TrainingResult", 'TO_CONFIRM'::"TrainingResult")`)
-  ).flatMap((line) => (line.date && missesResult(line) ? [{ ...line, date: line.date }] : []));
+  ).flatMap((line) =>
+    line.date && missesResult(line, null) ? [{ ...line, date: line.date }] : [],
+  );
 
   const live: Prisma.TrainingSessionWhereInput = { cancelledAt: null };
   const notOver: Prisma.TrainingSessionWhereInput[] = [
@@ -710,7 +796,7 @@ export async function trainingDates(
       name: `${line.firstName} ${line.lastName}`,
       result: line.result,
     });
-    if (missesResult(line)) waitingRows.add(row);
+    if (missesResult(line, line.sessionId ? row : null)) waitingRows.add(row);
   };
   for (const line of linked) {
     const row = line.sessionId ? rows.get(line.sessionId) : undefined;
