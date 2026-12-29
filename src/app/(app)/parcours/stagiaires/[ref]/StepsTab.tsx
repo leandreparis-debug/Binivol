@@ -107,8 +107,6 @@ export function StepsTab({
           <ul className="flex flex-col divide-y divide-line">
             <Step title="Découverte du matériel" text={gearText(gear, day)} state={gear.state}>
               <GearDialog
-                // Another state: its window starts afresh.
-                key={gear.state}
                 personId={personId}
                 name={name}
                 gear={{ state: gear.state, on: gear.on && isoDay(gear.on) }}

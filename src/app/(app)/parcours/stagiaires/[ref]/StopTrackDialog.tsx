@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
+import { Message, useReload } from "../../../formations/formTools";
 import { stopTrackAction } from "../actions";
 
 /** « Ne vise pas le PSE »: ends the track, after saying what stays. The page then leads to her own. */
@@ -22,6 +23,7 @@ export function StopTrackDialog({
 }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, run, reset } = useFormAction<null>();
+  const { reload, reloading } = useReload(reset);
   return (
     <Dialog
       open={open}
@@ -31,7 +33,9 @@ export function StopTrackDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="ghost">Ne vise pas le PSE</Button>
+        <Button variant="ghost" aria-label={`Ne vise pas le PSE, ${name}`}>
+          Ne vise pas le PSE
+        </Button>
       </DialogTrigger>
       <DialogContent
         title="Ne vise pas le PSE ?"
@@ -40,7 +44,7 @@ export function StopTrackDialog({
         <div className="flex flex-col gap-4">
           {registeredOn && <p>{`Son inscription au PSE du ${registeredOn} reste.`}</p>}
           {wish && <p>Sa demande de PSE reste.</p>}
-          <FormMessage feedback={feedback} />
+          <Message feedback={feedback} reload={reload} reloading={reloading} />
           <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button variant="ghost">Fermer</Button>

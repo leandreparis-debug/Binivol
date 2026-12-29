@@ -12,13 +12,14 @@ const m = vi.hoisted(() => ({
   comingPosts: vi.fn(),
   lines: { current: [] as object[] },
   setGearAction: vi.fn(),
+  refresh: vi.fn(),
   stopTrackAction: vi.fn(),
   addCommentAction: vi.fn(),
   archiveCommentAction: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: m.refresh }),
   unstable_rethrow: vi.fn(),
   notFound: () => {
     throw new Error("404");
@@ -132,10 +133,11 @@ const show = (steps: Partial<TraineeSteps>, data: Partial<TraineePage> = {}) => 
     ...data,
   });
 };
+const params = Promise.resolve({ ref: "P-00001" });
 const open = async (query: Record<string, string> = {}) =>
   render(
     await Page({
-      params: Promise.resolve({ ref: "P-00001" }),
+      params,
       searchParams: Promise.resolve(query),
     }),
   );
@@ -301,6 +303,7 @@ describe("the gear", () => {
       personId: "p1",
       step: "DONE",
       on: "2026-11-03",
+      seen: { state: "PLANNED", on: "2026-11-20" },
     });
   });
 
@@ -325,13 +328,39 @@ describe("the gear", () => {
       screen.getByRole("button", { name: "Corriger la découverte du matériel, Louise Martel" }),
     );
     await userEvent.click(dialog().getByRole("button", { name: "Effacer la date" }));
-    expect(m.setGearAction).toHaveBeenCalledWith({ personId: "p1", step: "CLEARED" });
+    expect(m.setGearAction).toHaveBeenCalledWith({
+      personId: "p1",
+      step: "CLEARED",
+      seen: { state: "DONE", on: "2026-10-01" },
+    });
+  });
+
+  it("changed by somebody else: « Recharger », then the window shows and sends the new state", async () => {
+    show({ gear: noGear });
+    const { rerender } = await open();
+    await userEvent.click(screen.getByRole("button", { name: /Fixer une date/ }));
+    await userEvent.type(dialog().getByLabelText(/Prévue le/), "2026-11-10");
+    m.setGearAction.mockResolvedValue({
+      ok: false,
+      error: "Le matériel a changé entre-temps. Recharge la page.",
+    });
+    await userEvent.click(dialog().getByRole("button", { name: "Enregistrer" }));
+    expect(await dialog().findByRole("alert")).toHaveTextContent("a changé entre-temps");
+    await userEvent.click(dialog().getByRole("button", { name: "Recharger" }));
+    expect(m.refresh).toHaveBeenCalled();
+    show({ gear: { state: "PLANNED", on: SOON } });
+    rerender(await Page({ params, searchParams: Promise.resolve({}) }));
+    expect(dialog().queryByRole("alert")).toBeNull();
+    await userEvent.click(dialog().getByRole("radio", { name: "Prévue" }));
+    expect(dialog().getByLabelText(/Prévue le/)).toHaveValue("2026-11-20");
   });
 });
 
 describe("« Ne vise pas le PSE »", () => {
   const ask = async () => {
-    await userEvent.click(screen.getByRole("button", { name: "Ne vise pas le PSE" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ne vise pas le PSE, Louise Martel" }),
+    );
     return within(screen.getByRole("dialog", { name: "Ne vise pas le PSE ?" }));
   };
 
@@ -353,6 +382,18 @@ describe("« Ne vise pas le PSE »", () => {
     expect(m.stopTrackAction).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Arrêter le parcours" }));
     expect(m.stopTrackAction).toHaveBeenCalledWith({ personId: "p1" });
+  });
+
+  it("ended by somebody else since: « Recharger »", async () => {
+    m.stopTrackAction.mockResolvedValue({
+      ok: false,
+      error: "Son parcours n'est plus ouvert. Recharge la page.",
+    });
+    await open();
+    const dialog = await ask();
+    await userEvent.click(dialog.getByRole("button", { name: "Arrêter le parcours" }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Recharger" }));
+    expect(m.refresh).toHaveBeenCalled();
   });
 
   it("says nothing of a registration or a request she has not", async () => {

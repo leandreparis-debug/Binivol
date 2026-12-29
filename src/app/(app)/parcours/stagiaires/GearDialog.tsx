@@ -64,6 +64,8 @@ export function GearDialog(props: GearDialogProps) {
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <Form
+          // Changed by somebody else: the window starts afresh from what is saved.
+          key={`${gear.state} ${gear.on ?? ""}`}
           {...props}
           onSaved={() => {
             markSaved();
@@ -102,7 +104,8 @@ function Form({ personId, gear, today, onSaved }: GearDialogProps & { onSaved: (
         if (pending) return;
         run(
           async () =>
-            refusal({ on: wrong() }) ?? (await setGearAction({ personId, step, on: day })),
+            refusal({ on: wrong() }) ??
+            (await setGearAction({ personId, step, on: day, seen: gear })),
           { onSuccess: onSaved },
         );
       }}
@@ -158,7 +161,9 @@ function Form({ personId, gear, today, onSaved }: GearDialogProps & { onSaved: (
             variant="ghost"
             disabled={pending}
             onClick={() => {
-              run(() => setGearAction({ personId, step: "CLEARED" }), { onSuccess: onSaved });
+              run(() => setGearAction({ personId, step: "CLEARED", seen: gear }), {
+                onSuccess: onSaved,
+              });
             }}
           >
             Effacer la date

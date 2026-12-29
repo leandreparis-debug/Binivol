@@ -13,6 +13,7 @@ import { numericSettings } from "../settings";
 import { heldSql, SKILL_HELD_BY } from "../skillSql";
 import {
   coreCodesFor,
+  gearStep,
   traineeSteps,
   type PseBlock,
   type StepRecord,
@@ -311,13 +312,19 @@ export async function stopTrack(
   });
 }
 
-export type GearInput = { personId: string } & (
-  { step: "PLANNED" | "DONE"; on: Date } | { step: "CLEARED" }
-);
+export type GearInput = {
+  personId: string;
+  /** What the window showed. */
+  seen: TraineeSteps["gear"];
+} & ({ step: "PLANNED" | "DONE"; on: Date } | { step: "CLEARED" });
+
+const sameGear = (a: TraineeSteps["gear"], b: TraineeSteps["gear"]) =>
+  a.state === b.state && a.on?.getTime() === b.on?.getTime();
 
 /**
  * « Découverte du matériel »: a day to come (which takes a validation back),
- * the day it was done, or neither.
+ * the day it was done, or neither. Refused when the gear is no longer what the
+ * window showed. One exception, the same save sent twice: nothing to write.
  */
 export async function setGear(
   db: Db,
@@ -338,6 +345,10 @@ export async function setGear(
         : input.step === "DONE"
           ? { gearDoneOn: input.on }
           : { gearPlannedOn: null, gearDoneOn: null };
+    const now = gearStep(track);
+    if (sameGear(now, gearStep({ ...track, ...data }))) return;
+    if (!sameGear(now, input.seen))
+      throw invalid("Le matériel a changé entre-temps. Recharge la page.");
     await updateTrack(tx, audit, actor, track, data);
   });
 }

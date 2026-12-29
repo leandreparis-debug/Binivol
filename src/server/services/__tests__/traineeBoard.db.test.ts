@@ -7,8 +7,9 @@ import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { placeTrainee } from "@/server/services/missions";
 import { canFollowToPse, comingPosts, openTraineeCount } from "@/server/services/parcours";
-import { setGear, startTrack, traineeBoard } from "@/server/services/trainees";
+import { startTrack, traineeBoard } from "@/server/services/trainees";
 import { makeMission, makePerson, makeUser, testNivol } from "@/test/db/factories";
+import { saveGear } from "@/test/db/gear";
 import { getTestDb, resetDatabase, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
 /* What the pages of the trainees read and write (`/parcours/stagiaires`). */
@@ -138,7 +139,7 @@ describe("a post for a trainee", () => {
   it("puts her on the post as a trainee, also when she was there as a volunteer", async () => {
     const { id: personId } = await trainee();
     // The post comes after the gear.
-    await setGear(db, actor, { personId, step: "DONE", on: today }, today);
+    await saveGear(db, actor, { personId, step: "DONE", on: today }, today);
     const added = await makeMission(db, { date: plus(5) });
     const there = await makeMission(db, { date: plus(6) });
     await db.missionAttendance.create({

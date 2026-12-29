@@ -7,7 +7,7 @@ import { createDb } from "@/server/db";
 import type { Actor } from "@/server/policy/types";
 import { openDeclaredQualification } from "@/server/services/declaredDiplomas";
 import { cancelMission, removeFromMission } from "@/server/services/missions";
-import { pseGate, setGear, traineePage } from "@/server/services/trainees";
+import { pseGate, traineePage } from "@/server/services/trainees";
 import {
   addTrainingDate,
   cancelTrainingDate,
@@ -26,6 +26,7 @@ import {
 } from "@/server/services/trainings";
 import { pseRefusal } from "@/server/trainees";
 import { makeMission, makePerson, makeTrack, makeUser, testNivol } from "@/test/db/factories";
+import { saveGear } from "@/test/db/gear";
 import { getTestDb, resetDatabase, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 import { toParisDay } from "@/lib/dates";
 
@@ -64,7 +65,7 @@ async function trainee(firstName = "Louise") {
 /** Every step done. */
 async function ready(firstName = "Rose") {
   const id = await trainee(firstName);
-  await setGear(db, actor, { personId: id, step: "DONE", on: today });
+  await saveGear(db, actor, { personId: id, step: "DONE", on: today });
   const mission = await makeMission(db, { date: plus(-3) });
   const line = await db.missionAttendance.create({
     data: { missionId: mission.id, personId: id, state: "PRESENT", role: "TRAINEE" },
@@ -597,7 +598,7 @@ describe("undone after the PSE registration", () => {
     ],
     [
       "a corrected gear date",
-      ({ id }) => setGear(db, actor, { personId: id, step: "CLEARED" }),
+      ({ id }) => saveGear(db, actor, { personId: id, step: "CLEARED" }),
       "GEAR",
     ],
   ])("%s keeps the PSE registration, the step is missing again", async (_what, undo, kind) => {

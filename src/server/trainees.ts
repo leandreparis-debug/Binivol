@@ -192,6 +192,15 @@ function pseStep(records: readonly StepRecord[], day: Date): PseStep {
   };
 }
 
+/** « Découverte du matériel », as the screens show it: done, otherwise planned. */
+export function gearStep(track: {
+  gearPlannedOn: Date | null;
+  gearDoneOn: Date | null;
+}): TraineeSteps["gear"] {
+  if (track.gearDoneOn) return { state: "DONE", on: track.gearDoneOn };
+  return { state: track.gearPlannedOn ? "PLANNED" : "MISSING", on: track.gearPlannedOn };
+}
+
 /** Every step of a trainee on `day`, what is missing and what to do next. */
 export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   const modules = input.modules
@@ -207,9 +216,7 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
         return { ...reference, state: "TO_CONFIRM", on: declared.date, recordId: declared.id };
       return { ...reference, state: "MISSING", on: null, recordId: null };
     });
-  const gear: TraineeSteps["gear"] = input.gearDoneOn
-    ? { state: "DONE", on: input.gearDoneOn }
-    : { state: input.gearPlannedOn ? "PLANNED" : "MISSING", on: input.gearPlannedOn };
+  const gear = gearStep(input);
   const post = postStep(input.posts, day);
   const pse = pseStep(input.pse, day);
 
