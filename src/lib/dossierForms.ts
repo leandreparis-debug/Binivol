@@ -6,13 +6,16 @@ import { dossierDraftSchema } from "./dossierSchema";
  * fixed choices of the form. Client-safe.
  */
 
-/** « Activités souhaitées » of the Fiche de renseignements (4 at most). To confirm with the UL. */
+/**
+ * « Activités souhaitées » of the Fiche de renseignements (4 at most). A label
+ * renamed here is also mapped in `modernizeDraft`.
+ */
 export const ACTIVITY_OPTIONS = [
-  "Secourisme (postes de secours)",
-  "Urgence et réponse aux crises",
-  "Formation grand public",
+  "Secourisme",
+  "Urgence et crises",
+  "Formation du public",
   "Logistique",
-  "Communication et vie associative",
+  "Communication",
 ] as const;
 
 /** Driving licence categories (the licence itself is never asked). */

@@ -2,6 +2,7 @@
 import { PDFCheckBox, PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { seedDossierData } from "../../../../prisma/seed/index";
+import { normalizeSubmission } from "@/lib/dossierSchema";
 import { fakeSignature } from "@/test/png";
 import { pdfText } from "@/test/pdfText";
 import { renderTemplate } from "../fill";
@@ -102,12 +103,83 @@ describe("mappings", () => {
     expect(fields["NIVOL - Oui"]).toBe(true);
     expect(fields.NIVOL).toBe("00012345678A");
     expect(fields["Jour signature"]).toBe("05");
+    expect(fields["Compétence 1"]).toBe("Informatique");
+    expect(fields["Langue 1"]).toBe("Anglais");
+    expect(fields["Structure de rattachement"]).toBe("Unité locale de Versailles");
+    // Declared diplomas: the label alone; empty boxes stay empty.
+    expect(fields["Diplome 1"]).toBe("PSC (Prévention et secours civiques, ex-PSC1)");
+    expect(fields["Diplome 2"]).toBe("");
+  });
+
+  it("a dossier sent before version 4 keeps its levels and its year", () => {
+    const ctx = context();
+    ctx.data.profile = {
+      skills: [{ label: "Informatique", level: "CONFIRMED" }],
+      languages: [{ label: "Anglais", level: "FLUENT" }],
+      diplomas: [{ code: "PSC", label: "PSC", year: "2019", issuer: "OTHER" }],
+    };
+    const { fields } = MAPPINGS.dossier(ctx);
     expect(fields["Compétence 1 - Confirmé"]).toBe(true);
     expect(fields["Langue 1 - Courant"]).toBe(true);
-    expect(fields["Structure de rattachement"]).toBe("Unité locale de Versailles");
-    // Declared diplomas (step 16): the label, then the year when known; empty boxes stay empty.
-    expect(fields["Diplome 1"]).toBe("PSC (Prévention et secours civiques, ex-PSC1) (2019)");
-    expect(fields["Diplome 2"]).toBe("");
+    expect(fields["Diplome 1"]).toBe("PSC (2019)");
+  });
+
+  it("empty boxes of a version 4 dossier", async () => {
+    const { data } = context();
+    const levels = [
+      ...[1, 2, 3, 4].flatMap((n) =>
+        ["Débutant", "Confirmé", "Expert"].map((l) => `Compétence ${String(n)} - ${l}`),
+      ),
+      ...[1, 2, 3].flatMap((n) =>
+        ["Notions", "Courant", "Bilingue"].map((l) => `Langue ${String(n)} - ${l}`),
+      ),
+    ];
+    expect(levels).toHaveLength(21);
+    // Typed with the previous form, sent with this one.
+    const typed = {
+      ...data,
+      crf: {},
+      profile: {
+        skills: ["Informatique", "Cuisine", "Conduite", "Dessin"].map((label) => ({
+          label,
+          level: "EXPERT" as const,
+        })),
+        languages: ["Anglais", "Espagnol", "Arabe"].map((label) => ({
+          label,
+          level: "BILINGUAL" as const,
+        })),
+        diplomas: [{ label: "BAFA", year: "2019" }],
+      },
+    };
+    const { fields } = MAPPINGS.dossier(context({ data: normalizeSubmission(typed) }));
+    for (const box of levels) expect(fields[box], box).toBe(false);
+    expect([fields["Compétence 4"], fields["Langue 3"], fields["Diplome 1"]]).toEqual([
+      "Dessin",
+      "Arabe",
+      "BAFA",
+    ]);
+    const crfBoxes = [
+      "Déjà bénévole - OUI",
+      "Déjà bénévole - NON",
+      "NIVOL - Oui",
+      "NIVOL - Non",
+      "Mail CRf - OUI",
+      "Mail CRf - NON",
+    ];
+    for (const box of crfBoxes) expect(fields[box], box).toBe(false);
+    expect([fields.NIVOL, fields["Mail CRf"]]).toEqual(["", ""]);
+
+    // « Non » to « Déjà bénévole » never ticks the two other « Non » boxes.
+    const no = normalizeSubmission({ ...typed, crf: { alreadyVolunteer: false } });
+    const answered = MAPPINGS.dossier(context({ data: no })).fields;
+    expect(crfBoxes.filter((box) => answered[box] === true)).toEqual(["Déjà bénévole - NON"]);
+
+    const doc = await PDFDocument.load(await loadTemplate("dossier"));
+    const names = doc
+      .getForm()
+      .getFields()
+      .map((f) => f.getName());
+    expect([...Object.keys(fields), "Signature"].sort()).toEqual(names.sort());
   });
 
   it("the charte: volunteer left, Croix-Rouge right, parent below, emergency contact", () => {

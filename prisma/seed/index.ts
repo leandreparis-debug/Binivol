@@ -162,8 +162,8 @@ async function save<T>(delegate: Delegate, rows: WithId<T>[]): Promise<void> {
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /**
- * Online dossier of a seed candidate (schemaVersion 1), invented like the
- * rest. `half`: identity and part of the contact details (a draft being
+ * Online dossier of a seed candidate (current schema version), invented like
+ * the rest. `half`: identity and part of the contact details (a draft being
  * typed); `complete`: everything a submission requires (minors included).
  */
 export function seedDossierData(
@@ -205,7 +205,7 @@ export function seedDossierData(
       hasNivol: declaredNivol !== null,
       ...(declaredNivol ? { nivol: declaredNivol } : {}),
       hasCrfEmail: false,
-      activities: ["Secourisme (postes de secours)", "Formation grand public"],
+      activities: ["Secourisme", "Formation du public"],
     },
     emergency: {
       civility: "MME",
@@ -218,14 +218,12 @@ export function seedDossierData(
     profile: {
       profession: p.minor ? "Lycéen" : "Comptable",
       sector: p.minor ? "Étudiant" : "Services",
-      skills: [{ label: "Informatique", level: "CONFIRMED" }],
-      languages: [{ label: "Anglais", level: "FLUENT" }],
+      skills: [{ label: "Informatique" }],
+      languages: [{ label: "Anglais" }],
       diplomas: [
         {
           code: "PSC",
           label: "PSC (Prévention et secours civiques, ex-PSC1)",
-          year: "2019",
-          issuer: "OTHER",
         },
       ],
       licenses: p.minor ? [] : ["B"],

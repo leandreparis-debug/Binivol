@@ -63,6 +63,18 @@ describe("declared diplomas → « à vérifier dans Pegass »", () => {
     ).rejects.toThrow("déjà");
   });
 
+  it("opens a qualification without a year", async () => {
+    const candidate = await db.person.findFirstOrThrow({
+      where: { status: "CANDIDATE", id: { not: personId }, trainingRecords: { none: {} } },
+    });
+    const diploma = await db.personDeclaredDiploma.create({
+      data: { personId: candidate.id, label: "PSE1", code: "PSE1" },
+    });
+    await openDeclaredQualification(db, topaze, { diplomaId: diploma.id });
+    const record = await db.trainingRecord.findFirstOrThrow({ where: { personId: candidate.id } });
+    expect(record).toMatchObject({ result: "TO_CONFIRM", date: null });
+  });
+
   it("refuses a profile without training rights on the person", async () => {
     const [proposal] = await diplomaProposals(db, topaze, personId);
     if (!proposal) throw new Error("no proposal");

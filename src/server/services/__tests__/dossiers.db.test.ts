@@ -267,7 +267,7 @@ describe("draft, submission and review", () => {
     });
     expect(ok.ok).toBe(true);
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
-    expect(row).toMatchObject({ status: "SUBMITTED", schemaVersion: 3 });
+    expect(row).toMatchObject({ status: "SUBMITTED", schemaVersion: 4 });
     expect(row.data).toMatchObject({
       crf: { nivol: "00099881111A" },
       contact: { phone: "0639981234" },
@@ -286,6 +286,62 @@ describe("draft, submission and review", () => {
       where: { entity: "DossierSubmission", entityId: draft.submissionId },
     });
     expect(JSON.stringify(audit)).not.toContain("Lilou");
+  });
+
+  it("drops levels, year and issuer at sending, not before", async () => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const first = await loadDraft(db, c.personId);
+    if (!first) throw new Error("draft");
+    const profile = {
+      skills: [{ label: "Logistique", level: "EXPERT" }],
+      languages: [{ label: "Anglais", level: "FLUENT" }],
+      diplomas: [{ code: "PSC", label: "PSC", year: "21", issuer: "OTHER" }],
+    };
+    // As the previous version of the application left it.
+    await db.dossierSubmission.update({
+      where: { id: first.submissionId },
+      data: {
+        schemaVersion: 3,
+        data: {
+          ...completeDossier(),
+          crf: { activities: ["Formation grand public", "Formation du public", "Ancien choix"] },
+          profile,
+        },
+      },
+    });
+    const draft = await loadDraft(db, c.personId);
+    expect(draft?.warnings).toEqual([]);
+    expect(draft?.data.profile).toEqual(profile);
+    expect(draft?.data.crf?.activities).toEqual(["Formation du public", "Ancien choix"]);
+
+    const sent = await submitDraft(db, { submissionId: first.submissionId, day, structure: "UL" });
+    expect(sent.ok).toBe(true);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: first.submissionId } });
+    expect(row.schemaVersion).toBe(4);
+    expect(row.data).toMatchObject({
+      crf: { activities: ["Formation du public", "Ancien choix"] },
+      profile: {
+        skills: [{ label: "Logistique" }],
+        languages: [{ label: "Anglais" }],
+        diplomas: [{ code: "PSC", label: "PSC" }],
+      },
+    });
+    expect(JSON.stringify(row.data)).not.toMatch(/"(level|year|issuer|hasNivol|hasCrfEmail)"/);
+  });
+
+  it("converts an old label at sending whatever the stored version (after a rollback)", async () => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const draft = await loadDraft(db, c.personId);
+    if (!draft) throw new Error("draft");
+    await saveDraft(db, draft.submissionId, {
+      ...completeDossier(),
+      crf: { activities: ["Secourisme (postes de secours)"] },
+    });
+    await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
+    expect(row.data).toMatchObject({ crf: { activities: ["Secourisme"] } });
   });
 
   it("requires a parental authorisation before 16, and a legal guardian before 18", async () => {

@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/dates";
 import {
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
+  modernizeDraft,
   normalizeSubmission,
   submissionIssues,
   type DossierDraft,
@@ -88,7 +89,7 @@ export async function loadDraft(db: DbOrTx, personId: string): Promise<DraftView
   return {
     submissionId: row.id,
     status: row.status,
-    data,
+    data: modernizeDraft(data),
     warnings,
     updatedAt: row.updatedAt,
     submittedAt: row.submittedAt,
@@ -259,10 +260,10 @@ export async function removeAttachment(
 export type SubmitOutcome = { ok: true; submittedAt: Date } | { ok: false; issues: DossierIssue[] };
 
 /**
- * Submits a draft: complete rules (minors on the submission day), normalised
- * data stored with its `schemaVersion`, attachments turned into documents of
- * the person, link marked used. All in one transaction; nothing written when
- * the dossier is incomplete.
+ * Submits a draft: old activity labels renamed, complete rules (minors on the
+ * submission day), normalised data stored with its `schemaVersion`,
+ * attachments turned into documents of the person. All in one transaction;
+ * nothing written when the dossier is incomplete.
  */
 export async function submitDraft(
   db: DbOrTx,
@@ -277,7 +278,8 @@ export async function submitDraft(
     if (before.status !== "DRAFT") {
       throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
     }
-    const { data } = migrateDossierData(before.data, before.schemaVersion);
+    // Whatever the stored version: after a rollback, an old label can come back.
+    const data = modernizeDraft(migrateDossierData(before.data, before.schemaVersion).data);
     const issues = submissionIssues(data, {
       day: input.day,
       attachmentKinds: before.attachments.map((a) => a.kind),
