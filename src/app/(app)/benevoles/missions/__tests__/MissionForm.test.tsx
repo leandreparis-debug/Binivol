@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type * as Navigation from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MissionCandidate, MissionRow } from "@/server/services/missions";
 import { MissionForm } from "../MissionForm";
@@ -10,7 +11,10 @@ const { createMissionAction, updateMissionAction, replace } = vi.hoisted(() => (
   replace: vi.fn(),
 }));
 vi.mock("../actions", () => ({ createMissionAction, updateMissionAction }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace }) }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof Navigation>()),
+  useRouter: () => ({ refresh: vi.fn(), replace }),
+}));
 
 const TODAY = "2026-12-29";
 const people: MissionCandidate[] = [
@@ -41,6 +45,40 @@ beforeEach(() => {
 });
 
 describe("a new mission", () => {
+  it("after a refusal, the focus goes to the first wrong field", async () => {
+    createMissionAction.mockResolvedValue({
+      ok: false,
+      error: "Certaines valeurs sont invalides.",
+      fieldErrors: { durationMinutes: ["Durée invalide."], name: ["Le nom est obligatoire."] },
+    });
+    render(<MissionForm people={people} today={TODAY} />);
+    await userEvent.click(save());
+    await waitFor(() => {
+      expect(text("Nom")).toHaveFocus();
+    });
+  });
+
+  it("after a refusal without a wrong field, the focus goes to the message", async () => {
+    createMissionAction.mockResolvedValue({ ok: false, error: "Ta session a expiré." });
+    render(<MissionForm people={people} today={TODAY} />);
+    await userEvent.click(save());
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveFocus();
+    });
+  });
+
+  it("a lost network keeps what was typed, and sends to the list before a second try", async () => {
+    createMissionAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<MissionForm people={people} today={TODAY} />);
+    await userEvent.type(text("Nom"), "Crue");
+    await userEvent.click(save());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Connexion perdue. Regarde la liste des missions avant de recommencer.",
+    );
+    expect(text("Nom")).toHaveValue("Crue");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("sends what was typed and chosen, then opens the mission", async () => {
     createMissionAction.mockResolvedValue({ ok: true, data: { id: "m9" } });
     render(<MissionForm people={people} today={TODAY} />);

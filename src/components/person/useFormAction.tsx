@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { cn } from "@/lib/cn";
 import type { ActionResult } from "@/server/actions/defineAction";
 
 export interface FormFeedback {
@@ -9,10 +10,15 @@ export interface FormFeedback {
   text: string;
 }
 
+/** The call failed on the way: the server may have saved, or not. */
+const LOST_MESSAGE =
+  "Connexion perdue. On ne sait pas si c'est enregistré. Vérifie avant de recommencer.";
+
 /**
  * Runs a Server Action from a form: pending state, field-by-field errors
  * (from the Zod schema, keyed by field name), a global message, and a
- * refresh of the page on success.
+ * refresh of the page on success. When the call itself fails (network), the
+ * form stays as it is, with a message (`lost` to word it for one form).
  */
 export function useFormAction<T>() {
   const router = useRouter();
@@ -22,10 +28,17 @@ export function useFormAction<T>() {
 
   const run = (
     call: () => Promise<ActionResult<T>>,
-    options: { success?: string; onSuccess?: (data: T) => void } = {},
+    options: { success?: string; lost?: string; onSuccess?: (data: T) => void } = {},
   ) => {
     startTransition(async () => {
-      const result = await call();
+      let result: ActionResult<T>;
+      try {
+        result = await call();
+      } catch (error) {
+        // A redirect or a 404 asked by the action: Next handles them.
+        unstable_rethrow(error);
+        result = { ok: false, error: options.lost ?? LOST_MESSAGE };
+      }
       if (result.ok) {
         setFieldErrors({});
         setFeedback(options.success ? { tone: "ok", text: options.success } : null);
@@ -52,11 +65,12 @@ export function FormMessage({ feedback }: { feedback: FormFeedback | null }) {
   return (
     <p
       role={feedback.tone === "danger" ? "alert" : "status"}
-      className={
-        feedback.tone === "danger"
-          ? "text-small font-medium text-danger-ink"
-          : "text-small font-medium text-ok-ink"
-      }
+      data-form-message=""
+      tabIndex={-1}
+      className={cn(
+        "rounded-inner text-small font-medium focus-ring",
+        feedback.tone === "danger" ? "text-danger-ink" : "text-ok-ink",
+      )}
     >
       {feedback.text}
     </p>

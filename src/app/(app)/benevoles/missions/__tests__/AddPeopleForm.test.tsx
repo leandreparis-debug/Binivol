@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { MissionCandidate } from "@/server/services/missions";
@@ -53,5 +53,8 @@ it("keeps the choice after a refusal", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Ajouter 1 personne" }));
   expect(screen.getByRole("alert")).toHaveTextContent(error);
   expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeChecked();
-  expect(screen.getByRole("button", { name: "Ajouter 1 personne" })).toBeEnabled();
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Ajouter 1 personne" })).toBeEnabled();
+  });
+  expect(screen.getByRole("alert")).toHaveFocus();
 });

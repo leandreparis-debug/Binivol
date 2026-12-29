@@ -21,6 +21,7 @@ import type { MissionCandidate, MissionRow } from "@/server/services/missions";
 import { createMissionAction, updateMissionAction } from "./actions";
 import { PeopleField } from "./PeoplePicker";
 import { aboveStickyBar, StickyBar } from "./StickyBar";
+import { useRefusalFocus } from "./useRefusalFocus";
 
 const NO_NAME_HINT = "Ne mets pas de nom de personne ici.";
 
@@ -40,6 +41,7 @@ export function MissionForm({
   // Stays true until the mission opens: a second click would create it twice.
   const [saved, setSaved] = useState(false);
   const busy = pending || saved;
+  const formRef = useRefusalFocus(feedback, !busy);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [fields, setFields] = useState({
     type: mission?.type ?? MissionType.POSTE,
@@ -61,6 +63,7 @@ export function MissionForm({
 
   return (
     <form
+      ref={formRef}
       noValidate
       className={cn("flex flex-col gap-6", aboveStickyBar(feedback !== null))}
       onSubmit={(event) => {
@@ -72,6 +75,10 @@ export function MissionForm({
               ? updateMissionAction({ missionId: mission.id, ...fields })
               : createMissionAction({ ...fields, personIds: [...selected] }),
           {
+            // Nothing to compare with yet: a second try could create it twice.
+            ...(!mission && {
+              lost: "Connexion perdue. Regarde la liste des missions avant de recommencer.",
+            }),
             onSuccess: (data) => {
               setSaved(true);
               const id = data?.id ?? mission?.id;

@@ -8,11 +8,13 @@ import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/
 import { Field, Textarea } from "@/components/ui/Field";
 import { MISSION_REASON_MAX } from "@/lib/missions";
 import { cancelMissionAction } from "../actions";
+import { useRefusalFocus } from "../useRefusalFocus";
 
 /** Cancels a mission, with a reason. It cannot be undone, and the list is kept. */
 export function CancelMission({ missionId }: { missionId: string }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
+  const formRef = useRefusalFocus(feedback, !pending);
   const error = errorOf("reason");
   return (
     <Dialog
@@ -32,6 +34,7 @@ export function CancelMission({ missionId }: { missionId: string }) {
         description="Les présences ne compteront plus. Tu ne pourras pas revenir en arrière."
       >
         <form
+          ref={formRef}
           noValidate
           className="flex flex-col gap-4"
           onSubmit={(event) => {

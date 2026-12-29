@@ -9,6 +9,7 @@ import type { MissionCandidate } from "@/server/services/missions";
 import { registerPeopleAction } from "../../actions";
 import { PeopleField } from "../../PeoplePicker";
 import { aboveStickyBar, StickyBar } from "../../StickyBar";
+import { useRefusalFocus } from "../../useRefusalFocus";
 
 /** Puts people on the list of a mission, then goes back to it. */
 export function AddPeopleForm({
@@ -27,10 +28,12 @@ export function AddPeopleForm({
   const { pending, feedback, errorOf, run } = useFormAction<{ added: number }>();
   const [saved, setSaved] = useState(false);
   const busy = pending || saved;
+  const formRef = useRefusalFocus(feedback, !busy);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const count = selected.size;
   return (
     <form
+      ref={formRef}
       noValidate
       className={cn("flex flex-col gap-6", aboveStickyBar(feedback !== null))}
       onSubmit={(event) => {
