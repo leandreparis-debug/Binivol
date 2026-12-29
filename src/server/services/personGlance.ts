@@ -19,7 +19,7 @@ import { referenceOptions } from "./trainings";
 export interface PersonGlance {
   /** « À traiter », in order. */
   items: HandleItem[];
-  /** « Peut faire »: codes of the valid trainings, then names of the functions active today. */
+  /** « Peut faire »: names of the valid trainings, then of the functions active today. */
   canDo: string[];
   core: CoreModule[];
   /** The open follow-up point; `date` is null when none was fixed. */
@@ -27,6 +27,13 @@ export interface PersonGlance {
   /** Read for the rest: the « Formations » tab shows them without reading them again. */
   trainings: PersonTrainings;
 }
+
+/**
+ * Name of a training in « Peut faire »: the usual short code (PSE, TCAU), or
+ * the label when the code is one of the workbook that nobody says (F_CI, I_GQS).
+ */
+export const canDoName = ({ code, label }: { code: string; label: string }) =>
+  code.includes("_") ? label : code;
 
 /**
  * What a person can do, and what is missing. Each read checks its own right.
@@ -68,7 +75,7 @@ export async function personGlance(
       today,
     ),
     canDo: [
-      ...trainings.qualifications.filter((q) => q.deadline !== "expired").map((q) => q.code),
+      ...trainings.qualifications.filter((q) => q.deadline !== "expired").map(canDoName),
       ...new Set(appointments.active.map((a) => a.label)),
     ],
     core,
