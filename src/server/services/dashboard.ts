@@ -13,7 +13,7 @@ import {
   type FunnelStep,
 } from "../dashboard/aggregates";
 import type { DbOrTx } from "../db";
-import { countDossiersToCountersign } from "../dossier/store";
+import { dossiersToCountersign } from "../dossier/store";
 import { canSome } from "../policy/can";
 import { topicFunctionSql, type PersonTopic } from "../policy/concern";
 import type { Actor } from "../policy/types";
@@ -138,7 +138,7 @@ async function diamantBlock(
     db.candidacy.count({
       where: { personId: { in: scope }, closedAt: null, followUpAt: { lt: day } },
     }),
-    countDossiersToCountersign(db, scope),
+    dossiersToCountersign(db),
     followUpBoard(db, actor, { owner: "all", followedBy: "DIAMANT" }, day),
     db.person.count({
       where: { id: { in: scope }, status: "ACTIVE", entryDate: { gt: since } },
@@ -157,7 +157,11 @@ async function diamantBlock(
         // Counted for every owner: the list is too (its default is « Moi »).
         href: "/candidats?responsable=tous&retard=1",
       },
-      { label: "Dossiers à contresigner", value: toCountersign, href: "/candidats" },
+      {
+        label: "Dossiers à contresigner",
+        value: toCountersign.filter((id) => scope.includes(id)).length,
+        href: "/candidats",
+      },
       {
         label: "Points de suivi à venir",
         value: upcoming.length,

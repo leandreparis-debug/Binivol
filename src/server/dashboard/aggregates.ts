@@ -89,43 +89,53 @@ export interface Cohort {
 
 const quarterOf = (d: Date) => Math.floor(d.getUTCMonth() / 3);
 
+export interface Quarter {
+  /** « 2025-T1 ». */
+  key: string;
+  /** « T1 2025 ». */
+  label: string;
+  /** [start, end) */
+  start: Date;
+  end: Date;
+}
+
+/** The last `count` quarters whose every entry is at least 12 months old, oldest first. */
+export function cohortQuarters(day: Date, count = 8): Quarter[] {
+  const limit = addMonthsUtc(day, -12);
+  const running = quarterOf(limit);
+  return Array.from({ length: count }, (_, i) => {
+    const start = new Date(Date.UTC(limit.getUTCFullYear(), (running - count + i) * 3, 1));
+    const year = String(start.getUTCFullYear());
+    const name = `T${String(quarterOf(start) + 1)}`;
+    return {
+      key: `${year}-${name}`,
+      label: `${name} ${year}`,
+      start,
+      end: new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 3, 1)),
+    };
+  });
+}
+
 /**
  * Retention by quarterly cohort: among the people who entered in a quarter,
  * the share still present 12 months after their own entry. Only the cohorts
  * whose 12 months are over (the last `count` of them).
  */
 export function retentionCohorts(people: readonly CohortPerson[], day: Date, count = 8): Cohort[] {
-  // Last quarter whose every entry is at least 12 months old.
-  const limit = addMonthsUtc(day, -12);
-  let year = limit.getUTCFullYear();
-  let quarter = quarterOf(limit) - 1;
-  if (quarter < 0) {
-    quarter = 3;
-    year -= 1;
-  }
-  const cohorts: Cohort[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const start = new Date(Date.UTC(year, quarter * 3, 1));
-    const end = new Date(Date.UTC(year, quarter * 3 + 3, 1));
+  return cohortQuarters(day, count).map(({ label, start, end }) => {
     const members = people.filter((p) => p.entryDate && p.entryDate >= start && p.entryDate < end);
     const retained = members.filter((p) => {
       if (!p.entryDate) return false;
       const oneYear = addMonthsUtc(p.entryDate, 12);
       return p.leftAt === null || p.leftAt.getTime() >= oneYear.getTime();
     }).length;
-    cohorts.unshift({
-      label: `T${String(quarter + 1)} ${String(year)}`,
+    return {
+      label,
       entered: members.length,
       retained,
       rate: members.length === 0 ? null : Math.round((retained / members.length) * 100),
-    });
-    quarter -= 1;
-    if (quarter < 0) {
-      quarter = 3;
-      year -= 1;
-    }
-  }
-  return cohorts;
+    };
+  });
 }
 
 const MONTHS = [

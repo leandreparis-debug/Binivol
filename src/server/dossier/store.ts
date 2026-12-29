@@ -813,17 +813,16 @@ export async function signedDossierPersonIds(
 }
 
 /**
- * Number of dossiers signed by the candidate and waiting for the
- * countersignature, among `personIds` (DIAMANT dashboard, step 13).
+ * Ids of the people whose dossier is signed and waits for the countersignature
+ * (Chiffres). Ids only, nothing of the dossier.
  */
-export async function countDossiersToCountersign(
-  db: DbOrTx,
-  personIds: readonly string[],
-): Promise<number> {
-  if (personIds.length === 0) return 0;
-  return db.dossierSubmission.count({
-    where: { personId: { in: [...personIds] }, status: "SIGNED" },
+export async function dossiersToCountersign(db: DbOrTx): Promise<string[]> {
+  const rows = await db.dossierSubmission.findMany({
+    where: { status: "SIGNED" },
+    distinct: ["personId"],
+    select: { personId: true },
   });
+  return rows.map((r) => r.personId);
 }
 
 /**

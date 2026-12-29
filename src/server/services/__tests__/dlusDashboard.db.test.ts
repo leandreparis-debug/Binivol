@@ -69,7 +69,9 @@ describe("DLUS dashboard: operational strength", () => {
     // ... who also counts as a « secouriste » (her PSE is valid).
     expect((await directoryIds(who("topaze"), "SECOURISTES")).ids).toContain(pseTrainee);
     const dash = await dlusDashboard(db, who("topaze"), { day });
-    expect(dash.indicators.find((i) => i.key === "SECOURISTES")?.expiring).toBeGreaterThan(0);
+    expect(dash.indicators.find((i) => i.key === "SECOURISTES")?.expiring?.value).toBeGreaterThan(
+      0,
+    );
   });
 
   it("invariant under visibleSql: a profile counts exactly the people it may see", async () => {
@@ -123,13 +125,13 @@ describe("DLUS dashboard: operational strength", () => {
   });
 });
 
-describe("DLUS dashboard: enrolments and arrivals", () => {
+describe("the latest enrolments", () => {
   it("lists the 10 latest enrolments, newest first, without sensitive data", async () => {
-    const dash = await dlusDashboard(db, who("topaze"), { day });
-    expect(dash.enrolments.length).toBe(10);
-    const times = dash.enrolments.map((e) => e.at.getTime());
+    const enrolments = await listRecentEnrolments(db, who("topaze"), 10);
+    expect(enrolments.length).toBe(10);
+    const times = enrolments.map((e) => e.at.getTime());
     expect([...times].sort((a, b) => b - a)).toEqual(times);
-    expect(Object.keys(dash.enrolments[0] ?? {}).sort()).toEqual(
+    expect(Object.keys(enrolments[0] ?? {}).sort()).toEqual(
       ["at", "id", "person", "sessionDate", "status", "training"].sort(),
     );
   });
@@ -154,28 +156,31 @@ describe("DLUS dashboard: enrolments and arrivals", () => {
       await db.trainingSession.update({ where: { id }, data: { cancelledAt: null } });
     }
   });
+});
 
+describe("DLUS dashboard: arrivals and candidates", () => {
   it("arrivals: 12 months, the current one marked, funnel of every open stage, cohorts", async () => {
     const dash = await dlusDashboard(db, who("topaze"), { day, period: "annee" });
-    expect(dash.arrivals.months).toHaveLength(12);
-    expect(dash.arrivals.months.filter((m) => m.current)).toHaveLength(1);
-    expect(dash.arrivals.funnel.map((f) => f.href)[0]).toBe(
+    expect(dash.flows.months).toHaveLength(12);
+    expect(dash.flows.months.filter((m) => m.current)).toHaveLength(1);
+    expect(dash.integration.funnel.map((f) => f.href)[0]).toBe(
       "/candidats?responsable=tous&etape=FIRST_CONTACT",
     );
     const entered = await db.person.count({
-      where: { entryDate: { gte: new Date("2026-01-01T00:00:00Z"), lte: day }, archivedAt: null },
+      where: {
+        entryDate: { gte: new Date("2026-01-01T00:00:00Z"), lte: day },
+        status: { not: "CANDIDATE" },
+      },
     });
-    expect(dash.arrivals.arrivalsSinceJanuary).toBe(entered);
-    expect(dash.arrivals.byActivity.reduce((s, a) => s + a.count, 0)).toBe(
-      dash.arrivals.arrivalsLast12Months,
-    );
-    expect(dash.arrivals.cohorts.length).toBe(8);
+    expect(dash.flows.arrivals.value).toBe(entered);
+    expect(dash.flows.byActivity.reduce((s, a) => s + a.value, 0)).toBe(entered);
+    expect(dash.retention.cohorts.length).toBe(8);
   });
 
   it("each stage of the funnel counts the candidates its link lists", async () => {
     const dash = await dlusDashboard(db, who("topaze"), { day });
-    expect(dash.arrivals.funnel.some((f) => f.count > 0)).toBe(true);
-    for (const { stage, count, href } of dash.arrivals.funnel) {
+    expect(dash.integration.funnel.some((f) => f.value > 0)).toBe(true);
+    for (const { stage, value, href } of dash.integration.funnel) {
       const query = new URL(href, "http://localhost").searchParams;
       expect(query.get("etape")).toBe(stage);
       const board = await candidacyBoard(
@@ -190,7 +195,7 @@ describe("DLUS dashboard: enrolments and arrivals", () => {
         },
         day,
       );
-      expect(board.cards.filter((c) => c.stage === stage).length, stage).toBe(count);
+      expect(board.cards.filter((c) => c.stage === stage).length, stage).toBe(value);
     }
   });
 });

@@ -3,16 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/policy/types";
 import FiguresPage from "../page";
 
-const { dashboardFor, dlusDashboard, requireActor } = vi.hoisted(() => ({
+const { dashboardFor, dlusDashboard, listRecentEnrolments, requireActor } = vi.hoisted(() => ({
   dashboardFor: vi.fn(),
   dlusDashboard: vi.fn(),
+  listRecentEnrolments: vi.fn(),
   requireActor: vi.fn(),
 }));
 
 vi.mock("@/server/auth/actor", () => ({ requireActor }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/services/dashboard", () => ({ dashboardFor }));
-vi.mock("@/server/services/dlusDashboard", () => ({ dlusDashboard }));
+vi.mock("@/server/services/dlusDashboard", () => ({ dlusDashboard, listRecentEnrolments }));
 vi.mock("../DlusDashboard", () => ({ DlusDashboard: () => <p>Tableau DLUS</p> }));
 
 const actor = (...profiles: string[]) =>
@@ -25,6 +26,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dashboardFor.mockResolvedValue([]);
   dlusDashboard.mockResolvedValue({});
+  listRecentEnrolments.mockResolvedValue([]);
 });
 
 describe("/chiffres", () => {

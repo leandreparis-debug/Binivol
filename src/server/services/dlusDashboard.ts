@@ -1,50 +1,143 @@
 import { Prisma } from "@/generated/prisma/client";
-import type { CandidacyStage } from "@/generated/prisma/enums";
+import type { CandidacyStage, PersonStatus } from "@/generated/prisma/enums";
 import { formatDate, toParisDay } from "@/lib/dates";
 import type { DashboardIndicator } from "@/lib/indicators";
 import { OPEN_STAGES } from "../candidacy/machine";
 import {
   ARRIVAL_ACTIVITIES,
-  arrivalActivity,
+  ARRIVAL_ACTIVITY_LABELS,
+  cohortQuarters,
   median,
-  periodFlows,
-  retentionCohorts,
-  type ArrivalActivity,
+  periodMonths,
+  recruitmentFunnel,
   type ArrivalPeriod,
-  type Cohort,
-  type PeriodFlow,
 } from "../dashboard/aggregates";
-import { detailSql, expiringSql, indicatorPastSql, loadIndicators } from "../dashboard/indicators";
+import { detailSql } from "../dashboard/indicators";
+import {
+  CLOSED,
+  REASON_GROUPS,
+  SENIORITY_BANDS,
+  STAYED,
+  STRENGTH_KEY,
+  trendDay,
+  trendIndicators,
+  type FigureQuery,
+} from "../dashboard/peopleFigures";
 import type { DbOrTx } from "../db";
 import { authorize, personPageAccess } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
-import { directoryVisibilitySql, visibleSql, type VisibilityContext } from "../policy/visibility";
-import { addMonthsUtc } from "../reference";
+import { visibleSql, type VisibilityContext } from "../policy/visibility";
 import { numericSettings } from "../settings";
-import { directoryConditions, directoryQuerySchema } from "./directory";
+import { directoryConditions, directoryQuerySchema, type DirectoryQuery } from "./directory";
+import { periodRange, rangeMonths } from "./missionActivity";
+import {
+  closedCandidacies,
+  countFigures,
+  figureContext,
+  integrationDays,
+  type Figure,
+  type PeopleContext,
+} from "./peopleFigures";
 
 /**
- * The DLUS dashboard (/chiffres, step 16, docs/tableaux-de-bord.md):
- * operational strength, latest enrolments, arrivals. Everything is counted
- * in SQL after `visibleSql()`, without any sensitive data. Each indicator is
- * counted with **the directory's own conditions** (`directoryConditions` with
- * `indicateur`): the figure and the list it opens always agree.
+ * « Effectifs » (/chiffres, docs/tableaux-de-bord.md): the strength of the
+ * unit, arrivals and departures, integration, retention, seniority and
+ * appointments, for every account. Everything is counted in SQL after
+ * `visibleSql()`, without any sensitive data, and **every figure opens the
+ * list of the people it counts**: the cards with the directory's own
+ * conditions (`directoryConditions`), the others with `figureSql()`
+ * (`/chiffres/liste`), the candidates with the board of `/candidats`.
  */
 
-export interface IndicatorFigure {
+export type { Figure } from "./peopleFigures";
+
+export interface LabelledFigure extends Figure {
   key: string;
   label: string;
-  value: number;
-  /** The directory filtered on the people counted. */
-  href: string;
-  /** Value now minus value on `since` (12 months earlier). */
-  variation: number;
-  since: string;
-  /** Counted today, but losing it within the alert window (`valid` only). */
-  expiring: number | null;
+}
+
+export interface IndicatorFigure extends LabelledFigure {
+  /** The people counted a year ago and the difference; null for a registration. */
+  past: (Figure & { variation: number; since: string }) | null;
+  /** Counted today, but losing it within the alert window; null for a registration. */
+  expiring: Figure | null;
   /** « dont PSE2 : n » when the reference list has the detail codes. */
-  detail: { label: string; value: number } | null;
+  detail: { label: string; count: number } | null;
+}
+
+/** The statuses of the volunteers there, each with its card. */
+export const STATUS_CARDS = ["ACTIVE", "PAUSED", "SUSPENDED"] as const satisfies PersonStatus[];
+
+export interface MonthFigure {
+  /** « 2026-11 ». */
+  month: string;
+  /** « nov. 2026 ». */
+  label: string;
+  current: boolean;
+}
+
+/** 12 points: the last day of the 11 months before, then today. */
+export interface TrendZone {
+  /** The indicator shown, or « effectif ». */
+  key: string;
+  label: string;
+  choices: { key: string; label: string }[];
+  months: (MonthFigure & Figure)[];
+}
+
+export interface FlowsZone {
+  period: ArrivalPeriod;
+  /** 12 months, those to come included (at zero). */
+  months: (MonthFigure & { arrivals: Figure; departures: Figure; balance: number })[];
+  arrivals: Figure;
+  departures: Figure;
+  balance: number;
+  reasons: LabelledFigure[];
+  byActivity: LabelledFigure[];
+}
+
+export interface IntegrationZone {
+  /** Median days from the first contact to « bénévole », over the period. */
+  medianDays: number | null;
+  /** Done / (done + abandoned), candidacies closed in the period, in %. */
+  successRate: number | null;
+  /** The people behind these two figures. */
+  done: Figure;
+  closed: Figure;
+  /** Open candidacies now, and the average days spent at each stage. */
+  funnel: (Figure & { stage: CandidacyStage; averageDays: number | null })[];
+  overdue: Figure;
+  toCountersign: Figure;
+}
+
+interface Retention {
+  entered: Figure;
+  retained: Figure;
+  /** Percentage, rounded; null when nobody entered. */
+  rate: number | null;
+}
+
+export interface RetentionZone {
+  cohorts: (Retention & { key: string; label: string })[];
+  /** « Restés un an », all the quarters together. */
+  total: Retention;
+}
+
+export interface DlusDashboard {
+  /** The delay of « expirent bientôt », in days. */
+  alertDays: number;
+  statuses: (Figure & { status: PersonStatus })[];
+  indicators: IndicatorFigure[];
+  evolution: TrendZone;
+  flows: FlowsZone;
+  integration: IntegrationZone;
+  retention: RetentionZone;
+  seniority: LabelledFigure[];
+  /** Appointments running, by function. */
+  appointments: LabelledFigure[];
+  /** Active people counted today, but not in the past. */
+  withoutEntryDate: Figure;
 }
 
 export type EnrolmentStatus = "REGISTERED" | "CONFIRMED";
@@ -63,63 +156,114 @@ export interface RecentEnrolment {
   status: EnrolmentStatus;
 }
 
-export interface ArrivalsZone {
-  period: ArrivalPeriod;
-  months: PeriodFlow[];
-  arrivalsSinceJanuary: number;
-  arrivalsLast12Months: number;
-  /** Median days from the first contact to « bénévole » (candidacies done in 12 months). */
-  medianDays: number | null;
-  /** Done / (done + abandoned), candidacies closed in 12 months, in %. */
-  conversionRate: number | null;
-  funnel: { stage: CandidacyStage; count: number; href: string }[];
-  byActivity: { activity: ArrivalActivity; count: number }[];
-  cohorts: Cohort[];
-}
-
-export interface DlusDashboard {
-  indicators: IndicatorFigure[];
-  enrolments: RecentEnrolment[];
-  arrivals: ArrivalsZone;
-}
-
 const DEFAULT_QUERY = directoryQuerySchema.parse({});
 
-/** The figure of one indicator, with the directory's conditions (same filter, same total). */
+/** What a figure counts. The period of the page is added to every one (`Count`). */
+type Question = Omit<FigureQuery, "periode">;
+const ask = (voir: Question["voir"], rest: Partial<Omit<Question, "voir">> = {}): Question => ({
+  voir,
+  mois: null,
+  cle: null,
+  ...rest,
+});
+
+const percent = (part: number, whole: number) =>
+  whole === 0 ? null : Math.round((part / whole) * 100);
+
+/**
+ * Reads several figures at once: one per question, in the same order. Every
+ * link keeps the period of the page, even where it changes nothing.
+ */
+type Count = <const T extends readonly Question[]>(
+  queries: T,
+) => Promise<{ -readonly [K in keyof T]: Figure }>;
+
+/** Each item with its figure. */
+async function counted<T extends object>(
+  count: Count,
+  items: readonly T[],
+  question: (item: T) => Question,
+): Promise<(T & Figure)[]> {
+  const figures = await count(items.map(question));
+  return items.flatMap((item, i) => {
+    const figure = figures[i];
+    return figure ? [{ ...item, ...figure }] : [];
+  });
+}
+
+/** The conditions of the directory for this filter: same people, same total. */
+const directorySql = (actor: Actor, query: Partial<DirectoryQuery>, ctx: PeopleContext) =>
+  Prisma.join(directoryConditions(actor, { ...DEFAULT_QUERY, ...query }, ctx), " AND ");
+
+async function statusFigures(db: DbOrTx, actor: Actor, ctx: PeopleContext) {
+  return Promise.all(
+    STATUS_CARDS.map(async (status) => {
+      const [row] = await db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM persons p
+        WHERE ${directorySql(actor, { statut: [status] }, ctx)}`;
+      return { status, value: row?.n ?? 0, href: `/benevoles?statut=${status}` };
+    }),
+  );
+}
+
 async function indicatorFigure(
   db: DbOrTx,
   actor: Actor,
   def: DashboardIndicator,
-  ctx: VisibilityContext & { alertDays: number; indicators: readonly DashboardIndicator[] },
+  ctx: PeopleContext,
   knownCodes: ReadonlySet<string>,
+  count: Count,
 ): Promise<IndicatorFigure> {
-  const listed = Prisma.join(
-    directoryConditions(actor, { ...DEFAULT_QUERY, indicateur: def.key }, ctx),
-    " AND ",
-  );
-  const past = addMonthsUtc(ctx.day, -12);
-  const base = Prisma.sql`${directoryVisibilitySql(actor, ctx)} AND p.archived_at IS NULL`;
+  const listed = directorySql(actor, { indicateur: def.key }, ctx);
   const detail = def.detail?.codes.every((c) => knownCodes.has(c)) ? detailSql(def, ctx.day) : null;
-  const [row] = await db.$queryRaw<
-    { value: bigint; past: bigint; expiring: bigint; detail: bigint }[]
-  >`
-    SELECT
-      count(*) FILTER (WHERE ${listed}) AS value,
-      count(*) FILTER (WHERE ${base} AND ${indicatorPastSql(def, past)}) AS past,
-      count(*) FILTER (WHERE ${listed} AND ${expiringSql(def, ctx.day, ctx.alertDays)}) AS expiring,
-      count(*) FILTER (WHERE ${listed} AND ${detail ?? Prisma.sql`FALSE`}) AS detail
-    FROM persons p`;
-  const value = Number(row?.value ?? 0);
+  // The same day a year ago: the month before those of the trend.
+  const yearAgo = `${String(ctx.day.getUTCFullYear() - 1)}-${ctx.day.toISOString().slice(5, 7)}`;
+  const [[row], over] = await Promise.all([
+    db.$queryRaw<{ value: number; detail: number }[]>`
+      SELECT count(*)::int AS value,
+        count(*) FILTER (WHERE ${detail ?? Prisma.sql`FALSE`})::int AS detail
+      FROM persons p WHERE ${listed}`,
+    def.kind === "valid"
+      ? count([ask("evolution", { cle: def.key, mois: yearAgo }), ask("expire", { cle: def.key })])
+      : null,
+  ]);
+  const value = row?.value ?? 0;
   return {
     key: def.key,
     label: def.label,
     value,
     href: `/benevoles?indicateur=${def.key}`,
-    variation: value - Number(row?.past ?? 0),
-    since: formatDate(past),
-    expiring: def.kind === "valid" ? Number(row?.expiring ?? 0) : null,
-    detail:
-      detail && def.detail ? { label: def.detail.label, value: Number(row?.detail ?? 0) } : null,
+    past: over && {
+      ...over[0],
+      variation: value - over[0].value,
+      since: formatDate(trendDay(yearAgo, ctx.day)),
+    },
+    expiring: over?.[1] ?? null,
+    detail: detail && def.detail ? { label: def.detail.label, count: row?.detail ?? 0 } : null,
+  };
+}
+
+/** The trend of the wanted choice, the first one when it is unknown. */
+async function trend(
+  wanted: string | undefined,
+  ctx: PeopleContext,
+  count: Count,
+): Promise<TrendZone> {
+  const strength = { key: STRENGTH_KEY, label: "Effectif" };
+  const choices = [
+    ...trendIndicators(ctx.indicators).map(({ key, label }) => ({ key, label })),
+    strength,
+  ];
+  const chosen = choices.find((c) => c.key === wanted) ?? choices[0] ?? strength;
+  const months = rangeMonths(periodRange("12mois", ctx.day), ctx.day);
+  return {
+    ...chosen,
+    choices,
+    months: await counted(
+      count,
+      months.map(({ month, label, current }) => ({ month, label, current })),
+      ({ month }) => ask("evolution", { cle: chosen.key, mois: month }),
+    ),
   };
 }
 
@@ -128,7 +272,7 @@ async function recentEnrolments(
   db: DbOrTx,
   actor: Actor,
   ctx: VisibilityContext,
-  limit = 10,
+  limit: number,
 ): Promise<RecentEnrolment[]> {
   const visible = visibleSql(actor, "training.read", ctx);
   const records = await db.$queryRaw<
@@ -192,121 +336,177 @@ async function recentEnrolments(
   });
 }
 
-/** Arrivals, departures, conversion, funnel, activities and cohorts, over visible people. */
-async function arrivals(
-  db: DbOrTx,
-  actor: Actor,
-  ctx: VisibilityContext,
-  period: ArrivalPeriod,
-): Promise<ArrivalsZone> {
-  const { day } = ctx;
-  const visible = visibleSql(actor, "person.directory.read", ctx);
-  const people = await db.$queryRaw<
-    { id: string; entry_date: Date | null; left_at: Date | null }[]
-  >`
-    SELECT p.id, p.entry_date, p.left_at FROM persons p
-    WHERE ${visible} AND p.archived_at IS NULL
-      AND (p.entry_date IS NOT NULL OR p.left_at IS NOT NULL)`;
-  const flows = people.map((p) => ({ entryDate: p.entry_date, leftAt: p.left_at }));
-  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-  const since12 = addMonthsUtc(day, -12);
-  const arrived12 = people.filter(
-    (p) => p.entry_date && p.entry_date > since12 && p.entry_date <= day,
+/** Arrivals and departures of the period: by month, by reason and by activity. */
+async function flows(period: ArrivalPeriod, day: Date, count: Count): Promise<FlowsZone> {
+  const activities = ARRIVAL_ACTIVITIES.map((key) => ({
+    key,
+    label: ARRIVAL_ACTIVITY_LABELS[key],
+  }));
+  const calendar = periodMonths(period, day).flatMap(({ start, end }) =>
+    rangeMonths({ from: start, to: end }, day),
   );
-
-  const ids = people.map((p) => p.id);
-  const [candidacies, open, firstTrainings, wished] = await Promise.all([
-    db.candidacy.findMany({
-      where: {
-        personId: { in: ids },
-        stage: { in: ["DONE", "ABANDONED"] },
-        closedAt: { gt: since12, lte: new Date(day.getTime() + 86_400_000) },
-      },
-      select: { stage: true, firstContactAt: true, createdAt: true, closedAt: true },
-    }),
-    db.$queryRaw<{ stage: CandidacyStage; n: bigint }[]>`
-      SELECT c.stage, count(*) AS n FROM candidacies c
-      JOIN persons p ON p.id = c.person_id
-      WHERE c.closed_at IS NULL AND p.archived_at IS NULL
-        AND ${visibleSql(actor, "candidacy.manage", ctx)}
-      GROUP BY c.stage`,
-    db.$queryRaw<{ person_id: string; perimeters: string[] }[]>`
-      SELECT DISTINCT ON (tr.person_id) tr.person_id, ri.perimeters::text[] AS perimeters
-      FROM training_records tr JOIN reference_items ri ON ri.id = tr.reference_id
-      WHERE tr.person_id = ANY(${arrived12.map((p) => p.id)}::text[])
-        AND tr.result = 'PASSED'::"TrainingResult" AND tr.cancelled_at IS NULL
-        AND cardinality(ri.perimeters) > 0
-      ORDER BY tr.person_id, tr.date NULLS LAST, tr.created_at`,
-    db.personWishedActivity.findMany({
-      where: { personId: { in: arrived12.map((p) => p.id) } },
-      orderBy: { createdAt: "asc" },
-      select: { personId: true, label: true },
-    }),
+  const [[arrivals, departures], months, reasons, byActivity] = await Promise.all([
+    count([ask("arrivees"), ask("departs")]),
+    Promise.all(
+      calendar.map(async ({ month, label, current }) => {
+        const [arrived, left] = await count([
+          ask("arrivees", { mois: month }),
+          ask("departs", { mois: month }),
+        ]);
+        const balance = arrived.value - left.value;
+        return { month, label, current, arrivals: arrived, departures: left, balance };
+      }),
+    ),
+    counted(
+      count,
+      REASON_GROUPS.map(({ key, label }) => ({ key, label })),
+      ({ key }) => ask("departs", { cle: key }),
+    ),
+    counted(count, activities, ({ key }) => ask("arrivees", { cle: key })),
   ]);
-  const done = candidacies.filter((c) => c.stage === "DONE");
-  const delays = done.flatMap((c) =>
-    c.closedAt
-      ? [(c.closedAt.getTime() - (c.firstContactAt ?? c.createdAt).getTime()) / 86_400_000]
-      : [],
-  );
-  const perimetersOf = new Map(firstTrainings.map((t) => [t.person_id, t.perimeters]));
-  const activityCount = new Map<ArrivalActivity, number>();
-  for (const p of arrived12) {
-    const activity = arrivalActivity({
-      firstTrainingPerimeters: perimetersOf.get(p.id) ?? [],
-      wishedActivities: wished.filter((w) => w.personId === p.id).map((w) => w.label),
-    });
-    activityCount.set(activity, (activityCount.get(activity) ?? 0) + 1);
-  }
-  const openByStage = new Map(open.map((o) => [o.stage, Number(o.n)]));
   return {
     period,
-    months: periodFlows(flows, period, day),
-    arrivalsSinceJanuary: people.filter(
-      (p) => p.entry_date && p.entry_date >= yearStart && p.entry_date <= day,
-    ).length,
-    arrivalsLast12Months: arrived12.length,
-    medianDays: median(delays),
-    conversionRate:
-      candidacies.length === 0 ? null : Math.round((done.length / candidacies.length) * 100),
-    funnel: OPEN_STAGES.map((stage) => ({
-      stage,
-      count: openByStage.get(stage) ?? 0,
-      href: `/candidats?responsable=tous&etape=${stage}`,
-    })),
-    byActivity: ARRIVAL_ACTIVITIES.map((activity) => ({
-      activity,
-      count: activityCount.get(activity) ?? 0,
-    })),
-    cohorts: retentionCohorts(flows, day),
+    months,
+    arrivals,
+    departures,
+    balance: arrivals.value - departures.value,
+    reasons,
+    byActivity,
   };
 }
 
-/** The whole DLUS dashboard (`dashboard.dlus.read`). */
+/** Closed candidacies of the period, and the open ones now. */
+async function integration(
+  db: DbOrTx,
+  actor: Actor,
+  period: ArrivalPeriod,
+  ctx: PeopleContext,
+  count: Count,
+): Promise<IntegrationZone> {
+  const every = ask("integration", { cle: CLOSED });
+  const present = Prisma.sql`(${visibleSql(actor, "candidacy.manage", ctx)}
+    AND p.archived_at IS NULL)`;
+  const [[done, closed, toCountersign], ended, candidacies, [late]] = await Promise.all([
+    count([{ ...every, cle: null }, every, ask("contresigner")]),
+    closedCandidacies(db, actor, { ...every, periode: period }, ctx),
+    db.$queryRaw<{ id: string }[]>`
+        SELECT c.id FROM candidacies c JOIN persons p ON p.id = c.person_id WHERE ${present}`.then(
+      (rows) =>
+        db.candidacy.findMany({
+          where: { id: { in: rows.map((r) => r.id) } },
+          select: {
+            stage: true,
+            createdAt: true,
+            closedAt: true,
+            events: { select: { at: true, toStage: true } },
+          },
+        }),
+    ),
+    db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM candidacies c JOIN persons p ON p.id = c.person_id
+        WHERE ${present} AND c.closed_at IS NULL AND c.follow_up_at < ${ctx.day}::date`,
+  ]);
+  const succeeded = ended.filter((c) => c.stage === "DONE");
+  return {
+    medianDays: median(succeeded.map(integrationDays)),
+    successRate: percent(succeeded.length, ended.length),
+    done,
+    closed,
+    funnel: recruitmentFunnel(candidacies, OPEN_STAGES, ctx.day).map(
+      ({ stage, count: value, averageDays }) => ({
+        stage,
+        value,
+        averageDays,
+        href: `/candidats?responsable=tous&etape=${stage}`,
+      }),
+    ),
+    overdue: { value: late?.n ?? 0, href: "/candidats?responsable=tous&retard=1" },
+    toCountersign,
+  };
+}
+
+/** Who stayed a year, by quarter of arrival. */
+async function retention(day: Date, count: Count): Promise<RetentionZone> {
+  const rated = async (all: string | null, stayed: string): Promise<Retention> => {
+    const [entered, retained] = await count([
+      ask("fidelisation", { cle: all }),
+      ask("fidelisation", { cle: stayed }),
+    ]);
+    return { entered, retained, rate: percent(retained.value, entered.value) };
+  };
+  const [total, cohorts] = await Promise.all([
+    rated(null, STAYED),
+    Promise.all(
+      cohortQuarters(day).map(async ({ key, label }) => ({
+        key,
+        label,
+        ...(await rated(key, `${key}-${STAYED}`)),
+      })),
+    ),
+  ]);
+  return { cohorts, total };
+}
+
+/** The whole page (`dashboard.dlus.read`). `evolution`: the choice of the trend. */
 export async function dlusDashboard(
   db: DbOrTx,
   actor: Actor,
-  options: { day?: Date; period?: ArrivalPeriod } = {},
+  options: { day?: Date; period?: ArrivalPeriod; evolution?: string } = {},
 ): Promise<DlusDashboard> {
   authorize(actor, "dashboard.dlus.read");
   const day = options.day ?? toParisDay();
-  const settings = await numericSettings(db);
-  const indicators = await loadIndicators(db);
-  const ctx = {
-    day,
-    newVolunteerMonths: settings.newVolunteerMonths,
-    alertDays: settings.alertDays,
-    indicators,
-  };
-  const codes = new Set(
-    (await db.referenceItem.findMany({ select: { code: true } })).map((r) => r.code),
-  );
-  const [figures, enrolments, zone] = await Promise.all([
-    Promise.all(indicators.map((def) => indicatorFigure(db, actor, def, ctx, codes))),
-    recentEnrolments(db, actor, ctx),
-    arrivals(db, actor, ctx, options.period ?? "12mois"),
+  const period = options.period ?? "12mois";
+  const inPeriod = (q: Question): FigureQuery => ({ ...q, periode: period });
+  const [ctx, references] = await Promise.all([
+    // Everything the zones below may ask.
+    figureContext(
+      db,
+      [ask("contresigner"), ask("arrivees", { cle: ARRIVAL_ACTIVITIES[0] })].map(inPeriod),
+      day,
+    ),
+    db.referenceItem.findMany({
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { code: true, label: true, kind: true, active: true },
+    }),
   ]);
-  return { indicators: figures, enrolments, arrivals: zone };
+  const codes = new Set(references.map((r) => r.code));
+  const functions = references.filter((r) => r.kind === "FUNCTION");
+  const count = ((queries: readonly Question[]) =>
+    countFigures(db, actor, queries.map(inPeriod), ctx)) as Count;
+  const [statuses, indicators, evolution, flow, joined, kept, seniority, held, [undated]] =
+    await Promise.all([
+      statusFigures(db, actor, ctx),
+      Promise.all(ctx.indicators.map((d) => indicatorFigure(db, actor, d, ctx, codes, count))),
+      trend(options.evolution, ctx, count),
+      flows(period, day, count),
+      integration(db, actor, period, ctx, count),
+      retention(day, count),
+      counted(
+        count,
+        SENIORITY_BANDS.map(({ key, label }) => ({ key, label })),
+        ({ key }) => ask("anciennete", { cle: key }),
+      ),
+      counted(
+        count,
+        functions.map((r) => ({ key: r.code, label: r.label })),
+        ({ key }) => ask("nomination", { cle: key }),
+      ),
+      count([ask("entree-inconnue")]),
+    ]);
+  const retired = new Set(functions.filter((r) => !r.active).map((r) => r.code));
+  return {
+    alertDays: ctx.alertDays,
+    statuses,
+    indicators,
+    evolution,
+    flows: flow,
+    integration: joined,
+    retention: kept,
+    seniority,
+    // A function no longer in use only shows while somebody holds it.
+    appointments: held.filter((f) => f.value > 0 || !retired.has(f.key)),
+    withoutEntryDate: undated,
+  };
 }
 
 /**
@@ -343,9 +543,8 @@ export async function previewIndicators(
 }
 
 /**
- * « Tout voir » of the latest enrolments (`/formations?inscriptions=recentes`):
- * the same list, longer.
- * People the actor sees only (`training.read`).
+ * The latest enrolments in a training (`/formations?inscriptions=recentes`),
+ * newest first. People the actor sees only (`training.read`).
  */
 export async function listRecentEnrolments(
   db: DbOrTx,

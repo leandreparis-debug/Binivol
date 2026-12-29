@@ -9,12 +9,15 @@ import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDate } from "@/lib/dates";
 import { CANDIDACY_STAGE_LABELS } from "@/lib/labels";
 import {
-  ARRIVAL_ACTIVITY_LABELS,
   ARRIVAL_PERIOD_LABELS,
   ARRIVAL_PERIODS,
   type ArrivalPeriod,
 } from "@/server/dashboard/aggregates";
-import type { DlusDashboard as Dashboard, EnrolmentStatus } from "@/server/services/dlusDashboard";
+import type {
+  DlusDashboard as Dashboard,
+  EnrolmentStatus,
+  RecentEnrolment,
+} from "@/server/services/dlusDashboard";
 
 const ENROLMENT_KEY: Record<EnrolmentStatus, "enrol-registered" | "enrol-confirmed"> = {
   REGISTERED: "enrol-registered",
@@ -32,8 +35,14 @@ function signed(n: number): string {
  * Computer: figures on top, Arrivées 2/3 and Inscriptions 1/3; tablet: two
  * columns; phone: one column, figures in a 2-column grid.
  */
-export function DlusDashboard({ data }: { data: Dashboard }) {
-  const { indicators, enrolments, arrivals } = data;
+export function DlusDashboard({
+  data,
+  enrolments,
+}: {
+  data: Dashboard;
+  enrolments: RecentEnrolment[];
+}) {
+  const { alertDays, indicators, flows, integration, retention } = data;
   return (
     <div className="flex flex-col gap-8" data-testid="dlus-dashboard">
       <section aria-labelledby="dlus-effectifs" className="flex flex-col gap-4">
@@ -54,14 +63,24 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                   label={ind.label}
                   value={String(ind.value)}
                   arrow
-                  delta={signed(ind.variation)}
-                  deltaTone={ind.variation > 0 ? "up" : ind.variation < 0 ? "down" : "neutral"}
-                  footer={`depuis le ${ind.since}${ind.detail ? ` · ${ind.detail.label} : ${String(ind.detail.value)}` : ""}`}
+                  {...(ind.past && {
+                    delta: signed(ind.past.variation),
+                    deltaTone:
+                      ind.past.variation > 0 ? "up" : ind.past.variation < 0 ? "down" : "neutral",
+                  })}
+                  footer={
+                    [
+                      ind.past && `depuis le ${ind.past.since}`,
+                      ind.detail && `${ind.detail.label} : ${String(ind.detail.count)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || undefined
+                  }
                   extra={
-                    ind.expiring ? (
+                    ind.expiring?.value ? (
                       <StatusDot
                         status="soon"
-                        label={`${String(ind.expiring)} expire${ind.expiring > 1 ? "nt" : ""} sous 60 jours`}
+                        label={`${String(ind.expiring.value)} expire${ind.expiring.value > 1 ? "nt" : ""} sous ${String(alertDays)} jours`}
                       />
                     ) : undefined
                   }
@@ -85,8 +104,8 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                     key={p}
                     href={`/chiffres?periode=${p}`}
                     scroll={false}
-                    aria-current={arrivals.period === p ? "true" : undefined}
-                    className={filterClasses(arrivals.period === p)}
+                    aria-current={flows.period === p ? "true" : undefined}
+                    className={filterClasses(flows.period === p)}
                   >
                     <SteadyLabel>{ARRIVAL_PERIOD_LABELS[p]}</SteadyLabel>
                   </Link>
@@ -96,17 +115,19 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
             <CardContent className="flex flex-col gap-6">
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {[
-                  ["Arrivées depuis le 1er janvier", String(arrivals.arrivalsSinceJanuary)],
-                  ["Arrivées sur 12 mois", String(arrivals.arrivalsLast12Months)],
+                  ["Arrivées", String(flows.arrivals.value)],
+                  ["Départs", String(flows.departures.value)],
                   [
                     "Délai médian candidature → bénévole",
-                    arrivals.medianDays === null ? "n. c." : `${String(arrivals.medianDays)} j`,
+                    integration.medianDays === null
+                      ? "n. c."
+                      : `${String(integration.medianDays)} j`,
                   ],
                   [
-                    "Taux de transformation (12 mois)",
-                    arrivals.conversionRate === null
+                    "Taux de transformation",
+                    integration.successRate === null
                       ? "n. c."
-                      : `${String(arrivals.conversionRate)} %`,
+                      : `${String(integration.successRate)} %`,
                   ],
                 ].map(([label, value]) => (
                   <div key={label} className="flex flex-col gap-1 rounded-inner bg-veil/60 p-3">
@@ -116,15 +137,20 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                 ))}
               </dl>
               <FlowChart
-                title={`Arrivées et départs par mois (${ARRIVAL_PERIOD_LABELS[arrivals.period].toLowerCase()})`}
-                data={arrivals.months}
+                title={`Arrivées et départs par mois (${ARRIVAL_PERIOD_LABELS[flows.period].toLowerCase()})`}
+                data={flows.months.map((m) => ({
+                  label: m.label,
+                  current: m.current,
+                  arrivals: m.arrivals.value,
+                  departures: m.departures.value,
+                }))}
               />
               <section aria-labelledby="dlus-entonnoir" className="flex flex-col gap-2">
                 <h3 id="dlus-entonnoir" className="text-body font-semibold text-ink">
                   Candidatures en cours, par étape
                 </h3>
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  {arrivals.funnel.map((s) => (
+                  {integration.funnel.map((s) => (
                     <li key={s.stage}>
                       <Link
                         href={s.href}
@@ -133,28 +159,28 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                         <span className="text-small text-ink-2">
                           {CANDIDACY_STAGE_LABELS[s.stage]}
                         </span>
-                        <span className="font-display text-section text-ink">{s.count}</span>
+                        <span className="font-display text-section text-ink">{s.value}</span>
                       </Link>
                     </li>
                   ))}
                 </ul>
               </section>
               <BarChart
-                title="Arrivées sur 12 mois par activité"
+                title="Arrivées par activité"
                 primaryLabel="arrivées"
-                data={arrivals.byActivity.map((a) => ({
-                  label: ARRIVAL_ACTIVITY_LABELS[a.activity],
-                  primary: a.count,
+                data={flows.byActivity.map((a) => ({
+                  label: a.label,
+                  primary: a.value,
                 }))}
               />
               <BarChart
                 title="Fidélisation : encore présents 12 mois après l'entrée"
                 primaryLabel="restés"
                 secondaryLabel="partis"
-                data={arrivals.cohorts.map((c) => ({
+                data={retention.cohorts.map((c) => ({
                   label: c.label,
-                  primary: c.retained,
-                  secondary: c.entered - c.retained,
+                  primary: c.retained.value,
+                  secondary: c.entered.value - c.retained.value,
                   note: c.rate === null ? "n. c." : `${String(c.rate)} %`,
                 }))}
               />
