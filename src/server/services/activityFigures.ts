@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import type { MissionType, PersonStatus } from "@/generated/prisma/enums";
+import { MissionType, type PersonStatus } from "@/generated/prisma/enums";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { formatDuration } from "@/lib/missions";
 import type { ArrivalPeriod } from "../dashboard/aggregates";
@@ -103,6 +103,8 @@ export interface ActivityPerson {
   status: PersonStatus;
   archived: boolean;
   detail: string;
+  /** « 5 postes, 1 réseau »; null for another list, or once a type is chosen. */
+  types: string | null;
 }
 
 export type ActivityList =
@@ -112,7 +114,12 @@ export type ActivityList =
       /** Name of the person of `personne`, when she did something in the period. */
       person: string | null;
     }
-  | { kind: "people"; rows: ActivityPerson[] };
+  | {
+      kind: "people";
+      rows: ActivityPerson[];
+      /** « Sans mission » asked before it means anything: empty for that reason. */
+      early: boolean;
+    };
 
 /** How many missions an active person did: `?tranche=`, label, and both ends included. */
 export const ACTIVITY_BANDS = [
@@ -290,10 +297,26 @@ export async function activityFigures(
 
 const countMissions = (n: number) => `${String(n)} mission${n > 1 ? "s" : ""}`;
 
+const TYPE_WORDS: Record<MissionType, [string, string]> = {
+  POSTE: ["poste", "postes"],
+  RESEAU: ["réseau", "réseaux"],
+  URGENCE: ["urgence", "urgences"],
+  AUTRE: ["autre", "autres"],
+};
+
+/** « 5 postes, 1 réseau, 1 autre »: the types somebody did, without the zeros. */
+export function typeCountsText(counts: TypeCounts): string {
+  return Object.values(MissionType)
+    .filter((type) => counts[type] > 0)
+    .map((type) => `${String(counts[type])} ${TYPE_WORDS[type][counts[type] > 1 ? 1 : 0]}`)
+    .join(", ");
+}
+
 const personItem = (
-  { ref, name, status, archived }: Omit<ActivityPerson, "detail">,
+  { ref, name, status, archived }: Pick<Member, "ref" | "name" | "status" | "archived">,
   detail: string,
-): ActivityPerson => ({ ref, name, status, archived, detail });
+  types: string | null = null,
+): ActivityPerson => ({ ref, name, status, archived, detail, types });
 
 const activityDetail = (row: PersonRow | undefined) =>
   row
@@ -328,6 +351,7 @@ export async function activityList(
       const { people } = await readIdle(db, actor, today);
       return {
         kind: "people",
+        early: people === null,
         rows: (people ?? []).map((p) =>
           personItem(
             { ...p, archived: false },
@@ -353,6 +377,7 @@ export async function activityList(
       const nameOf = new Map(missions.map((m) => [m.id, m.name]));
       return {
         kind: "people",
+        early: false,
         // One row per line, as in the figure: a trainee at two postes is there twice.
         rows: lines.flatMap((l) => {
           const member = memberOf.get(l.personId);
@@ -379,16 +404,21 @@ export async function activityList(
         };
       }
       const people = ranking(members, lines, q.tri);
+      const item = (person: Member | PersonRow, row: PersonRow | undefined) =>
+        personItem(
+          person,
+          activityDetail(row),
+          row && q.type === null ? typeCountsText(row.tally.byType) : null,
+        );
       if (q.tranche === null) {
-        return { kind: "people", rows: people.map((p) => personItem(p, activityDetail(p))) };
+        return { kind: "people", early: false, rows: people.map((p) => item(p, p)) };
       }
       const wanted = ACTIVITY_BANDS.find((b) => b.param === q.tranche);
       return {
         kind: "people",
+        early: false,
         rows: wanted
-          ? band(members, people, wanted).map(({ member, row }) =>
-              personItem(member, activityDetail(row)),
-            )
+          ? band(members, people, wanted).map(({ member, row }) => item(member, row))
           : [],
       };
     }

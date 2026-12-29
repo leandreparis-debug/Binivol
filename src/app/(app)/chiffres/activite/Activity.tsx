@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { MonthChart } from "@/components/ui/MonthChart";
+import { MonthChart, type MonthPattern } from "@/components/ui/MonthChart";
 import { StatCard, type StatCardIconTone } from "@/components/ui/StatCard";
 import type { MissionType } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
@@ -25,16 +25,19 @@ import {
   type ActivityQuery,
 } from "@/server/services/activityFigures";
 import { PeriodFilter } from "../PeriodFilter";
-import { activityHref, activityListHref } from "./query";
+import { activityHref, activityListHref, typeListHref } from "./query";
 import { Ranking, RANKING_ID } from "./Ranking";
 
 const TYPES = MISSION_TYPE_FILTERS.flatMap(({ type, label }) => (type ? [{ type, label }] : []));
 
-const TYPE_MARKS: Record<MissionType, { Icon: LucideIcon; tone: StatCardIconTone }> = {
-  POSTE: { Icon: Heart, tone: "green" },
-  RESEAU: { Icon: RefreshCw, tone: "lilac" },
-  URGENCE: { Icon: Siren, tone: "sky" },
-  AUTRE: { Icon: Ellipsis, tone: "yellow" },
+const TYPE_MARKS: Record<
+  MissionType,
+  { Icon: LucideIcon; tone: StatCardIconTone; pattern: MonthPattern }
+> = {
+  POSTE: { Icon: Heart, tone: "green", pattern: "solid" },
+  RESEAU: { Icon: RefreshCw, tone: "lilac", pattern: "green" },
+  URGENCE: { Icon: Siren, tone: "sky", pattern: "hatched" },
+  AUTRE: { Icon: Ellipsis, tone: "yellow", pattern: "dotted" },
 };
 
 const oneDecimal = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -51,6 +54,18 @@ function CardLink({ href, children }: { href: string; children: React.ReactNode 
 
 function Cards({ data, query }: { data: ActivityFigures; query: ActivityQuery }) {
   const only = TYPES.find((t) => t.type === query.type);
+  const hours = (
+    <StatCard
+      className="h-full"
+      variant="highlight"
+      label="Heures"
+      value={Math.round(data.selected.minutes / 60).toLocaleString("fr-FR")}
+      icon={<Clock />}
+      iconTone="green"
+      footer="données par tous"
+      extra={only && `${only.label} seulement`}
+    />
+  );
   const idle = { className: "h-full", label: "Sans mission", icon: <UserX /> } as const;
   return (
     <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -58,7 +73,7 @@ function Cards({ data, query }: { data: ActivityFigures; query: ActivityQuery })
         const { Icon, tone } = TYPE_MARKS[type];
         return (
           <li key={type}>
-            <CardLink href={activityListHref({ ...query, type }, "missions")}>
+            <CardLink href={typeListHref(query, type)}>
               <StatCard
                 className="h-full"
                 label={label}
@@ -71,18 +86,13 @@ function Cards({ data, query }: { data: ActivityFigures; query: ActivityQuery })
         );
       })}
       <li>
-        <CardLink href={`${activityHref({ ...query, tri: "heures" })}#${RANKING_ID}`}>
-          <StatCard
-            className="h-full"
-            variant="highlight"
-            label="Heures"
-            value={Math.round(data.selected.minutes / 60).toLocaleString("fr-FR")}
-            icon={<Clock />}
-            iconTone="green"
-            footer="données par tous"
-            extra={only && `${only.label} seulement`}
-          />
-        </CardLink>
+        {data.people.length === 0 ? (
+          hours
+        ) : (
+          <CardLink href={`${activityHref({ ...query, tri: "heures" })}#${RANKING_ID}`}>
+            {hours}
+          </CardLink>
+        )}
       </li>
       <li>
         {data.idle === null ? (
@@ -112,6 +122,7 @@ function Months({ data, query }: { data: ActivityFigures; query: ActivityQuery }
         title={`${subject === "Autres" ? "Autres missions" : subject} par mois`}
         unit={["mission", "missions"]}
         series={shown.map((t) => t.label)}
+        patterns={shown.map((t) => TYPE_MARKS[t.type].pattern)}
         months={data.months.map((m) => ({
           label: m.label,
           current: m.current,
@@ -125,14 +136,16 @@ function Months({ data, query }: { data: ActivityFigures; query: ActivityQuery }
 
 /** Active people by number of missions: one bar per band, each one opens its people. */
 function Spread({ data, query }: { data: ActivityFigures; query: ActivityQuery }) {
+  // Rounded first: 1.96 reads « 2 missions ».
+  const average = data.average === null ? null : Math.round(data.average * 10) / 10;
   const max = Math.max(1, ...data.spread.map((b) => b.count));
   return (
     <section aria-labelledby="activity-spread">
       <Card>
         <CardTitle id="activity-spread">Qui porte l&apos;activité ?</CardTitle>
         <p className="mt-1 text-body">
-          {data.average !== null &&
-            `En moyenne ${oneDecimal(data.average)} mission${s(data.average)} par personne active.`}
+          {average !== null &&
+            `En moyenne ${oneDecimal(average)} mission${s(average)} par personne active.`}
           {data.topShare !== null &&
             ` Les 3 plus présents en font ${String(Math.round(data.topShare * 100))}\u00a0%.`}
         </p>

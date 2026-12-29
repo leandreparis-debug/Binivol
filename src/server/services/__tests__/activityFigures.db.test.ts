@@ -338,7 +338,12 @@ describe("who counts", () => {
         idle: null,
         idleFrom: day("2026-12-29"),
       });
-      expect(await people("sans-mission", {}, tx, day("2026-12-28"))).toEqual([]);
+      expect(await list("sans-mission", {}, tx, day("2026-12-28"))).toEqual({
+        kind: "people",
+        rows: [],
+        early: true,
+      });
+      expect(await list("sans-mission", {}, tx, day("2026-12-29"))).toMatchObject({ early: false });
       const onTheDay = await figures({}, tx, day("2026-12-29"));
       expect(onTheDay.idle).toBeGreaterThan(0);
       expect(await people("sans-mission", {}, tx, day("2026-12-29"))).toHaveLength(
@@ -416,13 +421,20 @@ describe("the ranking", () => {
         status: "ACTIVE",
         archived: false,
         detail: "2 missions, 2 h, dernière le 01/10/2026",
+        types: "2 postes",
       });
+      await tx.mission.updateMany({ where: { date: day("2026-08-01") }, data: { type: "RESEAU" } });
+      const row = async (q: Partial<ActivityListQuery>) =>
+        (await people("personnes", q, tx)).find((p) => p.ref === a)?.types;
+      expect(await row({})).toBe("1 poste, 1 réseau");
+      expect(await row({ tranche: "1-5" })).toBe("1 poste, 1 réseau");
+      expect(await row({ type: "RESEAU" })).toBeNull();
       expect(came[1]).toMatchObject({
         ref: b,
         detail: "1 mission, 9 h, dernière le 01/07/2026",
       });
       const none = await people("personnes", { tranche: "aucune" }, tx);
-      expect(none[0]?.detail).toBe("Aucune mission sur la période");
+      expect(none[0]).toMatchObject({ detail: "Aucune mission sur la période", types: null });
       const line = await tx.missionAttendance.findFirstOrThrow({
         where: { person: { ref: d } },
         include: { mission: true },

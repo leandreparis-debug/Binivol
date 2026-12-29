@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ActivityFigures, ActivityQuery, PersonRow } from "@/server/services/activityFigures";
 import { tallyLines, type DoneLine } from "@/server/services/missionActivity";
 import { Activity } from "../Activity";
-import { parseActivityQuery } from "../query";
+import { parseActivityListQuery, parseActivityQuery, parseReturnType } from "../query";
 
 /** Fictional data only. */
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -76,7 +76,24 @@ describe("the cards", () => {
     [/^Autres 1/, "autre"],
   ])("%s opens its missions of the period", (name, type) => {
     show({}, { periode: "annee" });
-    expect(params(link(name))).toEqual({ periode: "annee", type, voir: "missions" });
+    expect(params(link(name))).toEqual({
+      periode: "annee",
+      type,
+      voir: "missions",
+      retour: "tout",
+    });
+  });
+
+  it("a card remembers the type the user had chosen, when it is another one", () => {
+    show({}, { type: "RESEAU" });
+    expect(params(link(/^Postes 2/))).toMatchObject({ type: "poste", retour: "reseau" });
+    expect(params(link(/^Réseaux 1/))).not.toHaveProperty("retour");
+  });
+
+  it("no link on the hours when there is nobody to rank", () => {
+    show({ selected: NONE, people: [], perMission: null, topShare: null });
+    expect(screen.queryByRole("link", { name: /^Heures/ })).toBeNull();
+    expect(screen.getByText("Heures")).toBeInTheDocument();
   });
 
   it("highlights one figure, the hours, rounded, which open the ranking by hours", () => {
@@ -132,6 +149,18 @@ describe("the filters", () => {
     expect(parseActivityQuery({ periode: "x", type: ["y"], tri: "toString" })).toEqual(QUERY);
     expect(parseActivityQuery({})).toEqual(QUERY);
   });
+
+  it("a repeated parameter counts once, by its first value", () => {
+    expect(
+      parseActivityListQuery({
+        type: ["reseau", "poste"],
+        personne: ["P-00001", "P-00002"],
+        mois: ["2026-11", "2026-10"],
+      }),
+    ).toMatchObject({ type: "RESEAU", personne: "P-00001", mois: "2026-11" });
+    expect(parseActivityListQuery({ mois: ["x", "2026-10"] }).mois).toBeNull();
+    expect(parseReturnType({ type: "reseau", retour: ["poste", "tout"] })).toBe("POSTE");
+  });
 });
 
 describe("since when", () => {
@@ -182,6 +211,17 @@ describe("the chart", () => {
     expect(month).toHaveTextContent(/^2 /);
   });
 
+  it.each([
+    ["POSTE", "solid"],
+    ["RESEAU", "green"],
+    ["URGENCE", "hatched"],
+    ["AUTRE", "dotted"],
+  ] as const)("%s alone keeps its own pattern", (type, pattern) => {
+    const { container } = show({}, { type });
+    const bars = [...container.querySelectorAll("[data-month] [data-pattern]")];
+    expect(bars.map((b) => b.getAttribute("data-pattern"))).toEqual([pattern]);
+  });
+
   it("an empty type says Aucune mission de ce type sur cette période.", () => {
     const empty = { selected: NONE, people: [], perMission: null, topShare: null };
     const { container, unmount } = show(empty, { type: "URGENCE" });
@@ -206,6 +246,14 @@ describe("who carries the activity", () => {
     });
     expect(params(link("Aucune mission : 12 personnes"))).toMatchObject({ tranche: "aucune" });
     expect(link("6 à 15 missions : 1 personne")).toBeInTheDocument();
+  });
+
+  it("rounds the average before it agrees in number", () => {
+    const { unmount } = show({ average: 1.96 });
+    expect(screen.getByText(/En moyenne 2 missions par personne active\./)).toBeInTheDocument();
+    unmount();
+    show({ average: 1.94 });
+    expect(screen.getByText(/En moyenne 1,9 mission par personne active\./)).toBeInTheDocument();
   });
 
   it("no share under 4 people", () => {
@@ -285,6 +333,15 @@ describe("the ranking", () => {
     expect(within(cards).getAllByText("5 missions, 40 h")).toHaveLength(6);
     expect(within(cards).getAllByText("Dernière le 05/11/2026")).toHaveLength(6);
     expect(params(link("Voir tout le monde"))).toMatchObject({ voir: "personnes" });
+  });
+
+  it("a phone card tells the missions by type, unless one type is chosen", () => {
+    const { unmount } = show();
+    const cards = () => screen.getByRole("list", { name: "Activité par bénévole" });
+    expect(within(cards()).getAllByText("2 postes, 1 réseau, 1 urgence, 1 autre")).toHaveLength(6);
+    unmount();
+    show({}, { type: "POSTE" });
+    expect(within(cards()).queryByText(/postes?,|\d postes?$/)).toBeNull();
   });
 
   it("no such link when everybody is there", () => {

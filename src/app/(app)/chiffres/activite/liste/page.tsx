@@ -15,7 +15,7 @@ import {
   type ActivityListQuery,
   type ActivityMission,
 } from "@/server/services/activityFigures";
-import { activityHref, parseActivityListQuery } from "../query";
+import { activityHref, parseActivityListQuery, parseReturnType } from "../query";
 import { PersonName } from "../Ranking";
 
 export const metadata: Metadata = { title: "Activité, la liste" };
@@ -81,7 +81,8 @@ function missionDetail(q: ActivityListQuery, { people, minutes }: ActivityMissio
 /** The list behind a figure of « Activité », with the same period and type. */
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("mission.manage");
-  const query = parseActivityListQuery(await searchParams);
+  const raw = await searchParams;
+  const query = parseActivityListQuery(raw);
   const list = await activityList(getDb(), actor, query);
   const type = query.type
     ? (MISSION_TYPE_FILTERS.find((f) => f.type === query.type)?.label ?? null)
@@ -89,7 +90,9 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const { periode, tri } = query;
   return (
     <>
-      <BackLink href={activityHref({ periode, type: query.type, tri })}>Activité</BackLink>
+      <BackLink href={activityHref({ periode, type: parseReturnType(raw), tri })}>
+        Activité
+      </BackLink>
       <PageHeader
         title={titleOf(query, type)}
         subtitle={scopeOf(query, type, list.kind === "missions" ? list.person : null)}
@@ -102,7 +105,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
               ? "Personne dans cette liste."
               : "Aucune mission dans cette liste."}
           </p>
-          {query.voir === "sans-mission" && (
+          {list.kind === "people" && list.early && (
             <p>Ce chiffre commence 6 mois après la première mission notée.</p>
           )}
         </div>
@@ -132,6 +135,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
                   <li key={`${p.ref}-${String(i)}`} className="py-2">
                     <PersonName person={p} />
                     <p className="text-small tabular-nums">{p.detail}</p>
+                    {p.types && <p className="text-small tabular-nums">{p.types}</p>}
                   </li>
                 ))}
           </ul>

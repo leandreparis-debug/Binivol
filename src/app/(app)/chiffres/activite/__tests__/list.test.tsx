@@ -26,9 +26,24 @@ const MISSIONS: ActivityList = {
 };
 const PEOPLE: ActivityList = {
   kind: "people",
+  early: false,
   rows: [
-    { ref: "P-00001", name: "Test Un", status: "ACTIVE", archived: false, detail: "détail un" },
-    { ref: "P-00001", name: "Test Un", status: "LEFT", archived: true, detail: "détail deux" },
+    {
+      ref: "P-00001",
+      name: "Test Un",
+      status: "ACTIVE",
+      archived: false,
+      detail: "détail un",
+      types: "5 postes, 1 réseau",
+    },
+    {
+      ref: "P-00001",
+      name: "Test Un",
+      status: "LEFT",
+      archived: true,
+      detail: "détail deux",
+      types: null,
+    },
   ],
 };
 
@@ -103,7 +118,7 @@ describe("/chiffres/activite/liste", () => {
     expect(title()).toBe("Personnes actives : 1 à 5 missions");
     expect(screen.getByText("2 personnes")).toBeInTheDocument();
     const [first, second] = screen.getAllByRole("listitem");
-    expect(first).toHaveTextContent(/^Test Undétail un$/);
+    expect(first).toHaveTextContent(/^Test Undétail un5 postes, 1 réseau$/);
     expect(second).toHaveTextContent("Parti(e)");
     expect(second).toHaveTextContent("Archivée");
     expect(screen.getAllByRole("link", { name: "Test Un" })[0]).toHaveAttribute(
@@ -121,13 +136,28 @@ describe("/chiffres/activite/liste", () => {
   });
 
   it("an empty list says so, and Sans mission says when it starts", async () => {
-    await show({ voir: "sans-mission" }, { kind: "people", rows: [] });
+    await show({ voir: "sans-mission" }, { kind: "people", early: true, rows: [] });
     expect(title()).toBe("Sans mission depuis 6 mois");
     expect(screen.getByText("Personne dans cette liste.")).toBeInTheDocument();
     expect(
       screen.getByText("Ce chiffre commence 6 mois après la première mission notée."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/12 mois/)).toBeNull();
+  });
+
+  it("once it has started, an empty Sans mission list is only empty", async () => {
+    await show({ voir: "sans-mission" }, { kind: "people", early: false, rows: [] });
+    expect(screen.getByText("Personne dans cette liste.")).toBeInTheDocument();
+    expect(screen.queryByText(/6 mois après/)).toBeNull();
+  });
+
+  it.each([
+    ["tout", "/chiffres/activite?periode=annee&tri=moins"],
+    ["reseau", "/chiffres/activite?periode=annee&type=reseau&tri=moins"],
+    ["n'importe quoi", "/chiffres/activite?periode=annee&type=poste&tri=moins"],
+  ])("goes back to the filters the user left (%s)", async (retour, href) => {
+    await show({ periode: "annee", type: "poste", tri: "moins", retour }, MISSIONS);
+    expect(screen.getByRole("link", { name: "Activité" })).toHaveAttribute("href", href);
   });
 
   it.each([["2026-13"], ["novembre"], ["2026-1"]])("ignores the month %j", async (mois) => {

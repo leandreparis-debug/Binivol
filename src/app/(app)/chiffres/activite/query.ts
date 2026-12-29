@@ -1,3 +1,4 @@
+import type { MissionType } from "@/generated/prisma/enums";
 import { MISSION_TYPE_FILTERS } from "@/lib/missions";
 import { ARRIVAL_PERIODS } from "@/server/dashboard/aggregates";
 import {
@@ -51,12 +52,30 @@ export function parseActivityListQuery(raw: RawParams): ActivityListQuery {
   };
 }
 
+/** `?retour=` when the user left the page on every type (a type has its own word). */
+const RETURN_ALL = "tout";
+
+/** The type to go back to: the one the user had, or the one of the list. */
+export function parseReturnType(raw: RawParams): MissionType | null {
+  const wanted = first(raw.retour);
+  if (wanted === RETURN_ALL) return null;
+  return MISSION_TYPE_FILTERS.find((f) => f.param === wanted)?.type ?? parseActivityQuery(raw).type;
+}
+
 function params({ periode, type, tri }: ActivityQuery): URLSearchParams {
   const query = new URLSearchParams({ periode });
   const param = MISSION_TYPE_FILTERS.find((f) => f.type === type)?.param;
   if (param) query.set("type", param);
   if (tri !== "missions") query.set("tri", tri);
   return query;
+}
+
+/** The missions of one type, whatever the type chosen, which the way back restores. */
+export function typeListHref(q: ActivityQuery, type: MissionType): string {
+  const href = activityListHref({ ...q, type }, "missions");
+  if (q.type === type) return href;
+  const back = MISSION_TYPE_FILTERS.find((f) => f.type === q.type)?.param ?? RETURN_ALL;
+  return `${href}&retour=${back}`;
 }
 
 export function activityHref(q: ActivityQuery): string {

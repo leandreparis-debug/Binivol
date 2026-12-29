@@ -10,7 +10,12 @@ import { formatDate } from "@/lib/dates";
 import { formatDuration, MISSION_TYPE_FILTERS } from "@/lib/missions";
 import { personHref } from "@/lib/personTabs";
 import { toVolunteerStatus } from "@/lib/status";
-import type { ActivityQuery, ActivitySort, PersonRow } from "@/server/services/activityFigures";
+import {
+  typeCountsText,
+  type ActivityQuery,
+  type ActivitySort,
+  type PersonRow,
+} from "@/server/services/activityFigures";
 import { ACTIVITY_SORTS, activityHref, activityListHref } from "./query";
 
 export const RANKING_ID = "classement";
@@ -144,6 +149,7 @@ export function Ranking({ people, query }: { people: PersonRow[]; query: Activit
                 </Link>
                 <span>Dernière le {formatDate(p.last)}</span>
               </div>
+              {!query.type && <p className="text-small">{typeCountsText(p.tally.byType)}</p>}
             </li>
           ))}
         </ul>
