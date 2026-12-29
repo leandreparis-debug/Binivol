@@ -1,5 +1,6 @@
 import { withAudit } from "../audit";
 import type { Db, DbOrTx } from "../db";
+import { clearFinalMailDate, finalMailEvidence, SIGNED_KINDS } from "../dossier/signing";
 import { ENCLOSURES } from "../pdf/templates";
 
 /**
@@ -25,7 +26,6 @@ export interface FinalMailDatesReport {
   cleared: number;
 }
 
-const KINDS = ["DOSSIER", "CHARTE", "APTITUDE"] as const;
 const ENCLOSED = new Set<string>(Object.values(ENCLOSURES).map((e) => e.file));
 
 const fileKey = (name: unknown, size: unknown) => JSON.stringify([name, size]);
@@ -39,23 +39,8 @@ function filesOf(attachments: unknown): string[] {
 }
 
 async function inspect(db: DbOrTx) {
-  const rows = await db.dossierSubmission.findMany({
-    where: { status: "COMPLETE", finalMailSentAt: { not: null } },
-    select: { id: true, finalMailSentAt: true },
-  });
+  const { rows, documents, resends, mails } = await finalMailEvidence(db);
   const ids = rows.map((r) => r.id);
-  const [documents, resends, mails] = await Promise.all([
-    // Archived versions too: the certificate completed with the NIVOL replaces the one sent.
-    db.document.findMany({
-      where: { submissionId: { in: ids }, kind: { in: [...KINDS] } },
-      select: { submissionId: true, kind: true, fileName: true, sizeBytes: true },
-    }),
-    db.auditLog.findMany({
-      where: { entity: "DossierSubmission", entityId: { in: ids }, field: "finalMail" },
-      select: { entityId: true, newValue: true },
-    }),
-    db.outboundMail.findMany({ select: { createdAt: true, attachments: true } }),
-  ]);
 
   const kindsOf = new Map<string, Map<string, string>>(ids.map((id) => [id, new Map()]));
   for (const d of documents) {
@@ -64,10 +49,10 @@ async function inspect(db: DbOrTx) {
   const loggedAt = new Map<string, Date[]>();
   for (const mail of mails) {
     const files = filesOf(mail.attachments);
-    if (files.length !== KINDS.length) continue;
+    if (files.length !== SIGNED_KINDS.length) continue;
     const owners = ids.filter(
       (id) =>
-        new Set(files.map((f) => kindsOf.get(id)?.get(f) ?? null)).size === KINDS.length &&
+        new Set(files.map((f) => kindsOf.get(id)?.get(f) ?? null)).size === SIGNED_KINDS.length &&
         files.every((f) => kindsOf.get(id)?.has(f)),
     );
     const [owner] = owners;
@@ -103,12 +88,8 @@ export async function clearLoggedMailDates(
     let cleared = 0;
     for (const { id, finalMailSentAt } of found.proved) {
       // Sent for real in the meantime: the date changed, it stays.
-      const { count } = await tx.dossierSubmission.updateMany({
-        where: { id, status: "COMPLETE", finalMailSentAt },
-        data: { finalMailSentAt: null },
-      });
-      if (count === 0) continue;
-      cleared += count;
+      if (!(await clearFinalMailDate(tx, id, finalMailSentAt))) continue;
+      cleared += 1;
       audit.log({
         action: "UPDATE",
         entity: "DossierSubmission",

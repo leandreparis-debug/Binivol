@@ -801,6 +801,44 @@ export async function resendFinalMail(
   return result;
 }
 
+/** The signed documents of a dossier, as e-mailed. */
+export const SIGNED_KINDS = ["DOSSIER", "CHARTE", "APTITUDE"] as const;
+
+/**
+ * What the database keeps about the e-mails of the complete dossiers with a
+ * sending date (`../maintenance/finalMailDates.ts`): file names and sizes,
+ * never the content of a dossier.
+ */
+export async function finalMailEvidence(db: DbOrTx) {
+  const rows = await db.dossierSubmission.findMany({
+    where: { status: "COMPLETE", finalMailSentAt: { not: null } },
+    select: { id: true, finalMailSentAt: true },
+  });
+  const ids = rows.map((r) => r.id);
+  const [documents, resends, mails] = await Promise.all([
+    // Archived versions too: the certificate completed with the NIVOL replaces the one sent.
+    db.document.findMany({
+      where: { submissionId: { in: ids }, kind: { in: [...SIGNED_KINDS] } },
+      select: { submissionId: true, kind: true, fileName: true, sizeBytes: true },
+    }),
+    db.auditLog.findMany({
+      where: { entity: "DossierSubmission", entityId: { in: ids }, field: "finalMail" },
+      select: { entityId: true, newValue: true },
+    }),
+    db.outboundMail.findMany({ select: { createdAt: true, attachments: true } }),
+  ]);
+  return { rows, documents, resends, mails };
+}
+
+/** Clears a sending date, unless it changed since it was read. The caller audits it. */
+export async function clearFinalMailDate(tx: Tx, id: string, readAs: Date): Promise<boolean> {
+  const { count } = await tx.dossierSubmission.updateMany({
+    where: { id, status: "COMPLETE", finalMailSentAt: readAs },
+    data: { finalMailSentAt: null },
+  });
+  return count > 0;
+}
+
 // ---------------------------------------------------------------------------
 // Responsible side: state of the dossier (Intégration tab)
 // ---------------------------------------------------------------------------
