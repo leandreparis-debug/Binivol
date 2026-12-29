@@ -28,6 +28,11 @@ const STATUS: Record<MissionStatus, { label: string; tone: Tone }> = {
 
 const count = (n: number, word: string) => (n > 0 ? `${String(n)} ${word}${n > 1 ? "s" : ""}` : "");
 
+function question(date: Date, today: Date): string {
+  if (date > today) return "Qui est inscrit ?";
+  return date < today ? "Qui était là ?" : "Qui est là ?";
+}
+
 /** One mission: its facts, and who was there. */
 export default async function MissionPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requirePageAccess("mission.manage");
@@ -37,7 +42,11 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   const mission = await missionDetail(getDb(), actor, id, today);
   if (!mission) notFound();
   const cancelled = mission.status === "CANCELLED";
-  const { label, tone } = STATUS[mission.status];
+  // The day has passed and nobody was noted: there is nothing « confirmed ».
+  const unnoted = mission.status === "DONE" && mission.present + mission.absent === 0;
+  const { label, tone } = unnoted
+    ? ({ label: "Passée", tone: "neutral" } as const)
+    : STATUS[mission.status];
   const counts = [
     count(mission.registered, "inscrit"),
     count(mission.present, "présent"),
@@ -79,9 +88,7 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
       <Card className="mt-6">
         <CardHeader>
           <div>
-            <CardTitle as="h2">
-              {mission.date < today ? "Qui était là ?" : "Qui est inscrit ?"}
-            </CardTitle>
+            <CardTitle as="h2">{question(mission.date, today)}</CardTitle>
             {counts.length > 0 && <p className="text-small text-ink">{counts.join(", ")}</p>}
           </div>
           {!cancelled && (

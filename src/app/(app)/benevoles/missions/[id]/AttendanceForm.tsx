@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UserMinus } from "lucide-react";
-import { useFormAction } from "@/components/person/useFormAction";
+import { useFormAction, type FormFeedback } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { Field, Input } from "@/components/ui/Field";
@@ -15,20 +15,13 @@ import {
   MISSION_ROLE_LABELS,
   PERSON_STATUS_LABELS,
 } from "@/lib/labels";
-import { formatDuration, parseDuration } from "@/lib/missions";
+import { formatDuration, parseDuration, RELOAD_REFUSALS } from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
 import { ConfirmButton } from "../../../a-faire/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
+import { useAttendanceDrafts, validDrafts, type AttendanceDraft } from "../AttendanceDrafts";
 import { aboveStickyBar, StickyBar } from "../StickyBar";
-
-/** What the responsible chose for one person, and the line as it was at that moment. */
-interface Draft {
-  loaded: AttendanceLine;
-  state?: MissionAttendanceState;
-  role?: MissionRole;
-  /** Text typed. */
-  hours?: string;
-}
+import { useRefusalFocus } from "../useRefusalFocus";
 
 /** A line as shown: the choices over the values of the page. */
 interface Row {
@@ -43,7 +36,11 @@ interface Row {
 
 const hoursText = (minutes: number | null) => (minutes === null ? "" : formatDuration(minutes));
 
-function toRow(line: AttendanceLine, draft: Draft | undefined, confirmable: boolean): Row {
+function toRow(
+  line: AttendanceLine,
+  draft: AttendanceDraft | undefined,
+  confirmable: boolean,
+): Row {
   const loaded = draft?.loaded ?? line;
   // « Présent » is proposed on screen only: nothing is recorded before the button.
   const proposed =
@@ -76,8 +73,7 @@ function buttonLabel(rows: Row[]): string {
   return text ? `Confirmer : ${text}` : "Enregistrer";
 }
 
-/** Refusal of the service (`staleList`): only fresh values can be saved. */
-const STALE_LIST = "La liste a changé. Recharge la page.";
+const reloadRefusals: readonly string[] = Object.values(RELOAD_REFUSALS);
 
 /** Said when there is nothing to save: `left` people still have no presence. */
 function idleNote(left: number): string {
@@ -106,50 +102,76 @@ export function AttendanceForm({
   lines: AttendanceLine[];
 }) {
   const router = useRouter();
-  const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
-  const [drafts, setDrafts] = useState<Partial<Record<string, Draft>>>({});
+  const { pending, feedback, run, reset } = useFormAction<unknown>();
+  const store = useAttendanceDrafts();
+  const [drafts, setDrafts] = useState(() => validDrafts(store.get(missionId) ?? {}, lines));
+  // Choices found again, or the list reloaded: they are to be checked.
+  const [toCheck, setToCheck] = useState(() => store.has(missionId));
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const [sentIds, setSentIds] = useState<string[]>([]);
-  // Saved or reloading, but the page still holds the old values: they come with the next `lines`.
-  const [stale, setStale] = useState(false);
+  /** Wrong hours, by line. */
+  const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
+  // The page still holds the old values: the new ones come with the next `lines`.
+  const [stale, setStale] = useState<false | "saved" | "reloading">(false);
   const [seen, setSeen] = useState(lines);
   if (lines !== seen) {
     setSeen(lines);
     if (stale) {
       setStale(false);
-      setDrafts({});
+      setDrafts(stale === "saved" ? {} : validDrafts(drafts, lines));
+      setToCheck(stale === "reloading");
     }
   }
-  const formRef = useRef<HTMLFormElement>(null);
+  const busy = pending || stale !== false;
+  const formRef = useRefusalFocus(feedback, !busy);
   const messageRef = useRef<HTMLDivElement>(null);
-  const busy = pending || stale;
+  const reloading = useRef(false);
 
-  // The button or the row that had the focus may be gone: the focus goes to the
-  // message, or to the first wrong field.
   useEffect(() => {
-    if (feedback?.tone === "ok" && !stale) messageRef.current?.focus({ preventScroll: true });
-    if (feedback?.tone === "danger" && !busy)
-      formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
-  }, [feedback, stale, busy]);
+    if (Object.keys(drafts).length > 0) store.set(missionId, drafts);
+    else store.delete(missionId);
+  }, [store, missionId, drafts]);
+
+  // The button or the row that had the focus may be gone: the focus goes to the message.
+  useEffect(() => {
+    if (busy) return;
+    if (feedback?.tone === "ok" || reloading.current)
+      messageRef.current?.focus({ preventScroll: true });
+    reloading.current = false;
+  }, [feedback, busy]);
 
   const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
   const changed = rows.filter(toSave);
   const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
-  const change = (line: AttendanceLine, patch: Omit<Draft, "loaded">) => {
+  const checkNote: FormFeedback = {
+    tone: "ok",
+    text:
+      changed.length > 0
+        ? "La liste est à jour. Vérifie tes choix avant de confirmer."
+        : "La liste est à jour.",
+  };
+  const message = feedback ?? (toCheck ? checkNote : null);
+  const change = (line: AttendanceLine, patch: Omit<AttendanceDraft, "loaded">) => {
     setDrafts((all) => ({ ...all, [line.id]: { loaded: line, ...all[line.id], ...patch } }));
-    reset();
+    setToCheck(false);
+    // The role alone corrects nothing: wrong hours stay marked, as those of the others do.
+    const { [line.id]: own, ...others } = errors;
+    const left = patch.role === undefined ? others : errors;
+    if (own !== undefined) setErrors(left);
+    if (Object.keys(left).length === 0) reset();
   };
 
   const reload = () => {
     reset();
-    setStale(true);
+    setErrors({});
+    setStale("reloading");
+    reloading.current = true;
     router.refresh();
   };
 
   const save = () => {
     if (busy || changed.length === 0) return;
     const ids = changed.map((r) => r.line.id);
-    setSentIds(ids);
+    setToCheck(false);
     run(
       async () => {
         const result = await saveAttendanceAction({
@@ -164,16 +186,23 @@ export function AttendanceForm({
             minutes,
           })),
         });
-        if (!result.ok && result.fieldErrors) {
-          const wrong = ids.filter((_, i) => result.fieldErrors?.[`lines.${String(i)}.minutes`]);
-          setOpened((now) => new Set([...now, ...wrong]));
-        }
+        const wrong = result.ok ? undefined : result.fieldErrors;
+        const found = ids.flatMap((id, i) => {
+          const message = wrong?.[`lines.${String(i)}.minutes`]?.[0];
+          return message ? [[id, message] as const] : [];
+        });
+        setErrors(Object.fromEntries(found));
+        setOpened((now) => new Set([...now, ...found.map(([id]) => id)]));
         return result;
       },
       {
         success: confirmable ? "Présences enregistrées." : "Changements enregistrés.",
+        // The same save sent twice changes nothing more.
+        lost: "Connexion perdue. On ne sait pas si c'est enregistré. Réessaie.",
         onSuccess: () => {
-          setStale(true);
+          // Now, and not with the next `lines`: the user may be leaving the page.
+          store.delete(missionId);
+          setStale("saved");
         },
       },
     );
@@ -183,12 +212,15 @@ export function AttendanceForm({
     <form
       ref={formRef}
       noValidate
+      // Enter in a field never confirms a whole list: only the button does.
       onSubmit={(event) => {
         event.preventDefault();
-        save();
       }}
     >
-      <fieldset disabled={busy} className={cn("mb-4 min-w-0", aboveStickyBar(feedback !== null))}>
+      <fieldset
+        disabled={busy}
+        className={cn("mb-4 min-w-0", aboveStickyBar(feedback !== null || toCheck))}
+      >
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
           {rows.map((row) => (
@@ -205,7 +237,7 @@ export function AttendanceForm({
                   return next;
                 });
               }}
-              error={errorOf(`lines.${String(sentIds.indexOf(row.line.id))}.minutes`)}
+              error={errors[row.line.id]}
               onChange={(patch) => {
                 change(row.line, patch);
               }}
@@ -218,32 +250,33 @@ export function AttendanceForm({
           ))}
         </ul>
       </fieldset>
-      <StickyBar floating={changed.length > 0 || feedback !== null}>
-        {feedback && (
+      <StickyBar floating={changed.length > 0 || message !== null}>
+        {message && (
           <div
             ref={messageRef}
             tabIndex={-1}
-            role={feedback.tone === "ok" ? "status" : "alert"}
+            data-form-message=""
+            role={message.tone === "ok" ? "status" : "alert"}
             className={cn(
               "rounded-inner px-4 py-2.5 text-center text-small font-semibold text-ink focus-ring",
-              feedback.tone === "ok" ? "bg-band" : "bg-danger-soft",
+              message.tone === "ok" ? "bg-band" : "bg-danger-soft",
             )}
           >
-            {feedback.text}
+            {message.text}
           </div>
         )}
-        {changed.length === 0 && (!feedback || left > 0) && (
+        {changed.length === 0 && (!message || left > 0) && (
           <p className="text-center text-small text-ink">{idleNote(left)}</p>
         )}
-        {feedback?.text === STALE_LIST && (
+        {feedback && reloadRefusals.includes(feedback.text) && (
           <Button variant="outline" size="lg" className="w-full" onClick={reload}>
             Recharger
           </Button>
         )}
         <Button
-          type="submit"
           size="lg"
           className="w-full"
+          onClick={save}
           loading={busy}
           disabled={busy || changed.length === 0}
         >
@@ -279,13 +312,15 @@ function AttendanceRow({
   open: boolean;
   onToggle: () => void;
   error: string | undefined;
-  onChange: (patch: Omit<Draft, "loaded">) => void;
+  onChange: (patch: Omit<AttendanceDraft, "loaded">) => void;
   onRemove: () => void;
 }) {
   const { line, state, role, hours, minutes } = row;
   const impossible = !line.canBePresent && line.state !== "PRESENT";
   const reason =
     impossible && line.state === "REGISTERED" ? impossibleReason(line, confirmable) : null;
+  const recorded = !confirmable || line.state !== "REGISTERED";
+  const unsaved = !recorded ? "À confirmer" : toSave(row) ? "Pas encore enregistré" : null;
   const understood = parseDuration(hours);
   const facts = [
     line.archived && "Fiche archivée",
@@ -324,6 +359,7 @@ function AttendanceRow({
             {line.name}
           </Link>
           {facts.length > 0 && <p className="text-small text-ink">{facts.join(", ")}</p>}
+          {unsaved && <p className="text-small font-semibold text-ink">{unsaved}</p>}
           {reason && <p className="text-small text-ink">{reason}</p>}
         </div>
         {confirmable && (

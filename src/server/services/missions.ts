@@ -11,6 +11,7 @@ import {
   canJoinMission,
   defaultAttendanceState,
   missionStatus,
+  RELOAD_REFUSALS,
   type MissionStatus,
 } from "@/lib/missions";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
@@ -97,7 +98,7 @@ export interface AttendanceChange {
   minutes: number | null;
 }
 
-const staleList = () => new DomainError("INVALID_DATA", "La liste a changé. Recharge la page.");
+const staleList = () => new DomainError("INVALID_DATA", RELOAD_REFUSALS.STALE_LIST);
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -311,7 +312,7 @@ async function lockMission(tx: Tx, missionId: string) {
   await tx.$queryRaw`SELECT id FROM missions WHERE id = ${missionId} FOR UPDATE`;
   const mission = await tx.mission.findUnique({ where: { id: missionId } });
   if (!mission) throw new DomainError("NOT_FOUND", "Mission introuvable.");
-  if (mission.cancelledAt) throw new DomainError("INVALID_DATA", "Cette mission est annulée.");
+  if (mission.cancelledAt) throw new DomainError("INVALID_DATA", RELOAD_REFUSALS.CANCELLED);
   return mission;
 }
 
@@ -336,10 +337,7 @@ async function requireCanBePresent(tx: Tx, personIds: string[], date: Date) {
     select: { status: true, leftAt: true },
   });
   if (people.every((p) => canBePresent(p, date))) return;
-  throw new DomainError(
-    "INVALID_DATA",
-    "Une personne de la liste ne peut pas être notée présente à cette date.",
-  );
+  throw new DomainError("INVALID_DATA", RELOAD_REFUSALS.CANNOT_BE_PRESENT);
 }
 
 /**
@@ -557,13 +555,19 @@ export async function saveAttendance(
     for (const line of input.lines) {
       const before = current.get(line.attendanceId);
       if (!before) throw staleList();
-      const own = line.state === "PRESENT" && line.minutes !== mission.durationMinutes;
-      const data = { state: line.state, role: line.role, minutes: own ? line.minutes : null };
-      if (audit.updated("MissionAttendance", before.id, before, data) === 0) continue;
       const asLoaded =
         before.state === line.from &&
         before.role === line.fromRole &&
         before.minutes === line.fromMinutes;
+      // Sent back as loaded: left alone, even own hours the mission's duration has caught up with.
+      const untouched =
+        line.state === line.from &&
+        line.role === line.fromRole &&
+        line.minutes === line.fromMinutes;
+      if (asLoaded && untouched) continue;
+      const own = line.state === "PRESENT" && line.minutes !== mission.durationMinutes;
+      const data = { state: line.state, role: line.role, minutes: own ? line.minutes : null };
+      if (audit.updated("MissionAttendance", before.id, before, data) === 0) continue;
       if (!asLoaded) throw staleList();
       if (line.state === "PRESENT" && before.state !== "PRESENT") {
         becomePresent.push(before.personId);

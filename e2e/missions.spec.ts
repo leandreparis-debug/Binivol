@@ -101,6 +101,8 @@ test("aujourd'hui : confirmer, corriger, retirer, puis annuler", async ({ page }
   const url = page.url();
   await expect(people(page)).toHaveCount(4);
 
+  await expect(page.getByRole("heading", { name: "Qui est là ?" })).toBeVisible();
+
   // Two taps from here: one absent, then the button.
   await people(page).nth(1).getByText("Absent", { exact: true }).click();
   await expect(confirmButton(page)).toHaveText("Confirmer : 3 présents, 1 absent");
@@ -197,4 +199,81 @@ test("deux responsables à la fois : rien n'est écrasé en silence", async ({
   await page.getByRole("button", { name: "Recharger" }).click();
   await expect(people(page).first().getByRole("radio", { name: "Absent" })).toBeChecked();
   await expect(page.getByText("La liste est à jour.")).toBeVisible();
+});
+
+test("les choix restent en revenant sur la page, et sans réseau", async ({
+  page,
+  context,
+}, info) => {
+  await createMission(page, info, {
+    name: missionName("Poste sans réseau", info),
+    date: day(0),
+    people: 2,
+  });
+  const url = page.url();
+  // On a phone, the tab of the page is in view on load, and the page did not move.
+  await page.reload();
+  const tab = sectionNav(page).locator('[aria-current="page"]');
+  await expect(tab).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // By row: the options, once open, hold a second group of radios.
+  const second = page
+    .getByRole("group", { name: "Personnes sur la liste" })
+    .getByRole("listitem")
+    .nth(1)
+    .getByRole("radio", { name: "Absent" });
+  await people(page).nth(1).getByText("Absent", { exact: true }).click();
+  await page.getByRole("link", { name: "Ajouter des personnes" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajouter des personnes");
+  await page.getByRole("link", { name: "Retour à la mission" }).click();
+  await expect(page).toHaveURL(url);
+  await expect(second).toBeChecked();
+  await expect(
+    page.getByText("La liste est à jour. Vérifie tes choix avant de confirmer."),
+  ).toBeVisible();
+
+  // Enter in a field saves nothing.
+  await page
+    .getByRole("button", { name: /^Heures ou rôle, / })
+    .first()
+    .click();
+  const hours = page.getByLabel("Heures", { exact: true });
+  await hours.fill("1 h");
+  await hours.press("Enter");
+  await expect(confirmButton(page)).toBeEnabled();
+  await expect(page.getByText("Présences enregistrées.")).toHaveCount(0);
+
+  await context.setOffline(true);
+  await confirmButton(page).click();
+  await expect(
+    page.getByText("Connexion perdue. On ne sait pas si c'est enregistré. Réessaie."),
+  ).toBeVisible();
+  await expect(second).toBeChecked();
+  await expect(hours).toHaveValue("1 h");
+  await expectInView(confirmButton(page), page, info);
+  await context.setOffline(false);
+  await confirmButton(page).click();
+  await expect(page.getByText("Présences enregistrées.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("1 présent, 1 absent", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 h", { exact: true })).toBeVisible();
+
+  // Signing out forgets the choices: the next person on this phone does not find them.
+  await people(page).first().getByText("Absent", { exact: true }).click();
+  await page.getByRole("button", { name: /Menu du compte/ }).click();
+  await page.getByRole("menuitem", { name: "Se déconnecter" }).click();
+  await expect(page).toHaveURL(/\/connexion$/);
+  await page.getByRole("button", { name: /laser@/ }).click();
+  await page.waitForURL((to) => !to.pathname.startsWith("/connexion"));
+  // Through the links: a new address would empty the memory of the page anyway.
+  await mainNav(page, info)
+    .getByRole("link", { name: /Bénévoles/ })
+    .click();
+  await sectionNav(page).getByRole("link", { name: "Missions" }).click();
+  await page
+    .getByRole("link", { name: missionName("Poste sans réseau", info), exact: true })
+    .click();
+  await expect(page).toHaveURL(url);
+  await expect(people(page).first().getByRole("radio", { name: "Présent" })).toBeChecked();
 });

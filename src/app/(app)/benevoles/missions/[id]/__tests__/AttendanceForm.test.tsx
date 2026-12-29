@@ -1,7 +1,9 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type * as Navigation from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttendanceLine } from "@/server/services/missions";
+import { AttendanceDraftsProvider } from "../../AttendanceDrafts";
 import { AttendanceForm } from "../AttendanceForm";
 
 const actions = vi.hoisted(() => ({
@@ -10,7 +12,10 @@ const actions = vi.hoisted(() => ({
 }));
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("../../actions", () => actions);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof Navigation>()),
+  useRouter: () => ({ refresh }),
+}));
 
 const line = (id: string, name: string, more: Partial<AttendanceLine> = {}): AttendanceLine => ({
   id,
@@ -37,9 +42,26 @@ const change = (attendanceId: string, state: string, more = {}) => ({
   ...more,
 });
 
-const form = (lines: AttendanceLine[], confirmable = true) => (
-  <AttendanceForm missionId="m1" durationMinutes={480} confirmable={confirmable} lines={lines} />
+const form = (lines: AttendanceLine[], confirmable = true, missionId = "m1") => (
+  <AttendanceDraftsProvider>
+    <AttendanceForm
+      key={missionId}
+      missionId={missionId}
+      durationMinutes={480}
+      confirmable={confirmable}
+      lines={lines}
+    />
+  </AttendanceDraftsProvider>
 );
+/** Another page of the app, under the same layout. */
+const elsewhere = (
+  <AttendanceDraftsProvider>
+    <p>Ajouter des personnes</p>
+  </AttendanceDraftsProvider>
+);
+const CHECK = "La liste est à jour. Vérifie tes choix avant de confirmer.";
+const row = (name: string) =>
+  within(screen.getByRole("link", { name }).closest("li") as HTMLElement);
 const attendance = (name: string) => within(screen.getByRole("radiogroup", { name }));
 const choose = (name: string, state: "Présent" | "Absent") =>
   userEvent.click(attendance(name).getByRole("radio", { name: state }));
@@ -96,27 +118,178 @@ describe("from the day of the mission", () => {
     expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
   });
 
-  it("« La liste a changé » offers to reload, which shows the values of the server", async () => {
-    actions.saveAttendanceAction.mockResolvedValue({
-      ok: false,
-      error: "La liste a changé. Recharge la page.",
-    });
-    const view = render(form(three()));
-    await choose("Basile Démo", "Absent");
+  it.each([
+    "La liste a changé. Recharge la page.",
+    "Une personne de la liste ne peut pas être notée présente à cette date.",
+    "Cette mission est annulée.",
+  ])("« %s » offers to reload", async (error) => {
+    actions.saveAttendanceAction.mockResolvedValue({ ok: false, error });
+    render(form(three()));
     await confirm();
     expect(refresh).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    view.rerender(form([line("1", "Anne Démo"), line("2", "Basile Démo", { state: "PRESENT" })]));
+  });
+
+  it("reloading drops only the choices on lines changed meanwhile, and says to check", async () => {
+    actions.saveAttendanceAction.mockResolvedValue({
+      ok: false,
+      error: "La liste a changé. Recharge la page.",
+    });
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await choose("Basile Démo", "Absent");
+    await toggleOptions("Chloé Démo");
+    await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+    await confirm();
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    view.rerender(
+      form([
+        line("1", "Anne Démo"),
+        line("2", "Basile Démo", { state: "PRESENT", minutes: 60 }),
+        line("3", "Chloé Démo"),
+      ]),
+    );
+    expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(attendance("Basile Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
-    expect(confirmButton()).toBeEnabled();
+    expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
+    expect(screen.getByRole("status")).toHaveTextContent(CHECK);
+    expect(screen.getByRole("status")).toHaveFocus();
+    await confirm();
+    expect(sent()).toEqual([change("1", "ABSENT"), change("3", "PRESENT", { minutes: "2 h" })]);
+  });
+
+  it("reloading drops « Présent » for somebody who can no longer be", async () => {
+    actions.saveAttendanceAction.mockResolvedValue({
+      ok: false,
+      error: "Une personne de la liste ne peut pas être notée présente à cette date.",
+    });
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await choose("Anne Démo", "Présent");
+    await confirm();
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    view.rerender(
+      form([
+        line("1", "Anne Démo", { personStatus: "LEFT", canBePresent: false }),
+        ...three().slice(1),
+      ]),
+    );
+    await confirm();
+    expect(sent()).toEqual([change("2", "PRESENT"), change("3", "PRESENT")]);
+  });
+
+  it("keeps the choices when leaving the page and coming back, by mission", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await choose("Basile Démo", "Absent");
+    view.rerender(elsewhere);
+    view.rerender(form(three(), true, "m2"));
+    expect(attendance("Anne Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    view.rerender(elsewhere);
+
+    // Meanwhile somebody was added, and somebody else confirmed Basile.
+    view.rerender(
+      form([
+        line("1", "Anne Démo"),
+        line("2", "Basile Démo", { state: "PRESENT" }),
+        line("4", "Denis Démo"),
+      ]),
+    );
+    expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
+    expect(attendance("Basile Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent(CHECK);
+    await confirm();
+    expect(sent()).toEqual([change("1", "ABSENT"), change("4", "PRESENT")]);
+  });
+
+  it("forgets the choices once saved, and when the session ends", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await confirm();
+    // Gone before the page is refreshed.
+    view.rerender(elsewhere);
+    view.rerender(form(three()));
+    expect(attendance("Anne Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
+
+    // Signing out unmounts the layout of the app.
+    await choose("Anne Démo", "Absent");
+    view.unmount();
+    render(form(three()));
+    expect(attendance("Anne Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
+  });
+
+  it("Enter never saves the list", async () => {
+    render(form(three()));
+    await toggleOptions("Anne Démo");
+    await userEvent.type(screen.getByLabelText("Heures"), "2 h{Enter}");
+    attendance("Basile Démo").getByRole("radio", { name: "Présent" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(actions.saveAttendanceAction).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
+  });
+
+  it("a lost network keeps the choices and says to try again", async () => {
+    actions.saveAttendanceAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(form(three()));
+    await choose("Basile Démo", "Absent");
+    await confirm();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Connexion perdue. On ne sait pas si c'est enregistré. Réessaie.",
+    );
+    await waitFor(() => {
+      expect(alert).toHaveFocus();
+    });
+    await confirm();
+    expect(sent()).toContainEqual(change("2", "ABSENT"));
+    expect(screen.getByRole("status")).toHaveTextContent("Présences enregistrées.");
+  });
+
+  it("says under the name what is not recorded yet", async () => {
+    render(form([line("1", "Anne Démo"), line("2", "Basile Démo", { state: "PRESENT" })]));
+    expect(row("Anne Démo").getByText("À confirmer")).toBeVisible();
+    expect(row("Basile Démo").queryByText(/À confirmer|Pas encore/)).not.toBeInTheDocument();
+    await choose("Anne Démo", "Absent");
+    await choose("Basile Démo", "Absent");
+    expect(row("Anne Démo").getByText("À confirmer")).toBeVisible();
+    expect(row("Basile Démo").getByText("Pas encore enregistré")).toBeVisible();
+    await choose("Basile Démo", "Présent");
+    expect(row("Basile Démo").queryByText("Pas encore enregistré")).not.toBeInTheDocument();
+  });
+
+  it("correcting one duration clears the error of that person only", async () => {
+    const wrong = ["Durée invalide. Exemple : 8 h ou 1 h 30."];
+    actions.saveAttendanceAction.mockResolvedValue({
+      ok: false,
+      error: "Certaines valeurs sont invalides.",
+      fieldErrors: { "lines.0.minutes": wrong, "lines.2.minutes": wrong },
+    });
+    render(form(three()));
+    await toggleOptions("Anne Démo");
+    await toggleOptions("Chloé Démo");
+    const [anne, chloe] = screen.getAllByLabelText("Heures");
+    if (!anne || !chloe) throw new Error("champs");
+    await userEvent.type(anne, "abc");
+    await userEvent.type(chloe, "def");
+    await confirm();
+    expect(anne).toBeInvalid();
+    expect(chloe).toBeInvalid();
+    await userEvent.type(anne, "{Backspace}");
+    expect(anne).not.toBeInvalid();
+    expect(chloe).toBeInvalid();
+    expect(screen.getByText("Certaines valeurs sont invalides.")).toBeVisible();
+    await userEvent.type(chloe, "{Backspace}");
+    expect(chloe).not.toBeInvalid();
+    expect(screen.queryByText("Certaines valeurs sont invalides.")).not.toBeInTheDocument();
   });
 
   it("another error offers no reload", async () => {
     actions.saveAttendanceAction.mockResolvedValue({
       ok: false,
-      error: "Cette mission est annulée.",
+      error: "Ta session a expiré. Reconnecte-toi.",
     });
     render(form(three()));
     await confirm();

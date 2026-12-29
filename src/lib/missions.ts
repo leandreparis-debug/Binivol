@@ -19,6 +19,13 @@ export const MISSION_REASON_MAX = 500;
 /** Seven days, like the CHECK of the database. */
 export const MISSION_DURATION_MAX = 10_080;
 
+/** Refusals of a save that only fresh values can solve: the page offers to reload. */
+export const RELOAD_REFUSALS = {
+  STALE_LIST: "La liste a changé. Recharge la page.",
+  CANNOT_BE_PRESENT: "Une personne de la liste ne peut pas être notée présente à cette date.",
+  CANCELLED: "Cette mission est annulée.",
+} as const;
+
 // ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------

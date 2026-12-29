@@ -331,6 +331,20 @@ describe("saveAttendance", () => {
     expect((await linesOf(missionId))[0]).toEqual(row);
   });
 
+  it("a line sent back as loaded keeps its own hours, even equal to the new duration", async () => {
+    const { missionId, line } = await withOne();
+    await saveAttendance(
+      db,
+      actor,
+      { missionId, lines: [change(line.id, { minutes: 120 })] },
+      TODAY,
+    );
+    await updateMission(db, actor, { ...fields({ durationMinutes: 120 }), missionId }, TODAY);
+    const same = change(line.id, { from: "PRESENT", fromMinutes: 120, minutes: 120 });
+    expect(await saveAttendance(db, other, { missionId, lines: [same] }, TODAY)).toBe(0);
+    expect(await linesOf(missionId)).toMatchObject([{ minutes: 120, updatedById: actor.userId }]);
+  });
+
   it("a line changed or removed since the page was loaded refuses the whole save", async () => {
     const people = await volunteers(2);
     const missionId = await create(people.map((p) => p.id));

@@ -8,6 +8,7 @@ import { canSeeAlerts } from "@/server/services/alerts";
 import { overdueCandidacies } from "@/server/services/candidacies";
 import { countUnreadNotifications } from "@/server/services/notifications";
 import { countUrgentTodos } from "@/server/services/todos";
+import { AttendanceDraftsProvider } from "./benevoles/missions/AttendanceDrafts";
 import { adminGroups } from "./admin/adminGroups";
 
 /** Every page of the app requires a signed-in responsible (profiles re-read). */
@@ -32,7 +33,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       badges={{ aujourdhui: urgentTodos, parcours: overdue }}
       canSearch={canSome(actor, "person.directory.read")}
     >
-      {children}
+      <AttendanceDraftsProvider>{children}</AttendanceDraftsProvider>
     </AppShell>
   );
 }
