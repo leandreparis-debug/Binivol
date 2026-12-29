@@ -15,5 +15,5 @@
 6. **Contresignature** par l'unité locale : elle lui remet les documents signés. Le règlement du
    bénévolat et le code de conduite s'ouvrent depuis la page de signature.
 7. **Gaia** : un responsable crée son compte, puis saisit son NIVOL dans sa fiche.
-8. **Ses données** : la page « Confidentialité » (lien en bas du dossier) explique ce que l'UL en
-   fait et comment exercer ses droits.
+8. **Ses données** : la page « Confidentialité et données personnelles » (lien en bas du dossier) explique ce
+   que l'UL en fait et comment exercer ses droits.
