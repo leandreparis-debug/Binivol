@@ -589,7 +589,8 @@ describe("digest", () => {
     });
     await db.outboundMail.deleteMany();
     expect(await runDigest(db, day)).toBe(0);
-    expect(await runDigest(db, due)).toBe(7);
+    // The log driver writes them down, none leaves: 0 sent. Run twice, written once.
+    expect(await runDigest(db, due)).toBe(0);
     expect(await runDigest(db, due)).toBe(0);
     const mails = await db.outboundMail.findMany();
     expect(mails).toHaveLength(7);

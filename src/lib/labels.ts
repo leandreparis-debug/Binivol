@@ -290,7 +290,7 @@ export const AUTOMATED_MESSAGE_KIND_LABELS: Record<AutomatedMessageKind, string>
 export const AUTOMATED_MESSAGE_STATUS_LABELS: Record<AutomatedMessageStatus, string> = {
   SENT: "Envoyé",
   FAILED: "Échec",
-  SKIPPED: "Sans destinataire",
+  SKIPPED: "Non envoyé",
 };
 
 export const TODO_PROJECT_COLOR_LABELS: Record<TodoProjectColor, string> = PROJECT_COLOR_LABELS;

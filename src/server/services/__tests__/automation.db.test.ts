@@ -8,6 +8,7 @@ import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { runDailyTask, runGreetings } from "@/server/services/automation";
 import { recordTrainingGroup } from "@/server/services/trainings";
+import { sendUrgenceSummary } from "@/server/services/urgence";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -124,10 +125,19 @@ describe("prévenance du pôle Urgence", () => {
 
     await setSetting("URGENCE_NOTIFY_RECIPIENTS", ["urgence@exemple.test"]);
     const result = await tcauGroup(4);
-    expect(result).toMatchObject({ saved: true, urgence: "SENT" });
+    expect(result).toMatchObject({ saved: true, urgence: "SKIPPED" });
     expect(await db.outboundMail.count()).toBe(before + 1);
     const mail = await db.outboundMail.findFirstOrThrow({ orderBy: { createdAt: "desc" } });
     expect(mail.subject).toBe("TCAU : session validée (4)");
+    // Only logged: recorded with its recipient, never as sent, and not tried again.
+    const [notice] = await db.automatedMessage.findMany({
+      where: { kind: "URGENCE_NOTICE", recipients: 1 },
+    });
+    expect(notice).toMatchObject({ status: "SKIPPED", error: null });
+    expect(await sendUrgenceSummary(db, who("format"), now)).toMatchObject({ outcome: "SKIPPED" });
+    expect(await sendUrgenceSummary(db, who("format"), now)).toMatchObject({
+      outcome: "DUPLICATE",
+    });
   });
 
   it("the entry is kept when the e-mail fails, and the failure is recorded", async () => {
@@ -172,10 +182,11 @@ describe("greetings", () => {
     expect(await db.automatedMessage.count({ where: { personId: person.id } })).toBe(0);
 
     await db.person.update({ where: { id: person.id }, data: { greetingOptOut: false } });
-    await runGreetings(db, day);
+    // The log driver sends nothing: the daily task counts nothing.
+    expect(await runGreetings(db, day)).toBe(0);
     await runGreetings(db, day);
     const sent = await db.automatedMessage.findMany({ where: { personId: person.id } });
-    expect(sent.map((m) => [m.kind, m.status])).toEqual([["ENGAGEMENT_ANNIVERSARY", "SENT"]]);
+    expect(sent.map((m) => [m.kind, m.status])).toEqual([["ENGAGEMENT_ANNIVERSARY", "SKIPPED"]]);
   });
 });
 

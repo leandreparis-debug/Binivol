@@ -32,7 +32,11 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export type SendOutcome = AutomatedMessageStatus | "DUPLICATE";
 
-/** Sends `messages` once for `dedupeKey` (a FAILED one is tried again). */
+/**
+ * Sends `messages` once for `dedupeKey` (a FAILED one is tried again). Nobody
+ * received a SKIPPED one: no recipient, or the `log` driver only logged it. It
+ * is not tried again: turning SMTP on must not send old messages.
+ */
 export async function sendAutomated(
   db: DbOrTx,
   input: {
@@ -50,7 +54,7 @@ export async function sendAutomated(
     try {
       const mail = getMail(db);
       for (const message of input.messages) await mail.send(message);
-      status = "SENT";
+      status = mail.driver === "smtp" ? "SENT" : "SKIPPED";
     } catch (cause) {
       status = "FAILED";
       error =
