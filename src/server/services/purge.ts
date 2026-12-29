@@ -33,7 +33,7 @@ export interface PurgeCandidate {
   since: Date | null;
 }
 
-/** People eligible today (TOPAZE, /admin/purge). */
+/** People eligible today (/admin/purge). */
 export async function purgeCandidates(
   db: DbOrTx,
   actor: Actor | null,
@@ -108,9 +108,11 @@ async function footprint(tx: Tx, personId: string) {
     tx.personWishedActivity.findMany({ where, select: { id: true } }),
     tx.personAnnex.findMany({ where, select: { id: true } }),
   ]);
-  const [sensitive, dossier] = await Promise.all([
+  const [sensitive, dossier, attendances] = await Promise.all([
     sensitiveFootprint(tx, personId),
     dossierFootprint(tx, personId),
+    // Removed lines too: their entries name her as well.
+    tx.missionAttendance.findMany({ where, select: { id: true } }),
   ]);
   const ids = [
     personId,
@@ -129,6 +131,7 @@ async function footprint(tx: Tx, personId: string) {
       ...diplomas,
       ...activities,
       ...annexes,
+      ...attendances,
     ].map((r) => r.id),
     ...sensitive.rowIds,
     ...dossier.rowIds,
@@ -163,7 +166,7 @@ async function deleteFiles(db: DbOrTx, storage: StorageService, keys: string[]):
 
 /**
  * Purges the given people, **each one re-checked**: a person who is not
- * eligible today is refused, unless `early` (TOPAZE's early erasure, with a
+ * eligible today is refused, unless `early` (early erasure, with a
  * reason). `actor` null: the daily task in AUTOMATIC mode.
  */
 export async function purgePeople(
@@ -186,11 +189,13 @@ export async function purgePeople(
     }
     const keys = await db.$transaction(
       async (tx) => {
-        const exists = await tx.person.findUnique({
-          where: { id: personId },
-          select: { id: true },
-        });
-        if (!exists) return null;
+        // Locked before `footprint()`: a row being added to her (its foreign key locks the
+        // person too) is either committed and seen below, or refused once she is gone.
+        // One person per transaction keeps a deadlock unlikely. If one happened, PostgreSQL
+        // would cancel one of the two transactions, whole.
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
+        if (locked.length === 0) return null;
         const { ids, storageKeys } = await footprint(tx, personId);
         const alias = pseudonym();
         await tx.$executeRawUnsafe("SET LOCAL binivol.allow_purge = 'on'");
@@ -232,7 +237,7 @@ export async function purgePeople(
   return { purged, orphans };
 }
 
-/** Files whose deletion failed, tried again (TOPAZE or the daily task). */
+/** Files whose deletion failed, tried again (by hand or by the daily task). */
 export async function retryStorageOrphans(
   db: DbOrTx,
   storage: StorageService,
@@ -304,7 +309,7 @@ export async function runPurge(
 }
 
 /**
- * Early erasure (right to erasure, opposition): TOPAZE purges a person
+ * Early erasure (right to erasure, opposition): purges a person
  * before the end of her retention, with a reason kept in the trace.
  */
 export async function earlyPurge(

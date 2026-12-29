@@ -141,7 +141,7 @@ export function anniversaryMail(input: {
 
 /**
  * Reminder of an unsigned dossier. The link is **not** in it (the token is
- * never stored): the candidate asks for a new one, or DIAMANT sends it.
+ * never stored): the candidate asks for a new one, or a responsible sends it.
  */
 export function dossierReminderMail(input: {
   firstName: string;

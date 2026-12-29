@@ -5,13 +5,19 @@ import { isMobileProject, loginAs } from "./helpers";
 
 const FIXTURE = "tests/fixtures/classeur-v03-fictif.xlsx";
 
-test("un compte non TOPAZE reçoit un 403 sur /admin/import", async ({ page }) => {
-  await loginAs(page, "action");
-  const response = await page.goto("/admin/import");
-  expect(response?.status()).toBe(403);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Tu n'as pas accès à cette page",
-  );
+test("chaque responsable ouvre /admin/import, avec ou sans fonction ; sans session, non", async ({
+  page,
+}) => {
+  for (const key of ["action", "sans-fonction"]) {
+    await loginAs(page, key);
+    const response = await page.goto("/admin/import");
+    expect(response?.status(), key).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import du classeur");
+    await expect(page.getByRole("button", { name: "Lancer la simulation" })).toBeVisible();
+    await page.context().clearCookies();
+  }
+  await page.goto("/admin/import");
+  await expect(page).toHaveURL(/\/connexion$/);
 });
 
 test.describe("Import du classeur (TOPAZE)", () => {

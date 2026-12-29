@@ -434,6 +434,7 @@ model Person {
   documents         Document[]
   notifications     Notification[]
   todos             Todo[]
+  attendances       MissionAttendance[]
 
   @@index([lastName])
   @@index([status])
@@ -1423,4 +1424,75 @@ model ImportRun {
   @@index([fileSha256, startedAt])
   @@index([startedAt])
   @@map("import_runs")
+}
+
+// ---------------------------------------------------------------------------
+// Missions (/benevoles/missions). Nothing is deleted: a mission is cancelled,
+// a line gets `removedAt`. Every reader must ignore both. Length, time and
+// duration limits are CHECKs (migration 20261230100000_missions).
+// ---------------------------------------------------------------------------
+
+enum MissionType {
+  POSTE
+  RESEAU
+  URGENCE
+  AUTRE
+}
+
+enum MissionAttendanceState {
+  REGISTERED
+  PRESENT
+  ABSENT
+}
+
+enum MissionRole {
+  VOLUNTEER
+  TRAINEE
+}
+
+model Mission {
+  id              String      @id @default(cuid(2))
+  type            MissionType
+  name            String
+  date            DateTime    @db.Date
+  /// « HH:MM », Paris time.
+  startTime       String?     @map("start_time")
+  durationMinutes Int         @map("duration_minutes")
+  place           String?
+  cancelledAt     DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById   String?     @map("cancelled_by_id")
+  cancelReason    String?     @map("cancel_reason")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById     String?     @map("created_by_id")
+  updatedById     String?     @map("updated_by_id")
+
+  attendances MissionAttendance[]
+
+  @@index([date])
+  @@map("missions")
+}
+
+/// One line per person and mission, for good: a removed line is revived, never doubled.
+model MissionAttendance {
+  id          String                 @id @default(cuid(2))
+  missionId   String                 @map("mission_id")
+  personId    String                 @map("person_id")
+  state       MissionAttendanceState @default(REGISTERED)
+  role        MissionRole            @default(VOLUNTEER)
+  /// Own duration, only when it differs from the mission and the person was present.
+  minutes     Int?
+  removedAt   DateTime?              @map("removed_at") @db.Timestamptz(3)
+  removedById String?                @map("removed_by_id")
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById String?                @map("created_by_id")
+  updatedById String?                @map("updated_by_id")
+
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([missionId, personId])
+  @@index([personId])
+  @@map("mission_attendances")
 }

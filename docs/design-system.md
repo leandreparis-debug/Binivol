@@ -2,8 +2,7 @@
 
 Style retenu pour la refonte (ADR-073, qui remplace l'ADR-065 et l'ADR-066) : pages blanches,
 bandeau vert pâle, cartes arrondies à icône nichée dans l'angle, menu flottant, texte noir.
-Les maquettes sont dans `docs/maquettes/`. La spec est
-`docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`.
+La spec est `docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`.
 
 Les valeurs vivent dans `src/app/globals.css`, les composants dans `src/components/ui/`, la
 coquille dans `src/components/layout/`, la géométrie du logo dans `src/components/brand/`.
@@ -179,7 +178,7 @@ les pages existantes sous chaque rubrique.
 | Rubrique    | Onglets                                                 |
 | ----------- | ------------------------------------------------------- |
 | Aujourd'hui | En bref, Ma liste, Confiées, Projets, Rappels, Alertes  |
-| Bénévoles   | Annuaire, Suivi, Compétences, Trouver                   |
+| Bénévoles   | Annuaire, Suivi, Compétences, Trouver, Missions         |
 | Parcours    | Candidats                                               |
 | Formations  | Inscriptions, Saisie de groupe, À inscrire, Référentiel |
 | Chiffres    | Effectifs (`/chiffres`)                                 |
@@ -188,6 +187,8 @@ les pages existantes sous chaque rubrique.
 - Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une
   rubrique ouvre sa première page permise.
 - Une rubrique avec une seule page n'affiche pas d'onglets.
+- Un seul onglet est ouvert : celui dont l'adresse correspond le plus longuement à la page
+  (`/benevoles/missions` l'emporte sur `/benevoles`).
 - Le titre d'une page de rubrique est le nom de la rubrique ; l'onglet dit le reste. Le titre
   de l'onglet du navigateur garde le nom de la page. Fiches, sessions et projets gardent leur
   propre titre.

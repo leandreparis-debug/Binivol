@@ -64,4 +64,12 @@ describe("charts: every mark is visible on white (ink fill, ink stripes or ink o
     expect(current).toHaveLength(2); // the bar and its legend
     for (const mark of current) expect(mark).toHaveClass("border", "border-ink");
   });
+
+  it("FlowChart names the months by their initial on a phone, never cut", () => {
+    render(
+      <FlowChart title="Mouvements" data={[{ label: "sept. 2026", arrivals: 2, departures: 1 }]} />,
+    );
+    expect(screen.getByText("S")).toHaveClass("sm:hidden");
+    expect(screen.getByText("sept.")).toHaveClass("max-sm:hidden");
+  });
 });

@@ -1,6 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { allowedSections } from "../src/components/layout/sections";
-import { canSome } from "../src/server/policy/can";
 import { DEMO_ACCOUNTS, isMobileProject, loginAs, mainNav } from "./helpers";
 
 test.describe("Connexion", () => {
@@ -19,6 +17,9 @@ test.describe("Connexion", () => {
     await expect(page.getByTestId("demo-banner")).toHaveText("Mode démonstration");
     const demoList = page.getByRole("list", { name: "Comptes de démonstration" });
     for (const account of DEMO_ACCOUNTS) await expect(demoList).toContainText(account.email);
+    await expect(demoList.getByRole("listitem").filter({ hasText: "sans-fonction" })).toContainText(
+      "Aucune fonction",
+    );
     await expect(page.getByText("Données confidentielles (C3)")).toBeVisible();
   });
 });
@@ -36,26 +37,31 @@ for (const [reason, message] of [
 
 test.describe("Chaque compte de démonstration", () => {
   for (const account of DEMO_ACCOUNTS) {
-    test(`${account.name} (${account.profiles.join(" + ")}) : menu et /moi conformes à la politique`, async ({
+    test(`${account.name} (${account.profiles.join(" + ") || "sans fonction"}) : le même menu pour tous, ses fonctions dans /moi`, async ({
       page,
     }, testInfo) => {
       await loginAs(page, account.key);
-      const actor = { profiles: new Set(account.profiles) };
-
-      // /alertes is never the only page of its section: its access does not change the menu.
-      const expectedNav = allowedSections(
-        (access) => access !== "alerts" && canSome(actor, access),
-      ).map((section) => section.label);
       const nav = mainNav(page, testInfo);
       // A menu entry may carry a badge (overdue follow-ups on « Parcours »).
-      await expect(nav.getByRole("link")).toHaveText(
-        expectedNav.map((label) => new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))),
-      );
+      await expect(nav.getByRole("link")).toHaveText([
+        /Aujourd'hui/,
+        /Bénévoles/,
+        /Parcours/,
+        /Formations/,
+        /Chiffres/,
+      ]);
 
       await page.goto("/moi");
-      await expect(page.getByRole("list", { name: "Tes fonctions" }).first()).toContainText(
-        account.profiles[0]?.replace("_", " ") ?? "",
-      );
+      await expect(page.getByRole("heading", { name: "Tes fonctions" })).toBeVisible();
+      const functions = page.getByRole("list", { name: "Tes fonctions" });
+      if (account.profiles.length === 0) {
+        await expect(page.getByText("Aucune fonction pour le moment.")).toBeVisible();
+        await expect(functions).toHaveCount(0);
+      } else {
+        for (const profile of account.profiles) {
+          await expect(functions).toContainText(profile.replace("_", " "));
+        }
+      }
 
       const admin = await page.goto("/admin/comptes");
       expect(admin?.status()).toBe(200);
@@ -104,6 +110,7 @@ test.describe("Gestion des comptes", () => {
     await expect(row.locator("span", { hasText: /^LASER$/ }).first()).toBeVisible();
 
     await row.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(row.getByRole("status")).toHaveText(
       "Compte désactivé, ses sessions sont fermées.",
     );
@@ -126,6 +133,7 @@ test.describe("Gestion des comptes", () => {
 
     const self = page.locator('[data-testid="account-row"][data-email="demo.topaze@binivol.test"]');
     await self.getByRole("button", { name: "Désactiver" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Désactiver le compte" }).click();
     await expect(self.getByRole("alert")).toHaveText(
       "Tu ne peux pas désactiver ton propre compte.",
     );

@@ -73,7 +73,7 @@ export const recordGroupAction = defineAction({
   },
 });
 
-/** Single entry from a person's page (FORMAT, TOPAZE: `training.write` on her). */
+/** Single entry from a person's page (`training.write` on her). */
 export const recordForPersonAction = defineAction({
   action: "training.write",
   input: groupEntrySchema,

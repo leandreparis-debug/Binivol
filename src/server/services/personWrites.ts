@@ -36,7 +36,7 @@ export function addYearsUtc(day: Date, years: number): Date {
 export type StatusChange = z.output<typeof statusChangeSchema>;
 
 /**
- * Changes the status (TOPAZE; the return of a former volunteer also DIAMANT),
+ * Changes the status (the return of a former volunteer has its own action),
  * by the pure rules of `statusRules.ts`, in **one transaction**:
  * - PAUSED: start (default today), planned return and reason kept on the
  *   person; leaving PAUSED clears them (« reprise », traced);
@@ -178,7 +178,7 @@ export async function updatePersonIdentity(
 export type NivolCorrection = z.output<typeof nivolCorrectionSchema>;
 
 /**
- * Corrects the NIVOL (TOPAZE only, `person.nivol.correct`): normalised by the
+ * Corrects the NIVOL (`person.nivol.correct`): normalised by the
  * schema, refused when another person holds it, reason recorded in the audit.
  */
 export async function correctPersonNivol(

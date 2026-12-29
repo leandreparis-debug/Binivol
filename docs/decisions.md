@@ -950,7 +950,11 @@ cartes. La règle « jamais de pilule » de l'ADR-064 est levée. La jauge et le
 la maquette (taux de formations à jour) demanderaient un nouvel indicateur dans
 `src/server/services/dashboard.ts` : non fait dans cette refonte, purement visuelle.
 
-## ADR-067 — « À faire » : listes personnelles et projets, sans passe-droit
+## ADR-067 — « À faire » : listes personnelles et projets, sans passe-droit (remplacé en partie par l'ADR-074)
+
+Les règles de visibilité et de gestion ci-dessous (auteur, assigné, membre, OWNER) sont remplacées
+par l'ADR-074 : toute tâche qui n'est pas privée est visible et modifiable par tous. Le reste vaut
+toujours.
 
 **Contexte.** Léandre demande (06/11/2026) une liste de tâches par responsable, avec la
 possibilité de confier une tâche, de la partager et de monter des projets d'équipe, sans
@@ -1177,6 +1181,84 @@ de l'interface. Les couleurs pâles ne peuvent jamais servir de texte. Chaque ru
 ses adresses et ses écrans dans son lot ; d'ici là, un onglet sans page n'est pas affiché et une
 rubrique interdite à un profil reste masquée pour lui. Les droits identiques pour tous viennent
 au lot 2.
+
+## ADR-074 — Mêmes droits pour tous, les fonctions répartissent le travail
+
+Remplace en partie l'ADR-067 (visibilité et gestion des tâches).
+
+**Contexte.** Les droits dépendaient de six profils. Une personne en remplaçait souvent une autre
+et se heurtait à des pages fermées. Le responsable du projet a décidé le 29/12/2026 que tout
+responsable avec un compte actif voit tout et peut tout modifier (voir la spec,
+`docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`).
+
+**Décision.**
+
+- **Une seule règle.** `matrix.ts` accorde chaque action à tout compte actif (`ANY`). `can()`,
+  `authorize()` et `visibleSql()` restent appelés partout : une restriction se remet dans la
+  matrice, sans toucher aux écrans.
+- **Une exception : la tâche privée.** Une tâche sans projet, et sans autre personne assignée que
+  son auteur, n'est visible que de lui. Pour les autres, elle est introuvable. Confiée ou rangée
+  dans un projet, elle est visible et modifiable par tous, commentaires compris, y compris les
+  tâches d'avant ce changement.
+- **Les profils deviennent des fonctions.** Une fonction ne donne aucun droit dans Binivole. Elle
+  décide quelles alertes, quels rappels et quels blocs de « Chiffres » arrivent chez qui
+  (`src/server/policy/concern.ts`). Un compte peut n'en avoir aucune. L'énumération `Profile` et la
+  table `user_profiles` gardent leur nom.
+- **Ce qui protège à la place.** Un compte s'ouvre seulement par invitation, et se désactive avec
+  effet immédiat. Chaque lecture de données sensibles est journalisée avec son auteur, chaque
+  modification est dans l'audit. Les données sensibles s'affichent à la demande. Les confirmations,
+  les motifs obligatoires, l'âge et le délai de 7 jours pour annuler une intégration ne changent
+  pas.
+
+**Quatre pièges, et leur réponse.**
+
+1. **Les comptes sans profil.** Ils étaient bloqués à la connexion, ils auraient reçu tous les
+   droits. La migration `20261229150000_deactivate_accounts_without_profile` les désactive avant le
+   démarrage de la nouvelle version. Le dernier compte actif ne peut plus être désactivé (avant :
+   le dernier TOPAZE).
+2. **Les e-mails d'alertes.** Ils étaient filtrés par les droits : chacun aurait reçu les alertes de
+   toute l'unité. Le récapitulatif, l'accueil et « Pour moi » suivent maintenant les fonctions. Une
+   alerte que personne ne suit arrive à tout le monde. Un rappel sans destinataire va aux comptes
+   qui ont la fonction réglée, sinon à tout le monde. Le responsable d'une candidature ouverte reçoit
+   en plus les alertes et les rappels d'intégration de son candidat, quelle que soit sa fonction.
+3. **Les blocs de « Chiffres ».** Chaque bloc compte les personnes que sa fonction suit, et non
+   celles que le compte peut voir. Le tableau de bord DLUS est montré à tous.
+4. **Les liens d'accès aux comptes.** Celui qui crée un lien de nouveau mot de passe voit ce lien et
+   pourrait entrer sous le nom d'un autre. La personne est prévenue par la cloche, et la création
+   reste journalisée.
+
+**Conséquences.** Plus de responsables ouvrent les données sensibles : le délégué à la protection
+des données doit donner son accord avant la mise en service (`docs/rgpd.md`,
+`docs/mise-en-service.md`). La page 403 reste pour une restriction future, mais aucun compte ne la
+rencontre. Le journal d'audit montre l'existence d'une tâche privée (auteur, échéance, personne
+liée), jamais son texte. L'export d'une personne laisse de côté les tâches privées des autres et le
+dit. `binivol_share` ne change pas : Binitenue garde ses propres règles et lit encore la fonction
+TOPAZE.
+
+## ADR-076 — Missions et présences
+
+**Contexte.** L'unité veut noter ses missions (poste, réseau, urgence, autre), qui y est inscrit et
+qui était là, depuis un téléphone (spec, § 3 et § 8).
+
+**Décision.**
+
+- **Deux tables**, `missions` et `mission_attendances`, et un seul droit, `mission.manage`, accordé
+  comme les autres à tout compte actif (ADR-074). Aucune fonction n'y change rien.
+- **Le statut est calculé**, jamais stocké : annulée, à confirmer, à venir, faite.
+- **Une seule ligne par personne et par mission**, garantie par la base. Retirer quelqu'un remplit
+  `removed_at` ; le remettre réutilise sa ligne. Une mission annulée garde ses lignes, qui ne comptent
+  nulle part.
+- **Une présence se confirme à partir du jour de la mission.** « Présent » est proposé à l'écran, rien
+  n'est enregistré avant le bouton. Un candidat ne peut pas être ajouté.
+- **Deux responsables en même temps** : chaque ligne envoyée porte les valeurs lues. Si elles ont changé,
+  tout l'enregistrement est refusé. Verrous : la mission, puis les personnes par id, puis les lignes.
+- **RGPD** : l'export contient toutes les missions de la personne, retirées et annulées comprises. La
+  purge verrouille la personne, supprime ses lignes et anonymise leur trace. Ce qui concerne une
+  personne est donc écrit dans l'audit sous sa ligne, jamais sous la mission.
+
+**Conséquences.** Le nom, le lieu et le motif d'annulation sont du texte libre que la purge ne relit
+pas : l'écran demande de n'y mettre aucun nom. Pas encore de statistiques, d'import de l'historique ni
+d'export CSV. `binivol_share` ne lit pas ces tables.
 
 ## ADR-077 — Dossier en quatre étapes
 

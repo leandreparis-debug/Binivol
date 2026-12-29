@@ -39,22 +39,34 @@ de même impossible (clé étrangère) ; reste le code **inactif**.
 
 ## Qui voit quoi
 
-La correspondance est dans la politique (`src/server/policy/alerts.ts`), pas dans l'écran :
-chaque règle a un **sujet**, chaque sujet une action de la matrice, et l'alerte n'est montrée
-que si `can()` l'autorise sur la personne (filtré **en SQL** par `visibleSql()`).
+Tout compte actif peut voir **toutes** les alertes (ADR-074). Les fonctions décident seulement
+lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/concern.ts`
+(`TOPIC_FUNCTIONS`), avec son miroir SQL testé : elle ne donne ni ne retire aucun droit.
 
-| Sujet       | Action                   | Profils                                                                        |
-| ----------- | ------------------------ | ------------------------------------------------------------------------------ |
-| formations  | `alert.training.read`    | TOPAZE ; FORMAT (hors candidats) ; ACTION, LASER, FORMAT GP sur leur périmètre |
-| intégration | `alert.integration.read` | TOPAZE ; DIAMANT sur son périmètre                                             |
-| TOPAZE      | `alert.admin.read`       | TOPAZE                                                                         |
-| référentiel | `reference.manage`       | TOPAZE, FORMAT                                                                 |
+| Sujet       | Droit de lecture         | Fonctions concernées (« Pour moi »)                                                    |
+| ----------- | ------------------------ | -------------------------------------------------------------------------------------- |
+| formations  | `alert.training.read`    | TOPAZE ; FORMAT (hors candidats) ; ACTION, LASER, FORMAT GP pour les personnes suivies |
+| intégration | `alert.integration.read` | TOPAZE ; DIAMANT pour les personnes suivies                                            |
+| TOPAZE      | `alert.admin.read`       | TOPAZE                                                                                 |
+| référentiel | `reference.manage`       | TOPAZE, FORMAT                                                                         |
+
+- **Pour moi** : ce que suit une des fonctions du compte, et les alertes d'intégration des candidats
+  dont il est responsable (candidature ouverte), quelle que soit sa fonction. C'est le nombre d'**Aujourd'hui**, la vue
+  par défaut de `/alertes` et le contenu du récapitulatif par e-mail.
+- **Toutes** : la même liste pour tout le monde. C'est aussi le compte affiché dans l'annuaire et en
+  tête d'une fiche.
+- **Rien ne se perd** : une alerte qu'aucun compte actif ne suit par ses fonctions est « pour moi »
+  chez tout le monde. **Comptes** signale les fonctions que personne n'a.
+- Un compte sans fonction a une page « Pour moi » vide (« Rien pour toi en ce moment. »), sauf dans
+  ces deux cas.
 
 ## Affichage
 
-- `/alertes` (rubrique « Aujourd'hui », onglet « Alertes ») : regroupées par priorité, filtres priorité, règle,
-  responsable (« Mes candidats » : responsable de la dernière candidature) ; un clic ouvre la
-  fiche au bon onglet. `?personne=P-00012` limite à une personne.
+- `/alertes` (rubrique « Aujourd'hui », onglet « Alertes ») : choix « Pour moi » ou « Toutes »
+  (`?pour=moi`, `?pour=tous`), regroupées par priorité, filtres priorité, règle,
+  responsable (« Mes candidats » : responsable de la candidature ouverte, sinon de la dernière) ; un clic ouvre la
+  fiche au bon onglet. `?personne=P-00012` limite à une personne. Un lien avec une règle ou une
+  personne, sans `pour`, ouvre « Toutes ».
 - Le **nombre d'alertes** s'affiche dans l'annuaire (pastille près du nom) et en tête de la
   fiche (lien vers `/alertes?personne=…`).
 - Calcul à la demande en sept requêtes groupées, sans N+1 ; testé à 500 personnes sous une
@@ -64,10 +76,18 @@ que si `can()` l'autorise sur la personne (filtré **en SQL** par `visibleSql()`
 
 ## Règles de rappel
 
-Réglables par TOPAZE (`/admin/reglages` : active, délai, profils destinataires). Un
-destinataire ne reçoit un rappel que sur une personne qu'il peut voir pour ce sujet ; un
-rappel de formation ne va à ACTION, LASER ou FORMAT GP que si la formation est de leur
-périmètre.
+Réglables dans `/admin/reglages` : active, délai, fonctions destinataires. Un rappel va
+(`reminderReceivers`) :
+
+1. aux comptes actifs dont une fonction est destinataire de la règle **et** suit la personne ; un
+   rappel de formation ne va à ACTION, LASER ou FORMAT GP que si la formation est de leur périmètre ;
+2. sinon à tous les comptes qui ont une fonction destinataire. C'est le cas d'une reprise de pause
+   ou d'un point de suivi pour une personne que DIAMANT ne suit plus ;
+3. sinon, si personne n'a ces fonctions, à tous les comptes actifs.
+
+**En plus**, le responsable d'une candidature ouverte reçoit les rappels d'intégration de son
+candidat, quelle que soit sa fonction, et jamais deux fois. Il ne remplace personne. Si son compte est
+désactivé, il ne reçoit rien et les trois règles ci-dessus suffisent.
 
 | Règle               | Par défaut                                                             | Destinataires         |
 | ------------------- | ---------------------------------------------------------------------- | --------------------- |

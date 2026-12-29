@@ -35,7 +35,7 @@ du référentiel, un état repris de l'ancien outil (ADR-052). Pastille et libel
 ## Avertir sans bloquer (ADR-053)
 
 On ne bloque pas le terrain. Seules les vraies erreurs bloquent : champ obligatoire, format,
-date de fin avant le début, personne hors périmètre, **mineur et fonction interdite aux
+date de fin avant le début, personne introuvable, **mineur et fonction interdite aux
 mineurs**. Le reste est un **avertissement** affiché avant l'enregistrement, avec « Enregistrer
 quand même » ; la liste des avertissements acceptés est écrite dans l'audit
 (`acceptedWarnings`) :
@@ -56,15 +56,15 @@ nouveaux avertissements s'affichent au lieu d'enregistrer.
 Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la matrice (onglet
 « Compétences ») sont dans la rubrique **Bénévoles**. Chaque page vérifie son action :
 
-| Page             | Qui                                       | Contenu                                                                                        |
-| ---------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Inscriptions     | `trainingSession.manage` (TOPAZE, FORMAT) | à venir et passées, création (formation, dates, lieu, lien Pegass, places), annulation motivée |
-| Session          | idem                                      | inscrits, résultats un par un ou en lot, inscription de personnes, attente de la formation     |
-| Saisie de groupe | idem                                      | une formation, une date, un résultat, puis des cases sur les personnes (recherche)             |
-| À inscrire       | idem                                      | souhaits par formation, priorité puis ancienneté ; « Inscrire » sur une session à venir        |
-| Trouver          | `training.read`                           | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom                |
-| Compétences      | `training.read`                           | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)             |
-| Référentiel      | `reference.manage` (TOPAZE, FORMAT)       | libellé, catégorie, validité, 31/12, interdit aux mineurs, prérequis, `managedBy`, actif       |
+| Page             | Qui                      | Contenu                                                                                        |
+| ---------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| Inscriptions     | `trainingSession.manage` | à venir et passées, création (formation, dates, lieu, lien Pegass, places), annulation motivée |
+| Session          | idem                     | inscrits, résultats un par un ou en lot, inscription de personnes, attente de la formation     |
+| Saisie de groupe | idem                     | une formation, une date, un résultat, puis des cases sur les personnes (recherche)             |
+| À inscrire       | idem                     | souhaits par formation, priorité puis ancienneté ; « Inscrire » sur une session à venir        |
+| Trouver          | `training.read`          | jusqu'à 3 compétences valides (ET), une compétence absente (« Sans ») et un nom                |
+| Compétences      | `training.read`          | personnes × formations ; une case s'édite avec `training.write` (voir « Matrice »)             |
+| Référentiel      | `reference.manage`       | libellé, catégorie, validité, 31/12, interdit aux mineurs, prérequis, `managedBy`, actif       |
 
 - **Résultats** : `REGISTERED` → `PASSED`, `FAILED`, `ABSENT`, `TO_CONFIRM` ; `expiresAt`
   recalculé à chaque changement ; une réussite clôt le souhait ouvert (`DONE`).
@@ -90,8 +90,8 @@ Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la ma
 
 ## Matrice
 
-- Lignes : présents du périmètre (`training.read`) ; colonnes : formations actives.
-- Avec `training.write` sur la personne (TOPAZE ; FORMAT hors candidats), chaque case est un
+- Lignes : bénévoles présents (`training.read`) ; colonnes : formations actives.
+- Avec `training.write` sur la personne (tout compte actif), chaque case est un
   bouton : il ouvre les lignes non annulées de cette formation pour elle, chargées à la
   demande (`matrixCellAction`). On peut **ajouter** une formation suivie (résultat, date,
   lieu ; avertissements puis « Enregistrer quand même »), **modifier** une ligne (résultat,
@@ -105,9 +105,9 @@ Les pages sont des onglets de la rubrique **Formations**. « Trouver » et la ma
 - **Formations** : lignes par catégorie avec l'état, l'échéance ; « Ajouter une formation »
   (avertissements), « Annuler » une ligne (motif), « Ajouter un souhait ».
 - **Fonctions** : « Nommer » (fonction, début, autorisé par, référence de décision,
-  commentaire), « Terminer » (date de fin), « Annuler » (motif). Les fonctions proposées sont
-  celles que la politique autorise : profils de `managedBy` de la fonction (CHEF_PAPS et CDPE par
-  ACTION, CI et CI_SDIS par LASER, CH_* par les deux, ASSIST_FORM par FORMAT GP) et TOPAZE.
+  commentaire), « Terminer » (date de fin), « Annuler » (motif). Toutes les fonctions
+  actives sont proposées à tous. « Nommée par » (`managedBy`, dans le référentiel) est un repère, plus
+  un droit (ADR-074).
 - Une nomination importée qui viole la règle des mineurs reste (le seed en montre une) ;
   l'étape 12 la signalera.
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makePerson, makeReference, makeUser, testNivol } from "./factories";
+import { makeMission, makePerson, makeReference, makeUser, testNivol } from "./factories";
 import { getTestDb, resetDatabase } from "./testDatabase";
 
 /**
@@ -64,6 +64,31 @@ describe("binivol_share", () => {
       (tx) => tx.$queryRaw`SELECT id, active, profiles FROM binivol_share.accounts`,
     );
     expect(accounts).toEqual([{ id: user.id, active: true, profiles: [] }]);
+  });
+
+  it("keeps the same views and columns, and gives no mission to the reader", async () => {
+    const columns = await db.$queryRaw<{ view: string; columns: string[] }[]>`
+      SELECT table_name::text AS view, array_agg(column_name::text ORDER BY ordinal_position) AS columns
+      FROM information_schema.columns WHERE table_schema = 'binivol_share'
+      GROUP BY table_name ORDER BY table_name`;
+    expect(Object.fromEntries(columns.map((c) => [c.view, c.columns.join(" ")]))).toEqual({
+      accounts: "id email name active username profiles",
+      appointments:
+        "id person_id function_code function_label start_date end_date cancelled updated_at",
+      qualifications: "id person_id code label status obtained_at valid_until updated_at",
+      volunteers:
+        "id nivol civility first_name last_name email phone address_line postal_code city status is_trainer entry_date left_at last_activity_at updated_at",
+    });
+
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    const mission = await makeMission(db);
+    await db.missionAttendance.create({ data: { missionId: mission.id, personId: person.id } });
+    await expect(asReader((tx) => tx.$queryRaw`SELECT id FROM public.missions`)).rejects.toThrow(
+      /42501|permission denied/,
+    );
+    await expect(
+      asReader((tx) => tx.$queryRaw`SELECT id FROM public.mission_attendances`),
+    ).rejects.toThrow(/42501|permission denied/);
   });
 
   it("gives the hash of one exact identifier only, and no table to the reader", async () => {

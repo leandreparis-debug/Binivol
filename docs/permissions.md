@@ -46,6 +46,7 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Saisir et modifier les formations suivies (`training.write`) | une personne | Tout compte actif : oui |
 | Gérer les sessions de formation (`trainingSession.manage`) | — | Tout compte actif : oui |
 | Gérer les souhaits de formation (`trainingWish.manage`) | une personne | Tout compte actif : oui |
+| Gérer les missions et les présences (`mission.manage`) | — | Tout compte actif : oui |
 | Consulter les nominations (`appointment.read`) | une personne | Tout compte actif : oui |
 | Nommer à une fonction ou annuler une nomination (`appointment.write`) | une personne et une nomination | Tout compte actif : oui |
 | Gérer les candidatures (`candidacy.manage`) | une personne | Tout compte actif : oui |

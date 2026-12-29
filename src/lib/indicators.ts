@@ -1,7 +1,7 @@
 /**
- * Indicators of the DLUS dashboard (TOPAZE home page, step 16): the
+ * Indicators of the DLUS dashboard (/chiffres, step 16): the
  * operational strength of the unit. Each one is a definition (setting
- * `DASHBOARD_INDICATORS`, editable by TOPAZE), turned into one SQL condition
+ * `DASHBOARD_INDICATORS`, editable on /admin/parametres), turned into one SQL condition
  * shared by the dashboard count and the directory filter
  * (`/benevoles?indicateur=KEY`): same filter, same total. Client-safe, pure.
  */

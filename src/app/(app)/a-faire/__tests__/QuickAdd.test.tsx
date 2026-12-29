@@ -1,19 +1,21 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { startTransition } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuickAdd } from "../QuickAdd";
 import { QuickAddDraftProvider } from "../QuickAddDraft";
 
-const { createTodoAction, refresh } = vi.hoisted(() => ({
+const { createTodoAction, linkablePersonAction, refresh, address } = vi.hoisted(() => ({
   createTodoAction: vi.fn(),
+  linkablePersonAction: vi.fn(),
   refresh: vi.fn(),
+  address: { search: "" },
 }));
 
-vi.mock("../actions", () => ({ createTodoAction, linkablePersonAction: vi.fn() }));
+vi.mock("../actions", () => ({ createTodoAction, linkablePersonAction }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh, replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address.search),
 }));
 
 /** Two tabs: the layout (provider) stays, each page mounts its own field. */
@@ -36,6 +38,7 @@ const field = () => screen.getByLabelText("Nouvelle tâche");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  address.search = "";
 });
 
 it("keeps the text and the options when the tab changes", async () => {
@@ -151,4 +154,64 @@ it("asks for a member when the project is not mine, then sends", async () => {
   expect(createTodoAction).toHaveBeenCalledWith(
     expect.objectContaining({ projectId: "p3", assigneeIds: ["u2"] }),
   );
+});
+
+describe("« Ajouter une tâche » from the page of a person", () => {
+  const camille = { ok: true, data: { id: "person1", name: "Camille Exemple" } };
+  const add = () => userEvent.type(field(), "Rappeler{Enter}");
+  let answer: (value: unknown) => void;
+  beforeEach(() => {
+    address.search = "personne=P-00012";
+    createTodoAction.mockResolvedValue({ ok: true, data: {} });
+    linkablePersonAction.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  });
+  const found = (value: unknown) =>
+    act(async () => {
+      answer(value);
+      await Promise.resolve();
+    });
+
+  it("sent before the person is known, it waits for her", async () => {
+    render(tab("Ma liste"));
+    await add();
+    expect(createTodoAction).not.toHaveBeenCalled();
+    await found(camille);
+    await waitFor(() => {
+      expect(createTodoAction).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Rappeler", personId: "person1" }),
+      );
+    });
+    // The next task is not linked.
+    await waitFor(() => {
+      expect(screen.queryByText("Lié à : Camille Exemple")).toBeNull();
+    });
+    await userEvent.type(field(), "Autre chose{Enter}");
+    expect(createTodoAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: "Autre chose", personId: null }),
+    );
+  });
+
+  it("the link removed by hand is not sent", async () => {
+    render(tab("Ma liste"));
+    await found(camille);
+    await userEvent.click(screen.getByRole("button", { name: /^Retirer « Lié à/ }));
+    await add();
+    expect(createTodoAction).toHaveBeenCalledWith(expect.objectContaining({ personId: null }));
+  });
+
+  it.each([
+    ["not found", { ok: true, data: null }],
+    ["refused", { ok: false, error: "Action impossible." }],
+  ])("the person %s: says it, and adds the task without her only when sent again", async (_, r) => {
+    render(tab("Ma liste"));
+    await add();
+    await found(r);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cette personne n'a pas pu être liée à la tâche. Envoie de nouveau pour l'ajouter sans elle.",
+    );
+    expect(createTodoAction).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("Rappeler");
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter la tâche" }));
+    expect(createTodoAction).toHaveBeenCalledWith(expect.objectContaining({ personId: null }));
+  });
 });

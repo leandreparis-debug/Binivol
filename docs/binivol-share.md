@@ -29,15 +29,18 @@ CREATE SCHEMA binitenue AUTHORIZATION binitenue_app;
 
 ## Vues
 
-| Vue              | Contenu                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| `volunteers`     | Personnes hors candidats et hors archivées. **Adresse non publiée** (colonnes nulles : donnée sensible)    |
-| `appointments`   | Nominations de ces personnes, avec `function_code` et `function_label` du référentiel, `cancelled`         |
-| `qualifications` | Formations réussies (`VALID` ou `EXPIRED` selon `expires_at`, en Europe/Paris) ou en cours (`IN_PROGRESS`) |
-| `accounts`       | Comptes de responsables : `id`, `email`, `name`, `active`, `username`, `profiles` (tableau de profils)     |
+| Vue              | Contenu                                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `volunteers`     | Personnes hors candidats et hors archivées. **Adresse non publiée** (colonnes nulles : donnée sensible)                                 |
+| `appointments`   | Nominations de ces personnes, avec `function_code` et `function_label` du référentiel, `cancelled`                                      |
+| `qualifications` | Formations réussies (`VALID` ou `EXPIRED` selon `expires_at`, en Europe/Paris) ou en cours (`IN_PROGRESS`)                              |
+| `accounts`       | Comptes de responsables : `id`, `email`, `name`, `active`, `username`, `profiles` (tableau des fonctions, vide si le compte n'en a pas) |
 
 `volunteers.last_activity_at` est la date la plus récente entre la fiche, une formation réussie,
 un point de suivi fait et une nomination.
+
+Dans Binivole, `profiles` ne donne plus aucun droit (ADR-074). Binitenue garde ses règles : la
+fonction TOPAZE y ouvre encore l'accès. Le contrat ne change pas.
 
 ## Mot de passe partagé
 

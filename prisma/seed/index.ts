@@ -17,6 +17,7 @@ import { documentFileName } from "../../src/lib/fileNames";
 import { DOSSIER_SCHEMA_VERSION, type DossierDraft } from "../../src/lib/dossierSchema";
 import { computeExpiresAt } from "../../src/server/reference";
 import { FINAL_MAIL_DEFAULT } from "../../src/server/settings";
+import { seedMissions } from "./missions";
 import { REFERENCE_ITEMS } from "./referenceData";
 import { AUTOMATION_DEFAULTS, AUTOMATION_KEYS } from "../../src/server/automationSettings";
 import { DEFAULT_REMINDER_RULES } from "../../src/server/reminders/defaults";
@@ -56,7 +57,7 @@ export const SEED_VOLUMES = {
   persons: 62,
   byStatus: { ACTIVE: 42, CANDIDATE: 8, PAUSED: 4, SUSPENDED: 1, INACTIVE: 3, LEFT: 4 },
   minors: 3,
-  users: 7,
+  users: 8,
   referenceItems: REFERENCE_ITEMS.length,
   mentorships: 6,
   /** Active (half-filled draft), revoked, expired, and two used by a submitted dossier. */
@@ -296,6 +297,8 @@ export const USERS: { key: string; name: string; profiles: Profile[] }[] = [
   { key: "format-gp", name: "Lou Démo", profiles: ["FORMAT_GP"] },
   { key: "diamant", name: "Maé Démo", profiles: ["DIAMANT"] },
   { key: "format-diamant", name: "Eden Démo", profiles: ["FORMAT", "DIAMANT"] },
+  // No function: the same rights as the others, nothing under « Pour moi ».
+  { key: "sans-fonction", name: "Charlie Démo", profiles: [] },
 ];
 const userId = (key: string) => `seed_user_${key}`;
 export const seedUserEmail = (key: string) => `demo.${key}@binivol.test`;
@@ -1616,6 +1619,13 @@ export async function seedDemo(
         candidateId: candidateAt("MEETING").id,
       });
 
+      await seedMissions(tx, {
+        today,
+        personIds: people
+          .filter((p) => p.status === "ACTIVE" && !p.recentlyIntegrated)
+          .map((p) => p.id),
+      });
+
       // -- Reminder rules and notifications ---------------------------------------------
       const someone = required(
         people.find((p) =>
@@ -1769,6 +1779,8 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     settings,
     auditLogs,
     accessLogs,
+    missions,
+    missionAttendances,
   ] = await Promise.all([
     db.person.count(),
     db.personSensitive.count(),
@@ -1801,6 +1813,8 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     db.setting.count(),
     db.auditLog.count(),
     db.accessLog.count(),
+    db.mission.count(),
+    db.missionAttendance.count(),
   ]);
   return {
     users,
@@ -1834,6 +1848,8 @@ export async function countRows(db: PrismaClient): Promise<Record<string, number
     settings,
     audit_logs: auditLogs,
     access_logs: accessLogs,
+    missions,
+    mission_attendances: missionAttendances,
   };
 }
 
@@ -1882,7 +1898,9 @@ async function seedTodos(
     { suffix: "person", title: "Appeler pour le point de suivi", days: 4, person: true },
     { suffix: "done", title: "Envoyer le planning du mois", days: -1, done: true },
   ];
-  for (const [u, user] of USERS.entries()) {
+  // The account without function starts with an empty list.
+  const holders = USERS.filter((u) => u.profiles.length > 0);
+  for (const [u, user] of holders.entries()) {
     for (const item of plan) {
       const id = `seed_todo_${user.key}_${item.suffix}`;
       todos.push({
@@ -1897,7 +1915,7 @@ async function seedTodos(
       assign(id, user.key);
     }
     // Confided to the next responsible.
-    const next = USERS[(u + 1) % USERS.length]?.key ?? user.key;
+    const next = holders[(u + 1) % holders.length]?.key ?? user.key;
     const confided = `seed_todo_${user.key}_confided`;
     todos.push({
       id: confided,
@@ -1918,7 +1936,7 @@ async function seedTodos(
   for (const user of ["topaze", "action", "diamant"]) {
     assign("seed_todo_shared", user, user === "topaze" ? null : "topaze");
   }
-  // Linked to a candidate, shared with ACTION, who cannot see candidates.
+  // Linked to a candidate, shared with ACTION: she opens the task and the person.
   todos.push({
     id: "seed_todo_hidden_person",
     ownerId: userId("diamant"),
@@ -1953,12 +1971,14 @@ async function seedTodos(
     ["recrutement", "diamant", "OWNER"],
     ["recrutement", "topaze", "MEMBER"],
     ["recrutement", "format-diamant", "MEMBER"],
-  ].map(([project = "", user = "", role = "MEMBER"]) => ({
+  ].map(([project = "", user = "", role = "MEMBER"], i) => ({
     id: `seed_tpm_${project}_${user}`,
     projectId: `seed_tp_${project}`,
     userId: userId(user),
     role: role as "OWNER" | "MEMBER",
     addedById: userId(project === "forum" ? "topaze" : "diamant"),
+    // In this order, one minute apart: the oldest member inherits a project left without OWNER.
+    addedAt: new Date(addDays(today, -30).getTime() + i * 60_000),
   }));
   const projectTasks: [string, string, string, number | null, boolean][] = [
     ["forum", "Réserver le stand", "topaze", -10, true],

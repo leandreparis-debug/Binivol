@@ -3,8 +3,26 @@ import { describe, expect, it, vi } from "vitest";
 import { isActivePath } from "@/components/layout/activePath";
 import { TabNav } from "@/components/person/TabNav";
 import { SectionTabs } from "@/components/ui/SectionTabs";
+import { appRoutes } from "@/components/layout/__tests__/appRoutes";
+import {
+  allowedSections,
+  SECTIONS,
+  sectionOf,
+  type SectionKey,
+} from "@/components/layout/sections";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/rappels/regles" }));
+const pathname = vi.hoisted(() => ({ current: "/rappels/regles" }));
+vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
+
+/** The labels of the current tabs of a section, every page allowed, on this path. */
+function currentTabs(path: string, key: SectionKey | null = sectionOf(path)): string[] {
+  pathname.current = path;
+  const pages = allowedSections(() => true).find((s) => s.key === key)?.pages ?? [];
+  const { container, unmount } = render(<SectionTabs label="Rubrique" items={pages} />);
+  const current = [...container.querySelectorAll("[aria-current=page]")].map((a) => a.textContent);
+  unmount();
+  return current;
+}
 
 /** One tab is current, white on the green rail; the others stay plain. */
 function expectRail(label: string, current: string) {
@@ -47,6 +65,36 @@ describe("tab rails", () => {
     );
     expectRail("Sections de la fiche", "Suivi");
   });
+});
+
+describe("one current tab", () => {
+  it.each([
+    ["/benevoles", "Annuaire"],
+    ["/benevoles/P-00001", "Annuaire"],
+    ["/benevoles/P-00001/dossier", "Annuaire"],
+    ["/benevoles/missions", "Missions"],
+    ["/benevoles/missions/x", "Missions"],
+    ["/benevoles/missions/x/modifier", "Missions"],
+    ["/benevoles/missions-x", "Annuaire"],
+    ["/formations/sessions/7", "Inscriptions"],
+  ])("on %s, only « %s »", (path, label) => {
+    expect(currentTabs(path)).toEqual([label]);
+  });
+
+  // /formations only redirects: it never shows its rail.
+  const addresses = appRoutes()
+    .filter((route) => route !== "/formations")
+    .map((route) => route.replace(/\[\w+\]/g, "x"));
+
+  it.each(SECTIONS.map((s) => [s.label, s.key] as const))(
+    "every page of « %s » has exactly one",
+    (_, key) => {
+      const mine = addresses.filter((path) => sectionOf(path) === key);
+
+      expect(mine).not.toEqual([]);
+      expect(mine.filter((path) => currentTabs(path, key).length !== 1)).toEqual([]);
+    },
+  );
 });
 
 describe("isActivePath", () => {

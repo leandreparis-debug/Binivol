@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Réglages" };
 export const dynamic = "force-dynamic";
 
 /**
- * Réglages (step 12, TOPAZE): alert rules, reminder rules, digest,
+ * Réglages (step 12): alert rules, reminder rules, digest,
  * prévenance Urgence, greetings, and the state of the daily task.
  */
 export default async function SettingsPage() {

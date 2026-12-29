@@ -25,7 +25,7 @@ import { runPurge } from "./purge";
  * Automatic e-mails and the daily task (step 12, docs/taches.md). Every
  * e-mail goes through `MailService`; each one carries a stable `dedupeKey`
  * and is never sent twice. A failure is recorded (no address, no content)
- * and shown to TOPAZE; it never undoes what was saved before.
+ * and shown on /admin/reglages; it never undoes what was saved before.
  */
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);

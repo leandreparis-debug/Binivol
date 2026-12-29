@@ -13,7 +13,7 @@ it("one sentence per function, saying only what really reaches everybody", () =>
     />,
   );
   expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    "Personne n'a la fonction TOPAZE. Ses alertes et ses rappels arrivent à tout le monde.",
+    "Personne n'a la fonction TOPAZE. Ses alertes et ses rappels arrivent à tout le monde. Plus personne ne peut ouvrir Binitenue, l'application des tenues, sauf par une délégation donnée là-bas.",
     "Personne n'a la fonction FORMAT GP. Ses alertes arrivent à tout le monde.",
     "Personne n'a la fonction DIAMANT. Ses rappels arrivent à tout le monde.",
   ]);

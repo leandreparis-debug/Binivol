@@ -24,7 +24,7 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans l'onglet Intégration, le bloc « Dossier » affiche « À contresigner ».
 5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de
-   la charte, qualité (par défaut le libellé du profil du responsable, modifiable), tracé ou nom
+   la charte, qualité (par défaut le libellé de la fonction du responsable, modifiable), tracé ou nom
    saisi. La session du responsable tient lieu de vérification : pas de code. Puis, dans
    l'ordre :
    1. génération des 3 PDF finaux et de la preuve ;
@@ -50,7 +50,7 @@ la personne », au nom du responsable connecté, est obligatoire.
 | -------------- | ---------------------- | --------------------------------------------------------------------- |
 | `DOSSIER_LINK` | bénévole, représentant | signé depuis le lien personnel du dossier, sans code (ADR-072)        |
 | `IN_PERSON`    | bénévole, représentant | sur place : le responsable connecté atteste avoir vérifié l'identité  |
-| `SESSION`      | représentant de la CRF | sa session (compte Binivole créé par TOPAZE)                          |
+| `SESSION`      | représentant de la CRF | sa session (compte Binivole ouvert sur invitation)                    |
 | `OTP_EMAIL`    | bénévole, représentant | **ancienne méthode** : code à 6 chiffres reçu par e-mail (historique) |
 
 **Le lien du dossier** : jeton haché, envoyé à l'adresse du candidat, échangé contre le cookie

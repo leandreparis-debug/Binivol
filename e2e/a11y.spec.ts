@@ -46,10 +46,17 @@ test.describe("Accessibilité (axe)", () => {
     }
   });
 
-  test("aucune violation serious ou critical sur la page 403", async ({ page }) => {
-    await loginAs(page, "action");
-    const response = await page.goto("/admin/comptes");
-    expect(response?.status()).toBe(403);
+  test("aucune violation serious ou critical sur une fiche introuvable (404) et un compte désactivé", async ({
+    page,
+  }) => {
+    // No account is refused a page any more: the 403 page cannot be reached.
+    await loginAs(page, "sans-fonction");
+    const response = await page.goto("/benevoles/P-99999");
+    expect(response?.status()).toBe(404);
+    await expectNoSeriousViolation(page);
+    await page.context().clearCookies();
+    await page.goto("/connexion?error=inactive");
+    await expect(page.getByTestId("signin-error")).toBeVisible();
     await expectNoSeriousViolation(page);
   });
 });

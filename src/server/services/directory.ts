@@ -138,7 +138,7 @@ export interface DirectoryRow {
   email: string | null;
   phone: string | null;
   archived: boolean;
-  /** The line links to the person page (full, or reduced to the trainings for FORMAT). */
+  /** The line links to the person page (full, or reduced to the trainings). */
   canOpen: boolean;
   /** Present only with `training.read` on this person. */
   training: DirectoryTrainingSummary | null;

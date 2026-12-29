@@ -10,11 +10,14 @@ candidature, intégration (dossier signé en ligne, compte Gaia, NIVOL), formati
 points de suivi, départ. Les bénévoles **n'ont pas de compte** ; les candidats remplissent leur
 dossier depuis un lien sécurisé, sur téléphone.
 
-Six profils de responsables, cumulables :
+**Tout responsable avec un compte actif voit tout et peut tout modifier** (ADR-074). Six
+**fonctions**, cumulables et facultatives, répartissent les alertes, les rappels et les blocs de
+« Chiffres » ; elles ne donnent aucun droit. À l'écran, « fonction », jamais « profil » (le code et
+la base gardent `Profile`, `user_profiles`) :
 
-| Profil        | Rôle                                                   |
+| Fonction      | Suit                                                   |
 | ------------- | ------------------------------------------------------ |
-| **TOPAZE**    | DLUS, voit et gère tout                                |
+| **TOPAZE**    | DLUS : toute l'unité                                   |
 | **ACTION**    | adjoint missions de secours : bénévoles PSC / PSE      |
 | **LASER**     | adjoint urgence : bénévoles TCAU et/ou PSE             |
 | **FORMAT**    | adjoint formation interne : formations de tous         |
@@ -80,8 +83,8 @@ anglais**. Routes en kebab-case français (`/benevoles`, `/candidats`, `/formati
 Cinq rubriques, décrites dans `src/components/layout/sections.ts` : **Aujourd'hui**,
 **Bénévoles**, **Parcours**, **Formations**, **Chiffres** (`/chiffres`). Dans le bandeau à partir
 de 1024 px, en menu flottant en bas en dessous. Recherche, cloche et compte en haut ;
-l'administration (`/admin`, `adminGroups.ts`, trois groupes) et l'aide sont dans le compte. Une
-page interdite n'a pas d'onglet ; une rubrique sans page permise est masquée.
+l'administration (`/admin`, `adminGroups.ts`, trois groupes) et l'aide sont dans le compte. Le menu
+est le même pour tous. Une page que la matrice interdirait n'aurait pas d'onglet.
 
 ## Base de données
 
@@ -107,11 +110,17 @@ page interdite n'a pas d'onglet ; une rubrique sans page permise est masquée.
 ## Connexion et droits
 
 - Seuls les responsables se connectent : identifiant + mot de passe (argon2id), compte ouvert par
-  un lien d'invitation de TOPAZE (`docs/auth.md`, ADR-070). Les liens d'accès ne sont stockés
+  un lien d'invitation d'un autre responsable (`docs/auth.md`, ADR-070). Les liens d'accès ne sont stockés
   que par leur empreinte SHA-256, à usage unique ; jamais de mot de passe ni de jeton dans un log.
   Les droits sont décrits dans `docs/permissions.md`, généré par `pnpm docs:permissions`.
 - **Toutes les règles d'accès sont dans la politique** (`src/server/policy/`) : `can()` est
-  pure, la matrice est dans `matrix.ts`. Jamais de test de profil ailleurs dans le code.
+  pure, la matrice est dans `matrix.ts` et accorde tout à tout compte actif. Seule exception : la
+  **tâche privée** (sans projet, sans autre assigné que son auteur) n'existe que pour son auteur.
+  Continuer d'appeler `can()`, `authorize()` et `visibleSql()` partout.
+- **Les fonctions ne servent qu'à `src/server/policy/concern.ts`** (qui reçoit quelles alertes,
+  quels rappels, quels chiffres). Jamais de test de fonction ailleurs pour autoriser ou refuser.
+  Ce qu'aucune fonction tenue ne suit arrive à tout le monde.
+- Le dernier compte actif ne se désactive pas ; un compte actif peut n'avoir aucune fonction.
 - **Toute action serveur passe par `defineAction`** (`src/server/actions/defineAction.ts`),
   ou par `definePublicAction` pour les seules actions sans session (connexion, liens d'accès,
   déconnexion, dossier en ligne).
@@ -137,14 +146,13 @@ page interdite n'a pas d'onglet ; une rubrique sans page permise est masquée.
 - **Les listes filtrent en SQL avant de compter et de paginer** : `visibleSql()`
   (`src/server/policy/visibility.ts`), miroir de `can()`, testé contre lui sur le seed. Toute
   modification de la matrice se reporte dans `visibility.ts`.
-- Une personne qu'un profil ne voit pas dans l'annuaire est **introuvable** (404) pour lui ;
-  visible mais hors périmètre, elle est interdite (403). La fiche s'ouvre avec
-  `person.full.read`, ou réduite à l'onglet Formations avec `training.read` seul
-  (`personPageAccess()`).
+- Sans compte actif, toute page mène à la connexion. Une personne inconnue et la tâche privée d'un
+  autre sont **introuvables** (404, « Tâche introuvable. »), jamais « interdites ». La page 403 ne
+  sert que si une restriction revient dans la matrice.
 - **Passages d'étape des candidatures** : uniquement par la machine pure
   `src/server/candidacy/machine.ts` ; chaque passage porte l'étape attendue (concurrence) et écrit
   un `CandidacyEvent` dans la même transaction (`docs/integration.md`).
-- Les profils se relisent en base à chaque requête (`getActor`) : ne jamais les mettre en
+- Le compte et ses fonctions se relisent en base à chaque requête (`getActor`) : ne jamais les mettre en
   cache dans un cookie ou une session.
 - La connexion démo (`AUTH_DEMO_LOGIN`) n'existe jamais sur Vercel ; le serveur refuse de
   démarrer si `VERCEL_ENV` est défini. **Seule exception** (ADR-035, décidée par le

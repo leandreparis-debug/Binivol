@@ -87,6 +87,53 @@ describe("a task of somebody else", () => {
     );
   });
 
+  it("sends only what changed: the note and the project of a colleague stay", async () => {
+    await open(task({ note: "Note d'hier", project: { id: "p1", name: "Forum", color: "INK" } }));
+    const title = screen.getByRole("textbox", { name: /^Titre/ });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Réserver la grande salle");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(actions.updateTodoAction).toHaveBeenCalledWith({
+      todoId: "t1",
+      title: "Réserver la grande salle",
+    });
+  });
+
+  it("empties a note, a day and a project when asked", async () => {
+    await open(
+      task({
+        note: "Note",
+        dueDate: "2026-12-30",
+        project: { id: "p1", name: "Forum", color: "INK" },
+      }),
+    );
+    await userEvent.clear(screen.getByLabelText("Note"));
+    await userEvent.clear(screen.getByLabelText("Échéance"));
+    await userEvent.selectOptions(screen.getByLabelText("Projet"), "Aucun projet");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(actions.updateTodoAction).toHaveBeenCalledWith({
+      todoId: "t1",
+      note: null,
+      dueDate: null,
+      projectId: null,
+    });
+  });
+
+  it("shows after saving what a colleague wrote, and does not send the old text again", async () => {
+    await open(task({ note: "Note d'hier" }));
+    actions.todoDetailAction.mockResolvedValue({
+      ok: true,
+      data: task({ note: "Note de Camille", dueDate: "2026-12-30" }),
+    });
+    await userEvent.type(screen.getByLabelText("Échéance"), "2026-12-30");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Note")).toHaveValue("Note de Camille");
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(actions.updateTodoAction).toHaveBeenLastCalledWith({ todoId: "t1" });
+  });
+
   it("warns when it becomes private again, then closes instead of showing an error", async () => {
     await open(task());
     expect(screen.queryByText(/redevient privée/)).toBeNull();
@@ -163,11 +210,39 @@ describe("assignees out of the choices", () => {
     );
   });
 
+  const COMES =
+    "Son auteur n'a plus de compte actif. En l'enregistrant ainsi, cette tâche arrive dans ta liste.";
+  const gone = { id: "u9", name: "Dominique Démo" };
+
   it("the author's account is inactive: nobody left means it comes to me", async () => {
-    await open(task({ owner: { id: "u9", name: "Dominique Démo" } }));
+    await open(task({ owner: gone }));
     await userEvent.click(screen.getByLabelText("Noa Démo"));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Son auteur n'a plus de compte actif. En l'enregistrant ainsi, cette tâche arrive dans ta liste.",
+    expect(screen.getByRole("status")).toHaveTextContent(COMES);
+    // Saved: it is in my list, nothing more to announce.
+    actions.todoDetailAction.mockResolvedValue({
+      ok: true,
+      data: task({ owner: gone, assignees: [{ id: "u1", name: "Alex Démo" }] }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Alex Démo (toi)")).toBeChecked();
+    });
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("only the inactive author left: it comes to me, she would not see it", async () => {
+    await open(task({ owner: gone, assignees: [gone, { id: "u3", name: "Noa Démo" }] }));
+    await userEvent.click(screen.getByLabelText("Noa Démo"));
+    expect(screen.getByRole("status")).toHaveTextContent(COMES);
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(actions.updateTodoAction).toHaveBeenCalledWith({ todoId: "t1", assigneeIds: [] });
+  });
+
+  it("the inactive author alone, out of the project: it comes to me", async () => {
+    await open(
+      task({ owner: gone, assignees: [gone], project: { id: "p1", name: "Forum", color: "INK" } }),
     );
+    await userEvent.selectOptions(screen.getByLabelText("Projet"), "Aucun projet");
+    expect(screen.getByRole("status")).toHaveTextContent(COMES);
   });
 });

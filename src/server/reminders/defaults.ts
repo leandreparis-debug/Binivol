@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Default reminder rules (step 12), created by the base seed when missing.
- * TOPAZE changes their delay, recipients and activity on /admin/reglages.
+ * Their delay, recipients and activity change on /admin/reglages.
  */
 export const DEFAULT_REMINDER_RULES: (Prisma.ReminderRuleUncheckedCreateInput & { id: string })[] =
   [

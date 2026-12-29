@@ -86,7 +86,7 @@ export const updateCandidacyAction = defineAction({
   },
 });
 
-/** GAIA → DONE (DIAMANT, TOPAZE), in one transaction. */
+/** GAIA → DONE, in one transaction. */
 export const finalizeAction = defineAction({
   action: "candidacy.manage",
   input: finalizeSchema,

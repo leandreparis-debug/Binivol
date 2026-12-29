@@ -15,6 +15,7 @@ import {
   TODO_TITLE_MAX,
 } from "@/lib/todos";
 import { createTodoAction, linkablePersonAction } from "./actions";
+import { PeopleList } from "./PeopleList";
 import { ProjectOptions } from "./ProjectOptions";
 import { useQuickAddDraft } from "./QuickAddDraft";
 import type { TodoOption } from "./types";
@@ -41,7 +42,8 @@ function dueLabel(day: string): string {
  * added. Shortcuts in the text (« demain », « lundi », « 12/11 », « @Prénom »,
  * « #projet ») are shown as removable chips before validation; the same
  * choices are offered by plain controls (« Options »), so nobody depends on
- * the syntax. `?personne=P-00012` (from a person page) links the task.
+ * the syntax. `?personne=P-00012` (from a person page) links the task: sent
+ * before the person is found, it waits for her.
  * The draft lives in `QuickAddDraftProvider`, so it survives a change of page.
  */
 export function QuickAdd({ today, actorId, responsibles, projects, fixedProject }: QuickAddProps) {
@@ -63,6 +65,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
     setManualProject,
     person,
     setPerson,
+    link,
     optionsOpen,
     setOptionsOpen,
     error,
@@ -77,13 +80,18 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const personRef = params.get("personne");
   useEffect(() => {
     if (!personRef) return;
-    void linkablePersonAction({ ref: personRef }).then((result) => {
-      if (result.ok && result.data) {
-        setPerson(result.data);
-        inputRef.current?.focus();
-      }
+    const found = linkablePersonAction({ ref: personRef }).then(
+      (result) => (result.ok ? result.data : null),
+      () => null,
+    );
+    link.current = found;
+    void found.then((data) => {
+      // Another person since, or the link removed.
+      if (!data || link.current !== found) return;
+      setPerson(data);
+      inputRef.current?.focus();
     });
-  }, [personRef, setPerson]);
+  }, [personRef, setPerson, link]);
 
   const parsed = useMemo(() => parseQuickAdd(text, today), [text, today]);
   const others = responsibles.filter((r) => r.id !== actorId);
@@ -105,13 +113,16 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const nameOf = (id: string) => responsibles.find((r) => r.id === id)?.name ?? "";
 
   /** Clears what was sent; what changed while it was being sent belongs to the next task. */
-  const clearSent = () => {
+  const clearSent = (sentLink: typeof link.current) => {
     setText((now) => (now === text ? "" : now));
     setIgnoreDue((now) => (now === ignoreDue ? false : now));
     setManualDue((now) => (now === manualDue ? "" : now));
     setManualAssignees((now) => (now === manualAssignees ? [] : now));
     setManualProject((now) => (now === manualProject ? "" : now));
-    setPerson((now) => (now === person ? null : now));
+    if (link.current === sentLink) {
+      link.current = null;
+      setPerson(null);
+    }
     setError(null);
   };
 
@@ -136,11 +147,21 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
     }
     sending.current = true;
     startTransition(async () => {
+      const sentLink = link.current;
+      const linked = await sentLink;
+      if (sentLink && !linked) {
+        sending.current = false;
+        if (link.current === sentLink) link.current = null;
+        setError(
+          "Cette personne n'a pas pu être liée à la tâche. Envoie de nouveau pour l'ajouter sans elle.",
+        );
+        return;
+      }
       const result = await createTodoAction({
         title,
         dueDate: dueDate ?? null,
         projectId: project?.id ?? null,
-        personId: person?.id ?? null,
+        personId: linked?.id ?? null,
         assigneeIds,
       }).finally(() => {
         sending.current = false;
@@ -150,7 +171,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         return;
       }
       setAnnounce(`Tâche ajoutée : ${title}.`);
-      clearSent();
+      clearSent(sentLink);
       // Read now, not at the sending: the user may have changed page since.
       const { pathname, search } = window.location;
       if (new URLSearchParams(search).has("personne")) router.replace(pathname, { scroll: false });
@@ -210,6 +231,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
       key: "person",
       label: `Lié à : ${person.name}`,
       onRemove: () => {
+        link.current = null;
         setPerson(null);
       },
     });
@@ -357,7 +379,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
           {peopleChoices.length === 0 && (
             <p className="text-small text-muted">Personne d&apos;autre à qui la confier ici.</p>
           )}
-          <div className="flex max-h-56 flex-col overflow-y-auto">
+          <PeopleList>
             {peopleChoices.map((r) => (
               <Checkbox
                 key={r.id}
@@ -383,7 +405,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
                 }}
               />
             ))}
-          </div>
+          </PeopleList>
         </fieldset>
       </div>
     </section>

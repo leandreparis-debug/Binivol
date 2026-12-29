@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
 
-// TOPAZE holds everything: each section opens on its first page.
+// The same five sections for everybody: each opens on its first page.
 const SECTIONS = [
   { url: /\/benevoles$/, label: "Bénévoles" },
   { url: /\/candidats$/, label: "Parcours" },
@@ -114,14 +114,22 @@ test.describe("Navigation (TOPAZE)", () => {
   });
 });
 
-test("sans aucune page permise, pas de lien Administration et /admin est refusée", async ({
+test("un compte sans fonction a les cinq rubriques et toute l'administration", async ({
   page,
-}) => {
-  await loginAs(page, "laser");
+}, testInfo) => {
+  await loginAs(page, "sans-fonction");
+  const nav = mainNav(page, testInfo);
+  for (const section of SECTIONS) {
+    await nav.getByRole("link", { name: section.label }).click();
+    await expect(page).toHaveURL(section.url);
+  }
   await page.getByRole("button", { name: /Menu du compte/ }).click();
   await expect(page.getByRole("menuitem", { name: "Mon compte" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /Administration/ })).toHaveCount(0);
-  expect((await page.goto("/admin"))?.status()).toBe(403);
+  await page.getByRole("menuitem", { name: /Administration/ }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  for (const line of ["Comptes", "Purge RGPD", "Journaux"]) {
+    await expect(page.getByRole("link", { name: new RegExp(`^${line}`) })).toBeVisible();
+  }
 });
 
 test("sans session, une page de l'app renvoie vers /connexion", async ({ page }) => {

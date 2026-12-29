@@ -25,7 +25,7 @@ import { numericSettings } from "../settings";
 import { directoryConditions, directoryQuerySchema } from "./directory";
 
 /**
- * The DLUS dashboard (TOPAZE home page, step 16, docs/tableaux-de-bord.md):
+ * The DLUS dashboard (/chiffres, step 16, docs/tableaux-de-bord.md):
  * operational strength, latest enrolments, arrivals. Everything is counted
  * in SQL after `visibleSql()`, without any sensitive data. Each indicator is
  * counted with **the directory's own conditions** (`directoryConditions` with
@@ -316,7 +316,7 @@ async function arrivals(
   };
 }
 
-/** The whole DLUS dashboard (`dashboard.dlus.read`: TOPAZE). */
+/** The whole DLUS dashboard (`dashboard.dlus.read`). */
 export async function dlusDashboard(
   db: DbOrTx,
   actor: Actor,
@@ -346,7 +346,7 @@ export async function dlusDashboard(
 /**
  * Settings preview (« Aperçu » before saving `DASHBOARD_INDICATORS`): the
  * number each typed definition would give today, with the directory's
- * conditions. TOPAZE (`setting.manage`).
+ * conditions (`setting.manage`).
  */
 export async function previewIndicators(
   db: DbOrTx,

@@ -89,6 +89,9 @@ test("captures", async ({ browser }) => {
     ["/a-faire/projets", "a-faire-projets"],
     ["/a-faire/projets/seed_tp_forum", "a-faire-projet"],
     ["/a-faire?tache=seed_todo_shared", "a-faire-panneau"],
+    ["/benevoles/missions", "missions"],
+    ["/benevoles/missions/nouvelle", "mission-nouvelle"],
+    ["/benevoles/missions/seed_ms_to_confirm", "mission-presences"],
     ["/moi", "moi"],
     ["/design", "design"],
   ] as const) {
@@ -123,7 +126,7 @@ test("captures", async ({ browser }) => {
   });
   await topaze.keyboard.press("Escape");
 
-  // -- Other profiles ----------------------------------------------------------------
+  // -- Other functions ----------------------------------------------------------------
   for (const key of ["action", "laser", "format", "format-gp", "diamant"]) {
     const page = await as(browser, key);
     await shoot(page, `accueil-${key}`);
@@ -142,9 +145,6 @@ test("captures", async ({ browser }) => {
     if (key === "action") {
       await visit(page, "/formations/trouver?c1=PSE&c2=PSC");
       await shoot(page, "formations-trouver");
-      const response = await page.goto("/admin/comptes");
-      expect(response?.status()).toBe(403);
-      await shoot(page, "403");
     }
     if (key === "diamant") {
       await visit(page, "/candidats");

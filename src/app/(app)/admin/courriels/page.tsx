@@ -32,8 +32,9 @@ function Linkified({ text }: { text: string }) {
 }
 
 /**
- * TOPAZE: the e-mails kept by the `log` driver (tests and demo), instead of
- * being sent. Hidden when the `smtp` driver sends for real.
+ * The e-mails kept by the `log` driver instead of being sent. Each opening is
+ * written to the access log, and personal links are hidden outside the demo
+ * mode (`listOutboundMails`). Hidden when the `smtp` driver sends for real.
  */
 export default async function OutboundMailsPage() {
   const actor = await requirePageAccess("mail.log.read");

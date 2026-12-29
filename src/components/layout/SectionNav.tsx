@@ -15,13 +15,28 @@ export function SectionNav({ sections }: { sections: AllowedSection[] }) {
   const key = sectionOf(pathname);
   const pages = sections.find((section) => section.key === key)?.pages ?? [];
 
-  // On a phone the row scrolls sideways: bring the current tab into view.
+  // On a phone the row scrolls sideways: bring the current tab into view, on
+  // load and when the width changes (the screen turns), not when the keyboard or
+  // the bars of the browser change the height. Only the row moves, never the page.
   useEffect(() => {
-    const row = root.current?.querySelector("nav");
-    const tab = row?.querySelector<HTMLElement>("[aria-current=page]");
-    if (!row || !tab) return;
-    const offset = tab.getBoundingClientRect().left - row.getBoundingClientRect().left;
-    row.scrollLeft += offset - (row.clientWidth - tab.clientWidth) / 2;
+    const show = () => {
+      const row = root.current?.querySelector("nav");
+      const tab = row?.querySelector<HTMLElement>("[aria-current=page]");
+      if (!row || !tab) return;
+      const offset = tab.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      row.scrollLeft += offset - (row.clientWidth - tab.clientWidth) / 2;
+    };
+    show();
+    let width = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      show();
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+    };
   }, [pathname]);
 
   if (pages.length < 2) return null;

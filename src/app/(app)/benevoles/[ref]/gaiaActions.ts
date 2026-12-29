@@ -15,7 +15,7 @@ import { getStorage } from "@/server/storage";
 /*
  * Gaia assistant (step 9): the sheet read on demand (journaled), the dated
  * checklist, the certificate completed with the NIVOL, and the undo of a
- * closure made by mistake (TOPAZE, 7 days).
+ * closure made by mistake (within 7 days).
  */
 
 const id = z.string().min(1).max(40);
