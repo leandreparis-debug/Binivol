@@ -24,7 +24,16 @@ const step = (
   code: string,
   state: ModuleStep["state"] = "DONE",
   on: Date | null = PAST,
-): ModuleStep => ({ referenceId: `ref_${code}`, code, label: code, state, on, recordId: null });
+  awaitsResult = false,
+): ModuleStep => ({
+  referenceId: `ref_${code}`,
+  code,
+  label: code,
+  state,
+  on,
+  recordId: null,
+  awaitsResult,
+});
 const missing = (code: string): MissingStep => ({
   kind: "MODULE",
   referenceId: `ref_${code}`,
@@ -59,7 +68,9 @@ describe("a step of the page", () => {
     [step("TCAS", "PLANNED", SOON), "Prévu le 20 novembre"],
     [step("TCAS", "PLANNED", NEXT_YEAR), "Prévu le 8 janvier 2027"],
     [step("TCAS", "PLANNED", day), "Prévu le 4 novembre"],
-    [step("TCAS", "PLANNED", PAST), "Prévu le 1er octobre, résultat attendu"],
+    [step("TCAS", "PLANNED", PAST, true), "Prévu le 1er octobre, résultat attendu"],
+    // Its last day is not over.
+    [step("TCAS", "PLANNED", PAST), "Prévu le 1er octobre"],
     [step("TCAS", "TO_CONFIRM", null), "Diplôme à confirmer"],
     [step("TCAS", "MISSING", null), "À faire"],
   ])("module %#: « %s »", (module, text) => {
@@ -139,9 +150,12 @@ describe("a row of the list", () => {
   });
 
   it("planned modules by date, the past ones wait for their result", () => {
-    const modules = [step("GQS", "PLANNED", SOON), step("TCAS", "PLANNED", PAST)];
+    const modules = [step("GQS", "PLANNED", SOON), step("TCAS", "PLANNED", PAST, true)];
     expect(modulesText(steps({ modules }), day)).toBe(
       "Résultat attendu pour TCAS, GQS le 20 novembre",
+    );
+    expect(modulesText(steps({ modules: [step("TCAS", "PLANNED", PAST)] }), day)).toBe(
+      "TCAS le 1er octobre",
     );
   });
 
@@ -159,6 +173,11 @@ describe("a row of the list", () => {
   it("the PSE, a word beside each colour", () => {
     const undone = { ready: false, missing: [missing("TCAS")] };
     expect(pseChip(steps(undone), day)).toEqual({ text: "Après les deux parcours", tone: null });
+    const arrival = { ready: false, missing: [{ kind: "ARRIVAL" as const }] };
+    expect(pseChip(steps(arrival), day)).toEqual({ text: "Après son arrivée", tone: null });
+    expect(
+      pseChip(steps({ ready: false, missing: [{ kind: "ARRIVAL" }, missing("TCAS")] }), day).text,
+    ).toBe("Après les deux parcours");
     expect(pseChip(steps(), day)).toEqual({ text: "Peut s'inscrire", tone: "warn" });
     expect(pseChip(steps({ pse: registered() }), day)).toEqual({
       text: "Le 20 novembre",
@@ -179,6 +198,7 @@ describe("the button of a row", () => {
   it.each([
     ["GEAR", "Fixer"],
     ["POST", "Placer"],
+    ["ARRIVAL", "Finir l'arrivée"],
     ["PSE_RESULT", "Saisir"],
     ["PSE", "Inscrire au PSE"],
     ["VIEW", "Voir"],

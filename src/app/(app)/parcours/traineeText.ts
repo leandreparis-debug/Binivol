@@ -24,12 +24,12 @@ const list = (names: string[]) =>
 // Page of a trainee
 // ---------------------------------------------------------------------------
 
-export function moduleText({ state, on }: ModuleStep, day: Date): string {
+export function moduleText({ state, on, awaitsResult }: ModuleStep, day: Date): string {
   switch (state) {
     case "DONE":
       return done(on, day);
     case "PLANNED":
-      return `${planned(on, day)}${isPast(on, day) ? ", résultat attendu" : ""}`;
+      return `${planned(on, day)}${awaitsResult ? ", résultat attendu" : ""}`;
     case "TO_CONFIRM":
       return "Diplôme à confirmer";
     case "MISSING":
@@ -83,12 +83,14 @@ export function modulesText({ modules }: TraineeSteps, day: Date): string {
       .filter(Boolean)
       .join(", ");
   const dated = modules.flatMap((m) =>
-    m.state === "PLANNED" && m.on ? [{ name: moduleName(m), on: m.on }] : [],
+    m.state === "PLANNED" && m.on
+      ? [{ name: moduleName(m), on: m.on, awaited: m.awaitsResult }]
+      : [],
   );
   if (dated.length === 0) return "Terminé";
-  const waiting = list(dated.filter((m) => isPast(m.on, day)).map((m) => m.name));
+  const waiting = list(dated.filter((m) => m.awaited).map((m) => m.name));
   const coming = Map.groupBy(
-    dated.filter((m) => !isPast(m.on, day)).sort((a, b) => a.on.getTime() - b.on.getTime()),
+    dated.filter((m) => !m.awaited).sort((a, b) => a.on.getTime() - b.on.getTime()),
     (m) => formatDayInWords(m.on, day),
   );
   return [
@@ -114,7 +116,7 @@ export function pseChip(
   steps: TraineeSteps,
   day: Date,
 ): { text: string; tone: "ok" | "warn" | "danger" | null } {
-  const { pse, ready } = steps;
+  const { pse, ready, missing } = steps;
   if (pse.awaitsResult) return { text: "Résultat à saisir", tone: "danger" };
   if (pse.state === "REGISTERED" && pse.on) {
     const text = `Le ${formatDayInWords(pse.on, day)}`;
@@ -122,19 +124,21 @@ export function pseChip(
       ? { text: `${text}, à vérifier`, tone: "danger" }
       : { text, tone: "ok" };
   }
-  return ready
-    ? { text: "Peut s'inscrire", tone: "warn" }
+  if (ready) return { text: "Peut s'inscrire", tone: "warn" };
+  return missing.length === 1 && missing[0]?.kind === "ARRIVAL"
+    ? { text: "Après son arrivée", tone: null }
     : { text: "Après les deux parcours", tone: null };
 }
 
 export type RowAction =
   | { kind: "MODULE"; label: string; module: ModuleStep }
-  | { kind: "GEAR" | "POST" | "PSE_RESULT" | "PSE" | "VIEW"; label: string };
+  | { kind: "GEAR" | "POST" | "PSE_RESULT" | "ARRIVAL" | "PSE" | "VIEW"; label: string };
 
 const LABELS = {
   GEAR: "Fixer",
   POST: "Placer",
   PSE_RESULT: "Saisir",
+  ARRIVAL: "Finir l'arrivée",
   PSE: "Inscrire au PSE",
   VIEW: "Voir",
 } as const;

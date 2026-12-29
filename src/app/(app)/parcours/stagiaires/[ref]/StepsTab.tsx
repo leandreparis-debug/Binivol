@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { formatDayInWords } from "@/lib/dates";
+import { personHref } from "@/lib/personTabs";
 import { isoDay } from "@/lib/todos";
 import type { TraineePage } from "@/server/services/trainees";
 import type { TrainingLine } from "@/server/services/personProfile";
@@ -59,7 +60,7 @@ export function StepsTab({
   day: Date;
 }) {
   const { steps } = track;
-  const { modules, gear, post, pse, ready } = steps;
+  const { modules, gear, post, pse, ready, missing } = steps;
   const { id: personId, name } = person;
   const validate = (recordId: string | null, code: string) => {
     const line = lines.find((l) => l.id === recordId);
@@ -149,6 +150,11 @@ export function StepsTab({
             {track.pseWish && pse.state === "MISSING" && <p>Une demande de PSE est notée.</p>}
           </div>
           {validate(pse.recordId, "PSE")}
+          {missing.some((m) => m.kind === "ARRIVAL") && (
+            <Button asChild size="sm" variant="soft">
+              <Link href={personHref(person.ref, "arrivee")}>Finir l&apos;arrivée</Link>
+            </Button>
+          )}
           {ready && pse.state === "MISSING" && offers.pse && (
             <RegisterStep
               pse

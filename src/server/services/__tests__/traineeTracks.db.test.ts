@@ -757,6 +757,33 @@ describe("traineeBoard", () => {
   });
 });
 
+describe("somebody in a track who comes back", () => {
+  it("the list and her page say like the gate that her arrival comes first", async () => {
+    const { id: personId } = await volunteer();
+    await startTrack(db, actor, { personId });
+    await complete(personId);
+    await db.person.update({ where: { id: personId }, data: { status: "INACTIVE" } });
+    await reengagePerson(db, actor, { personId, source: null, interest: null, note: null });
+    const [block] = await pseGate(db, [personId], today);
+    expect(block?.missing).toEqual([{ kind: "ARRIVAL" }]);
+    const facts = await loadPersonFacts(db, personId);
+    if (!facts) throw new Error("no facts");
+    const page = await traineePage(db, actor, personId, facts, today);
+    const board = await traineeBoard(db, actor, { withdrawn: true }, today);
+    for (const steps of [page?.steps, board.rows[0]?.steps])
+      expect(steps).toMatchObject({ missing: block?.missing, ready: false, next: "ARRIVAL" });
+    expect(board.counts.PSE).toBe(0);
+
+    await db.candidacy.updateMany({
+      where: { personId },
+      data: { stage: "ABANDONED", abandonReason: "NO_RESPONSE", closedAt: new Date() },
+    });
+    expect(await traineePage(db, actor, personId, facts, today)).toMatchObject({
+      steps: { missing: [], ready: true, next: "PSE" },
+    });
+  });
+});
+
 describe("traineePage", () => {
   const page = async (personId: string) => {
     const facts = await loadPersonFacts(db, personId);

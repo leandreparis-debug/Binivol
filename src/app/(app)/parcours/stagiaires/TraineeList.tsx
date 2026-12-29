@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
+import { personHref } from "@/lib/personTabs";
 import { toVolunteerStatus } from "@/lib/status";
 import { isoDay } from "@/lib/todos";
 import type { TraineeFilter, TraineeRow } from "@/server/services/trainees";
@@ -102,9 +103,7 @@ export function TraineeList({
 function Cell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <td className="max-lg:col-span-2 max-lg:grid max-lg:grid-cols-[6.5rem_minmax(0,1fr)] max-lg:gap-x-3 lg:py-3 lg:pr-6 lg:align-middle">
-      <span aria-hidden="true" className="lg:hidden">
-        {label}
-      </span>
+      <span className="lg:hidden">{label}</span>
       <span className="flex min-w-0 flex-col items-start gap-1 *:first:w-full">{children}</span>
     </td>
   );
@@ -231,6 +230,14 @@ function NextButton({
             href={traineeHref(ref, "pse")}
             aria-label={`${action.label} le résultat du PSE, ${name}`}
           >
+            {action.label}
+          </Link>
+        </Button>
+      );
+    case "ARRIVAL":
+      return (
+        <Button asChild size="sm">
+          <Link href={personHref(ref, "arrivee")} aria-label={`${action.label}, ${name}`}>
             {action.label}
           </Link>
         </Button>

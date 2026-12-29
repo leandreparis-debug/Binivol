@@ -364,6 +364,14 @@ interface TraineeState {
   steps: TraineeSteps;
 }
 
+/**
+ * On `persons p`: she comes back, and the candidacy still open keeps her from
+ * the PSE, unless she has her NIVOL and a valid PSE.
+ */
+const comesBackSql = (day: Date) => Prisma.sql`(
+  EXISTS (SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL)
+  AND (p.nivol IS NULL OR NOT ${heldSql("PSE", day)}))`;
+
 /** Open tracks of these people with their steps, in a fixed number of queries. */
 async function loadTracks(
   db: DbOrTx,
@@ -380,10 +388,12 @@ async function loadTracks(
     select: { id: true, code: true, label: true, active: true },
   });
   const [tracks, records, posts] = await Promise.all([
-    db.traineeTrack.findMany({
-      where: { personId: inList, endedOn: null },
-      select: { personId: true, startedOn: true, gearPlannedOn: true, gearDoneOn: true },
-    }),
+    db.$queryRaw<(Omit<TraineeState, "steps"> & { personId: string; arrivalOpen: boolean })[]>`
+      SELECT p.id AS "personId", tt.started_on AS "startedOn",
+        tt.gear_planned_on AS "gearPlannedOn", tt.gear_done_on AS "gearDoneOn",
+        ${comesBackSql(day)} AS "arrivalOpen"
+      FROM trainee_tracks tt JOIN persons p ON p.id = tt.person_id
+      WHERE tt.ended_on IS NULL AND p.id = ANY(${[...personIds]}::text[])`,
     db.trainingRecord.findMany({
       where: {
         personId: inList,
@@ -430,11 +440,12 @@ async function loadTracks(
   const byCode = new Map(references.map((r) => [r.code, r]));
 
   return new Map(
-    tracks.map(({ personId, ...track }) => {
+    tracks.map(({ personId, arrivalOpen, ...track }) => {
       const linesOf = (referenceId: string) => recordsBy.get(`${personId}:${referenceId}`) ?? [];
       const steps = traineeSteps(
         {
           ...track,
+          arrivalOpen,
           modules: codes.flatMap((code) => {
             const reference = byCode.get(code);
             if (!reference) return [];
@@ -472,8 +483,7 @@ export async function pseGate(
   >`
     SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.nivol IS NOT NULL AS "hasNivol",
       p.status = 'CANDIDATE'::"PersonStatus" AS candidate,
-      EXISTS (SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL)
-        AND (p.nivol IS NULL OR NOT ${heldSql("PSE", day)}) AS "comesBack"
+      ${comesBackSql(day)} AS "comesBack"
     FROM persons p WHERE p.id = ANY(${ids}::text[])`;
   const people = new Map(rows.map((p) => [p.id, p]));
   const trainees = known?.trainees ?? (await openTraineeIds(tx, ids, day));

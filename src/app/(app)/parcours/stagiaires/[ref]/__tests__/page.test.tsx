@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { personHref } from "@/lib/personTabs";
 import type { TraineePage } from "@/server/services/trainees";
 import type { ModuleStep, TraineeSteps } from "@/server/trainees";
 import Page from "../page";
@@ -103,6 +104,7 @@ const moduleStep = (code: string, state: ModuleStep["state"] = "DONE"): ModuleSt
   state,
   on: state === "PLANNED" ? SOON : state === "DONE" ? PAST : null,
   recordId: state === "PLANNED" ? `r_${code}` : null,
+  awaitsResult: false,
 });
 const line = (id: string, on: Date) => ({ id, date: on, lastDay: on, comesBackAfterMiss: true });
 const noPost = { state: "MISSING", on: null, missionId: null, name: null } as const;
@@ -258,6 +260,18 @@ describe("the steps", () => {
     expect(
       region("PSE").getByRole("button", { name: "Inscrire au PSE, Louise Martel" }),
     ).toBeInTheDocument();
+  });
+
+  it("comes back: her arrival first, with the way to it", async () => {
+    show({ missing: [{ kind: "ARRIVAL" }], ready: false, next: "ARRIVAL" });
+    await open();
+    const pse = region("PSE");
+    expect(pse.getByText("Encore à régler : arrivée.")).toBeInTheDocument();
+    expect(pse.getByRole("link", { name: "Finir l'arrivée" })).toHaveAttribute(
+      "href",
+      personHref("P-00001", "arrivee"),
+    );
+    expect(pse.queryByRole("button", { name: /Inscrire au PSE/ })).toBeNull();
   });
 
   it("registered, but a step came undone: to check, and no second registration", async () => {

@@ -11,5 +11,5 @@ export async function saveGear(db: Db, actor: Actor, change: Change, day?: Date)
     where: { personId: change.personId, endedOn: null },
   });
   const seen = gearStep(track ?? { gearPlannedOn: null, gearDoneOn: null });
-  await setGear(db, actor, { ...change, seen } as GearInput, day);
+  await setGear(db, actor, { ...change, seen }, day);
 }

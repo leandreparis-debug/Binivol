@@ -58,6 +58,7 @@ const post = (data: Partial<TraineePost> = {}, mission: Partial<TraineePost["mis
 /** Everything done, no PSE yet. */
 const input = (data: Partial<TraineeInput> = {}): TraineeInput => ({
   modules: ["CRB", "GQS", "TCAU", "TCAS"].map((code) => moduleLine(code)),
+  arrivalOpen: false,
   gearPlannedOn: null,
   gearDoneOn: PAST,
   posts: [post()],
@@ -68,6 +69,13 @@ const moduleOf = (records: StepRecord[]) =>
   traineeSteps(input({ modules: [moduleLine("TCAS", records)] }), day).modules[0];
 
 describe("modules", () => {
+  it("waits for a result after the last day, not the first", () => {
+    const course = (endDate: Date) =>
+      moduleOf([record({ result: "REGISTERED", date: PAST, session: session(PAST, { endDate }) })]);
+    expect(course(day)).toMatchObject({ state: "PLANNED", on: PAST, awaitsResult: false });
+    expect(course(at("2026-11-03"))).toMatchObject({ state: "PLANNED", awaitsResult: true });
+  });
+
   it("gives the line that waits for a result, for « Valider »", () => {
     const waiting = record({ result: "REGISTERED", date: SOON });
     const declared = record({ result: "TO_CONFIRM" });
@@ -248,6 +256,24 @@ describe("post", () => {
     );
     expect(steps.post).toMatchObject({ state: "PLANNED", on: day, missionId: "m1" });
     expect(steps.missing).toEqual([{ kind: "POST" }]);
+  });
+});
+
+describe("an arrival to finish", () => {
+  it("comes before the PSE, not before the other steps", () => {
+    expect(traineeSteps(input({ arrivalOpen: true }), day)).toMatchObject({
+      missing: [{ kind: "ARRIVAL" }],
+      ready: false,
+      next: "ARRIVAL",
+    });
+    const start = input({ arrivalOpen: true, modules: [moduleLine("CRB", [])] });
+    expect(traineeSteps(start, day)).toMatchObject({ next: "MODULE", ready: false });
+    expect(traineeSteps(input({ arrivalOpen: true, gearDoneOn: null }), day).next).toBe("GEAR");
+  });
+
+  it("registered for the PSE already: its result, once the day is past", () => {
+    const line = record({ result: "REGISTERED" });
+    expect(traineeSteps(input({ arrivalOpen: true, pse: [line] }), day).next).toBe("PSE_RESULT");
   });
 });
 

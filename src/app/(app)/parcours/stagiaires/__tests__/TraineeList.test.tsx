@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { personHref } from "@/lib/personTabs";
 import type { MissionRow } from "@/server/services/missions";
 import type { TraineeBoard, TraineeRow } from "@/server/services/trainees";
 import type { ModuleStep, TraineeSteps } from "@/server/trainees";
@@ -53,6 +54,7 @@ const moduleStep = (code: string, state: ModuleStep["state"]): ModuleStep => ({
   state,
   on: state === "PLANNED" ? SOON : state === "DONE" ? PAST : null,
   recordId: null,
+  awaitsResult: false,
 });
 const ready: TraineeSteps = {
   modules: ["CRB", "GQS", "TCAU", "TCAS"].map((code) => moduleStep(code, "DONE")),
@@ -199,6 +201,27 @@ describe("a row", () => {
       "href",
       "/parcours/stagiaires/P-Jade#pse",
     );
+  });
+
+  it("comes back, arrival to finish: no PSE yet, and the way to « Arrivée »", async () => {
+    const steps = { ...ready, missing: [{ kind: "ARRIVAL" as const }], ready: false };
+    m.traineeBoard.mockResolvedValue(
+      board([row("Alix", { steps: { ...steps, next: "ARRIVAL" } })]),
+    );
+    await open();
+    const alix = rowOf("Alix");
+    expect(alix.getByText("Après son arrivée")).toBeInTheDocument();
+    expect(alix.queryByRole("button", { name: /PSE/ })).toBeNull();
+    expect(alix.getByRole("link", { name: "Finir l'arrivée, Alix Fictif" })).toHaveAttribute(
+      "href",
+      personHref("P-Alix", "arrivee"),
+    );
+  });
+
+  it("on a phone, the name of each column is read with its value", async () => {
+    await open();
+    for (const label of ["Tronc commun", "Terrain", "PSE"])
+      expect(rowOf("Noé").getByText(label).closest("[aria-hidden]")).toBeNull();
   });
 
   it("the comments lead to her journal", async () => {
