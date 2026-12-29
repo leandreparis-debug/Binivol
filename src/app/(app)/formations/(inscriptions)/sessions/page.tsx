@@ -46,7 +46,6 @@ function SessionList({
                     {s.endDate && ` au ${formatDate(s.endDate)}`}
                     {s.place && ` · ${s.place}`} · {s.registered} inscrit
                     {s.registered > 1 ? "s" : ""}
-                    {s.capacity !== null && ` / ${String(s.capacity)} places`}
                   </span>
                   {s.cancelledAt && (
                     <span className="text-small text-danger-ink">

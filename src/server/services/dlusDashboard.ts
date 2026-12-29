@@ -51,7 +51,7 @@ export type EnrolmentStatus = "REGISTERED" | "WAITLISTED" | "CONFIRMED";
 
 export const ENROLMENT_STATUS_LABELS: Record<EnrolmentStatus, string> = {
   REGISTERED: "Inscrit",
-  WAITLISTED: "Liste d'attente",
+  WAITLISTED: "En attente",
   CONFIRMED: "Confirmé",
 };
 

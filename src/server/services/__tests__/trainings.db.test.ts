@@ -147,7 +147,6 @@ describe("sessions and waiting lists", () => {
       endDate: new Date("2026-12-13T00:00:00.000Z"),
       place: "Versailles (fictif)",
       pegassUrl: null,
-      capacity: 8,
     });
     const people = await activePeople(2, 30);
     const [a, b] = people;
@@ -198,7 +197,6 @@ describe("sessions and waiting lists", () => {
       endDate: null,
       place: null,
       pegassUrl: null,
-      capacity: null,
     });
     await cancelSession(db, who("action"), { sessionId: other, reason: "Essai (fictif)" });
   });

@@ -55,23 +55,39 @@ export const groupEntrySchema = z.object({
   acceptedWarnings: z.string().max(4000).nullable().optional(),
 });
 
+const dateFields = {
+  startDate: isoDay,
+  endDate: optionalDay,
+  place: text(120),
+  pegassUrl: z
+    .string()
+    .optional()
+    .transform((v) => (v ?? "").trim())
+    .pipe(z.union([z.literal("").transform(() => null), z.url("Lien invalide.")])),
+};
+const endsAfterStart = (v: { startDate: Date; endDate: Date | null }) =>
+  !v.endDate || v.endDate >= v.startDate;
+const endBeforeStart = { message: "La date de fin est avant la date de début.", path: ["endDate"] };
+
+/** « Ajouter une date ». */
 export const sessionSchema = z
-  .object({
-    referenceId: id,
-    startDate: isoDay,
-    endDate: optionalDay,
-    place: text(120),
-    pegassUrl: z
-      .string()
-      .optional()
-      .transform((v) => (v ?? "").trim())
-      .pipe(z.union([z.literal("").transform(() => null), z.url("Lien invalide.")])),
-    capacity: optionalInt(1, 500, "Nombre de places invalide (1 à 500)."),
-  })
-  .refine((v) => !v.endDate || v.endDate >= v.startDate, {
-    message: "La date de fin est avant la date de début.",
-    path: ["endDate"],
-  });
+  .object({ referenceId: id, ...dateFields })
+  .refine(endsAfterStart, endBeforeStart);
+
+/** « Modifier la date »: `id` is the date. */
+export const editDateSchema = z
+  .object({ id, ...dateFields })
+  .refine(endsAfterStart, endBeforeStart);
+
+/** « Valider »: `id` is the training line; the date only when it is obtained. */
+export const validateTrainingSchema = z.discriminatedUnion("outcome", [
+  z.object({ id, outcome: z.literal("PASSED"), date: isoDay }),
+  z.object({ id, outcome: z.literal("FAILED") }),
+  z.object({ id, outcome: z.literal("ABSENT") }),
+]);
+
+/** « Changer la date »: `id` is the training line. */
+export const moveRegistrationSchema = z.object({ id, day: isoDay });
 
 export const cancelSchema = z.object({ id, reason });
 

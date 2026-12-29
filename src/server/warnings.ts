@@ -16,7 +16,7 @@ export type WarningCode =
   | "DUPLICATE_SESSION"
   | "NO_AUTHORIZER"
   | "NOT_PRESENT"
-  | "SESSION_FULL";
+  | "ALREADY_REGISTERED";
 
 export interface Warning {
   code: WarningCode;
@@ -38,6 +38,8 @@ export interface TrainingCandidate {
   validCodes: ReadonlySet<string>;
   /** Dates (AAAA-MM-JJ) of her live lines for this training. */
   sameTrainingDates: readonly string[];
+  /** Among them, the dates she is registered on (no result yet). */
+  registeredDates: readonly string[];
 }
 
 export interface TrainingEntry {
@@ -50,8 +52,6 @@ export interface TrainingEntry {
   date: Date | null;
   result: "REGISTERED" | "PASSED" | "FAILED" | "ABSENT" | "TO_CONFIRM";
   today: Date;
-  /** The session, when the entry is a registration to one. */
-  session?: { capacity: number | null; registered: number } | null;
 }
 
 /** Warnings of a training entry, computed for the whole group at once. */
@@ -65,16 +65,6 @@ export function trainingWarnings(
       code: "FUTURE_DATE",
       message: `La date de réussite (${fr(entry.date)}) est dans le futur.`,
     });
-  }
-  const capacity = entry.session?.capacity ?? null;
-  if (entry.session && capacity !== null) {
-    const total = entry.session.registered + people.length;
-    if (total > capacity) {
-      out.push({
-        code: "SESSION_FULL",
-        message: `La session est complète : ${String(total)} inscrits pour ${String(capacity)} places.`,
-      });
-    }
   }
   for (const p of people) {
     if (!PRESENT.includes(p.status)) {
@@ -92,7 +82,19 @@ export function trainingWarnings(
         message: `${p.name} n'a pas de ${missing.map((m) => m.code).join(", ")} valide à cette date (prérequis de ${entry.reference.code}).`,
       });
     }
-    if (entry.date && p.sameTrainingDates.includes(day(entry.date))) {
+    const entryDay = entry.date ? day(entry.date) : null;
+    const registeredOn =
+      entry.result === "REGISTERED"
+        ? (p.registeredDates.find((d) => d === entryDay) ?? p.registeredDates[0])
+        : undefined;
+    if (registeredOn) {
+      out.push({
+        code: "ALREADY_REGISTERED",
+        personId: p.id,
+        message: `${p.name} est déjà inscrit(e) en ${entry.reference.code} le ${fr(new Date(registeredOn))}.`,
+      });
+    }
+    if (entry.date && registeredOn !== entryDay && p.sameTrainingDates.includes(day(entry.date))) {
       out.push({
         code: "DUPLICATE_SESSION",
         personId: p.id,

@@ -124,15 +124,15 @@ export const REFERENCE_KIND_LABELS: Record<ReferenceKind, string> = {
 
 export const TRAINING_RESULT_LABELS: Record<TrainingResult, string> = {
   REGISTERED: "Inscrit",
-  PASSED: "Validé",
-  FAILED: "Non validé",
-  ABSENT: "Absent",
+  PASSED: "Obtenue",
+  FAILED: "Pas obtenue",
+  ABSENT: "Absence",
   TO_CONFIRM: "À confirmer",
 };
 
 export const TRAINING_WISH_STATUS_LABELS: Record<TrainingWishStatus, string> = {
   OPEN: "Ouvert",
-  WAITLISTED: "Liste d'attente",
+  WAITLISTED: "En attente",
   SCHEDULED: "Planifié",
   DONE: "Réalisé",
   CANCELLED: "Annulé",

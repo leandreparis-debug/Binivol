@@ -143,7 +143,6 @@ export function NewSessionDialog({ trainings }: { trainings: TrainingOption[] })
                   endDate: get(f, "endDate"),
                   place: get(f, "place"),
                   pegassUrl: get(f, "pegassUrl"),
-                  capacity: get(f, "capacity"),
                 }),
               {
                 onSuccess: () => {
@@ -175,9 +174,6 @@ export function NewSessionDialog({ trainings }: { trainings: TrainingOption[] })
           </Field>
           <Field label="Lien Pegass" htmlFor="ns-pegass" error={errorOf("pegassUrl")}>
             <Input id="ns-pegass" name="pegassUrl" type="url" />
-          </Field>
-          <Field label="Places" htmlFor="ns-cap" error={errorOf("capacity")}>
-            <Input id="ns-cap" name="capacity" inputMode="numeric" />
           </Field>
           <FormMessage feedback={feedback} />
           <div className="flex flex-wrap justify-end gap-2">

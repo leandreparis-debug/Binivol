@@ -40,7 +40,6 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </p>
           <p>
             {session.registered} inscrit{session.registered > 1 ? "s" : ""}
-            {session.capacity !== null && ` pour ${String(session.capacity)} places`}
           </p>
           {session.pegassUrl && (
             <a

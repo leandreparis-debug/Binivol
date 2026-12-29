@@ -4,13 +4,16 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   cancelSchema,
+  editDateSchema,
   groupEntrySchema,
   matrixCellSchema,
+  moveRegistrationSchema,
   recordUpdateSchema,
   referenceSchema,
   resultsSchema,
   scheduleSchema,
   sessionSchema,
+  validateTrainingSchema,
   wishSchema,
 } from "@/lib/trainingForms";
 import { toParisDay } from "@/lib/dates";
@@ -18,6 +21,13 @@ import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { matrixCellDetail } from "@/server/services/matrix";
+import {
+  addTrainingDate,
+  cancelTrainingDate,
+  editTrainingDate,
+  moveRegistration,
+  validateTraining,
+} from "@/server/services/trainingDates";
 import { sendUrgenceSummary } from "@/server/services/urgence";
 import { loadPersonFacts } from "@/server/policy/facts";
 import {
@@ -62,6 +72,41 @@ export const cancelSessionAction = defineAction({
   },
 });
 
+/** « Ajouter une date »: `existed` when the day was already known. */
+export const addTrainingDateAction = defineAction({
+  action: "trainingSession.manage",
+  input: sessionSchema,
+  handler: async ({ input, actor }) => {
+    const date = await addTrainingDate(getDb(), actor, input);
+    refresh();
+    return date;
+  },
+});
+
+export const editTrainingDateAction = defineAction({
+  action: "trainingSession.manage",
+  input: editDateSchema,
+  handler: async ({ input: { id, ...details }, actor }) => {
+    await editTrainingDate(getDb(), actor, { sessionId: id, ...details });
+    refresh();
+    return null;
+  },
+});
+
+/** « Cette date est annulée »: how many people go back to « À inscrire ». */
+export const cancelTrainingDateAction = defineAction({
+  action: "trainingSession.manage",
+  input: cancelSchema,
+  handler: async ({ input, actor }) => {
+    const cancelled = await cancelTrainingDate(getDb(), actor, {
+      sessionId: input.id,
+      reason: input.reason,
+    });
+    refresh();
+    return cancelled;
+  },
+});
+
 /** Group (or single) entry: returns the warnings first, saves once they are accepted. */
 export const recordGroupAction = defineAction({
   action: "trainingSession.manage",
@@ -98,6 +143,30 @@ const recordPerson = async (input: { id: string }) => {
   if (!facts) throw new DomainError("INVALID_DATA", "Ligne introuvable.");
   return { person: facts };
 };
+
+/** « Valider »: obtained (with its date), not obtained, or absent. */
+export const validateTrainingAction = defineAction({
+  action: "training.write",
+  input: validateTrainingSchema,
+  resource: recordPerson,
+  handler: async ({ input: { id, ...outcome }, actor }) => {
+    await validateTraining(getDb(), actor, { recordId: id, ...outcome });
+    refresh();
+    return null;
+  },
+});
+
+/** « Changer la date » of a registration. */
+export const moveRegistrationAction = defineAction({
+  action: "training.write",
+  input: moveRegistrationSchema,
+  resource: recordPerson,
+  handler: async ({ input, actor }) => {
+    await moveRegistration(getDb(), actor, { recordId: input.id, day: input.day });
+    refresh();
+    return null;
+  },
+});
 
 /** Lines behind a cell of the matrix, loaded when it is clicked (`training.read` on her). */
 export const matrixCellAction = defineAction({

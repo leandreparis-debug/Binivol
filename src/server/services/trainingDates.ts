@@ -1,0 +1,752 @@
+import { Prisma } from "@/generated/prisma/client";
+import type { TrainingResult } from "@/generated/prisma/enums";
+import { toParisDay } from "@/lib/dates";
+import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
+import type { Db, DbOrTx, Tx } from "../db";
+import { DomainError } from "../errors";
+import { authorize } from "../policy/can";
+import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
+import type { Actor } from "../policy/types";
+import { visibleSql } from "../policy/visibility";
+import { addMonthsUtc, computeExpiresAt } from "../reference";
+import { RETRY_MONTHS } from "../trainingNeeds";
+import { notifyUrgence } from "./urgence";
+
+/**
+ * Known training dates, the people registered on them, and their results
+ * (docs/formations.md). A date is a `TrainingSession`, a registration a live
+ * `REGISTERED` line. Once written by the app, a dated registration belongs to
+ * the live session of that training and day.
+ *
+ * **Lock order**, the same for every write of this file and of `trainings.ts`:
+ *   1. the advisory lock of the training (several: sorted by id);
+ *   2. the session rows of that training; 3. the persons (by id, FOR SHARE);
+ *   4. training lines, only of persons locked in 3; 5. their requests.
+ * Everything is read again after step 1. The purge deletes a person, then her
+ * lines and requests by cascade: whoever has the person first (step 3) goes
+ * first, and we never hold a line she needs before that. A change of status
+ * waits at step 3 too. « À faire » locks its tasks, then at most a person: it
+ * never takes steps 1, 2, 4 or 5. So no cycle is possible.
+ */
+
+const auditActor = (actor: Actor): AuditActor => ({ userId: actor.userId, label: actor.name });
+const invalid = (message: string) => new DomainError("INVALID_DATA", message);
+
+export const LINE_NOT_FOUND = "Ligne introuvable. Recharge la page.";
+const ALREADY_ENTERED = "Ce résultat est déjà saisi. Recharge la page.";
+const DATE_CANCELLED = "Cette date est annulée.";
+
+/** Results still to be entered. */
+const PENDING: TrainingResult[] = ["REGISTERED", "TO_CONFIRM"];
+
+const sameDay = (a: Date | null | undefined, b: Date | null | undefined) =>
+  (a?.getTime() ?? null) === (b?.getTime() ?? null);
+const lastDay = (s: { startDate: Date; endDate: Date | null }) => s.endDate ?? s.startDate;
+/** The day falls within a date of one or several days. */
+export const covers = (s: { startDate: Date; endDate: Date | null }, day: Date) =>
+  s.startDate.getTime() <= day.getTime() && day.getTime() <= lastDay(s).getTime();
+
+// ---------------------------------------------------------------------------
+// Locks
+// ---------------------------------------------------------------------------
+
+/** Steps 1 and 2: one writer at a time per training (the rows, for a writer without step 1). */
+export async function lockTrainings(tx: Tx, referenceIds: readonly string[]): Promise<void> {
+  const ids = [...new Set(referenceIds)].sort();
+  for (const id of ids)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`training:${id}`}))`;
+  await tx.$queryRaw`
+    SELECT id FROM training_sessions WHERE reference_id = ANY(${ids}::text[])
+    ORDER BY id FOR UPDATE`;
+}
+
+/** Step 3: these people stay as they are (status, archive, purge) until the end. */
+export async function lockPersons(tx: Tx, personIds: readonly string[]) {
+  const ids = [...new Set(personIds)];
+  if (ids.length === 0) return [];
+  return tx.$queryRaw<{ id: string; archived: boolean }[]>`
+    SELECT id, archived_at IS NOT NULL AS archived FROM persons
+    WHERE id = ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
+}
+
+/** An archived person is not put on a date; one who was purged no longer exists. */
+export function assertCanRegister(
+  persons: readonly { id: string; archived: boolean }[],
+  personIds: readonly string[],
+): void {
+  if (persons.length < new Set(personIds).size)
+    throw invalid("Personne introuvable. Recharge la page.");
+  if (persons.some((p) => p.archived)) throw invalid("Une fiche est archivée. Recharge la page.");
+}
+
+// ---------------------------------------------------------------------------
+// Dates
+// ---------------------------------------------------------------------------
+
+function assertPeriod(startDate: Date, endDate: Date | null | undefined): void {
+  if (endDate && endDate.getTime() < startDate.getTime())
+    throw invalid("La date de fin est avant la date de début.");
+}
+
+/** The live date of this training that starts on this day (the oldest, should there be two). */
+async function liveSessionId(tx: Tx, referenceId: string, day: Date): Promise<string | null> {
+  const row = await tx.trainingSession.findFirst({
+    where: { referenceId, startDate: day, cancelledAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  return row?.id ?? null;
+}
+
+/** Imported lines of this day without a session join it. */
+export async function attachOrphans(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  session: { id: string; referenceId: string; startDate: Date },
+): Promise<void> {
+  const where = {
+    referenceId: session.referenceId,
+    date: session.startDate,
+    sessionId: null,
+    cancelledAt: null,
+    result: { in: PENDING },
+  };
+  const found = await tx.trainingRecord.findMany({ where, select: { personId: true } });
+  if (found.length === 0) return;
+  await lockPersons(
+    tx,
+    found.map((r) => r.personId),
+  );
+  const rows = await tx.trainingRecord.findMany({ where, select: { id: true } });
+  await tx.trainingRecord.updateMany({
+    where: { id: { in: rows.map((r) => r.id) } },
+    data: { sessionId: session.id, updatedById: actor.userId },
+  });
+  for (const r of rows)
+    audit.updated("TrainingRecord", r.id, { sessionId: null }, { sessionId: session.id });
+}
+
+/**
+ * The live date of a training on a day, created when nobody noted it yet (an
+ * existing one keeps its own details). Returns the session id.
+ */
+export async function ensureTrainingDate(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  input: {
+    referenceId: string;
+    day: Date;
+    endDate?: Date | null;
+    place?: string | null;
+    pegassUrl?: string | null;
+  },
+): Promise<string> {
+  await lockTrainings(tx, [input.referenceId]);
+  let id = await liveSessionId(tx, input.referenceId, input.day);
+  if (!id) {
+    assertPeriod(input.day, input.endDate);
+    const reference = await tx.referenceItem.findUnique({
+      where: { id: input.referenceId },
+      select: { kind: true },
+    });
+    if (reference?.kind !== "TRAINING") throw invalid("Choisis une formation (pas une fonction).");
+    const row = await tx.trainingSession.create({
+      data: {
+        referenceId: input.referenceId,
+        startDate: input.day,
+        endDate: input.endDate ?? null,
+        place: input.place ?? null,
+        pegassUrl: input.pegassUrl ?? null,
+        createdById: actor.userId,
+        updatedById: actor.userId,
+      },
+    });
+    audit.created("TrainingSession", row.id, row);
+    id = row.id;
+  }
+  await attachOrphans(tx, audit, actor, {
+    id,
+    referenceId: input.referenceId,
+    startDate: input.day,
+  });
+  return id;
+}
+
+/** « Ajouter une date »: an existing day is opened again, never doubled. */
+export async function addTrainingDate(
+  db: Db,
+  actor: Actor,
+  input: {
+    referenceId: string;
+    startDate: Date;
+    endDate: Date | null;
+    place: string | null;
+    pegassUrl: string | null;
+  },
+): Promise<{ id: string; existed: boolean }> {
+  authorize(actor, "trainingSession.manage");
+  assertPeriod(input.startDate, input.endDate);
+  const { startDate: day, ...details } = input;
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockTrainings(tx, [input.referenceId]);
+    const existed = (await liveSessionId(tx, input.referenceId, day)) !== null;
+    return { id: await ensureTrainingDate(tx, audit, actor, { ...details, day }), existed };
+  });
+}
+
+/** Locks a date and returns it as it is now. */
+async function openSession(tx: Tx, sessionId: string) {
+  const seen = await tx.trainingSession.findUnique({
+    where: { id: sessionId },
+    select: { referenceId: true },
+  });
+  if (!seen) throw invalid("Date introuvable. Recharge la page.");
+  await lockTrainings(tx, [seen.referenceId]);
+  const session = await tx.trainingSession.findUnique({ where: { id: sessionId } });
+  if (!session) throw invalid("Date introuvable. Recharge la page.");
+  return session;
+}
+
+const liveLines = (tx: Tx, sessionId: string) =>
+  tx.trainingRecord.findMany({ where: { sessionId, cancelledAt: null }, orderBy: { id: "asc" } });
+
+/** « Modifier la date »: the registered people follow the day. */
+export async function editTrainingDate(
+  db: Db,
+  actor: Actor,
+  input: {
+    sessionId: string;
+    startDate: Date;
+    endDate: Date | null;
+    place: string | null;
+    pegassUrl: string | null;
+  },
+): Promise<void> {
+  authorize(actor, "trainingSession.manage");
+  assertPeriod(input.startDate, input.endDate);
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const before = await openSession(tx, input.sessionId);
+    if (before.cancelledAt) throw invalid(DATE_CANCELLED);
+    await attachOrphans(tx, audit, actor, before);
+    const seen = await liveLines(tx, before.id);
+    await lockPersons(
+      tx,
+      seen.map((r) => r.personId),
+    );
+    const lines = await liveLines(tx, before.id);
+    if (!sameDay(before.startDate, input.startDate)) {
+      if (lines.some((r) => r.result !== "REGISTERED"))
+        throw invalid(
+          "Un résultat est déjà saisi pour cette date. Tu ne peux plus changer le jour.",
+        );
+      if (await liveSessionId(tx, before.referenceId, input.startDate))
+        throw invalid("Cette formation a déjà une date ce jour-là.");
+    }
+    const { sessionId, ...details } = input;
+    const after = await tx.trainingSession.update({
+      where: { id: sessionId },
+      data: { ...details, updatedById: actor.userId },
+    });
+    audit.updated("TrainingSession", sessionId, before, after);
+    for (const row of lines.filter((r) => r.result === "REGISTERED")) {
+      const moved = await tx.trainingRecord.update({
+        where: { id: row.id },
+        data: {
+          date: after.startDate,
+          // A place or a link noted for this person only is kept.
+          place: row.place === before.place ? after.place : row.place,
+          pegassUrl: row.pegassUrl === before.pegassUrl ? after.pegassUrl : row.pegassUrl,
+          updatedById: actor.userId,
+        },
+      });
+      audit.updated("TrainingRecord", row.id, row, moved);
+    }
+    await attachOrphans(tx, audit, actor, after);
+  });
+}
+
+/**
+ * « Cette date est annulée »: the date and its registrations are cancelled at
+ * the same instant (`loadTrainingNeeds` recognises it), the requests reopen.
+ * A date cancelled by the old version, with registrations still live, passes
+ * again: only its lines and requests change.
+ */
+export async function cancelTrainingDate(
+  db: Db,
+  actor: Actor,
+  input: { sessionId: string; reason: string },
+): Promise<{ people: number }> {
+  authorize(actor, "trainingSession.manage");
+  return withAudit(db, auditActor(actor), async (tx, audit) => {
+    const session = await openSession(tx, input.sessionId);
+    if (!session.cancelledAt) await attachOrphans(tx, audit, actor, session);
+    const scheduled = { sessionId: session.id, status: "SCHEDULED" as const };
+    const wishes = await tx.trainingWish.findMany({
+      where: scheduled,
+      select: { personId: true },
+    });
+    const seen = await liveLines(tx, session.id);
+    await lockPersons(
+      tx,
+      [...seen, ...wishes].map((r) => r.personId),
+    );
+    const live = await liveLines(tx, session.id);
+    const lines = live.filter((r) => r.result === "REGISTERED");
+    if (session.cancelledAt) {
+      if (lines.length === 0 && wishes.length === 0) throw invalid("Cette date est déjà annulée.");
+    } else if (lines.length < live.length) {
+      throw invalid("Un résultat est déjà saisi pour cette date. Tu ne peux plus l'annuler.");
+    }
+    const cancelledAt = session.cancelledAt ?? new Date();
+    const cancelled = {
+      cancelledAt,
+      cancelledById: actor.userId,
+      cancelReason: session.cancelReason ?? input.reason,
+      updatedById: actor.userId,
+    };
+    if (!session.cancelledAt) {
+      await tx.trainingSession.update({ where: { id: session.id }, data: cancelled });
+      audit.cancelled("TrainingSession", session.id, input.reason);
+    }
+    await tx.trainingRecord.updateMany({
+      where: { id: { in: lines.map((r) => r.id) } },
+      data: cancelled,
+    });
+    for (const r of lines) audit.cancelled("TrainingRecord", r.id, input.reason);
+    const people = new Set(lines.map((r) => r.personId));
+    for (const personId of new Set([...people, ...wishes.map((w) => w.personId)]))
+      await settleWish(tx, audit, actor, personId, session.referenceId);
+    return { people: people.size };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Requests
+// ---------------------------------------------------------------------------
+
+/**
+ * The request of a person after her registrations changed: `SCHEDULED` on the
+ * date she is registered on (`preferred` first), back to `OPEN` when no date
+ * is left. Never creates a request.
+ */
+export async function settleWish(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  personId: string,
+  referenceId: string,
+  preferred?: string,
+): Promise<void> {
+  const wish = await tx.trainingWish.findFirst({
+    where: { personId, referenceId, status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] } },
+  });
+  if (!wish) return;
+  const lines = await tx.trainingRecord.findMany({
+    where: {
+      personId,
+      referenceId,
+      result: "REGISTERED",
+      cancelledAt: null,
+      session: { cancelledAt: null },
+    },
+    orderBy: { date: "desc" },
+    select: { sessionId: true },
+  });
+  const dates = lines.map((l) => l.sessionId);
+  const sessionId =
+    [preferred, wish.sessionId].find((id) => id && dates.includes(id)) ?? dates[0] ?? null;
+  // Nothing to reopen: a request waiting in a list keeps its state.
+  if (!sessionId && wish.status !== "SCHEDULED") return;
+  const after = await tx.trainingWish.update({
+    where: { id: wish.id },
+    data: { status: sessionId ? "SCHEDULED" : "OPEN", sessionId, updatedById: actor.userId },
+  });
+  audit.updated("TrainingWish", wish.id, wish, after);
+}
+
+/** The training is passed: the request is done. */
+export async function closeWish(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  personId: string,
+  referenceId: string,
+): Promise<void> {
+  const open = await tx.trainingWish.findMany({
+    where: { personId, referenceId, status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] } },
+  });
+  for (const w of open) {
+    const after = await tx.trainingWish.update({
+      where: { id: w.id },
+      data: { status: "DONE", updatedById: actor.userId },
+    });
+    audit.updated("TrainingWish", w.id, w, after);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+const lineInclude = { reference: true, session: true } as const;
+export type TrainingLineRow = Prisma.TrainingRecordGetPayload<{ include: typeof lineInclude }>;
+
+/**
+ * The live lines as they are now, after steps 1 to 3. `referenceIds` were
+ * read before the lock: a line whose training changed since is left out.
+ */
+export async function lockLines(
+  tx: Tx,
+  seen: readonly { id: string; personId: string; referenceId: string }[],
+): Promise<TrainingLineRow[]> {
+  const referenceIds = [...new Set(seen.map((r) => r.referenceId))];
+  await lockTrainings(tx, referenceIds);
+  await lockPersons(
+    tx,
+    seen.map((r) => r.personId),
+  );
+  return tx.trainingRecord.findMany({
+    where: { id: { in: seen.map((r) => r.id) }, referenceId: { in: referenceIds } },
+    include: lineInclude,
+    orderBy: { id: "asc" },
+  });
+}
+
+/** Before a result: the imported registrations of these days get their session. */
+export async function attachLines(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  rows: readonly TrainingLineRow[],
+): Promise<void> {
+  const days = new Map<string, { referenceId: string; day: Date }>();
+  for (const r of rows)
+    if (r.result === "REGISTERED" && r.date && !r.sessionId && !r.cancelledAt)
+      days.set(`${r.referenceId}|${String(r.date.getTime())}`, {
+        referenceId: r.referenceId,
+        day: r.date,
+      });
+  for (const input of days.values()) await ensureTrainingDate(tx, audit, actor, input);
+}
+
+/** Writes a result on a line (never `REGISTERED`: see `placeOnDate`) and settles the request. */
+export async function writeResult(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  id: string,
+  input: { result: Exclude<TrainingResult, "REGISTERED">; date: Date | null; today: Date },
+): Promise<Date | null> {
+  const row = await tx.trainingRecord.findUniqueOrThrow({ where: { id }, include: lineInclude });
+  const { reference, session, ...before } = row;
+  const missed = input.result === "FAILED" || input.result === "ABSENT";
+  const date =
+    input.date ??
+    row.date ??
+    session?.startDate ??
+    // Date never known: the day it is noted, or « À inscrire » could not place it in time.
+    (missed && PENDING.includes(row.result) ? input.today : null);
+  const after = await tx.trainingRecord.update({
+    where: { id },
+    data: {
+      result: input.result,
+      date,
+      expiresAt: input.result === "PASSED" ? computeExpiresAt(reference, date) : null,
+      updatedById: actor.userId,
+    },
+  });
+  audit.updated("TrainingRecord", id, before, after);
+  if (input.result === "PASSED") await closeWish(tx, audit, actor, row.personId, row.referenceId);
+  else if (missed) await settleWish(tx, audit, actor, row.personId, row.referenceId);
+  return date;
+}
+
+/** Puts an existing line on a day, as a registration; its request follows. */
+export async function placeOnDate(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  row: TrainingLineRow,
+  day: Date,
+): Promise<void> {
+  const { reference: _reference, session: current, ...before } = row;
+  const stays = current !== null && !current.cancelledAt && covers(current, day);
+  if (stays && row.result === "REGISTERED" && sameDay(row.date, current.startDate)) return;
+  assertCanRegister(await lockPersons(tx, [row.personId]), [row.personId]);
+  const twin = await tx.trainingRecord.count({
+    where: {
+      id: { not: row.id },
+      personId: row.personId,
+      referenceId: row.referenceId,
+      result: "REGISTERED",
+      cancelledAt: null,
+      date: stays ? current.startDate : day,
+      OR: [{ sessionId: null }, { session: { cancelledAt: null } }],
+    },
+  });
+  if (twin > 0) throw invalid("Cette personne est déjà inscrite à cette date.");
+  const sessionId = stays
+    ? current.id
+    : await ensureTrainingDate(tx, audit, actor, { referenceId: row.referenceId, day });
+  const session = await tx.trainingSession.findUniqueOrThrow({ where: { id: sessionId } });
+  const after = await tx.trainingRecord.update({
+    where: { id: row.id },
+    data: {
+      result: "REGISTERED",
+      sessionId,
+      date: session.startDate,
+      // The place and the link were those of the previous date.
+      ...(row.sessionId === sessionId
+        ? {}
+        : { place: session.place, pegassUrl: session.pegassUrl }),
+      expiresAt: null,
+      updatedById: actor.userId,
+    },
+  });
+  audit.updated("TrainingRecord", row.id, before, after);
+  await settleWish(tx, audit, actor, row.personId, row.referenceId, sessionId);
+}
+
+/** The line and the right to change it, before the transaction. */
+export async function writableLine(db: Db, actor: Actor, recordId: string, today: Date) {
+  const line = await db.trainingRecord.findUnique({
+    where: { id: recordId },
+    select: { id: true, personId: true, referenceId: true },
+  });
+  const person = line && (await loadPersonFactsMany(db, [line.personId], today)).get(line.personId);
+  if (!line || !person) throw invalid(LINE_NOT_FOUND);
+  authorize(actor, "training.write", { person });
+  return line;
+}
+
+/** The line, locked, still waiting for its result. */
+async function pendingLine(tx: Tx, seen: Awaited<ReturnType<typeof writableLine>>) {
+  const [row] = await lockLines(tx, [seen]);
+  if (!row) throw invalid(LINE_NOT_FOUND);
+  if (row.cancelledAt) throw invalid("Cette ligne est annulée. Recharge la page.");
+  if (!PENDING.includes(row.result)) throw invalid(ALREADY_ENTERED);
+  return row;
+}
+
+/** « Changer la date »: same line, other day; its request follows. */
+export async function moveRegistration(
+  db: Db,
+  actor: Actor,
+  input: { recordId: string; day: Date },
+  today: Date = toParisDay(),
+): Promise<void> {
+  const seen = await writableLine(db, actor, input.recordId, today);
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await placeOnDate(tx, audit, actor, await pendingLine(tx, seen), input.day);
+  });
+}
+
+/** « Valider »: the result of one planned training, entered once. */
+export async function validateTraining(
+  db: Db,
+  actor: Actor,
+  input: { recordId: string } & (
+    { outcome: "PASSED"; date: Date } | { outcome: "FAILED" | "ABSENT" }
+  ),
+  today: Date = toParisDay(),
+): Promise<void> {
+  const obtained = input.outcome === "PASSED" ? input.date : null;
+  if (obtained && obtained.getTime() > today.getTime())
+    throw invalid("La date d'obtention ne peut pas être dans le futur.");
+  const seen = await writableLine(db, actor, input.recordId, today);
+  const done = await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const row = await pendingLine(tx, seen);
+    await attachLines(tx, audit, actor, [row]);
+    // The old version, during a deploy, does not take our lock: claim the line first.
+    const { count } = await tx.trainingRecord.updateMany({
+      where: { id: row.id, cancelledAt: null, result: { in: PENDING } },
+      data: { updatedById: actor.userId },
+    });
+    if (count === 0) throw invalid(ALREADY_ENTERED);
+    const date = await writeResult(tx, audit, actor, row.id, {
+      result: input.outcome,
+      date: obtained,
+      today,
+    });
+    return { reference: row.reference, date };
+  });
+  // After the transaction: the result is kept whatever happens to the e-mail.
+  await notifyUrgence(db, actor, { ...done, result: input.outcome, recordIds: [input.recordId] });
+}
+
+// ---------------------------------------------------------------------------
+// Lists
+// ---------------------------------------------------------------------------
+
+export interface TrainingDateRow {
+  /** Null: imported lines of the same training and day, not opened yet. */
+  sessionId: string | null;
+  referenceId: string;
+  code: string;
+  label: string;
+  startDate: Date;
+  endDate: Date | null;
+  place: string | null;
+  cancelledAt: Date | null;
+  people: { recordId: string; ref: string; name: string; result: TrainingResult }[];
+}
+
+const PAST_LIMIT = 50;
+
+/**
+ * The known dates. `toEnter`: the last day is before today and a result is
+ * missing, that is a registration whatever its age, or a line to confirm of
+ * less than `RETRY_MONTHS` months; never cut. `upcoming`: today or later, not
+ * cancelled. `past`: the others, the latest 50. Archived people are left out.
+ */
+export async function trainingDates(
+  db: DbOrTx,
+  actor: Actor,
+  day: Date = toParisDay(),
+): Promise<{ toEnter: TrainingDateRow[]; upcoming: TrainingDateRow[]; past: TrainingDateRow[] }> {
+  authorize(actor, "trainingSession.manage");
+  const visible = visibleSql(actor, "training.read", {
+    day,
+    newVolunteerMonths: await newVolunteerMonths(db),
+  });
+  const since = addMonthsUtc(day, -RETRY_MONTHS);
+  interface Line {
+    recordId: string;
+    sessionId: string | null;
+    referenceId: string;
+    date: Date;
+    place: string | null;
+    result: TrainingResult;
+    ref: string;
+    firstName: string;
+    lastName: string;
+  }
+  const lines = (where: Prisma.Sql) => db.$queryRaw<Line[]>`
+    SELECT t.id AS "recordId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
+      t.date, t.place, t.result::text AS result,
+      p.ref, p.first_name AS "firstName", p.last_name AS "lastName"
+    FROM training_records t JOIN persons p ON p.id = t.person_id
+    WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
+    ORDER BY p.last_name, p.first_name, t.id`;
+  const orphans = await lines(Prisma.sql`t.session_id IS NULL AND t.date IS NOT NULL AND (
+    t.result = 'REGISTERED'::"TrainingResult"
+    OR (t.result = 'TO_CONFIRM'::"TrainingResult"
+      AND t.date < ${day}::date AND t.date > ${since}::date))`);
+
+  const live: Prisma.TrainingSessionWhereInput = { cancelledAt: null };
+  const notOver: Prisma.TrainingSessionWhereInput[] = [
+    { endDate: { gte: day } },
+    { endDate: null, startDate: { gte: day } },
+  ];
+  const over: Prisma.TrainingSessionWhereInput = {
+    OR: [{ endDate: { lt: day } }, { endDate: null, startDate: { lt: day } }],
+  };
+  const waiting: Prisma.TrainingSessionWhereInput = {
+    records: { some: { cancelledAt: null, result: { in: PENDING } } },
+  };
+  const include = { reference: { select: { code: true, label: true } } } as const;
+  const orphanDays = [
+    ...new Map(
+      orphans.map((o) => [
+        `${o.referenceId}|${String(o.date.getTime())}`,
+        { referenceId: o.referenceId, startDate: o.date },
+      ]),
+    ).values(),
+  ];
+  const [open, others] = await Promise.all([
+    db.trainingSession.findMany({
+      where: { ...live, OR: [...notOver, waiting, ...orphanDays] },
+      include,
+    }),
+    db.trainingSession.findMany({
+      where: { OR: [{ cancelledAt: { not: null } }, { ...over, NOT: waiting }] },
+      orderBy: [{ startDate: "desc" }, { id: "asc" }],
+      take: PAST_LIMIT,
+      include,
+    }),
+  ]);
+  const sessions = [...new Map([...open, ...others].map((s) => [s.id, s])).values()];
+  const linked =
+    sessions.length === 0
+      ? []
+      : await lines(Prisma.sql`t.session_id = ANY(${sessions.map((s) => s.id)}::text[])`);
+
+  const rows = new Map<string, TrainingDateRow>();
+  const byDay = new Map<string, TrainingDateRow>();
+  const dayKey = (referenceId: string, date: Date) => `${referenceId}|${String(date.getTime())}`;
+  for (const s of sessions.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    const row: TrainingDateRow = {
+      sessionId: s.id,
+      referenceId: s.referenceId,
+      ...s.reference,
+      startDate: s.startDate,
+      endDate: s.endDate,
+      place: s.place,
+      cancelledAt: s.cancelledAt,
+      people: [],
+    };
+    rows.set(s.id, row);
+    const key = dayKey(s.referenceId, s.startDate);
+    if (!s.cancelledAt && !byDay.has(key)) byDay.set(key, row);
+  }
+  const references = new Map(
+    (
+      await db.referenceItem.findMany({
+        where: { id: { in: orphans.map((o) => o.referenceId) } },
+        select: { id: true, code: true, label: true },
+      })
+    ).map((r) => [r.id, r]),
+  );
+  for (const line of [...linked, ...orphans]) {
+    const key = dayKey(line.referenceId, line.date);
+    let row = line.sessionId ? rows.get(line.sessionId) : byDay.get(key);
+    if (!row) {
+      const reference = references.get(line.referenceId);
+      if (!reference) continue;
+      row = {
+        sessionId: null,
+        referenceId: line.referenceId,
+        code: reference.code,
+        label: reference.label,
+        startDate: line.date,
+        endDate: null,
+        place: line.place,
+        cancelledAt: null,
+        people: [],
+      };
+      rows.set(key, row);
+      byDay.set(key, row);
+    }
+    row.people.push({
+      recordId: line.recordId,
+      ref: line.ref,
+      name: `${line.firstName} ${line.lastName}`,
+      result: line.result,
+    });
+  }
+
+  const toEnter: TrainingDateRow[] = [];
+  const upcoming: TrainingDateRow[] = [];
+  const past: TrainingDateRow[] = [];
+  for (const row of rows.values()) {
+    const last = lastDay(row).getTime();
+    if (row.cancelledAt) past.push(row);
+    else if (last >= day.getTime()) upcoming.push(row);
+    else if (
+      row.people.some(
+        (p) => p.result === "REGISTERED" || (p.result === "TO_CONFIRM" && last > since.getTime()),
+      )
+    )
+      toEnter.push(row);
+    else past.push(row);
+  }
+  const order = (a: TrainingDateRow, b: TrainingDateRow) =>
+    a.startDate.getTime() - b.startDate.getTime() || a.code.localeCompare(b.code);
+  return {
+    toEnter: toEnter.sort(order),
+    upcoming: upcoming.sort(order),
+    past: past.sort((a, b) => order(b, a)).slice(0, PAST_LIMIT),
+  };
+}

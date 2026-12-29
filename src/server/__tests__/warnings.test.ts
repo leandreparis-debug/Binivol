@@ -18,6 +18,7 @@ const person = (over: Partial<TrainingCandidate>): TrainingCandidate => ({
   status: "ACTIVE",
   validCodes: new Set(["PSE1"]),
   sameTrainingDates: [],
+  registeredDates: [],
   ...over,
 });
 
@@ -33,25 +34,20 @@ describe("training warnings (never blocking)", () => {
 
   it("each warning, for the whole group at once", () => {
     const date = new Date("2026-12-01T00:00:00Z");
-    const warnings = trainingWarnings(
-      { reference: pse2, date, result: "PASSED", today, session: { capacity: 2, registered: 1 } },
-      [
-        person({ id: "a", name: "A Fictive", validCodes: new Set() }),
-        person({ id: "b", name: "B Fictif", status: "LEFT", sameTrainingDates: ["2026-12-01"] }),
-      ],
-    );
+    const warnings = trainingWarnings({ reference: pse2, date, result: "PASSED", today }, [
+      person({ id: "a", name: "A Fictive", validCodes: new Set() }),
+      person({ id: "b", name: "B Fictif", status: "LEFT", sameTrainingDates: ["2026-12-01"] }),
+    ]);
     expect(warnings.map((w) => [w.code, w.personId ?? null])).toEqual([
       ["FUTURE_DATE", null],
-      ["SESSION_FULL", null],
       ["MISSING_PREREQUISITE", "a"],
       ["NOT_PRESENT", "b"],
       ["DUPLICATE_SESSION", "b"],
     ]);
-    expect(warnings[1]?.message).toBe("La session est complète : 3 inscrits pour 2 places.");
-    expect(warnings[2]?.message).toContain("PSE1");
-    expect(warnings[3]?.message).toContain("parti");
+    expect(warnings[1]?.message).toContain("PSE1");
+    expect(warnings[2]?.message).toContain("parti");
     expect(warningsKey(warnings)).toBe(
-      "DUPLICATE_SESSION:b|FUTURE_DATE:|MISSING_PREREQUISITE:a|NOT_PRESENT:b|SESSION_FULL:",
+      "DUPLICATE_SESSION:b|FUTURE_DATE:|MISSING_PREREQUISITE:a|NOT_PRESENT:b",
     );
   });
 
@@ -62,6 +58,36 @@ describe("training warnings (never blocking)", () => {
         [person({})],
       ),
     ).toEqual([]);
+  });
+});
+
+describe("already registered", () => {
+  const date = new Date("2027-01-12T00:00:00Z");
+  const registered = person({
+    sameTrainingDates: ["2027-01-12"],
+    registeredDates: ["2027-01-12"],
+    name: "Camille Fictive",
+  });
+
+  it("says when, once, for a registration on this date or on another one", () => {
+    for (const day of [date, new Date("2027-02-01T00:00:00Z"), null])
+      expect(
+        trainingWarnings({ reference: pse2, date: day, result: "REGISTERED", today }, [registered]),
+      ).toEqual([
+        {
+          code: "ALREADY_REGISTERED",
+          personId: "p1",
+          message: "Camille Fictive est déjà inscrit(e) en PSE2 le 12/01/2027.",
+        },
+      ]);
+  });
+
+  it("a result on the same date stays a duplicate", () => {
+    expect(
+      trainingWarnings({ reference: pse2, date, result: "FAILED", today }, [registered]).map(
+        (w) => w.code,
+      ),
+    ).toEqual(["DUPLICATE_SESSION"]);
   });
 });
 

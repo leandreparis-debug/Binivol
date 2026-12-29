@@ -1,0 +1,664 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  addTrainingDateAction,
+  cancelTrainingDateAction,
+  editTrainingDateAction,
+  moveRegistrationAction,
+  validateTrainingAction,
+} from "@/app/(app)/formations/actions";
+import { loadActor } from "@/server/auth/loadActor";
+import type * as DbModule from "@/server/db";
+import type { Actor } from "@/server/policy/types";
+import {
+  addTrainingDate,
+  cancelTrainingDate,
+  editTrainingDate,
+  moveRegistration,
+  trainingDates,
+  validateTraining,
+} from "@/server/services/trainingDates";
+import {
+  cancelTrainingRecord,
+  recordTrainingGroup,
+  scheduleWish,
+  setTrainingResults,
+} from "@/server/services/trainings";
+import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
+import { getTestDb } from "@/test/db/testDatabase";
+
+// The actions run for real, only the session cookie and the page cache are replaced.
+const signedIn = vi.hoisted(() => ({ userId: "" }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/server/db", async (original) => ({
+  ...(await original<typeof DbModule>()),
+  getDb: () => getTestDb(),
+}));
+vi.mock("@/server/auth/actor", () => ({
+  getActor: () => loadActor(getTestDb(), signedIn.userId),
+}));
+
+const db = getTestDb();
+const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const today = d("2026-11-06");
+const iso = (date: Date | null | undefined) => date?.toISOString().slice(0, 10) ?? null;
+const details = { endDate: null, place: null, pegassUrl: null };
+let actor: Actor;
+
+beforeAll(async () => {
+  // An active account without any function: the rights every account has.
+  const user = await makeUser(db);
+  signedIn.userId = user.id;
+  const loaded = await loadActor(db, user.id);
+  if (!loaded) throw new Error("actor");
+  actor = loaded;
+});
+
+const person = (over: Parameters<typeof makePerson>[1] = {}) =>
+  makePerson(db, { status: "ACTIVE", nivol: testNivol(), ...over });
+
+async function register(referenceId: string, day: string | null, personIds: string[]) {
+  const input = {
+    referenceId,
+    date: day ? d(day) : null,
+    result: "REGISTERED" as const,
+    personIds,
+  };
+  let r = await recordTrainingGroup(db, actor, input, today);
+  if (!r.saved)
+    r = await recordTrainingGroup(db, actor, { ...input, acceptedWarnings: r.warningsKey }, today);
+  if (!r.saved) throw new Error("not saved");
+  return r.recordIds;
+}
+
+/** One person registered on a day, with a request. */
+async function registered(day = "2026-12-12", wish = true) {
+  const reference = await makeReference(db);
+  const p = await person();
+  if (wish) await db.trainingWish.create({ data: { personId: p.id, referenceId: reference.id } });
+  const [recordId = ""] = await register(reference.id, day, [p.id]);
+  return { reference, person: p, recordId };
+}
+
+const line = (id: string) =>
+  db.trainingRecord.findUniqueOrThrow({ where: { id }, include: { session: true } });
+const wishOf = (personId: string) => db.trainingWish.findFirstOrThrow({ where: { personId } });
+const sessionsOf = (referenceId: string) =>
+  db.trainingSession.findMany({ where: { referenceId }, orderBy: { createdAt: "asc" } });
+
+describe("a date", () => {
+  it("reuses the live date of the same day", async () => {
+    const reference = await makeReference(db);
+    const input = { referenceId: reference.id, startDate: d("2026-12-12"), ...details };
+    const first = await addTrainingDate(db, actor, input);
+    expect(first.existed).toBe(false);
+    expect(await addTrainingDate(db, actor, input)).toEqual({ id: first.id, existed: true });
+    await cancelTrainingDate(db, actor, { sessionId: first.id, reason: "Essai (fictif)" });
+    const [a, b] = await Promise.all([
+      addTrainingDate(db, actor, input),
+      addTrainingDate(db, actor, input),
+    ]);
+    expect(a.id).not.toBe(first.id);
+    expect(b.id).toBe(a.id);
+    expect([a.existed, b.existed].sort()).toEqual([false, true]);
+    expect(await sessionsOf(reference.id)).toHaveLength(2);
+  });
+
+  it("refuses an end before the start and a function", async () => {
+    const reference = await makeReference(db);
+    const fn = await makeReference(db, { kind: "FUNCTION" });
+    const add = (referenceId: string, endDate: Date | null) =>
+      addTrainingDate(db, actor, { ...details, referenceId, startDate: d("2026-12-12"), endDate });
+    await expect(add(reference.id, d("2026-12-11"))).rejects.toThrow(/avant la date de début/);
+    await expect(add(fn.id, null)).rejects.toThrow(/Choisis une formation/);
+  });
+
+  it("moves with its registered people, unless a result or another date is in the way", async () => {
+    const { reference, recordId, person: p } = await registered("2026-12-12");
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    const edit = (startDate: string, place: string | null = "Salle (fictive)") =>
+      editTrainingDate(db, actor, { ...details, sessionId, startDate: d(startDate), place });
+    await edit("2026-12-19");
+    const moved = await line(recordId);
+    expect([iso(moved.date), moved.sessionId, moved.place]).toEqual([
+      "2026-12-19",
+      sessionId,
+      "Salle (fictive)",
+    ]);
+    await addTrainingDate(db, actor, {
+      ...details,
+      referenceId: reference.id,
+      startDate: d("2027-01-09"),
+    });
+    await expect(edit("2027-01-09")).rejects.toThrow("Cette formation a déjà une date ce jour-là.");
+    const other = await person();
+    const [second = ""] = await register(reference.id, "2026-12-19", [other.id]);
+    await validateTraining(db, actor, { recordId: second, outcome: "ABSENT" }, today);
+    await expect(edit("2026-12-20")).rejects.toThrow(/résultat est déjà saisi/);
+    // The place can still change.
+    await edit("2026-12-19", "Autre salle (fictive)");
+    expect((await line(recordId)).place).toBe("Autre salle (fictive)");
+    expect((await wishOf(p.id)).sessionId).toBe(sessionId);
+  });
+});
+
+describe("registering", () => {
+  it("a free date registers people", async () => {
+    const reference = await makeReference(db);
+    const [a, b] = [await person(), await person()];
+    await db.trainingWish.create({ data: { personId: a.id, referenceId: reference.id } });
+    const ids = await register(reference.id, "2026-12-12", [a.id, b.id]);
+    const sessions = await sessionsOf(reference.id);
+    expect(sessions).toHaveLength(1);
+    for (const id of ids) expect((await line(id)).sessionId).toBe(sessions[0]?.id);
+    const wishes = await db.trainingWish.findMany({ where: { referenceId: reference.id } });
+    expect(wishes.map((w) => [w.personId, w.status, w.sessionId])).toEqual([
+      [a.id, "SCHEDULED", sessions[0]?.id],
+    ]);
+  });
+
+  it("dates the undated registration, skips who is already registered, says so", async () => {
+    const reference = await makeReference(db, { code: "PSE_T" });
+    const [a, b] = [await person({ firstName: "Alix" }), await person()];
+    const [undated] = await register(reference.id, null, [a.id]);
+    expect(await register(reference.id, "2027-01-12", [a.id])).toEqual([undated]);
+    const input = {
+      referenceId: reference.id,
+      date: d("2027-01-12"),
+      result: "REGISTERED" as const,
+      personIds: [a.id, b.id],
+    };
+    const warned = await recordTrainingGroup(db, actor, input, today);
+    if (warned.saved) throw new Error("saved");
+    expect(warned.warnings.map((w) => [w.code, w.message])).toEqual([
+      ["ALREADY_REGISTERED", "Alix Fictif est déjà inscrit(e) en PSE_T le 12/01/2027."],
+    ]);
+    expect(await register(reference.id, "2027-01-12", [a.id, b.id])).toHaveLength(1);
+    await expect(register(reference.id, "2027-01-12", [a.id, b.id])).rejects.toThrow(
+      "Ces personnes sont déjà inscrites à cette date.",
+    );
+    expect(await db.trainingRecord.count({ where: { referenceId: reference.id } })).toBe(2);
+  });
+
+  it("two simultaneous registrations write one line", async () => {
+    const reference = await makeReference(db);
+    const p = await person();
+    const results = await Promise.allSettled([
+      register(reference.id, "2026-12-12", [p.id]),
+      register(reference.id, "2026-12-12", [p.id]),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await db.trainingRecord.count({ where: { personId: p.id } })).toBe(1);
+  });
+
+  it("a person archived since the screen was opened is refused; one who left is announced", async () => {
+    const { reference, recordId, person: p } = await registered();
+    await db.person.update({ where: { id: p.id }, data: { archivedAt: new Date() } });
+    const refusal = "Une fiche est archivée. Recharge la page.";
+    await expect(register(reference.id, "2027-02-01", [p.id])).rejects.toThrow(refusal);
+    await expect(
+      moveRegistration(db, actor, { recordId, day: d("2027-02-01") }, today),
+    ).rejects.toThrow(refusal);
+    expect(await sessionsOf(reference.id)).toHaveLength(1);
+    const gone = await person({ status: "LEFT", leftAt: d("2026-11-01") });
+    const r = await recordTrainingGroup(
+      db,
+      actor,
+      {
+        referenceId: reference.id,
+        date: d("2026-12-12"),
+        result: "REGISTERED",
+        personIds: [gone.id],
+        acceptedWarnings: "",
+      },
+      today,
+    );
+    expect(!r.saved && r.warnings.map((w) => w.code)).toEqual(["NOT_PRESENT"]);
+  });
+
+  it("scheduling a request twice, or on a cancelled date, is refused", async () => {
+    const reference = await makeReference(db);
+    const p = await person();
+    const wish = await db.trainingWish.create({
+      data: { personId: p.id, referenceId: reference.id },
+    });
+    const { id: sessionId } = await addTrainingDate(db, actor, {
+      ...details,
+      referenceId: reference.id,
+      startDate: d("2026-12-12"),
+    });
+    await scheduleWish(db, actor, { wishId: wish.id, sessionId }, today);
+    await expect(scheduleWish(db, actor, { wishId: wish.id, sessionId }, today)).rejects.toThrow(
+      /plus en attente/,
+    );
+    await cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" });
+    await expect(scheduleWish(db, actor, { wishId: wish.id, sessionId }, today)).rejects.toThrow(
+      "Cette date est annulée.",
+    );
+  });
+});
+
+describe("the result", () => {
+  it("validates: same expiry as before, request closed or reopened", async () => {
+    const reference = await makeReference(db, { validityMonths: 12, expiresEndOfYear: true });
+    const people = [await person(), await person(), await person()];
+    for (const p of people)
+      await db.trainingWish.create({ data: { personId: p.id, referenceId: reference.id } });
+    const [passed = "", failed = "", absent = ""] = await register(
+      reference.id,
+      "2026-10-10",
+      people.map((p) => p.id),
+    );
+    await expect(
+      validateTraining(
+        db,
+        actor,
+        { recordId: passed, outcome: "PASSED", date: d("2026-11-07") },
+        today,
+      ),
+    ).rejects.toThrow("La date d'obtention ne peut pas être dans le futur.");
+    await validateTraining(
+      db,
+      actor,
+      { recordId: passed, outcome: "PASSED", date: d("2026-10-11") },
+      today,
+    );
+    await validateTraining(db, actor, { recordId: failed, outcome: "FAILED" }, today);
+    await validateTraining(db, actor, { recordId: absent, outcome: "ABSENT" }, today);
+    const rows = await Promise.all([passed, failed, absent].map(line));
+    expect(rows.map((r) => [r.result, iso(r.date), iso(r.expiresAt)])).toEqual([
+      ["PASSED", "2026-10-11", "2027-12-31"],
+      ["FAILED", "2026-10-10", null],
+      ["ABSENT", "2026-10-10", null],
+    ]);
+    const wishes = await Promise.all(people.map((p) => wishOf(p.id)));
+    expect(wishes.map((w) => w.status)).toEqual(["DONE", "OPEN", "OPEN"]);
+    expect(wishes.slice(1).map((w) => w.sessionId)).toEqual([null, null]);
+    await expect(
+      validateTraining(db, actor, { recordId: failed, outcome: "ABSENT" }, today),
+    ).rejects.toThrow("Ce résultat est déjà saisi. Recharge la page.");
+  });
+
+  it("two simultaneous validations write one result", async () => {
+    const { recordId } = await registered("2026-10-10");
+    const results = await Promise.allSettled([
+      validateTraining(db, actor, { recordId, outcome: "FAILED" }, today),
+      validateTraining(db, actor, { recordId, outcome: "ABSENT" }, today),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await db.auditLog.count({ where: { entityId: recordId, field: "result" } })).toBe(1);
+  });
+
+  it("a failure without a known date takes the day it is noted", async () => {
+    const reference = await makeReference(db);
+    const p = await person();
+    const [recordId = ""] = await register(reference.id, null, [p.id]);
+    await validateTraining(db, actor, { recordId, outcome: "FAILED" }, today);
+    expect(iso((await line(recordId)).date)).toBe("2026-11-06");
+  });
+
+  it("a deleted person or line gives a sentence, without a name", async () => {
+    const { recordId, person: p } = await registered();
+    await db.person.delete({ where: { id: p.id } });
+    const message = "Ligne introuvable. Recharge la page.";
+    await expect(
+      validateTraining(db, actor, { recordId, outcome: "FAILED" }, today),
+    ).rejects.toThrow(message);
+    await expect(
+      moveRegistration(db, actor, { recordId, day: d("2027-01-01") }, today),
+    ).rejects.toThrow(message);
+    await expect(
+      cancelTrainingRecord(db, actor, { recordId, reason: "Essai (fictif)" }, today),
+    ).rejects.toThrow(message);
+  });
+
+  it("an erasure at the same moment ends with a sentence, never with a deadlock", async () => {
+    const outcomes: string[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      const { reference, recordId, person: p } = await registered("2026-10-10");
+      const sessionId = (await line(recordId)).sessionId ?? "";
+      const write = [
+        () => validateTraining(db, actor, { recordId, outcome: "FAILED" }, today),
+        () => moveRegistration(db, actor, { recordId, day: d("2027-01-09") }, today),
+        () => cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" }),
+      ][i % 3];
+      const results = await Promise.allSettled([
+        write?.(),
+        db.person.delete({ where: { id: p.id } }),
+      ]);
+      for (const r of results)
+        if (r.status === "rejected") outcomes.push((r.reason as Error).message);
+      expect(await db.trainingRecord.count({ where: { referenceId: reference.id } })).toBe(0);
+    }
+    for (const message of outcomes) expect(message).toMatch(/introuvable\. Recharge la page\.$/);
+  });
+
+  it("bulk results reopen the request, move a registration, never touch a cancelled date", async () => {
+    const { reference, recordId, person: p } = await registered("2026-10-10");
+    const set = (result: "ABSENT" | "REGISTERED" | "PASSED", date: string | null) =>
+      setTrainingResults(
+        db,
+        actor,
+        { recordIds: [recordId], result, date: date ? d(date) : null },
+        today,
+      );
+    await set("ABSENT", null);
+    expect((await wishOf(p.id)).status).toBe("OPEN");
+    await set("REGISTERED", "2027-01-09");
+    const moved = await line(recordId);
+    expect([iso(moved.date), iso(moved.session?.startDate)]).toEqual(["2027-01-09", "2027-01-09"]);
+    expect(await wishOf(p.id)).toMatchObject({ status: "SCHEDULED", sessionId: moved.sessionId });
+    expect(await sessionsOf(reference.id)).toHaveLength(2);
+    await db.trainingRecord.update({ where: { id: recordId }, data: { result: "ABSENT" } });
+    await cancelTrainingDateRow(moved.sessionId ?? "");
+    await expect(set("REGISTERED", null)).rejects.toThrow("Cette date est annulée.");
+  });
+
+  it("cancelling a registration reopens the request", async () => {
+    const { recordId, person: p } = await registered();
+    await cancelTrainingRecord(db, actor, { recordId, reason: "Erreur (fictif)" }, today);
+    expect(await wishOf(p.id)).toMatchObject({ status: "OPEN", sessionId: null });
+  });
+
+  it("the request follows the other date when one registration of two ends", async () => {
+    const { reference, recordId, person: p } = await registered("2026-10-10");
+    const [other = ""] = await register(reference.id, "2026-12-12", [p.id]);
+    await validateTraining(db, actor, { recordId, outcome: "FAILED" }, today);
+    expect(await wishOf(p.id)).toMatchObject({
+      status: "SCHEDULED",
+      sessionId: (await line(other)).sessionId,
+    });
+  });
+});
+
+/** Cancels a date as the old version did: its lines stay live. */
+const cancelTrainingDateRow = (id: string) =>
+  db.trainingSession.update({
+    where: { id },
+    data: { cancelledAt: new Date(), cancelReason: "Ancienne version (fictif)" },
+  });
+
+describe("moving", () => {
+  it("moves a registration", async () => {
+    const { reference, recordId, person: p } = await registered("2026-12-12");
+    const before = await line(recordId);
+    await moveRegistration(db, actor, { recordId, day: d("2027-01-09") }, today);
+    const after = await line(recordId);
+    expect(after.sessionId).not.toBe(before.sessionId);
+    expect([after.result, iso(after.date), iso(after.session?.startDate)]).toEqual([
+      "REGISTERED",
+      "2027-01-09",
+      "2027-01-09",
+    ]);
+    expect((await wishOf(p.id)).sessionId).toBe(after.sessionId);
+    const audit = await db.auditLog.findFirstOrThrow({
+      where: { entityId: recordId, field: "date" },
+    });
+    expect([audit.oldValue, audit.newValue]).toEqual([
+      "2026-12-12T00:00:00.000Z",
+      "2027-01-09T00:00:00.000Z",
+    ]);
+    // Already registered there by another line: refused, nothing written.
+    const [other = ""] = await register(reference.id, "2027-02-06", [p.id]);
+    await expect(
+      moveRegistration(db, actor, { recordId: other, day: d("2027-01-09") }, today),
+    ).rejects.toThrow("Cette personne est déjà inscrite à cette date.");
+  });
+
+  it("a line to confirm becomes a registration; a result does not move", async () => {
+    const reference = await makeReference(db);
+    const p = await person();
+    const row = await db.trainingRecord.create({
+      data: { personId: p.id, referenceId: reference.id, result: "TO_CONFIRM" },
+    });
+    await moveRegistration(db, actor, { recordId: row.id, day: d("2026-10-20") }, today);
+    expect((await line(row.id)).result).toBe("REGISTERED");
+    await validateTraining(db, actor, { recordId: row.id, outcome: "ABSENT" }, today);
+    await expect(
+      moveRegistration(db, actor, { recordId: row.id, day: d("2027-01-09") }, today),
+    ).rejects.toThrow("Ce résultat est déjà saisi. Recharge la page.");
+  });
+});
+
+describe("cancelling a date", () => {
+  it("cancels a date with its registrations and reopens the requests", async () => {
+    const { recordId, person: p } = await registered();
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    const reason = "Formateur absent (fictif)";
+    expect(await cancelTrainingDate(db, actor, { sessionId, reason })).toEqual({ people: 1 });
+    const row = await line(recordId);
+    // One instant for both: `trainingNeeds` recognises a cancelled date by this equality.
+    expect(row.cancelledAt).toBeInstanceOf(Date);
+    expect(row.cancelledAt?.getTime()).toBe(row.session?.cancelledAt?.getTime());
+    expect([row.cancelReason, row.session?.cancelReason]).toEqual([reason, reason]);
+    expect(await wishOf(p.id)).toMatchObject({ status: "OPEN", sessionId: null });
+    await expect(cancelTrainingDate(db, actor, { sessionId, reason })).rejects.toThrow(
+      "Cette date est déjà annulée.",
+    );
+  });
+
+  it("refuses with a result", async () => {
+    const { reference, recordId } = await registered("2026-10-10");
+    const [second = ""] = await register(reference.id, "2026-10-10", [(await person()).id]);
+    await validateTraining(db, actor, { recordId: second, outcome: "FAILED" }, today);
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    await expect(
+      cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" }),
+    ).rejects.toThrow("Un résultat est déjà saisi pour cette date. Tu ne peux plus l'annuler.");
+    expect((await line(recordId)).cancelledAt).toBeNull();
+  });
+
+  it("finishes a date cancelled by the old version", async () => {
+    const { recordId, person: p } = await registered();
+    const sessionId = (await line(recordId)).sessionId ?? "";
+    const old = await cancelTrainingDateRow(sessionId);
+    const again = { sessionId, reason: "Remise à inscrire (fictif)" };
+    expect(await cancelTrainingDate(db, actor, again)).toEqual({ people: 1 });
+    const row = await line(recordId);
+    expect(row.cancelledAt).toEqual(old.cancelledAt);
+    expect(row.session?.cancelReason).toBe("Ancienne version (fictif)");
+    expect((await wishOf(p.id)).status).toBe("OPEN");
+  });
+
+  it("a registration racing with the cancellation never lands on a cancelled date", async () => {
+    for (let i = 0; i < 6; i += 1) {
+      const reference = await makeReference(db);
+      const p = await person();
+      const { id: sessionId } = await addTrainingDate(db, actor, {
+        ...details,
+        referenceId: reference.id,
+        startDate: d("2026-12-12"),
+      });
+      const cancel = () => cancelTrainingDate(db, actor, { sessionId, reason: "Essai (fictif)" });
+      const join = () =>
+        recordTrainingGroup(
+          db,
+          actor,
+          {
+            referenceId: reference.id,
+            date: i % 3 === 0 ? d("2026-12-12") : null,
+            result: "REGISTERED",
+            personIds: [p.id],
+            sessionId: i % 3 === 0 ? null : sessionId,
+          },
+          today,
+        );
+      const results = await Promise.allSettled(
+        i % 2 === 0 ? [cancel(), join()] : [join(), cancel()],
+      );
+      for (const r of results)
+        if (r.status === "rejected") expect(String(r.reason)).toContain("Cette date est annulée.");
+      expect(
+        await db.trainingRecord.count({
+          where: {
+            personId: p.id,
+            cancelledAt: null,
+            session: { cancelledAt: { not: null } },
+          },
+        }),
+      ).toBe(0);
+    }
+  });
+});
+
+describe("the lists", () => {
+  it("sorts the dates by their last day, without archived people", async () => {
+    const reference = await makeReference(db);
+    const [a, archived] = [await person({ firstName: "Alix" }), await person()];
+    const add = (startDate: string, endDate: string | null) =>
+      addTrainingDate(db, actor, {
+        ...details,
+        referenceId: reference.id,
+        startDate: d(startDate),
+        endDate: endDate ? d(endDate) : null,
+      });
+    const running = await add("2026-11-05", "2026-11-06");
+    const waiting = await add("2026-11-04", "2026-11-05");
+    const empty = await add("2026-10-01", null);
+    const onlyArchived = await add("2026-10-02", null);
+    const cancelled = await add("2026-12-24", null);
+    await cancelTrainingDate(db, actor, { sessionId: cancelled.id, reason: "Essai (fictif)" });
+    await register(reference.id, "2026-11-04", [a.id, archived.id]);
+    await register(reference.id, "2026-10-02", [archived.id]);
+    await db.person.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
+    const lists = await trainingDates(db, actor, today);
+    const mine = (rows: typeof lists.past) =>
+      rows.filter((r) => r.referenceId === reference.id).map((r) => r.sessionId);
+    expect(mine(lists.upcoming)).toEqual([running.id]);
+    expect(mine(lists.toEnter)).toEqual([waiting.id]);
+    expect(mine(lists.past)).toEqual([cancelled.id, onlyArchived.id, empty.id]);
+    expect(lists.toEnter.find((r) => r.sessionId === waiting.id)?.people).toMatchObject([
+      { ref: a.ref, name: "Alix Fictif", result: "REGISTERED" },
+    ]);
+  });
+
+  it("a line to confirm waits for its result for 12 months, a registration for ever", async () => {
+    const reference = await makeReference(db);
+    const p = await person({ status: "CANDIDATE", nivol: null });
+    const add = (day: string, result: "REGISTERED" | "TO_CONFIRM", sessionId?: string) =>
+      db.trainingRecord.create({
+        data: { personId: p.id, referenceId: reference.id, date: d(day), result, sessionId },
+      });
+    await add("2019-03-02", "REGISTERED");
+    await add("2025-11-06", "TO_CONFIRM"); // exactly 12 months: too old
+    await add("2025-11-07", "TO_CONFIRM");
+    await add("2026-11-06", "TO_CONFIRM"); // today: not over
+    const { id } = await addTrainingDate(db, actor, {
+      ...details,
+      referenceId: reference.id,
+      startDate: d("2026-10-01"),
+      endDate: d("2026-10-02"),
+    });
+    await add("2026-10-01", "TO_CONFIRM", id);
+    const { toEnter } = await trainingDates(db, actor, today);
+    expect(
+      toEnter
+        .filter((r) => r.referenceId === reference.id)
+        .map((r) => [iso(r.startDate), r.sessionId, r.people.map((x) => x.ref)]),
+    ).toEqual([
+      ["2019-03-02", null, [p.ref]],
+      ["2025-11-07", null, [p.ref]],
+      ["2026-10-01", id, [p.ref]],
+    ]);
+  });
+
+  it("never cuts the results to enter", async () => {
+    const reference = await makeReference(db);
+    const p = await person();
+    const days = Array.from(
+      { length: 120 },
+      (_, i) => new Date(d("2020-01-01").getTime() + i * 864e5),
+    );
+    const sessions = await db.trainingSession.createManyAndReturn({
+      data: days.slice(0, 60).map((startDate) => ({ referenceId: reference.id, startDate })),
+    });
+    await db.trainingRecord.createMany({
+      data: days.map((date) => ({
+        personId: p.id,
+        referenceId: reference.id,
+        date,
+        sessionId: sessions.find((s) => s.startDate.getTime() === date.getTime())?.id ?? null,
+      })),
+    });
+    const { toEnter } = await trainingDates(db, actor, today);
+    expect(toEnter.filter((r) => r.referenceId === reference.id)).toHaveLength(120);
+  });
+
+  it("imported lines", async () => {
+    const reference = await makeReference(db);
+    const [a, b] = [await person(), await person()];
+    const data = {
+      referenceId: reference.id,
+      date: d("2026-10-10"),
+      result: "REGISTERED" as const,
+    };
+    const first = await db.trainingRecord.create({ data: { ...data, personId: a.id } });
+    await db.trainingRecord.create({ data: { ...data, personId: b.id } });
+    const mine = async () =>
+      (await trainingDates(db, actor, today)).toEnter.filter((r) => r.referenceId === reference.id);
+    const [group, ...others] = await mine();
+    expect(others).toEqual([]);
+    expect([group?.sessionId, group?.people.length]).toEqual([null, 2]);
+    const { id } = await addTrainingDate(db, actor, {
+      ...details,
+      referenceId: reference.id,
+      startDate: d("2026-10-10"),
+    });
+    expect((await line(first.id)).sessionId).toBe(id);
+    // Imported again after the date exists: still one date on the screen.
+    const c = await person();
+    const late = await db.trainingRecord.create({ data: { ...data, personId: c.id } });
+    const rows = await mine();
+    expect(rows.map((r) => [r.sessionId, r.people.length])).toEqual([[id, 3]]);
+    // Cancelling the date leaves nobody behind.
+    expect(
+      await cancelTrainingDate(db, actor, { sessionId: id, reason: "Essai (fictif)" }),
+    ).toEqual({ people: 3 });
+    expect((await line(late.id)).cancelledAt).not.toBeNull();
+  });
+
+  it("the first result on an imported date attaches the whole date", async () => {
+    const reference = await makeReference(db);
+    const [a, b] = [await person(), await person()];
+    const data = {
+      referenceId: reference.id,
+      date: d("2026-10-10"),
+      result: "REGISTERED" as const,
+    };
+    const first = await db.trainingRecord.create({ data: { ...data, personId: a.id } });
+    const second = await db.trainingRecord.create({ data: { ...data, personId: b.id } });
+    await validateTraining(db, actor, { recordId: first.id, outcome: "ABSENT" }, today);
+    const [x, y] = [await line(first.id), await line(second.id)];
+    expect(x.sessionId).not.toBeNull();
+    expect(y.sessionId).toBe(x.sessionId);
+  });
+});
+
+describe("equal rights", () => {
+  it("an active account without function does each write; a deactivated one is refused", async () => {
+    expect(actor.profiles.size).toBe(0);
+    const reference = await makeReference(db);
+    const p = await person();
+    const write = async (startDate: string) => {
+      const [added, edited, moved, validated, cancelled] = [
+        await addTrainingDateAction({ referenceId: reference.id, startDate }),
+        await editTrainingDateAction({ id: ids.session, startDate, place: "Salle (fictive)" }),
+        await moveRegistrationAction({ id: ids.record, day: "2026-12-20" }),
+        await validateTrainingAction({ id: ids.record, outcome: "FAILED" }),
+        await cancelTrainingDateAction({ id: ids.session, reason: "Essai (fictif)" }),
+      ];
+      return [added, edited, moved, validated, cancelled].map((r) => (r.ok ? "ok" : r.code));
+    };
+    const [record = ""] = await register(reference.id, "2026-12-12", [p.id]);
+    const ids = { record, session: (await line(record)).sessionId ?? "" };
+    await db.user.update({ where: { id: signedIn.userId }, data: { active: false } });
+    expect(new Set(await write("2026-12-12"))).toEqual(new Set(["UNAUTHENTICATED"]));
+    expect((await line(record)).result).toBe("REGISTERED");
+    await db.user.update({ where: { id: signedIn.userId }, data: { active: true } });
+    expect(await write("2026-12-12")).toEqual(["ok", "ok", "ok", "ok", "ok"]);
+  });
+
+  it("checks what the browser sends", async () => {
+    const r = await validateTrainingAction({ id: "abc", outcome: "PASSED", date: "" });
+    expect(!r.ok && r.fieldErrors?.date).toEqual(["Date invalide (JJ/MM/AAAA)."]);
+  });
+});
