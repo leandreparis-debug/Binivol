@@ -10,7 +10,6 @@ import { dossierDraftSchema } from "./dossierSchema";
 export const ACTIVITY_OPTIONS = [
   "Secourisme (postes de secours)",
   "Urgence et réponse aux crises",
-  "Action sociale (maraudes, aide alimentaire)",
   "Formation grand public",
   "Logistique",
   "Communication et vie associative",
@@ -59,7 +58,7 @@ export const removeAttachmentInput = z.object({ ...scope, attachmentId: id });
 const attachmentFields = z.object({
   ...scope,
   kind: z.enum(DOSSIER_ATTACHMENT_KINDS, { error: "Type de pièce invalide." }),
-  file: z.instanceof(File, { error: "Choisissez un fichier." }),
+  file: z.instanceof(File, { error: "Choisis un fichier." }),
 });
 
 /** The attachment form (FormData) parsed into typed values. */

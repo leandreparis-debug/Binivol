@@ -44,6 +44,9 @@ export function CrfStep({
   const crf = draft.crf ?? {};
   const activities = crf.activities ?? [];
   const full = activities.length >= LIMITS.activities;
+  // A choice no longer offered stays listed while the draft holds it, so it can be unticked.
+  const offered: readonly string[] = ACTIVITY_OPTIONS;
+  const keptActivities = activities.filter((a) => !offered.includes(a));
   return (
     <div className="flex flex-col gap-5">
       <Field
@@ -127,7 +130,7 @@ export function CrfStep({
         <p id="dossier-activities-hint" className="mb-1 text-small text-muted">
           Jusqu&apos;à {LIMITS.activities} activités. Vous pourrez changer d&apos;avis.
         </p>
-        {ACTIVITY_OPTIONS.map((option) => {
+        {[...ACTIVITY_OPTIONS, ...keptActivities].map((option) => {
           const checked = activities.includes(option);
           return (
             <Checkbox
