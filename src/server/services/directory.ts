@@ -96,7 +96,6 @@ export interface DirectoryPage {
   total: number;
   nextCursor: string | null;
   alertDays: number;
-  statuses: readonly PersonStatus[];
   /** Totals with the same search and filters, without a shortcut (`tous`) and with each. */
   shortcuts: Record<"tous" | Shortcut, number>;
 }
@@ -193,11 +192,14 @@ export function directoryConditions(
   ctx: DirectoryContext,
 ): Prisma.Sql[] {
   const statuses = query.statut.length > 0 ? query.statut : DEFAULT_DIRECTORY_STATUSES;
-  const conditions: Prisma.Sql[] = [
-    directoryVisibilitySql(actor, ctx),
-    Prisma.sql`p.status::text = ANY(${[...statuses]}::text[])`,
-  ];
-  if (!query.archives) conditions.push(Prisma.sql`p.archived_at IS NULL`);
+  const conditions = [directoryVisibilitySql(actor, ctx)];
+  if (query.archives && query.statut.length === 0) {
+    // « Archivé » alone: only archived people, whatever their status (most of them left).
+    conditions.push(Prisma.sql`p.archived_at IS NOT NULL`);
+  } else {
+    conditions.push(Prisma.sql`p.status::text = ANY(${[...statuses]}::text[])`);
+    if (!query.archives) conditions.push(Prisma.sql`p.archived_at IS NULL`);
+  }
   for (const term of directoryTerms(query.q)) conditions.push(termSql(term));
   if (query.perimetre.length > 0) {
     conditions.push(
@@ -384,7 +386,6 @@ export async function listDirectory(
   const page = {
     total: shortcuts[query.raccourci ?? "tous"],
     alertDays,
-    statuses: query.statut.length > 0 ? query.statut : DEFAULT_DIRECTORY_STATUSES,
     shortcuts,
   };
   if (ids.length === 0) return { ...page, rows: [], nextCursor: null };
