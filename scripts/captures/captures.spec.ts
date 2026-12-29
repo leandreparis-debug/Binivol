@@ -43,7 +43,8 @@ async function as(browser: Browser, key: string): Promise<Page> {
 
 async function visit(page: Page, url: string) {
   await page.goto(url);
-  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  // `includeHidden`: an open panel hides the page behind it from assistive technology.
+  await expect(page.getByRole("heading", { level: 1, includeHidden: true }).first()).toBeVisible();
 }
 
 test("captures", async ({ browser }) => {
