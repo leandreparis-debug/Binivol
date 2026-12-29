@@ -58,6 +58,33 @@ export function formatDayWithWeekday(input: DateInput): string {
   return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${dateFormatter.format(date)}`;
 }
 
+const dayInWordsFormatter = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(LOCALE, {
+    timeZone: TIME_ZONE,
+    day: "numeric",
+    month: "long",
+    ...options,
+  });
+
+/**
+ * A day in words, for a sentence: « 12 septembre », « 6 mai 2027 » when the year
+ * is not the one of `today`, « vendredi 13 novembre » with its weekday.
+ */
+export function formatDayInWords(
+  day: Date,
+  today: Date,
+  { weekday = false }: { weekday?: boolean } = {},
+): string {
+  const sameYear = parisDayKey(day).slice(0, 4) === parisDayKey(today).slice(0, 4);
+  return dayInWordsFormatter({
+    ...(weekday && { weekday: "long" }),
+    ...(!sameYear && { year: "numeric" }),
+  })
+    .formatToParts(day)
+    .map((part) => (part.type === "day" && part.value === "1" ? "1er" : part.value))
+    .join("");
+}
+
 /**
  * Formats a date and time as `JJ/MM/AAAA HH:MM` in the Paris time zone.
  * Returns « — » for `null`, `undefined` or an invalid date.

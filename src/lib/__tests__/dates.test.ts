@@ -6,6 +6,7 @@ import {
   formatDayWithWeekday,
   formatRelative,
   toParisDay,
+  formatDayInWords,
 } from "@/lib/dates";
 
 describe("toParisDay", () => {
@@ -100,5 +101,29 @@ describe("formatDayWithWeekday", () => {
 
   it("renders the placeholder for a missing date", () => {
     expect(formatDayWithWeekday(null)).toBe("—");
+  });
+});
+
+describe("formatDayInWords", () => {
+  const today = new Date("2026-11-06T00:00:00.000Z");
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it("leaves out the current year, and says any other", () => {
+    expect(formatDayInWords(day("2026-09-12"), today)).toBe("12 septembre");
+    expect(formatDayInWords(day("2027-05-06"), today)).toBe("6 mai 2027");
+    expect(formatDayInWords(day("2025-12-31"), today)).toBe("31 décembre 2025");
+  });
+
+  it("the first of a month is « 1er »", () => {
+    expect(formatDayInWords(day("2026-12-01"), today)).toBe("1er décembre");
+    expect(formatDayInWords(day("2027-01-01"), today, { weekday: true })).toBe(
+      "vendredi 1er janvier 2027",
+    );
+  });
+
+  it("may start with the weekday", () => {
+    expect(formatDayInWords(day("2026-11-13"), today, { weekday: true })).toBe(
+      "vendredi 13 novembre",
+    );
   });
 });

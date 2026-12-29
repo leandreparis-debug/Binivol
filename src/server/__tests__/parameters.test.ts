@@ -21,6 +21,18 @@ describe("UL parameters", () => {
     expect(parseParameter(def("ALERT_DAYS_BEFORE_EXPIRY"), "abc").ok).toBe(false);
   });
 
+  it("« À relancer après »: 1 to 24 months, 3 by default, among the delays", () => {
+    const months = def("CALL_BACK_MONTHS");
+    expect(months).toMatchObject({
+      theme: "delais",
+      label: "À relancer après (mois)",
+      defaultLabel: "3",
+    });
+    expect(parseParameter(months, "24")).toEqual({ ok: true, value: 24 });
+    expect(parseParameter(months, "0").ok).toBe(false);
+    expect(parseParameter(months, "25").ok).toBe(false);
+  });
+
   it("enum, e-mail, Gaia lines", () => {
     expect(parseParameter(def("PURGE_MODE"), "AUTOMATIC")).toEqual({
       ok: true,

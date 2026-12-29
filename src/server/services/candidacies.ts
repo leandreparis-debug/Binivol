@@ -43,6 +43,7 @@ import { visibleSql } from "../policy/visibility";
 import { addMonthsUtc } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
+import { lockFollowUps } from "./followUps";
 
 /**
  * Candidates and integration (step 6). Every change of
@@ -506,7 +507,8 @@ export interface FinalizeOptions {
  * GAIA → DONE, in **one transaction**: the person becomes ACTIVE with her
  * NIVOL, CRF e-mail and entry date (departure fields cleared for a returning
  * person), the candidacy is closed, a 3-month follow-up is planned at entry
- * date + 3 months, with the event and the audit. Any failure writes nothing.
+ * date + 3 months (a point still open from before is cancelled: one open point
+ * per person), with the event and the audit. Any failure writes nothing.
  */
 export async function finalizeCandidacy(
   db: Db,
@@ -516,6 +518,11 @@ export async function finalizeCandidacy(
 ): Promise<{ personId: string; ref: string; followUpId: string }> {
   try {
     return await withAudit(db, auditActor(actor), async (tx, audit) => {
+      const { personId } = await tx.candidacy.findUniqueOrThrow({
+        where: { id: input.candidacyId },
+        select: { personId: true },
+      });
+      await lockFollowUps(tx, personId);
       const candidacy = await tx.candidacy.findUniqueOrThrow({ where: { id: input.candidacyId } });
       if (candidacy.stage !== (input.expectedStage ?? "GAIA")) {
         throw new DomainError("STALE_CANDIDACY", STALE_MESSAGE);
@@ -604,6 +611,23 @@ export async function finalizeCandidacy(
           updatedById: actor.userId,
         },
       });
+      const stillOpen = await tx.followUp.findMany({
+        where: { personId: person.id, doneAt: null, cancelledAt: null },
+        select: { id: true },
+      });
+      for (const { id } of stillOpen) {
+        const cancelReason = "Nouvelle intégration";
+        await tx.followUp.update({
+          where: { id },
+          data: {
+            cancelledAt: new Date(),
+            cancelledById: actor.userId,
+            cancelReason,
+            updatedById: actor.userId,
+          },
+        });
+        audit.cancelled("FollowUp", id, cancelReason);
+      }
       const kind: FollowUpKind = "THREE_MONTHS";
       const followUp = await tx.followUp.create({
         data: {

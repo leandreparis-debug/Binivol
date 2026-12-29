@@ -22,6 +22,10 @@ export const completeFollowUpSchema = z.object({
     .optional()
     .transform((v) => (v ?? "").trim() || null),
   nextDate: optionalDay,
+  /** « Suivi »: a next point in 3 or 6 months is not an annual one. */
+  nextKind: z.enum(["ANNUAL", "OTHER"]).optional(),
+  /** The date of the point on the screen, when it must not have moved since. */
+  seenDate: isoDay.optional(),
 });
 
 /** `seenDate`: the open point shown on the screen, empty when there was none. */

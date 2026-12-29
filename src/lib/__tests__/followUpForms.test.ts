@@ -18,6 +18,17 @@ describe("follow-up forms", () => {
     });
   });
 
+  it("a point done from « Suivi » says the date seen and the kind of the next one", () => {
+    const point = { followUpId: "f1", doneAt: "2026-11-06", nextDate: "2027-02-06" };
+    expect(
+      completeFollowUpSchema.parse({ ...point, nextKind: "OTHER", seenDate: "2026-10-28" }),
+    ).toMatchObject({ nextKind: "OTHER", seenDate: new Date("2026-10-28T00:00:00.000Z") });
+    // Only the arrival plans a point at 3 months.
+    expect(completeFollowUpSchema.safeParse({ ...point, nextKind: "THREE_MONTHS" }).success).toBe(
+      false,
+    );
+  });
+
   it("refuses a report over 2 000 characters and an unknown B3 outcome", () => {
     expect(
       completeFollowUpSchema.safeParse({

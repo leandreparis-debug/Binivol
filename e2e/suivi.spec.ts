@@ -3,8 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { isMobileProject, loginAs } from "./helpers";
 
 /*
- * Step 11: DIAMANT completes a 3-month point, TOPAZE records a departure.
- * Runs late (a departure changes the directory counts) and serially (the
+ * Step 11: DIAMANT does a 3-month point from « Suivi », LASER postpones one and
+ * plans another, TOPAZE records a departure.
+ * It runs late (a departure changes the directory counts) and serially (the
  * board loses the person who left).
  */
 
@@ -28,43 +29,105 @@ test.describe("Suivi des bénévoles", () => {
     test.skip(isMobileProject(testInfo), "Parcours de bureau (la liste est testée par axe).");
   });
 
-  test("DIAMANT complète un point à 3 mois ; le point annuel suivant est planifié", async ({
+  test("DIAMANT fait un point à 3 mois depuis « Suivi » ; le prochain est planifié", async ({
     page,
   }) => {
     await loginAs(page, "diamant");
-    await page.goto("/candidats");
-    await page.getByRole("link", { name: "Suivi des bénévoles" }).click();
-    await expect(page).toHaveURL(/\/candidats\/suivi$/);
-    const board = page.getByTestId("follow-up-board");
-    await expect(board).toContainText("En retard");
-    await expect(page.getByText("Fin proposée").first()).toBeVisible();
+    // The old address leads to the page.
+    await page.goto("/candidats/suivi?responsable=moi");
+    await expect(page).toHaveURL(/\/benevoles\/suivi\?responsable=moi$/);
+    await page.getByRole("link", { name: "Seulement avec moi" }).click();
+    await expect(page).toHaveURL(/\/benevoles\/suivi$/);
+    const points = page.getByRole("region", { name: "Points à faire" });
+    await expect(points).toContainText("En retard, prévu le");
+    await expect(page.getByText("B3 à vérifier cette année")).toBeVisible();
     await expectNoSeriousViolation(page);
 
-    const item = board.getByRole("listitem").filter({ hasText: "Point à 3 mois" }).first();
-    await item.getByRole("link").click();
-    await expect(page).toHaveURL(/onglet=suivi/);
-    await expectNoSeriousViolation(page);
+    // The card « Ce mois » filters, then shows everything again.
+    const month = page.getByRole("link", { name: /^Ce mois/ });
+    await month.click();
+    await expect(page.getByRole("region", { name: "Points à venir ce mois" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "À relancer" })).toBeHidden();
+    await expect(page.getByText("En retard, prévu le")).toHaveCount(0);
+    await month.click();
+    await expect(points).toBeVisible();
 
-    await page.getByRole("button", { name: "Compléter le point" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Compte rendu").fill("Point fictif : tout se passe bien.");
+    const item = points.getByRole("listitem").filter({ hasText: "Point à 3 mois" }).first();
+    const link = item.getByRole("link");
+    const name = (await link.textContent()) ?? "";
+    const address = (await link.getAttribute("href")) ?? "";
+    await item.getByRole("button", { name: `Faire le point avec ${name}` }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await dialog.getByLabel("Ce qui s'est dit").fill("Point fictif : tout se passe bien.");
+    await expect(dialog.getByRole("button", { name: "Dans un an" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expectNoSeriousViolation(page);
     await dialog.getByRole("button", { name: "Enregistrer le point" }).click();
     await expect(dialog).toBeHidden();
+    await expect(page.getByRole("status").filter({ hasText: "Point fait avec" })).toBeVisible();
+    await expect(points.getByRole("link", { name })).toHaveCount(0);
+    await expect(page.getByText("Point fictif : tout se passe bien.")).toHaveCount(0);
+
+    // What was said is on her page only, with the next point.
+    await page.goto(address);
     await expect(page.getByText("Point fictif : tout se passe bien.")).toBeVisible();
     await expect(page.getByText("Point annuel").first()).toBeVisible();
+    await expectNoSeriousViolation(page);
+  });
+
+  test("LASER reporte un point, puis planifie avec une personne à relancer", async ({ page }) => {
+    await loginAs(page, "laser");
+    await page.goto("/benevoles/suivi?voir=retard");
+    const late = page.getByRole("region", { name: "Points en retard" });
+    const lateItem = late.getByRole("listitem").first();
+    const lateName = (await lateItem.getByRole("link").textContent()) ?? "";
+    await lateItem.getByRole("button", { name: /^Faire/ }).click();
+    await page.getByRole("button", { name: "Reporter d'une semaine" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Point reporté au" })).toBeVisible();
+    await expect(late.getByRole("link", { name: lateName })).toHaveCount(0);
+
+    await page.goto("/benevoles/suivi?voir=relancer");
+    const callBack = page.getByRole("region", { name: "À relancer" });
+    await expect(callBack).toContainText("Sans mission ni point depuis 3 mois.");
+    // 20 people first, then everybody; the card counts them all.
+    await expect(callBack.getByRole("listitem")).toHaveCount(20);
+    const all = callBack.getByRole("link", { name: /^Voir tout \(\d+\)$/ });
+    const total = Number(/\d+/.exec((await all.textContent()) ?? "")?.[0]);
+    await expect(page.getByRole("link", { name: /^À relancer/ })).toContainText(String(total));
+    await all.click();
+    await expect(page).toHaveURL(/voir=relancer&tous=1$/);
+    await expect(callBack.getByRole("listitem")).toHaveCount(total);
+    await expectNoSeriousViolation(page);
+    const item = callBack.getByRole("listitem").first();
+    const name = (await item.getByRole("link").first().textContent()) ?? "";
+    await item.getByRole("button", { name: `Planifier un point avec ${name}` }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expectNoSeriousViolation(page);
+    await dialog.getByRole("button", { name: "Planifier le point" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("status").filter({ hasText: "Point prévu" })).toContainText(name);
+    await expect(callBack.getByRole("link", { name, exact: true })).toHaveCount(0);
+
+    await page.goto("/benevoles/suivi?voir=mois");
+    const month = page.getByRole("region", { name: "Points à venir ce mois" });
+    await expect(month.getByRole("link", { name: lateName })).toBeVisible();
+    await expect(
+      month.getByRole("listitem").filter({ hasText: name }).filter({ hasText: "Point de suivi" }),
+    ).toHaveCount(1);
   });
 
   test("TOPAZE enregistre un départ : nominations et parrainages clos", async ({ page }) => {
     await loginAs(page, "topaze");
-    await page.goto("/candidats/suivi");
+    await page.goto("/benevoles/suivi");
     const item = page
-      .getByTestId("follow-up-board")
+      .getByRole("region", { name: "Points à faire" })
       .getByRole("listitem")
       .filter({ hasText: "Point annuel" })
       .first();
     await item.getByRole("link").click();
-    await expect(page).toHaveURL(/onglet=suivi/);
+    await expect(page).toHaveURL(/onglet=activite/);
 
     await page.getByRole("button", { name: "Changer le statut" }).click();
     const dialog = page.getByRole("dialog");

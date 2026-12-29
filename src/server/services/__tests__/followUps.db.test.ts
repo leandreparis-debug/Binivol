@@ -11,6 +11,7 @@ import {
   planFollowUp,
 } from "@/server/services/followUps";
 import { changePersonStatus } from "@/server/services/personWrites";
+import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -408,5 +409,113 @@ describe("planning a follow-up", () => {
       await db.person.update({ where: { id: personId }, data: { archivedAt: null } });
     }
     expect(await open(personId)).toEqual([]);
+  });
+});
+
+describe("a point done from « Suivi »", () => {
+  const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+  const changed = "Le point a changé. Recharge la page.";
+  const open = (personId: string) =>
+    db.followUp.findMany({
+      where: { personId, doneAt: null, cancelledAt: null },
+      orderBy: { scheduledAt: "asc" },
+    });
+
+  async function late(...others: string[]) {
+    const person = await makePerson(db, {
+      status: "ACTIVE",
+      nivol: testNivol(),
+      usageName: "Dusage",
+      phone: "0639980011",
+    });
+    const [point] = await Promise.all(
+      ["2026-10-28", ...others].map((date) =>
+        db.followUp.create({
+          data: { personId: person.id, kind: "ANNUAL", scheduledAt: d(date) },
+        }),
+      ),
+    );
+    if (!point) throw new Error("point");
+    return { person, point };
+  }
+  const done = (
+    followUpId: string,
+    more: { nextKind?: "ANNUAL" | "OTHER"; seenDate?: Date; summary?: string } = {},
+  ) =>
+    completeFollowUp(
+      db,
+      who("action"),
+      {
+        followUpId,
+        doneAt: day,
+        conductedById: null,
+        summary: null,
+        nextDate: d("2027-02-06"),
+        ...more,
+      },
+      day,
+    );
+
+  it("the next one has the kind asked, annual by default", async () => {
+    const [first, second] = [await late(), await late()];
+    await done(first.point.id, { nextKind: "OTHER" });
+    await done(second.point.id);
+    expect(await open(first.person.id)).toMatchObject([
+      { kind: "OTHER", scheduledAt: d("2027-02-06") },
+    ]);
+    expect(await open(second.person.id)).toMatchObject([
+      { kind: "ANNUAL", scheduledAt: d("2027-02-06") },
+    ]);
+  });
+
+  it("refuses a point moved, done or cancelled since, and writes nothing", async () => {
+    const { person, point } = await late();
+    const seenDate = d("2026-10-28");
+    await db.followUp.update({ where: { id: point.id }, data: { scheduledAt: d("2026-11-13") } });
+    await expect(done(point.id, { seenDate })).rejects.toThrow(changed);
+    expect(await open(person.id)).toMatchObject([{ id: point.id, summary: null }]);
+    await db.followUp.update({
+      where: { id: point.id },
+      data: { scheduledAt: seenDate, cancelledAt: new Date(), cancelReason: "test" },
+    });
+    await expect(done(point.id, { seenDate })).rejects.toThrow(changed);
+    expect(await open(person.id)).toEqual([]);
+  });
+
+  it("two clicks record one point and plan one", async () => {
+    const { person, point } = await late();
+    const seenDate = d("2026-10-28");
+    const results = await Promise.allSettled([
+      done(point.id, { seenDate }),
+      done(point.id, { seenDate }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(results.find((r) => r.status === "rejected")?.reason).toMatchObject({
+      message: changed,
+    });
+    expect(await open(person.id)).toHaveLength(1);
+  });
+
+  it("the audit says a report was written, never what it says", async () => {
+    const { point } = await late();
+    await done(point.id, { summary: "Entretien fictif confidentiel" });
+    const audits = await db.auditLog.findMany({ where: { entityId: point.id } });
+    expect(audits.find((a) => a.field === "summary")).toMatchObject({ newValue: "[sensible]" });
+    expect(JSON.stringify(audits)).not.toContain("confidentiel");
+  });
+
+  it("the board says how to reach her, and the other open point she has", async () => {
+    const alone = await late();
+    const twice = await late("2026-11-20");
+    const board = await followUpBoard(db, who("action"), { owner: "all" }, day);
+    const of = (personId: string) => board.filter((f) => f.personId === personId);
+    expect(of(alone.person.id)).toMatchObject([
+      { usageName: "Dusage", phone: "0639980011", email: null, ownerId: null, otherOpenAt: null },
+    ]);
+    expect(of(twice.person.id)).toMatchObject([
+      { scheduledAt: d("2026-10-28"), otherOpenAt: d("2026-11-20") },
+      { scheduledAt: d("2026-11-20"), otherOpenAt: d("2026-10-28") },
+    ]);
+    expect(JSON.stringify(board)).not.toContain("summary");
   });
 });

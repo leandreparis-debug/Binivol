@@ -37,6 +37,8 @@ export const SENSITIVE_FIELDS: Record<string, "*" | readonly string[]> = {
   Todo: ["title", "note"],
   TodoComment: ["body"],
   TodoProject: ["description"],
+  // What was said at a follow-up point: read on the page of the person only.
+  FollowUp: ["summary"],
   DossierSubmission: ["data"],
   DossierAttachment: ["fileName", "storageKey", "sha256"],
   OtpChallenge: ["codeHash", "email"],

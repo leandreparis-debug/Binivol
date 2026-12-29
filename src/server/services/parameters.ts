@@ -28,7 +28,10 @@ export async function parametersOverview(
       const text =
         typeof value === "string" || typeof value === "number" || typeof value === "boolean"
           ? String(value)
-          : "";
+          : // Not saved yet: the default in use.
+            p.kind === "int"
+            ? p.defaultLabel
+            : "";
       return [p.key, text];
     }),
   );

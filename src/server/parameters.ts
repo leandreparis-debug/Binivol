@@ -102,6 +102,16 @@ export const PARAMETERS: readonly ParameterDef[] = [
     defaultLabel: String(DEFAULT_SETTINGS.candidacyFollowUpDays),
   },
   {
+    key: "CALL_BACK_MONTHS",
+    theme: "delais",
+    label: "À relancer après (mois)",
+    help: "Sans mission ni point depuis ce délai, un bénévole est « à relancer » dans Suivi.",
+    kind: "int",
+    min: 1,
+    max: 24,
+    defaultLabel: String(DEFAULT_SETTINGS.callBackMonths),
+  },
+  {
     key: "DOSSIER_LINK_DAYS",
     theme: "delais",
     label: "Validité d'un lien de dossier (jours)",
