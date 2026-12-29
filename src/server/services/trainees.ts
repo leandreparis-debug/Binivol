@@ -146,22 +146,15 @@ const reopenTrack = (tx: Tx, audit: AuditRecorder, writer: Writer, track: Track)
   updateTrack(tx, audit, writer, track, { endedOn: null, endReason: null });
 
 /**
- * Ended by a PSE that was corrected since: of the passes left, none was valid
- * the day the track ended. One that expired after that day still counts, an
- * undated one too (it never expires); an older one, expired before, does not.
+ * Ended by a PSE that was corrected since: with the passes left, she did not
+ * hold the PSE the day the track ended (`heldSql`). A pass that expired after
+ * that day still counts, and an undated one when no dated one exists.
  */
 async function endedByLostPse(tx: Tx, track: Track | null): Promise<boolean> {
   if (track?.endReason !== "PSE_OBTAINED" || !track.endedOn) return false;
-  const passes = await tx.trainingRecord.count({
-    where: {
-      personId: track.personId,
-      result: "PASSED",
-      cancelledAt: null,
-      reference: { code: { in: [...PSE_CODES] } },
-      OR: [{ expiresAt: null }, { expiresAt: { gte: track.endedOn } }],
-    },
-  });
-  return passes === 0;
+  const [person] = await tx.$queryRaw<{ held: boolean }[]>`
+    SELECT ${heldSql("PSE", track.endedOn)} AS held FROM persons p WHERE p.id = ${track.personId}`;
+  return person?.held === false;
 }
 
 /** Takes her latest track up again when its end allows it, otherwise opens a new one. */

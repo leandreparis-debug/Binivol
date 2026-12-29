@@ -389,6 +389,24 @@ describe("a wrong pass", () => {
     expect([await trackOf(id), await lineOf(line), await db.auditLog.count()]).toEqual(before);
   });
 
+  it.each([
+    ["REGISTERED", null],
+    ["REGISTERED", SOON],
+    ["TO_CONFIRM", SOON],
+  ] as const)(
+    "with an old expired PSE and an undated one, put back to %s (%s): the same",
+    async (result, date) => {
+      const id = await trainee();
+      await record(id, "PSE", { date: plus(-1500), expiresAt: plus(-400) });
+      await record(id, "PSE", { date: null });
+      const line = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
+      const before = [await trackOf(id), await lineOf(line), await db.auditLog.count()];
+      expect(before[0]).toMatchObject({ endReason: "PSE_OBTAINED" });
+      await expect(setResult([line], "PASSED", plus(-5), result, date)).rejects.toThrow(NOT_READY);
+      expect([await trackOf(id), await lineOf(line), await db.auditLog.count()]).toEqual(before);
+    },
+  );
+
   it("a ready trainee goes back to « Inscrit », and her track opens again", async () => {
     const { id } = await ready();
     const line = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
