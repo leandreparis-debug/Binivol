@@ -39,7 +39,7 @@ Les pages d'administration sont dans le menu du compte, **Administration**.
 - **Traiter les alertes** : **Aujourd'hui**, onglet **Alertes**, filtre « Haute ». « Toutes »
   montre celles de tout le monde. Clique une
   alerte : la fiche s'ouvre au bon onglet. Une alerte disparaît dès que la donnée est corrigée.
-- **Vérifier un B3** : **Bénévoles**, onglet **Suivi**, partie « B3 à vérifier ». Ouvre la fiche,
+- **Vérifier un B3 (bulletin n° 3 du casier judiciaire)** : **Bénévoles**, onglet **Suivi**, partie « B3 à vérifier ». Ouvre la fiche,
   onglet Suivi, « Enregistrer la vérification du B3 » (date et issue, jamais de copie du casier).
 - **Changer un statut** (pause, départ, retour) : sur la fiche, « Changer le statut ». Au départ,
   les nominations et parrainages se terminent (cases cochées par défaut).
@@ -49,6 +49,18 @@ Les pages d'administration sont dans le menu du compte, **Administration**.
 - **Régler** : « Paramètres de l'unité locale » (délais, textes, Gaia) et « Alertes, rappels et
   e-mails ».
 - **Contrôler** : « Journaux » (audit, consultations sensibles, consultations répétées en 24 h).
+
+## Vérifier les envois automatiques
+
+Les rappels du matin et les e-mails ne partent que si le serveur est réglé pour cela. Vérifie dans
+**Administration** :
+
+- **Les rappels** : « Alertes, rappels et e-mails », partie « Tâche quotidienne ». Si elle dit « Pas
+  encore exécutée », aucun rappel n'arrive dans la cloche. Sinon, regarde la date de la dernière
+  exécution : si elle n'est pas d'aujourd'hui ou d'hier, les rappels se sont arrêtés. Sers-toi alors de **Alertes**
+  (dans **Aujourd'hui**) et de **Suivi** (dans **Bénévoles**), qui sont toujours à jour.
+- **Les e-mails** : si la ligne « E-mails envoyés » existe dans **Administration**, aucun e-mail ne
+  part. Les messages y sont seulement gardés. Transmets toi-même les liens et les documents.
 
 ## Qui contacter
 

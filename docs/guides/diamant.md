@@ -13,11 +13,15 @@ demande un nouveau lien à un autre responsable.
 
 1. **Nouveau candidat** : **Parcours**, « Nouveau candidat ». Il apparaît au « Premier contact ».
 2. **Faire avancer** : ouvre la fiche (clique sur son nom), onglet Intégration, et change d'étape
-   (rencontre, engagement confirmé…). Une relance est proposée ; en retard, elle apparaît en rouge.
+   (rencontre, engagement confirmé…). Une date de relance est proposée ; si elle est passée, la fiche affiche « En retard ».
 3. **Envoyer le dossier** : ouvre la fiche, onglet Intégration, « Créer un lien de dossier », puis
-   « Envoyer par e-mail ». Le candidat le remplit sur son téléphone et le signe depuis le même lien
-   (sans code).
-4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier.
+   « Copier le lien » et transmets-le toi-même : il ne sera plus affiché. « Envoyer par e-mail » ne
+   marche que quand l'envoi d'e-mails est activé : si le bloc « Dossier » dit « Les e-mails ne partent
+   pas », rien n'arrive au candidat, même si l'écran affiche « Lien envoyé ». Le candidat remplit le
+   dossier sur son téléphone et le signe depuis le même lien (sans code).
+4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier. Si les
+   e-mails ne partent pas, télécharge les documents signés dans l'onglet Documents et transmets-les,
+   avec le règlement du bénévolat et le code de conduite (demande-les à la DLUS).
 5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son point à
    3 mois est planifié.
 6. **Points de suivi** : **Bénévoles**, onglet **Suivi**. Clique sur la personne, puis « Compléter
@@ -30,8 +34,16 @@ demande un nouveau lien à un autre responsable.
 
 ## Rappels
 
-La cloche signale les candidatures sans action, les dossiers non signés, les points de suivi et les
-reprises de pause. La liste complète est dans **Aujourd'hui**, onglet **Rappels**.
+Quand les rappels automatiques sont activés, la cloche signale chaque matin les candidatures sans
+action, les dossiers non signés, les points de suivi et les reprises de pause. La liste complète est
+dans **Aujourd'hui**, onglet **Rappels**. Le guide TOPAZE dit comment vérifier s'ils sont activés.
+
+Ne compte pas seulement sur eux :
+
+- **Aujourd'hui**, onglet **Alertes**, montre toujours les relances échues, les points de suivi en
+  retard et les reprises de pause dépassées.
+- Un dossier non signé ne donne pas d'alerte à lui seul. Garde une date de relance à jour (« Modifier
+  le suivi ») : une fois dépassée, elle devient une alerte.
 
 ## Qui contacter
 
