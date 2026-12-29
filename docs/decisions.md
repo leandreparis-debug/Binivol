@@ -1469,13 +1469,15 @@ pouvait inscrire au PSE quelqu'un qui n'avait rien fait de tout cela.
 - **Un diplôme déclaré, encore à confirmer, n'est pas un module daté.** Le module manque jusqu'à la
   confirmation. « Daté » veut dire inscrit à un jour connu.
 - **Une personne qui revient termine d'abord son arrivée**, puis s'inscrit au PSE. Ne sont pas concernées
-  celles qui ont un NIVOL et un PSE valide.
+  celles qui ont un NIVOL et un PSE valide. La liste et sa page disent « arrivée » et y mènent.
 - **« À confirmer » sur un jour à venir est refusé comme « Inscrit »** : sinon, ce serait un moyen de
   contourner la règle. Sur un jour passé ou sans date, il reste accepté.
 - **Une date du tronc commun annulée après l'inscription au PSE ne retire pas cette inscription.** Elle est
   affichée « à vérifier », avec ce qui manque, dans la liste, sur la page du stagiaire et dans « À traiter ».
   C'est la même chose si le matériel, la mission ou la présence est corrigé.
 - **Le poste vient après le matériel.** Le serveur refuse l'ordre inverse depuis la page du stagiaire.
+- **Une fenêtre restée ouverte n'efface rien** : si le matériel a changé depuis son ouverture,
+  l'enregistrement est refusé et « Recharger » montre ce qui est noté.
 - Un module prévu après le PSE donne un avertissement, pas un refus.
 - Le raccourci « Stagiaires » de l'annuaire et la liste de « Parcours » partagent une condition SQL
   (`inTrackSql`) : le total est le même.
