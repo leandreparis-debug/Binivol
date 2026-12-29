@@ -1,7 +1,7 @@
 # RGPD : registre, droits des personnes, purge (étape 14)
 
 > **BROUILLON à faire valider par le DPO de la Croix-Rouge française avant toute utilisation
-> réelle.** Ce document décrit ce que fait Binivol ; il ne remplace pas le registre officiel
+> réelle.** Ce document décrit ce que fait Binivole ; il ne remplace pas le registre officiel
 > de l'association.
 
 ## Registre de traitement (brouillon)

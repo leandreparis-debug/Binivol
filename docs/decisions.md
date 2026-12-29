@@ -1151,8 +1151,7 @@ Remplace l'ADR-065 et l'ADR-066.
 
 **Contexte.** L'information était dispersée et le menu changeait selon le profil. Une refonte
 par lots a été validée le 29/12/2026
-(`docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`, maquettes dans
-`docs/maquettes/`). Le lot 1 change le nom, l'aspect, le menu et le ton. Il ne change ni les
+(voir la spec, `docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`). Le lot 1 change le nom, l'aspect, le menu et le ton. Il ne change ni les
 règles, ni les droits, ni les données.
 
 **Décision.**

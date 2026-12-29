@@ -17,8 +17,8 @@ de passe oublié : demande-lui un nouveau lien.
 - **Prévenance** : chaque session TCAU validée ou inscrite envoie un e-mail aux destinataires du
   pôle Urgence (réglés par TOPAZE).
 - **Expirations** : **Chiffres** montre les 5 premières des formations de ton périmètre qui expirent
-  bientôt (60 jours par défaut, réglable). « Tout voir » ouvre les alertes de toutes les formations
-  de ton périmètre qui expirent bientôt.
+  bientôt (60 jours par défaut, réglable). « Tout voir » ouvre toutes les formations qui expirent
+  bientôt chez les personnes de ton périmètre.
 
 ## Qui contacter
 
