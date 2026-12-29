@@ -48,6 +48,11 @@ avant de décider : membres, assignés, droits. Une tâche devenue privée entre
 introuvable. » ; une tâche qui vient de changer de projet demande de recommencer. Tests :
 `todosLocks.db.test.ts`.
 
+La purge RGPD d'une personne verrouille d'abord cette personne, puis ses tâches, par id. Une écriture
+qui tient une tâche n'attend une personne que pour lui rattacher cette tâche : la tâche n'est pas
+encore dans la liste de la purge, les deux ne se bloquent donc pas. Les missions ne touchent à aucune
+tâche : la mission, puis les personnes par id, puis les lignes de présence (`missions.ts`).
+
 ## Journal d'audit
 
 Toutes les écritures passent par `withAudit`. `Todo.title`, `Todo.note`,

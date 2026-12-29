@@ -11,6 +11,7 @@ const PAGES = [
   "/candidats",
   "/formations/saisie",
   "/formations/matrice",
+  "/benevoles/missions",
   "/alertes",
   "/admin/comptes",
   "/admin/reglages",

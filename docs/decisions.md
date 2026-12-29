@@ -1234,3 +1234,28 @@ rencontre. Le journal d'audit montre l'existence d'une tâche privée (auteur, �
 liée), jamais son texte. L'export d'une personne laisse de côté les tâches privées des autres et le
 dit. `binivol_share` ne change pas : Binitenue garde ses propres règles et lit encore la fonction
 TOPAZE.
+
+## ADR-076 — Missions et présences
+
+**Contexte.** L'unité veut noter ses missions (poste, réseau, urgence, autre), qui y est inscrit et
+qui était là, depuis un téléphone (spec, § 3 et § 8).
+
+**Décision.**
+
+- **Deux tables**, `missions` et `mission_attendances`, et un seul droit, `mission.manage`, accordé
+  comme les autres à tout compte actif (ADR-074). Aucune fonction n'y change rien.
+- **Le statut est calculé**, jamais stocké : annulée, à confirmer, à venir, faite.
+- **Une seule ligne par personne et par mission**, garantie par la base. Retirer quelqu'un remplit
+  `removed_at` ; le remettre réutilise sa ligne. Une mission annulée garde ses lignes, qui ne comptent
+  nulle part.
+- **Une présence se confirme à partir du jour de la mission.** « Présent » est proposé à l'écran, rien
+  n'est enregistré avant le bouton. Un candidat ne peut pas être ajouté.
+- **Deux responsables en même temps** : chaque ligne envoyée porte les valeurs lues. Si elles ont changé,
+  tout l'enregistrement est refusé. Verrous : la mission, puis les personnes par id, puis les lignes.
+- **RGPD** : l'export contient toutes les missions de la personne, retirées et annulées comprises. La
+  purge verrouille la personne, supprime ses lignes et anonymise leur trace. Ce qui concerne une
+  personne est donc écrit dans l'audit sous sa ligne, jamais sous la mission.
+
+**Conséquences.** Le nom, le lieu et le motif d'annulation sont du texte libre que la purge ne relit
+pas : l'écran demande de n'y mettre aucun nom. Pas encore de statistiques, d'import de l'historique ni
+d'export CSV. `binivol_share` ne lit pas ces tables.
