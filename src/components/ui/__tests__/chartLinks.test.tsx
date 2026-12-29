@@ -30,6 +30,22 @@ describe("charts whose figures open their lists", () => {
     );
   });
 
+  it("FlowChart draws no bar at 0, and keeps the others in their place", () => {
+    const { container } = render(
+      <FlowChart
+        title="Mouvements"
+        data={[
+          { label: "oct. 2026", arrivals: 0, departures: 2 },
+          { label: "nov. 2026", arrivals: 0, departures: 0, current: true },
+        ]}
+      />,
+    );
+    expect(container.querySelectorAll("[data-slot]")).toHaveLength(4);
+    const bars = container.querySelectorAll("[data-bar]");
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toHaveClass("bg-hatch-ink");
+  });
+
   it("BarChart with addresses: each bar is a link that says its value, without a second table", () => {
     render(
       <BarChart

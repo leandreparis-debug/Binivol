@@ -75,17 +75,21 @@ export function FlowChart({
       >
         {data.map((d) => (
           <div key={d.label} className="flex h-full items-end justify-center gap-0.5">
-            <span
-              className={cn(
-                "w-1/2 max-w-4 origin-bottom animate-grow rounded-t-bar",
-                d.current ? "border border-ink bg-action" : "bg-ink",
-              )}
-              style={{ height: `${String((d.arrivals / max) * 100)}%` }}
-            />
-            <span
-              className="w-1/2 max-w-4 origin-bottom animate-grow rounded-t-bar bg-hatch-ink"
-              style={{ height: `${String((d.departures / max) * 100)}%` }}
-            />
+            {[
+              { value: d.arrivals, paint: d.current ? "border border-ink bg-action" : "bg-ink" },
+              { value: d.departures, paint: "bg-hatch-ink" },
+            ].map(({ value, paint }, i) => (
+              // The place stays without its bar: a border alone would show at 0.
+              <span key={i} data-slot className="flex h-full w-1/2 max-w-4 items-end">
+                {value > 0 && (
+                  <span
+                    data-bar
+                    className={cn("w-full origin-bottom animate-grow rounded-t-bar", paint)}
+                    style={{ height: `${String((value / max) * 100)}%` }}
+                  />
+                )}
+              </span>
+            ))}
           </div>
         ))}
       </div>
