@@ -214,7 +214,7 @@ async function detailsOf(
           .join(" ; ");
     }
     case "contresigner":
-      return () => "Dossier signé par le candidat";
+      return () => "Dossier signé";
     default:
       return arrival;
   }

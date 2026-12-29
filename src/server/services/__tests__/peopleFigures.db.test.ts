@@ -295,6 +295,48 @@ describe("valid trainings and the trend", () => {
     expect(then.people.map((p) => p.ref)).not.toContain(dayAfter.ref);
   });
 
+  it("a person paused today is in no point of the trend", async () => {
+    const undated = { date: null, expiresAt: null };
+    const away: string[] = [];
+    for (const status of ["PAUSED", "SUSPENDED", "INACTIVE"] as const) {
+      const ref = await withPasses([undated]);
+      await db.person.update({ where: { ref }, data: { status } });
+      away.push(ref);
+    }
+    // Archived since: she still counts until that day, whatever her status.
+    const archived = await withPasses([undated]);
+    await db.person.update({
+      where: { ref: archived },
+      data: { status: "INACTIVE", archivedAt: day("2026-06-15") },
+    });
+    const { evolution } = await dlusDashboard(db, actor, { day: TODAY });
+    for (const cle of ["SECOURISTES", "effectif"]) {
+      for (const mois of ["2025-11", ...evolution.months.map((m) => m.month)]) {
+        const refs = await listed("evolution", { cle, mois });
+        for (const ref of away) expect(refs, `${cle} ${mois}`).not.toContain(ref);
+        expect(refs.includes(archived), `${cle} ${mois}`).toBe(mois < "2026-06");
+      }
+    }
+  });
+
+  it("without arrivals, departures or expiries the trend is flat", async () => {
+    const read = async (evolution: string) => {
+      const dash = await dlusDashboard(db, actor, { day: TODAY, evolution });
+      const past = dash.indicators.find((i) => i.key === "SECOURISTES")?.past?.value ?? 0;
+      return [past, ...dash.evolution.months.map((m) => m.value)];
+    };
+    const before = { SECOURISTES: await read("SECOURISTES"), effectif: await read("effectif") };
+    // One more person in each status, all there for years, with a pass that does not expire.
+    for (const status of ["ACTIVE", "PAUSED", "SUSPENDED", "INACTIVE"] as const) {
+      const ref = await withPasses([{ date: "2021-03-01", expiresAt: null }]);
+      await db.person.update({ where: { ref }, data: { status } });
+    }
+    for (const key of ["SECOURISTES", "effectif"] as const) {
+      const added = (await read(key)).map((value, i) => value - (before[key][i] ?? 0));
+      expect(added, key).toEqual(Array(13).fill(1));
+    }
+  });
+
   it("somebody without an entry date counts today, not in the past, and is counted apart", async () => {
     const before = (await dlusDashboard(db, actor, { day: TODAY })).withoutEntryDate.value;
     const undated = await withPasses([{ date: null, expiresAt: null }]);
@@ -547,7 +589,7 @@ describe("integration and appointments", () => {
     });
   });
 
-  it("a signed dossier waits for the countersignature while the candidacy is open", async () => {
+  it("every signed dossier waits for the countersignature, with an open candidacy or not", async () => {
     const signed = async (stage: CandidacyStage, archivedAt: Date | null = null) => {
       const { id, ref } = await makePerson(db, { archivedAt });
       const isClosed = stage === "ABANDONED";
@@ -565,9 +607,13 @@ describe("integration and appointments", () => {
     const waiting = await signed("FILE");
     const abandoned = await signed("ABANDONED");
     const archived = await signed("FILE", TODAY);
+    // A volunteer who never had a candidacy here.
+    const { id, ref: current } = await volunteer();
+    await db.dossierSubmission.create({ data: { personId: id, status: "SIGNED" } });
     const refs = await listed("contresigner");
-    expect(refs).toContain(waiting);
-    expect(refs).not.toContain(abandoned);
+    expect(refs).toEqual(expect.arrayContaining([waiting, abandoned, current]));
+    const { integration } = await dlusDashboard(db, actor, { day: TODAY });
+    expect(integration.toCountersign.value).toBe(refs.length);
     expect(refs).not.toContain(archived);
   });
 });

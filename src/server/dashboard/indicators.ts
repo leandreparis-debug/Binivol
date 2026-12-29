@@ -87,10 +87,14 @@ const nextDay = (day: Date) => new Date(day.getTime() + 86_400_000);
 
 /**
  * In the unit at the end of `day`: entered, not left, not archived yet.
- * Somebody without an entry date is never in it.
+ * Somebody without an entry date is never in it. Past pauses are not known, so
+ * people paused, suspended or inactive **today** are left out of every day:
+ * the past and today count the same population. People archived since count
+ * until that day, whatever their last status.
  */
 export function presentSql(day: Date): Prisma.Sql {
   return Prisma.sql`(p.status <> 'CANDIDATE'::"PersonStatus"
+    AND (p.archived_at IS NOT NULL OR p.status::text IN ('ACTIVE', 'LEFT'))
     AND p.entry_date <= ${day}::date
     AND (p.left_at IS NULL OR p.left_at > ${day}::date)
     AND (p.archived_at IS NULL OR p.archived_at >= ${parisMidnight(nextDay(day))}))`;
@@ -98,8 +102,7 @@ export function presentSql(day: Date): Prisma.Sql {
 
 /**
  * The people of a `valid` indicator on a past day, archived since or not.
- * Statuses are not historised: a pause of that time is not known, so this is
- * an estimate. Nothing for an `enrolled` one: a past registration has been
+ * An estimate: see `presentSql` for the pauses. Nothing for an `enrolled` one: a past registration has been
  * replaced by its result.
  */
 export function indicatorPastSql(def: DashboardIndicator, past: Date): Prisma.Sql {

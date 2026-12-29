@@ -75,7 +75,7 @@ export function figureHref({ voir, periode, mois, cle }: FigureQuery): string {
   return `/chiffres/liste?${params.toString()}`;
 }
 
-/** Everybody in the unit, whatever her trainings: a choice of the trend. */
+/** Everybody in the unit (`presentSql`), whatever her trainings: a choice of the trend. */
 export const STRENGTH_KEY = "effectif";
 
 /**
@@ -281,9 +281,7 @@ export function figureSql(q: FigureQuery, ctx: FigureContext): Prisma.Sql {
           WHERE a.person_id = p.id AND ${appointmentSql(q.cle, day)}))`;
     case "contresigner":
       return Prisma.sql`(p.archived_at IS NULL
-        AND p.id = ANY(${[...ctx.toCountersign]}::text[])
-        AND EXISTS (
-          SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL))`;
+        AND p.id = ANY(${[...ctx.toCountersign]}::text[]))`;
     case "entree-inconnue":
       return Prisma.sql`(${ACTIVE} AND p.entry_date IS NULL)`;
   }
