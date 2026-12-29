@@ -90,7 +90,7 @@ d'attente (souhaits WAITLISTED). Statut : **Inscrit**, **Liste d'attente**, **Co
 - Arrivées depuis le 1er janvier et sur 12 mois ; **délai médian** du premier contact à la
   clôture « bénévole » (candidatures terminées en 12 mois) ; **taux de transformation** =
   terminées en bénévole / (terminées + abandonnées), candidatures closes en 12 mois.
-- Entonnoir des candidatures ouvertes par étape, chaque étape liée à `/candidats?etape=`.
+- Entonnoir des candidatures ouvertes par étape, chaque étape liée à `/candidats?responsable=tous&etape=`.
 - Arrivées sur 12 mois par activité : la première formation à périmètre (ACTION → secours,
   LASER → urgence, FORMAT GP → formation), sinon les activités souhaitées, sinon « autre ».
 - Fidélisation par cohorte (déplacée du bloc TOPAZE).

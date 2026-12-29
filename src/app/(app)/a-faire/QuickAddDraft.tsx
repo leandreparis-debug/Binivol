@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useTransition } from "react";
+import { createContext, useContext, useRef, useState, useTransition } from "react";
 import type { TodoOption } from "./types";
 
 /** The task being typed, its chosen options, and the state of its sending. */
@@ -15,6 +15,8 @@ function useDraftState() {
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
   const [pending, startTransition] = useTransition();
+  // `pending` also lasts while the page refreshes: this is the sending alone.
+  const sending = useRef(false);
   return {
     text,
     setText,
@@ -36,6 +38,7 @@ function useDraftState() {
     setAnnounce,
     pending,
     startTransition,
+    sending,
   };
 }
 

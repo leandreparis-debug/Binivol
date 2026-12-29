@@ -30,7 +30,8 @@ beforeEach(() => {
 
 describe("/candidats, overdue filter", () => {
   it.each([
-    [{ relance: "1" }, "/candidats?retard=1"],
+    [{ relance: "1" }, "/candidats?responsable=tous&retard=1"],
+    [{ responsable: "moi", relance: "1" }, "/candidats?responsable=moi&retard=1"],
     [{ responsable: "tous", relance: "1" }, "/candidats?responsable=tous&retard=1"],
   ])("sends the former address %j to %s", async (query, url) => {
     await expect(open(query)).rejects.toThrow(`redirect ${url}`);

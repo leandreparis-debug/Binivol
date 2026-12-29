@@ -70,6 +70,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
     setAnnounce,
     pending,
     startTransition,
+    sending,
   } = useQuickAddDraft();
 
   const personRef = params.get("personne");
@@ -93,17 +94,19 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const assigneeIds = [...new Set([...mentions.ids, ...manualAssignees])];
   const nameOf = (id: string) => responsibles.find((r) => r.id === id)?.name ?? "";
 
-  const reset = () => {
-    setText("");
-    setIgnoreDue(false);
-    setManualDue("");
-    setManualAssignees([]);
-    setManualProject("");
-    setPerson(null);
+  /** Clears what was sent; what changed while it was being sent belongs to the next task. */
+  const clearSent = () => {
+    setText((now) => (now === text ? "" : now));
+    setIgnoreDue((now) => (now === ignoreDue ? false : now));
+    setManualDue((now) => (now === manualDue ? "" : now));
+    setManualAssignees((now) => (now === manualAssignees ? [] : now));
+    setManualProject((now) => (now === manualProject ? "" : now));
+    setPerson((now) => (now === person ? null : now));
     setError(null);
   };
 
   const submit = () => {
+    if (sending.current) return;
     const title = parsed.title.slice(0, TODO_TITLE_MAX);
     if (!title) {
       setError("Écris d'abord ce qu'il y a à faire.");
@@ -113,6 +116,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
       setError(`Projet « #${parsed.projectTag} » introuvable parmi tes projets.`);
       return;
     }
+    sending.current = true;
     startTransition(async () => {
       const result = await createTodoAction({
         title,
@@ -120,13 +124,15 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         projectId: project?.id ?? null,
         personId: person?.id ?? null,
         assigneeIds,
+      }).finally(() => {
+        sending.current = false;
       });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setAnnounce(`Tâche ajoutée : ${title}.`);
-      reset();
+      clearSent();
       // Read now, not at the sending: the user may have changed page since.
       const { pathname, search } = window.location;
       if (new URLSearchParams(search).has("personne")) router.replace(pathname, { scroll: false });

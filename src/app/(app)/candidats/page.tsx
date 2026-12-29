@@ -47,6 +47,8 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         query.set(key, first(value) ?? "");
       }
     }
+    // Without an owner, the page would open on « Moi » and hide the others' follow-ups.
+    if (!query.has("responsable")) query.set("responsable", "tous");
     query.set("retard", "1");
     redirect(`/candidats?${query.toString()}`);
   }

@@ -112,7 +112,8 @@ test.describe("Candidats (bureau)", () => {
     await expect(page.getByRole("article")).toHaveCount(count);
     await expect(page.locator("article:visible [data-follow-up='overdue']")).toHaveCount(count);
     // The former address applies the same filter, and unticking the box removes it.
-    await page.goto("/candidats?responsable=tous&relance=1");
+    await page.goto("/candidats?relance=1");
+    await expect(page).toHaveURL(/\/candidats\?responsable=tous&retard=1$/);
     await expect(page.getByRole("article")).toHaveCount(count);
     const box = page.getByRole("checkbox", { name: "Relances en retard seulement" });
     await expect(box).toBeChecked();

@@ -1,14 +1,18 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { startTransition } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { QuickAdd } from "../QuickAdd";
 import { QuickAddDraftProvider } from "../QuickAddDraft";
 
-const { createTodoAction } = vi.hoisted(() => ({ createTodoAction: vi.fn() }));
+const { createTodoAction, refresh } = vi.hoisted(() => ({
+  createTodoAction: vi.fn(),
+  refresh: vi.fn(),
+}));
 
 vi.mock("../actions", () => ({ createTodoAction, linkablePersonAction: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ refresh, replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -65,4 +69,43 @@ it.each([
   expect(field()).toHaveValue(left);
   if (result.ok) expect(screen.queryByRole("alert")).toBeNull();
   else expect(screen.getByRole("alert")).toHaveTextContent("Enregistrement impossible.");
+});
+
+it("adds one task when Enter is pressed twice", async () => {
+  createTodoAction.mockReturnValue(new Promise(() => undefined));
+  render(tab("Ma liste"));
+  await userEvent.type(field(), "Acheter des piles{Enter}{Enter}");
+  expect(createTodoAction).toHaveBeenCalledTimes(1);
+});
+
+it("keeps what is typed while the previous task is being sent, without its options", async () => {
+  let answer: (value: unknown) => void = () => undefined;
+  createTodoAction.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  render(tab("Ma liste"));
+  await userEvent.click(screen.getByRole("button", { name: /^Options/ }));
+  await userEvent.click(screen.getByLabelText("Camille Démo"));
+  await userEvent.type(field(), "Acheter des piles{Enter}");
+  await userEvent.clear(field());
+  await userEvent.type(field(), "Appeler le garage");
+  await act(async () => {
+    answer({ ok: true, data: {} });
+    await Promise.resolve();
+  });
+
+  expect(field()).toHaveValue("Appeler le garage");
+  expect(screen.getByLabelText("Camille Démo")).not.toBeChecked();
+  expect(screen.getByText("Tâche ajoutée : Acheter des piles.")).toBeInTheDocument();
+});
+
+it("sends the next task even if the list is still being refreshed", async () => {
+  createTodoAction.mockResolvedValue({ ok: true, data: {} });
+  // Like the router: a transition which lasts until the new page is there.
+  refresh.mockImplementation(() => {
+    startTransition(() => new Promise<void>(() => undefined));
+  });
+  render(tab("Ma liste"));
+  await userEvent.type(field(), "Acheter des piles{Enter}");
+  expect(field()).toHaveValue("");
+  await userEvent.type(field(), "Appeler le garage{Enter}");
+  expect(createTodoAction).toHaveBeenCalledTimes(2);
 });
