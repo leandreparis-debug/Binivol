@@ -1,17 +1,18 @@
 /**
- * Account administration from the command line, for the very first TOPAZE
- * account and for recovery (ADR-070).
+ * Account administration from the command line, for the very first account
+ * and for recovery (ADR-070).
  *
- *   pnpm admin:grant <email> <PROFIL...> [--name "Prénom Nom"] [--username identifiant]
+ *   pnpm admin:grant <email> [FONCTION...] [--name "Prénom Nom"] [--username identifiant]
  *   pnpm admin:revoke <email>
  *
- * `grant` creates the account if needed, sets exactly these profiles,
- * activates it and prints a single-use access link: an invitation while no
- * password is set, a new-password link afterwards. The link is built on
- * APP_URL (or AUTH_URL) and is printed only on the terminal.
+ * `grant` creates the account if needed, activates it, sets exactly these
+ * functions (none given: an existing account keeps its own) and prints a
+ * single-use access link: an invitation while no password is set, a
+ * new-password link afterwards. The link is built on APP_URL (or AUTH_URL) and
+ * is printed only on the terminal.
  *
  * Reads DIRECT_URL (or DATABASE_URL). Entries are audited with actorLabel
- * « CLI ». The last-TOPAZE guards apply.
+ * « CLI ». The last active account cannot be revoked.
  */
 import "dotenv/config";
 import { Profile } from "../src/generated/prisma/enums";
@@ -24,7 +25,7 @@ import { grantAccount, revokeAccount } from "../src/server/services/accounts";
 
 const PROFILES = Object.values(Profile);
 const USAGE =
-  'Usage : pnpm admin:grant <email> <PROFIL...> [--name "Nom"] [--username identifiant] | pnpm admin:revoke <email>';
+  'Usage : pnpm admin:grant <email> [FONCTION...] [--name "Nom"] [--username identifiant] | pnpm admin:revoke <email>\nSans fonction indiquée, un compte existant garde les siennes.';
 
 /** Extracts `--flag value` options; the rest are positional arguments. */
 function parseArgs(argv: string[]) {
@@ -49,7 +50,9 @@ async function main(): Promise<void> {
   if (!email || (command !== "grant" && command !== "revoke")) throw new Error(USAGE);
   const unknown = profiles.filter((p) => !(PROFILES as string[]).includes(p));
   if (unknown.length > 0)
-    throw new Error(`Profil inconnu : ${unknown.join(", ")}. Profils : ${PROFILES.join(", ")}.`);
+    throw new Error(
+      `Fonction inconnue : ${unknown.join(", ")}. Fonctions : ${PROFILES.join(", ")}.`,
+    );
 
   const env = getEnv();
   const url = env.DIRECT_URL ?? env.DATABASE_URL;
@@ -58,7 +61,6 @@ async function main(): Promise<void> {
   const db = createDb(url);
   try {
     if (command === "grant") {
-      if (profiles.length === 0) throw new Error(USAGE);
       const baseUrl = env.APP_URL ?? env.AUTH_URL;
       if (!baseUrl) {
         throw new Error("APP_URL (ou AUTH_URL) est absente : impossible de construire le lien.");
@@ -75,7 +77,7 @@ async function main(): Promise<void> {
       });
       process.stdout.write(
         [
-          `${created ? "Compte créé" : "Compte mis à jour"} : ${account.email} (${account.profiles.join(", ")}), actif.`,
+          `${created ? "Compte créé" : "Compte mis à jour"} : ${account.email} (${account.profiles.join(", ") || "aucune fonction"}), actif.`,
           `Identifiant : ${account.username ?? "à choisir en ouvrant le lien"}.`,
           link.purpose === "INVITE"
             ? "Lien d'invitation (usage unique) :"

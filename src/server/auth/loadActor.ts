@@ -3,8 +3,8 @@ import type { DbOrTx } from "../db";
 import type { Actor } from "../policy/types";
 
 /**
- * Reads the account and its profiles. Null when the account is unknown,
- * deactivated or has no profile anymore.
+ * Reads the account and its functions. Null when the account is unknown or
+ * deactivated; an active account may have no function at all.
  */
 export async function loadActor(db: DbOrTx, userId: string): Promise<Actor | null> {
   const user = await db.user.findUnique({
@@ -17,7 +17,7 @@ export async function loadActor(db: DbOrTx, userId: string): Promise<Actor | nul
       profiles: { select: { profile: true } },
     },
   });
-  if (!user?.active || user.profiles.length === 0) return null;
+  if (!user?.active) return null;
   return {
     userId: user.id,
     name: user.name,

@@ -9,8 +9,8 @@ export { loadActor };
 
 /**
  * The signed-in responsible, or null. The session only carries the user id:
- * the account, its activity and its **profiles are re-read on every request**,
- * so a removed profile or a deactivation takes effect immediately.
+ * the account, its activity and its **functions are re-read on every request**,
+ * so a removed function or a deactivation takes effect immediately.
  * Cached per request (React `cache`).
  */
 export const getActor = cache(async (): Promise<Actor | null> => {

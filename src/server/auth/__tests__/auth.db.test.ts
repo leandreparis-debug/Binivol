@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetEnvCache } from "@/lib/env";
 import { AccountCreationForbiddenError, createAdapter } from "@/server/auth/adapter";
-import { createDemoSession } from "@/server/auth/demo";
+import { createDemoSession, listDemoAccounts } from "@/server/auth/demo";
 import { recordLogin, recordLoginDenied, recordLogout } from "@/server/auth/events";
 import { loadActor } from "@/server/auth/loadActor";
 import { setActive } from "@/server/services/accounts";
@@ -82,13 +82,16 @@ describe("adapter", () => {
     expect(await adapter.deleteSession?.("tok")).toBeNull();
   });
 
-  it("ignores the session of a deactivated or profile-less account", async () => {
+  it("keeps the session of an account without function, ignores that of a deactivated one", async () => {
     const inactive = await makeUser("inactif@croix-rouge.fr", ["ACTION"], false);
-    const bare = await makeUser("sansprofil@croix-rouge.fr", []);
+    const bare = await makeUser("sansfonction@croix-rouge.fr", []);
     const expires = new Date(Date.now() + 3_600_000);
     await adapter.createSession?.({ sessionToken: "a", userId: inactive.id, expires });
     await adapter.createSession?.({ sessionToken: "b", userId: bare.id, expires });
     expect(await adapter.getSessionAndUser?.("a")).toBeNull();
+    expect((await adapter.getSessionAndUser?.("b"))?.user.id).toBe(bare.id);
+    // Deactivated during its session: refused at the next request.
+    await db.user.update({ where: { id: bare.id }, data: { active: false } });
     expect(await adapter.getSessionAndUser?.("b")).toBeNull();
   });
 });
@@ -135,6 +138,17 @@ describe("demo sign-in", () => {
     expect(await db.auditLog.count({ where: { action: "LOGIN", entityId: user.id } })).toBe(1);
   });
 
+  it("accepts and lists an account without function, not a deactivated one", async () => {
+    process.env.AUTH_DEMO_LOGIN = "true";
+    resetEnvCache();
+    const bare = await makeUser("sans@binivol.test", []);
+    await makeUser("off@binivol.test", ["ACTION"], false);
+    expect(await listDemoAccounts(db)).toEqual([
+      { email: "sans@binivol.test", name: "sans", profiles: [] },
+    ]);
+    expect((await createDemoSession(db, "sans@binivol.test")).userId).toBe(bare.id);
+  });
+
   it("only accepts @binivol.test addresses and known, active accounts", async () => {
     process.env.AUTH_DEMO_LOGIN = "true";
     resetEnvCache();
@@ -154,8 +168,8 @@ describe("demo sign-in", () => {
   });
 });
 
-describe("profiles are re-read on every request", () => {
-  it("a removed profile is gone at the next request, a deactivated account has no actor", async () => {
+describe("functions are re-read on every request", () => {
+  it("a removed function is gone at the next request, an account without any keeps its actor, a deactivated account has no actor", async () => {
     const user = await makeUser("eden@croix-rouge.fr", ["ACTION", "DIAMANT"]);
     expect([...((await loadActor(db, user.id))?.profiles ?? [])].sort()).toEqual([
       "ACTION",
@@ -163,9 +177,12 @@ describe("profiles are re-read on every request", () => {
     ]);
     await db.userProfile.deleteMany({ where: { userId: user.id, profile: "DIAMANT" } });
     expect([...((await loadActor(db, user.id))?.profiles ?? [])]).toEqual(["ACTION"]);
+    await db.userProfile.deleteMany({ where: { userId: user.id } });
+    expect(await loadActor(db, user.id)).toMatchObject({ userId: user.id, profiles: new Set() });
     await makeUser("topaze@croix-rouge.fr", ["TOPAZE"]);
     await setActive(db, SYSTEM, { userId: user.id, active: false });
     expect(await loadActor(db, user.id)).toBeNull();
+    expect(await loadActor(db, "inconnu")).toBeNull();
   });
 
   it("deactivation deletes the account's sessions", async () => {

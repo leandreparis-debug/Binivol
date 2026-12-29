@@ -21,6 +21,9 @@ import {
   updateProfilesAction,
 } from "./actions";
 
+const FUNCTIONS_HELP =
+  "Elles servent à répartir les alertes et les rappels. Dans Binivole, elles ne donnent aucun droit. Dans Binitenue, TOPAZE ouvre encore l'accès.";
+
 const PROFILES: Profile[] = ["TOPAZE", "ACTION", "LASER", "FORMAT", "FORMAT_GP", "DIAMANT"];
 
 export interface AccountItem {
@@ -153,6 +156,7 @@ function NewAccountForm() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [issued, setIssued] = useState<{ link: IssuedLinkView; to: string } | null>(null);
   const legendId = useId();
+  const helpId = useId();
   return (
     <Card>
       <CardHeader>
@@ -212,10 +216,13 @@ function NewAccountForm() {
               />
             </Field>
           </div>
-          <fieldset aria-labelledby={legendId}>
+          <fieldset aria-labelledby={legendId} aria-describedby={helpId}>
             <legend id={legendId} className="mb-1 text-small font-medium text-ink">
-              Profils
+              Fonctions
             </legend>
+            <p id={helpId} className="mb-1 text-small text-muted">
+              {FUNCTIONS_HELP}
+            </p>
             <ProfileChoices name="new-profiles" value={profiles} onChange={setProfiles} />
           </fieldset>
           <div className="flex flex-wrap items-center gap-3">
@@ -231,7 +238,16 @@ function NewAccountForm() {
   );
 }
 
-function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean }) {
+function AccountRow({
+  account,
+  isSelf,
+  helpId,
+}: {
+  account: AccountItem;
+  isSelf: boolean;
+  /** Id of the text that says what a function is, shown once above the list. */
+  helpId: string;
+}) {
   const { pending, feedback, run } = useAction();
   const [profiles, setProfiles] = useState<Profile[]>(account.profiles);
   const [issued, setIssued] = useState<IssuedLinkView | null>(null);
@@ -273,9 +289,9 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
           ))}
         </div>
       </div>
-      <fieldset aria-labelledby={legendId}>
+      <fieldset aria-labelledby={legendId} aria-describedby={helpId}>
         <legend id={legendId} className="mb-1 text-small font-medium text-ink">
-          Profils de {account.name}
+          Fonctions de {account.name}
         </legend>
         <ProfileChoices
           name={`profiles-${account.id}`}
@@ -292,11 +308,11 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
           onClick={() => {
             run(
               () => updateProfilesAction({ userId: account.id, profiles }),
-              "Profils enregistrés.",
+              "Fonctions enregistrées.",
             );
           }}
         >
-          Enregistrer les profils
+          Enregistrer les fonctions
         </Button>
         <Button
           variant="outline"
@@ -339,7 +355,7 @@ function AccountRow({ account, isSelf }: { account: AccountItem; isSelf: boolean
   );
 }
 
-/** Account management screen (TOPAZE). */
+/** Account management screen. */
 export function AccountsManager({
   accounts,
   currentUserId,
@@ -347,6 +363,7 @@ export function AccountsManager({
   accounts: AccountItem[];
   currentUserId: string;
 }) {
+  const helpId = useId();
   return (
     <div className="flex flex-col gap-4">
       <NewAccountForm />
@@ -354,8 +371,11 @@ export function AccountsManager({
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Comptes ({accounts.length})</CardTitle>
           <p className="text-small text-muted">
-            Un compte n'est jamais supprimé : on le désactive. Le dernier compte TOPAZE actif ne
-            peut être ni désactivé ni privé de TOPAZE.
+            Un compte n'est jamais supprimé : on le désactive. Le dernier compte actif ne peut pas
+            être désactivé.
+          </p>
+          <p className="text-small text-muted">
+            Coche les fonctions de chacun. <span id={helpId}>{FUNCTIONS_HELP}</span>
           </p>
         </CardHeader>
         <CardContent>
@@ -365,6 +385,7 @@ export function AccountsManager({
                 key={account.id}
                 account={account}
                 isSelf={account.id === currentUserId}
+                helpId={helpId}
               />
             ))}
           </ul>

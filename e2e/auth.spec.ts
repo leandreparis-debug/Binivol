@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { allowedSections } from "../src/components/layout/sections";
 import { canSome } from "../src/server/policy/can";
-import { allowedActions } from "../src/server/policy/describe";
 import { DEMO_ACCOUNTS, isMobileProject, loginAs, mainNav } from "./helpers";
 
 test.describe("Connexion", () => {
@@ -28,7 +27,6 @@ for (const [reason, message] of [
   ["bad_credentials", "Identifiant ou mot de passe incorrect."],
   ["unknown", "Ce compte n'a pas encore accès à Binivole. Demande-le au DLUS."],
   ["inactive", "Ce compte est désactivé. Contacte le DLUS."],
-  ["no_profile", "Ce compte est désactivé. Contacte le DLUS."],
 ] as const) {
   test(`/connexion affiche le refus « ${reason} » en clair`, async ({ page }) => {
     await page.goto(`/connexion?error=${reason}`);
@@ -55,23 +53,12 @@ test.describe("Chaque compte de démonstration", () => {
       );
 
       await page.goto("/moi");
-      await expect(page.getByRole("list", { name: "Mes profils" }).first()).toContainText(
+      await expect(page.getByRole("list", { name: "Tes fonctions" }).first()).toContainText(
         account.profiles[0]?.replace("_", " ") ?? "",
       );
-      const expectedActions = allowedActions(actor).map((a) => a.action);
-      const shown = await page
-        .getByTestId("allowed-actions")
-        .locator("li")
-        .evaluateAll((items) => items.map((li) => li.getAttribute("data-action")));
-      expect(shown).toEqual(expectedActions);
 
       const admin = await page.goto("/admin/comptes");
-      expect(admin?.status()).toBe(account.profiles.includes("TOPAZE") ? 200 : 403);
-      if (!account.profiles.includes("TOPAZE")) {
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-          "Tu n'as pas accès à cette page",
-        );
-      }
+      expect(admin?.status()).toBe(200);
     });
   }
 });
@@ -85,7 +72,7 @@ test("la déconnexion ferme la session", async ({ page }) => {
   await expect(page).toHaveURL(/\/connexion$/);
 });
 
-test.describe("Gestion des comptes (TOPAZE)", () => {
+test.describe("Gestion des comptes", () => {
   test.beforeEach(({ browserName }, testInfo) => {
     test.skip(
       isMobileProject(testInfo) || browserName !== "chromium",
@@ -93,7 +80,9 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     );
   });
 
-  test("ajoute un compte, change ses profils, le désactive puis le réactive", async ({ page }) => {
+  test("ajoute un compte, change ses fonctions, le désactive puis le réactive", async ({
+    page,
+  }) => {
     const email = `e2e.${Date.now()}@binivol.test`;
     await loginAs(page, "topaze");
     await page.goto("/admin/comptes");
@@ -110,8 +99,8 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     const row = page.locator(`[data-testid="account-row"][data-email="${email}"]`);
     await expect(row).toContainText("Compte E2E fictif");
     await row.getByText("LASER", { exact: true }).click();
-    await row.getByRole("button", { name: "Enregistrer les profils" }).click();
-    await expect(row.getByRole("status")).toHaveText("Profils enregistrés.");
+    await row.getByRole("button", { name: "Enregistrer les fonctions" }).click();
+    await expect(row.getByRole("status")).toHaveText("Fonctions enregistrées.");
     await expect(row.locator("span", { hasText: /^LASER$/ }).first()).toBeVisible();
 
     await row.getByRole("button", { name: "Désactiver" }).click();
@@ -123,7 +112,7 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     await expect(row).toContainText("Actif");
   });
 
-  test("refuse un identifiant invalide et protège le dernier TOPAZE", async ({ page }) => {
+  test("refuse un identifiant invalide et protège son propre compte", async ({ page }) => {
     await loginAs(page, "topaze");
     await page.goto("/admin/comptes");
     await page.getByLabel("Adresse e-mail").fill("quelquun@exemple.org");
@@ -138,7 +127,7 @@ test.describe("Gestion des comptes (TOPAZE)", () => {
     const self = page.locator('[data-testid="account-row"][data-email="demo.topaze@binivol.test"]');
     await self.getByRole("button", { name: "Désactiver" }).click();
     await expect(self.getByRole("alert")).toHaveText(
-      /Tu ne peux pas désactiver ton propre compte|dernier compte TOPAZE/,
+      "Tu ne peux pas désactiver ton propre compte.",
     );
   });
 });

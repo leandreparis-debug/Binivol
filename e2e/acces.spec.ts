@@ -77,7 +77,7 @@ test("un TOPAZE invite, l'invité choisit ses identifiants et se connecte ; le l
   await signIn(guestPage, username.toUpperCase(), PASSWORD);
   await guestPage.waitForURL((u) => !u.pathname.startsWith("/connexion"));
   await guestPage.goto("/moi");
-  await expect(guestPage.getByRole("list", { name: "Mes profils" }).first()).toContainText(
+  await expect(guestPage.getByRole("list", { name: "Tes fonctions" }).first()).toContainText(
     "ACTION",
   );
 

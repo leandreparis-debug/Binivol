@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import {
   assignMentorSchema,
+  candidacyUpdateSchema,
   finalizeSchema,
   newCandidateSchema,
   stageChangeSchema,
@@ -20,8 +21,11 @@ import {
   integrationTab,
   mentorSuggestions,
   overdueCandidacies,
+  ownerOptions,
   reengagePerson,
+  updateCandidacy,
 } from "@/server/services/candidacies";
+import { makeUser } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -543,5 +547,28 @@ describe("visibility of /candidats", () => {
     expect(reference.current?.transitions.length).toBeGreaterThan(0);
     const tab = await integrationTab(db, who("action"), card.personId, facts, day);
     expect(tab.current?.transitions).toEqual(reference.current?.transitions);
+  });
+});
+
+describe("owner of a candidate", () => {
+  it("any active account can be the owner, even without a function, never a deactivated one", async () => {
+    const bare = await makeUser(db, { name: "Zoé Sans Fonction" });
+    const off = await makeUser(db, { name: "Zoé Désactivée", active: false });
+    const active = await db.user.findMany({ where: { active: true }, select: { id: true } });
+    const options = await ownerOptions(db);
+    expect(options.map((o) => o.id).sort()).toEqual(active.map((u) => u.id).sort());
+    expect(options).toContainEqual({ id: bare.id, name: bare.name });
+
+    const { candidacyId } = await created();
+    const give = (ownerId: string) =>
+      updateCandidacy(db, who("diamant"), candidacyUpdateSchema.parse({ candidacyId, ownerId }));
+    await give(bare.id);
+    expect((await db.candidacy.findUniqueOrThrow({ where: { id: candidacyId } })).ownerId).toBe(
+      bare.id,
+    );
+    await expect(give(off.id)).rejects.toMatchObject({
+      code: "INVALID_DATA",
+      message: "Le responsable doit avoir un compte actif.",
+    });
   });
 });
