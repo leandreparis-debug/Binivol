@@ -1,4 +1,4 @@
-# À faire (tous les profils)
+# Ma liste (tous les profils)
 
 Ta liste de travail, rapide à remplir sur téléphone comme sur ordinateur. Tu peux aussi mettre
 une tâche dans la liste d'un autre responsable, la partager à plusieurs, ou monter un projet
@@ -7,7 +7,8 @@ participent, TOPAZE compris.
 
 ## Ajouter une tâche
 
-- Tape la tâche dans le champ en haut de « À faire », puis **Entrée** : c'est ajouté.
+- Ouvre **Aujourd'hui**, onglet **Ma liste**. Tape la tâche dans le champ en haut, puis
+  **Entrée** : c'est ajouté.
 - **Raccourcis** (facultatifs) : « demain », « lundi », « 12/11 » posent l'échéance ;
   « @Prénom » la met dans la liste de ce responsable (plusieurs @ = tâche partagée) ;
   « #projet » la range dans un projet. Ce qui sera enregistré s'affiche sous le champ avant
@@ -17,7 +18,7 @@ participent, TOPAZE compris.
 
 ## Ta liste
 
-- **Ma liste** : tout ce qui est dans ta liste, projets compris, en groupes En retard,
+- **Ma liste** (onglet d'Aujourd'hui) : tout ce qui est dans ta liste, projets compris, en groupes En retard,
   Aujourd'hui, Cette semaine, Plus tard, Sans date ; les tâches terminées depuis 30 jours sont
   repliées en bas. Les puces en haut filtrent par projet.
 - **Cocher** : le rond à gauche. « Annuler » reste proposé 5 secondes.
@@ -29,11 +30,11 @@ participent, TOPAZE compris.
 
 ## Confier, partager, projets
 
-- **Confiées** : ce que tu as mis dans la liste des autres, avec leur état.
+- **Confiées** (onglet d'Aujourd'hui) : ce que tu as mis dans la liste des autres, avec leur état.
 - Une tâche **partagée** (plusieurs responsables) est faite dès que l'un d'eux la coche.
 - Si une tâche ne te concerne pas : ouvre-la, **Ce n'est pas pour moi**. Son auteur est
   prévenu ; si plus personne ne l'a, elle revient dans sa liste.
-- **Projets** : une liste partagée par ses membres (« Forum des associations »). Tout membre
+- **Projets** (onglet d'Aujourd'hui) : une liste partagée par ses membres (« Forum des associations »). Tout membre
   ajoute, coche et commente ; les responsables du projet (OWNER) ajoutent ou retirent des
   membres, renomment et archivent. Il reste toujours au moins un OWNER.
 

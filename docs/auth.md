@@ -54,12 +54,12 @@ n'a pas été fixé). Il est :
 Un mot de passe trop court ou un identifiant déjà pris ne consomme pas le lien. Enregistrer un
 mot de passe ferme toutes les sessions du compte, puis renvoie vers `/connexion`.
 
-**Depuis l'app** (TOPAZE, menu du compte → **Gérer les comptes**, `/admin/comptes`) :
+**Depuis l'app** (TOPAZE, menu du compte, **Administration**, **Comptes**, `/admin/comptes`) :
 
 - **Inviter un responsable** : adresse e-mail, nom, identifiant (facultatif) et profils. Le lien
   d'invitation s'affiche **une seule fois**, avec un bouton **Copier**. Si `MAIL_DRIVER=smtp`, il
   est aussi envoyé par e-mail ; avec `MAIL_DRIVER=log` (serveur de test), rien ne part :
-  copiez-le et transmettez-le par un canal sûr.
+  copie-le et transmets-le par un canal sûr.
 - **Nouveau lien d'invitation** (compte sans mot de passe) ou **Lien de nouveau mot de passe**
   (mot de passe oublié) : même mécanisme. L'ancien mot de passe reste valable jusqu'à
   l'utilisation du lien. Il n'existe pas de « mot de passe oublié » en libre-service : la
@@ -93,7 +93,7 @@ pnpm admin:grant prenom.nom@exemple.org TOPAZE --name "Prénom Nom" --username p
 - Elle affiche un **lien d'accès à usage unique** : une invitation si le compte n'a pas encore de
   mot de passe, un lien de nouveau mot de passe sinon (récupération d'un TOPAZE qui a perdu le
   sien). Le lien n'est affiché que dans le terminal et n'est jamais envoyé par e-mail : ne le
-  collez ni dans un ticket ni dans une conversation.
+  colle ni dans un ticket ni dans une conversation.
 - `--username` fixe l'identifiant ; sans lui, la personne le choisit en ouvrant le lien.
 - `pnpm admin:revoke prenom.nom@exemple.org` désactive un compte et ferme ses sessions.
 - Chaque changement est journalisé avec le libellé « CLI ». Le dernier compte TOPAZE actif ne
