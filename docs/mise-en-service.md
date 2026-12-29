@@ -65,9 +65,8 @@ change aucune table. Elle désactive les comptes actifs sans profil : ils ne pou
 connecter, ils auraient reçu tous les droits. Le script de déploiement l'applique pendant que
 l'ancienne version sert encore. Elle ne passe qu'une fois.
 
-Les requêtes ci-dessous ne sortent que des nombres, aucun nom. Elles sont en **lecture seule**, sauf une,
-au point 6, qui le dit. Sur le serveur, ouvre `psql` ainsi. Aucun mot de passe n'est demandé, et la
-session refuse toute écriture, sauf dans la commande du point 6 qui la demande (`BEGIN READ WRITE`) :
+Les requêtes ci-dessous sont en **lecture seule** et ne sortent que des nombres, aucun nom. Sur le
+serveur, ouvre `psql` ainsi. Aucun mot de passe n'est demandé, et la session refuse les écritures :
 
 ```bash
 cd /opt/apps/binivol
@@ -168,40 +167,10 @@ docker compose exec -e PGOPTIONS='-c default_transaction_read_only=on' db \
 
    - `auteur_desactive` : rien à faire. Elles reviennent dans la liste de l'auteur si son compte est
      réactivé après le passage.
-   - `auteur_actif` : à rendre à leurs auteurs. **Cette commande écrit**, une fois la sauvegarde du
-     point 2 faite. Elle remet chaque tâche en haut de la liste de son auteur et laisse une trace dans
-     « Journaux », avec l'auteur « Mise à jour ». Ne désactive pas un compte pour le réactiver
-     ensuite : ses autres tâches partiraient.
-
-   ```sql
-   BEGIN READ WRITE;
-   WITH perdues AS (
-     SELECT t.id, t.owner_id,
-            row_number() OVER (PARTITION BY t.owner_id ORDER BY t.created_at, t.id) AS rang
-     FROM todos t
-     JOIN users u ON u.id = t.owner_id AND u.active
-     WHERE t.project_id IS NULL AND t.completed_at IS NULL AND t.archived_at IS NULL
-       AND NOT EXISTS (
-         SELECT 1 FROM todo_assignees a JOIN users x ON x.id = a.user_id
-         WHERE a.todo_id = t.id AND a.removed_at IS NULL AND x.active)
-   ),
-   rendues AS (
-     INSERT INTO todo_assignees (id, todo_id, user_id, position)
-     SELECT gen_random_uuid()::text, p.id, p.owner_id,
-            COALESCE((SELECT min(a.position) FROM todo_assignees a
-                      WHERE a.user_id = p.owner_id AND a.removed_at IS NULL), 1) - p.rang
-     FROM perdues p
-     RETURNING id, todo_id, user_id, position
-   )
-   INSERT INTO audit_logs (id, actor_label, action, entity, entity_id, new_value)
-   SELECT gen_random_uuid()::text, 'Mise à jour', 'CREATE', 'TodoAssignee', r.id,
-          jsonb_build_object('todoId', r.todo_id, 'userId', r.user_id, 'position', r.position)
-   FROM rendues r;
-   COMMIT;
-   ```
-
-   `INSERT 0 n` donne le nombre de tâches rendues. Refais ensuite le compte : `auteur_actif` doit être
-   à 0.
+   - `auteur_actif` : s'il n'est pas à 0, **ne mets pas encore en service**. Ces tâches seront rendues
+     à leurs auteurs par une commande de l'application, relue et testée, écrite seulement si ce cas se
+     présente. Ne les corrige pas à la main dans la base. Ne désactive pas non plus un compte pour le
+     réactiver ensuite : ses autres tâches partiraient.
 
 ### Juste après le démarrage
 

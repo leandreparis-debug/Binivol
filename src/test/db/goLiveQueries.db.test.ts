@@ -27,9 +27,8 @@ beforeEach(async () => {
 
 describe("docs/mise-en-service.md, « Passage au lot 2 »", () => {
   it("every counting query runs and only reads", async () => {
-    const reads = blocks.filter((b) => !b.includes("BEGIN READ WRITE"));
-    expect(reads.length).toBeGreaterThanOrEqual(4);
-    for (const sql of reads) {
+    expect(blocks.length).toBeGreaterThanOrEqual(4);
+    for (const sql of blocks) {
       await db.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
         await tx.$queryRawUnsafe(sql);
@@ -37,7 +36,7 @@ describe("docs/mise-en-service.md, « Passage au lot 2 »", () => {
     }
   });
 
-  it("counts the open tasks in nobody's list and gives them back to their active author", async () => {
+  it("counts the open tasks in nobody's list, by active and inactive author", async () => {
     const author = await makeUser(db);
     const gone = await makeUser(db, { active: false });
     const project = await db.todoProject.create({
@@ -52,35 +51,13 @@ describe("docs/mise-en-service.md, « Passage au lot 2 »", () => {
         data: { title, ownerId: author.id, ...data, assignees: { create: assignees } },
       });
     const removed = { userId: author.id, removedAt: new Date() };
-    const lost = [await task("Perdue 1", {}, [removed]), await task("Perdue 2")];
+    await task("Perdue 1", {}, [removed]);
+    await task("Perdue 2");
     await task("À l'auteur désactivé", { ownerId: gone.id });
-    const listed = await task("Dans sa liste", {}, [{ userId: author.id, position: 3 }]);
+    await task("Dans sa liste", {}, [{ userId: author.id, position: 3 }]);
     await task("Dans un projet", { projectId: project.id });
     await task("Faite", { completedAt: new Date(), completedById: author.id });
     await task("Archivée", { archivedAt: new Date() });
     expect(await count()).toEqual([2, 1]);
-
-    await db.$executeRawUnsafe(block("BEGIN READ WRITE"));
-
-    expect(await count()).toEqual([0, 1]);
-    const rows = await db.todoAssignee.findMany({
-      where: { userId: author.id, removedAt: null },
-      orderBy: { position: "asc" },
-    });
-    expect(rows.map((r) => r.position)).toEqual([1, 2, 3]);
-    expect(new Set(rows.map((r) => r.todoId))).toEqual(
-      new Set([...lost.map((t) => t.id), listed.id]),
-    );
-    const audit = await db.auditLog.findMany({ where: { entity: "TodoAssignee" } });
-    expect(audit.map((a) => [a.action, a.actorLabel])).toEqual([
-      ["CREATE", "Mise à jour"],
-      ["CREATE", "Mise à jour"],
-    ]);
-    expect(audit.map((a) => a.entityId).sort()).toEqual(
-      rows
-        .filter((r) => r.position < 3)
-        .map((r) => r.id)
-        .sort(),
-    );
   });
 });
