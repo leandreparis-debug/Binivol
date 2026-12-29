@@ -61,7 +61,7 @@ appellent cette couche ; ils n'importent jamais `@/generated/prisma/client` dire
 | `candidacy/machine.ts`    | machine de passage pure : passages permis, champs exigés, boutons (`docs/integration.md`)                                |
 | `candidacy/rules.ts`      | relances, jours sans action, regroupement des sources, classement des parrains (pur)                                     |
 | `services/candidacies.ts` | création avec doublons, réengagement, passages (étape attendue), finalisation, parrainage, tableau `/parcours/candidats` |
-| `services/parcours.ts`    | nombre de candidats en cours (onglets de « Parcours »)                                                                   |
+| `services/parcours.ts`    | nombre de candidats et de stagiaires (onglets de « Parcours »), postes à venir                                           |
 
 ## Autres dossiers
 

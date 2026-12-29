@@ -201,8 +201,7 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
       const pass = validPass(records, day);
       if (pass) return { ...reference, state: "DONE", on: pass.on, recordId: null };
       const line = datedLine(records, day);
-      if (line)
-        return { ...reference, state: "PLANNED", on: line.on, recordId: line.record.id };
+      if (line) return { ...reference, state: "PLANNED", on: line.on, recordId: line.record.id };
       const declared = declaredLine(records, day);
       if (declared)
         return { ...reference, state: "TO_CONFIRM", on: declared.date, recordId: declared.id };
