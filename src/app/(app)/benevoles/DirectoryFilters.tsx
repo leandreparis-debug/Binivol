@@ -177,6 +177,17 @@ export function DirectoryFilters({
     }, DEBOUNCE_MS);
   };
 
+  // On a phone the shortcuts scroll sideways: the chosen one is in view, wherever it was chosen.
+  const shortcutRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = shortcutRow.current;
+    const chosen = row?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (!row || !chosen) return;
+    const [box, item] = [row.getBoundingClientRect(), chosen.getBoundingClientRect()];
+    if (item.left < box.left || item.right > box.right)
+      row.scrollLeft += item.left - box.left - (box.width - item.width) / 2;
+  }, [shown.raccourci]);
+
   const filters = activeFilters(shown, indicators, names);
   const whole = { query, total, emails, canExport };
 
@@ -213,6 +224,7 @@ export function DirectoryFilters({
             />
           </div>
           <div
+            ref={shortcutRow}
             role="group"
             aria-label="Accès rapides"
             className="-mx-page flex max-w-[100vw] [scrollbar-width:none] gap-2 overflow-x-auto px-page py-1 sm:mx-0 sm:flex-wrap sm:px-0"

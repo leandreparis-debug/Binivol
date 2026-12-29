@@ -782,20 +782,25 @@ describe("trainees", () => {
     expect((await openMenu()).getByRole("button", { name: "Suivre jusqu'au PSE" })).toBeVisible();
   });
 
-  it.each<Record<string, string>>([{}, { onglet: "formations" }])("a PSE registration to check, once: %o", async (tab) => {
-    m.traineePage.mockResolvedValue({
-      steps: {
-        pse: { state: "REGISTERED" },
-        missing: [{ kind: "MODULE", referenceId: "r9", code: "TCAS", label: "Module" }],
-      },
-    });
-    const glance = (await m.personGlance()) as { items: { line?: object }[] };
-    const [first] = glance.items;
-    m.personGlance.mockResolvedValue({
-      ...glance,
-      items: [{ ...first, line: { ...first?.line, code: "PSE" } }],
-    });
-    await show(tab);
-    expect(screen.getAllByText("Inscription au PSE à vérifier. Il manque : TCAS.")).toHaveLength(1);
-  });
+  it.each<Record<string, string>>([{}, { onglet: "formations" }])(
+    "a PSE registration to check, once: %o",
+    async (tab) => {
+      m.traineePage.mockResolvedValue({
+        steps: {
+          pse: { state: "REGISTERED" },
+          missing: [{ kind: "MODULE", referenceId: "r9", code: "TCAS", label: "Module" }],
+        },
+      });
+      const glance = (await m.personGlance()) as { items: { line?: object }[] };
+      const [first] = glance.items;
+      m.personGlance.mockResolvedValue({
+        ...glance,
+        items: [{ ...first, line: { ...first?.line, code: "PSE" } }],
+      });
+      await show(tab);
+      expect(screen.getAllByText("Inscription au PSE à vérifier. Il manque : TCAS.")).toHaveLength(
+        1,
+      );
+    },
+  );
 });

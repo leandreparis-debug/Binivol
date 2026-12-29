@@ -33,7 +33,7 @@ export default defineConfig({
     {
       name: "chromium-desktop",
       testIgnore:
-        /(import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires)\.spec\.ts/,
+        /(import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
@@ -41,14 +41,14 @@ export default defineConfig({
       // after every other test, so the directory counts checked there stay those of the seed.
       name: "chromium-desktop-late",
       testMatch:
-        /(import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires)\.spec\.ts/,
+        /(import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       dependencies: ["chromium-desktop", "chromium-mobile"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       name: "chromium-mobile-late",
       testMatch:
-        /(candidates|dossier|dossier-onglets|signature|missions|formations|fiche|stagiaires)\.spec\.ts/,
+        /(candidates|dossier|dossier-onglets|signature|missions|formations|fiche|stagiaires|parcours)\.spec\.ts/,
       dependencies: ["chromium-desktop", "chromium-mobile"],
       use: {
         ...devices["Desktop Chrome"],
@@ -61,7 +61,7 @@ export default defineConfig({
     {
       name: "chromium-mobile",
       testIgnore:
-        /(import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires)\.spec\.ts/,
+        /(import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 390, height: 844 },

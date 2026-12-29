@@ -165,19 +165,6 @@ test("captures", async ({ browser }) => {
         await shoot(page, name);
       }
     }
-    if (key === "diamant") {
-      await visit(page, "/parcours/candidats");
-      await shoot(page, "candidats");
-      await visit(page, "/parcours/candidats?gaia=1");
-      await shoot(page, "candidats-gaia");
-      // The candidate at « Création Gaia » of the seed: the Gaia block.
-      const gaiaHref = await page
-        .locator('main a[href^="/benevoles/P-"]')
-        .first()
-        .getAttribute("href");
-      await visit(page, `${(gaiaHref ?? "").split("?")[0] ?? ""}?onglet=dossier&voir=arrivee`);
-      await shootAt(page, "gaia-fiche", "arrivee");
-    }
   }
 
   // -- The candidate's online dossier --------------------------------------------------
@@ -254,4 +241,30 @@ test("captures", async ({ browser }) => {
   await shootAt(diamant, "signature-bloc-parent", "arrivee");
   await visit(diamant, "/benevoles/P-00062/dossier/sur-place");
   await shoot(diamant, "signature-parent");
+});
+
+/** Alone: `pnpm captures -g Parcours`. */
+test("Parcours", async ({ browser }) => {
+  const page = await as(browser, "diamant");
+  await visit(page, "/parcours/candidats");
+  await shoot(page, "candidats");
+  await visit(page, "/parcours/candidats?gaia=1");
+  await shoot(page, "candidats-gaia");
+  // The candidate at « Création Gaia » of the seed: the Gaia block.
+  const gaiaHref = await page.locator('main a[href^="/benevoles/P-"]').first().getAttribute("href");
+  await visit(page, `${(gaiaHref ?? "").split("?")[0] ?? ""}?onglet=dossier&voir=arrivee`);
+  await shootAt(page, "gaia-fiche", "arrivee");
+  await visit(page, "/parcours/stagiaires");
+  await shoot(page, "stagiaires");
+  // The trainee whose PSE registration is to check.
+  const track = await page
+    .getByRole("row")
+    .filter({ hasText: "à vérifier" })
+    .getByRole("rowheader")
+    .getByRole("link")
+    .getAttribute("href");
+  await visit(page, track ?? "");
+  await shoot(page, "stagiaire");
+  await visit(page, `${track ?? ""}?onglet=journal`);
+  await shoot(page, "stagiaire-journal");
 });
