@@ -67,7 +67,20 @@ test.describe("Alertes, rappels et réglages", () => {
     const context = await browser.newContext();
     const other = await context.newPage();
     await loginAs(page, "laser");
-    await loginAs(other, "sans-fonction");
+    // A new account without function: « sans-fonction » creates a candidate in another
+    // journey, and the owner of an open candidacy follows its alerts.
+    const email = `e2e.alertes.${Math.random().toString(36).slice(2, 8)}@binivol.test`;
+    await page.goto("/admin/comptes");
+    const form = page
+      .locator("form")
+      .filter({ has: page.getByRole("button", { name: "Inviter" }) });
+    await form.getByLabel("Adresse e-mail").fill(email);
+    await form.getByLabel("Nom affiché").fill("Compte fictif sans alerte");
+    await form.getByRole("button", { name: "Inviter" }).click();
+    await expect(form.getByRole("status")).toContainText(`Compte ${email} créé.`);
+    await other.goto("/connexion");
+    await other.getByRole("button", { name: email }).click();
+    await other.waitForURL((url) => !url.pathname.startsWith("/connexion"));
     const choice = (p: Page, name: string) =>
       p.getByRole("navigation", { name: "Alertes à afficher" }).getByRole("link", { name });
     const count = async (p: Page) => {
