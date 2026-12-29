@@ -51,9 +51,9 @@ const PERSON_ACTIONS: PolicyAction[] = [
   "person.gdprExport",
 ];
 
-/** The demo accounts, and one active account without any function. */
+/** The demo accounts, one of them without any function. */
 const NO_FUNCTION = "sans-fonction";
-const KEYS = [...USERS.map((u) => u.key), NO_FUNCTION];
+const KEYS = USERS.map((u) => u.key);
 
 beforeAll(async () => {
   await seedDemo(db, { today: day });
@@ -75,16 +75,6 @@ beforeAll(async () => {
     if (!actor) throw new Error(`no actor for ${user.key}`);
     actors.set(user.key, actor);
   }
-  const bare = await db.user.create({
-    data: { name: "Charlie Démo", email: "demo.sans-fonction@binivol.test", active: true },
-  });
-  // Built here: the actor of an active account without any function.
-  actors.set(NO_FUNCTION, {
-    userId: bare.id,
-    name: bare.name,
-    email: bare.email,
-    profiles: new Set(),
-  });
 }, 180_000);
 
 async function idsWhere(where: Prisma.Sql): Promise<string[]> {

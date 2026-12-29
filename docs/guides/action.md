@@ -1,24 +1,25 @@
 # Guide ACTION (missions de secours)
 
-Tu suis les bénévoles PSC et PSE.
+Tu suis les bénévoles PSC et PSE. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
 
-![Aujourd'hui, profil ACTION](../captures/accueil-action-1440.png)
+![Aujourd'hui, fonction ACTION](../captures/accueil-action-1440.png)
 
 ## Se connecter
 
-Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation envoyé par le DLUS. Mot
-de passe oublié : demande-lui un nouveau lien.
+Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
+demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
 - **Trouver une équipe** : **Bénévoles**, onglet **Trouver**. Choisis jusqu'à 3 compétences (par
   exemple PSE et PSC), puis « Copier les e-mails » pour écrire aux bénévoles.
-- **Échéances** : **Chiffres** montre les 5 premiers PSE qui expirent bientôt (60 jours par défaut,
+- **Échéances** : **Chiffres**, partie ACTION, montre les 5 premiers PSE qui expirent bientôt (60 jours par défaut,
   réglable). « Tout voir » ouvre toutes les formations qui expirent bientôt chez les personnes
   qu'ACTION suit. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.
 - **Nommer à une fonction** (chef de poste…) : ouvre la fiche, onglet Fonctions, « Nommer ». Un
   mineur ne peut pas être nommé à une fonction interdite aux mineurs.
-- **Alertes** : **Aujourd'hui**, onglet **Alertes**, pour les formations qu'ACTION suit.
+- **Alertes** : **Aujourd'hui**, onglet **Alertes**. « Pour moi » montre les formations qu'ACTION suit,
+  « Toutes » celles de toute l'unité.
 
 ## Qui contacter
 

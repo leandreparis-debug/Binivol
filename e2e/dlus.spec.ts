@@ -3,7 +3,7 @@ import { expectNoSeriousViolation } from "./dossierFlow";
 import { isMobileProject, loginAs } from "./helpers";
 
 /*
- * Step 16: the DLUS dashboard of TOPAZE, on /chiffres. Each figure opens the
+ * Step 16: the DLUS dashboard, on /chiffres, for everybody. Each figure opens the
  * directory filtered on the people it counts: same total.
  */
 
@@ -43,9 +43,26 @@ test("le DLUS voit les trois zones ; « Bénurs » ouvre la bonne liste", async 
   );
 });
 
-test("un autre profil garde ses blocs, sans le tableau DLUS", async ({ page }) => {
+test("une autre fonction voit le même tableau DLUS, puis ses blocs ; sans fonction, le tableau seul", async ({
+  page,
+}) => {
+  await loginAs(page, "topaze");
+  await page.goto("/chiffres");
+  const strength = page.getByTestId("indicator-SECOURISTES").locator("p.font-display");
+  const reference = await strength.innerText();
+
+  await page.context().clearCookies();
   await loginAs(page, "diamant");
   await page.goto("/chiffres");
-  await expect(page.getByTestId("dlus-dashboard")).toHaveCount(0);
+  await expect(page.getByTestId("dlus-dashboard")).toBeVisible();
+  await expect(strength).toHaveText(reference);
   await expect(page.getByTestId("dashboard-DIAMANT")).toBeVisible();
+  await expect(page.locator('[data-variant="highlight"]')).toHaveCount(1);
+
+  await page.context().clearCookies();
+  await loginAs(page, "sans-fonction");
+  await page.goto("/chiffres");
+  await expect(page.getByTestId("dlus-dashboard")).toBeVisible();
+  await expect(strength).toHaveText(reference);
+  await expect(page.getByTestId(/^dashboard-/)).toHaveCount(0);
 });

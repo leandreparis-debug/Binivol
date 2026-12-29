@@ -17,8 +17,8 @@ Données personnelles C3 : **aucun fichier n'est public**, aucun n'entre dans Gi
 
 La clé ne contient jamais le nom de la personne. Un fichier n'est accepté que s'il est un PDF, un
 JPEG ou un PNG d'après sa **signature binaire** (ses premiers octets), 10 Mo au maximum : un
-`.exe` renommé `.pdf` est refusé. Un document n'est jamais supprimé : il est archivé (visible par
-TOPAZE seulement).
+`.exe` renommé `.pdf` est refusé. Un document n'est jamais supprimé : il est archivé, et reste
+lisible par tout compte actif (`document.archived.read`).
 
 ## Pilote `local` (développement, VPS)
 

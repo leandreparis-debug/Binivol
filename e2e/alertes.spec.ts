@@ -60,6 +60,49 @@ test.describe("Alertes, rappels et réglages", () => {
     await expect(page.getByTestId("alerts-low")).toBeVisible();
   });
 
+  test("« Pour moi » suit la fonction, « Toutes » montre la même chose à tout le monde", async ({
+    page,
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await loginAs(page, "laser");
+    await loginAs(other, "sans-fonction");
+    const choice = (p: Page, name: string) =>
+      p.getByRole("navigation", { name: "Alertes à afficher" }).getByRole("link", { name });
+    const count = async (p: Page) => {
+      const text = await p
+        .getByRole("status")
+        .filter({ hasText: /alertes?$/ })
+        .innerText();
+      return Number(/^\d+/.exec(text)?.[0]);
+    };
+
+    for (const p of [page, other]) {
+      await p.goto("/alertes");
+      await expect(choice(p, "Pour moi")).toHaveAttribute("aria-current", "true");
+    }
+    const mine = await count(page);
+    expect(mine).toBeGreaterThan(0);
+    expect(await count(other)).toBe(0);
+    await expect(other.getByText("Rien pour toi en ce moment.")).toBeVisible();
+
+    await choice(page, "Toutes").click();
+    await other.getByRole("link", { name: "Voir toutes les alertes" }).click();
+    for (const p of [page, other]) {
+      await expect(p).toHaveURL(/\/alertes\?pour=tous$/);
+      await expect(choice(p, "Toutes")).toHaveAttribute("aria-current", "true");
+    }
+    // Other journeys add and solve alerts meanwhile: both totals are read together.
+    await expect(async () => {
+      await Promise.all([page.reload(), other.reload()]);
+      const [a, b] = await Promise.all([count(page), count(other)]);
+      expect(a).toBeGreaterThan(mine);
+      expect(b).toBe(a);
+    }).toPass({ timeout: 15_000 });
+    await context.close();
+  });
+
   test("la cloche : rappels non lus, puis tout marquer comme lu", async ({ page }) => {
     await loginAs(page, "diamant");
     const bell = page.getByTestId("bell");

@@ -18,7 +18,7 @@ export interface DemoAccount {
   profiles: Profile[];
 }
 
-/** The seven synthetic accounts of the seed. */
+/** The synthetic accounts of the seed: one per function, one with two, one without any. */
 export const DEMO_ACCOUNTS: DemoAccount[] = USERS.map((u) => ({
   ...u,
   email: seedUserEmail(u.key),

@@ -117,7 +117,7 @@ test("captures", async ({ browser }) => {
   });
   await topaze.keyboard.press("Escape");
 
-  // -- Other profiles ----------------------------------------------------------------
+  // -- Other functions ----------------------------------------------------------------
   for (const key of ["action", "laser", "format", "format-gp", "diamant"]) {
     const page = await as(browser, key);
     await shoot(page, `accueil-${key}`);
@@ -136,9 +136,6 @@ test("captures", async ({ browser }) => {
     if (key === "action") {
       await visit(page, "/formations/trouver?c1=PSE&c2=PSC");
       await shoot(page, "formations-trouver");
-      const response = await page.goto("/admin/comptes");
-      expect(response?.status()).toBe(403);
-      await shoot(page, "403");
     }
     if (key === "diamant") {
       await visit(page, "/candidats");

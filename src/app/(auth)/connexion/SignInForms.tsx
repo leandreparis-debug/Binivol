@@ -93,7 +93,7 @@ export function DemoAccounts({ accounts }: { accounts: DemoAccount[] }) {
                 <span className="text-small font-normal break-all text-muted">{account.email}</span>
               </span>
               <span className="text-small font-normal text-muted">
-                {account.profiles.join(" · ").replaceAll("_", " ")}
+                {account.profiles.join(" · ").replaceAll("_", " ") || "Aucune fonction"}
               </span>
             </Button>
           </li>

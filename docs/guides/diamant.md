@@ -1,13 +1,13 @@
 # Guide DIAMANT (animation des équipes)
 
-Tu accueilles les candidats et suis les nouveaux bénévoles (moins de 12 mois) et les filleuls.
+Tu accueilles les candidats et suis les nouveaux bénévoles (moins de 12 mois) et les filleuls. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
 
-![Aujourd'hui, profil DIAMANT](../captures/accueil-diamant-1440.png)
+![Aujourd'hui, fonction DIAMANT](../captures/accueil-diamant-1440.png)
 
 ## Se connecter
 
-Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation envoyé par le DLUS. Mot
-de passe oublié : demande-lui un nouveau lien.
+Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
+demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
