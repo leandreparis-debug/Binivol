@@ -12,6 +12,7 @@ import { visibleSql } from "../policy/visibility";
 import { numericSettings } from "../settings";
 import {
   followUpBucket,
+  MONTH_DAYS,
   mentorshipEndSuggested,
   nextAnniversary,
   type FollowUpBucket,
@@ -211,7 +212,7 @@ export async function followUpBoard(
 ): Promise<BoardFollowUp[]> {
   if (!canSome(actor, "followUp.manage")) authorize(actor, "followUp.manage");
   const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  const limit = new Date(day.getTime() + 31 * 86_400_000);
+  const limit = new Date(day.getTime() + MONTH_DAYS * 86_400_000);
   const ownerId =
     filter.owner === "me" ? actor.userId : filter.owner === "all" ? null : filter.owner;
   const rows = await db.$queryRaw<

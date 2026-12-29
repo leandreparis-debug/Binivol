@@ -7,7 +7,7 @@ import { useFormAction } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
+import { Dialog, DialogContent } from "@/components/ui/Dialog";
 import { Field, Textarea } from "@/components/ui/Field";
 import { aboveDialogBar, DialogBar } from "@/components/ui/StickyBar";
 import { cn } from "@/lib/cn";
@@ -15,9 +15,10 @@ import { formatDayInWords } from "@/lib/dates";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 import { addDaysIso, isoDay } from "@/lib/todos";
 import { addMonthsUtc } from "@/server/reference";
-import { Message, useFocusAfter, useReload } from "../../formations/formTools";
+import { Message, useReload } from "../../formations/formTools";
 import { completeFollowUpAction, planFollowUpAction } from "../[ref]/followUpActions";
 import type { PointRow } from "./PointList";
+import { PersonPageLink } from "./useRowDialog";
 
 const REPORT_MAX = 2000;
 const NEXT = [
@@ -26,26 +27,37 @@ const NEXT = [
   { months: 12, label: "Dans un an", kind: "ANNUAL" },
 ] as const;
 
-interface PointDialogProps {
+const GONE: FormFeedback = {
+  tone: "danger",
+  text: "Ce point n'est plus dans la liste, copie ton texte avant de fermer.",
+};
+
+interface PointFormProps {
   point: PointRow;
+  /** The point left the list since the dialog opened: nothing can be saved. */
+  gone: boolean;
   today: Date;
+  /** Held by the list: closed by mistake, the text is kept. */
+  report: string;
+  onReport: (text: string) => void;
   /** What was recorded, to say on the page: the line may be gone. */
   onSaved: (message: string) => void;
 }
 
 /** « Faire »: reach the person, write what was said, choose the next point, or postpone. */
-export function PointDialog({ point, today, onSaved }: PointDialogProps) {
-  const [open, setOpen] = useState(false);
-  // Here, not in the form: closed by mistake, the text is kept.
-  const [report, setReport] = useState("");
-  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
+export function PointDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  ...form
+}: PointFormProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
+  const { point, today } = form;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button ref={trigger} size="sm" aria-label={`Faire le point avec ${point.name}`}>
-          Faire
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={point.name}
         description={`${FOLLOW_UP_KIND_LABELS[point.kind]}, prévu le ${formatDayInWords(point.scheduledAt, today)}`}
@@ -53,36 +65,21 @@ export function PointDialog({ point, today, onSaved }: PointDialogProps) {
       >
         <div className="flex flex-col gap-4">
           <ContactButtons name={point.name} phone={point.phone} email={point.email} />
-          <PointForm
-            point={point}
-            today={today}
-            report={report}
-            onReport={setReport}
-            onSaved={(message) => {
-              setReport("");
-              markSaved();
-              setOpen(false);
-              onSaved(message);
-            }}
-          />
+          <PointForm {...form} />
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-function PointForm({
-  point,
-  today,
-  report,
-  onReport,
-  onSaved,
-}: PointDialogProps & { report: string; onReport: (text: string) => void }) {
+function PointForm({ point, gone, today, report, onReport, onSaved }: PointFormProps) {
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
   const [note, setNote] = useState<FormFeedback | null>(null);
   const [asked, setAsked] = useState<"save" | "postpone">("save");
   const [months, setMonths] = useState<(typeof NEXT)[number]["months"]>(12);
-  const message = feedback ?? note;
+  // While sending, the line may go away just before the answer.
+  const lost = gone && !pending;
+  const message = lost ? GONE : (feedback ?? note);
   const form = useRefusalFocus(message, !pending);
   const { reload, reloading } = useReload(() => {
     reset();
@@ -94,7 +91,7 @@ function PointForm({
   const nextDay = addMonthsUtc(today, months);
   const inAWeek = new Date(`${addDaysIso(isoDay(today), 7)}T00:00:00.000Z`);
   // The server moves the earliest open point, and « Reporter » never brings one forward.
-  const canPostpone = (!other || scheduledAt <= other) && scheduledAt < inAWeek;
+  const canPostpone = !gone && (!other || scheduledAt <= other) && scheduledAt < inAWeek;
 
   const save = () => {
     setAsked("save");
@@ -143,7 +140,7 @@ function PointForm({
       className={cn("flex flex-col gap-4", aboveDialogBar)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!pending) save();
+        if (!pending && !gone) save();
       }}
     >
       <Field
@@ -160,7 +157,7 @@ function PointForm({
           }}
         />
       </Field>
-      {other ? (
+      {lost ? null : other ? (
         <p className="text-body text-ink">Un autre point est déjà prévu le {words(other)}.</p>
       ) : (
         <div role="group" aria-label="Prochain point">
@@ -188,13 +185,14 @@ function PointForm({
         </div>
       )}
       <Message feedback={message} reload={reload} reloading={reloading} />
+      {lost && <PersonPageLink personRef={point.ref} />}
       <DialogBar>
         <Button
           type="submit"
           size="lg"
           className="w-full"
           loading={pending && asked === "save"}
-          disabled={pending}
+          disabled={pending || gone}
         >
           Enregistrer le point
         </Button>

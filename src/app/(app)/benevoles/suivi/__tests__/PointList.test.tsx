@@ -27,7 +27,7 @@ const basile: PointRow = {
 };
 
 const show = (points: PointRow[] = [basile]) => {
-  const props = { title: "Points à faire", today, mine: false, mineHref: "/x" };
+  const props = { title: "Points à faire", today, empty: "Tous les points sont faits." };
   const view = render(<PointList points={points} {...props} />);
   return {
     update: (next: PointRow[]) => {
@@ -170,6 +170,65 @@ it("somebody else changed the point: the message, and what was typed stays", asy
   // Closed by mistake: still there.
   await userEvent.keyboard("{Escape}");
   expect((await open()).getByLabelText("Ce qui s'est dit")).toHaveValue(report);
+});
+
+it("« Recharger » and the point is gone: the text stays, nothing can be saved", async () => {
+  const error = "Le point a changé. Recharge la page.";
+  completeFollowUpAction.mockResolvedValue({ ok: false, error });
+  const anne = { ...basile, id: "f2", name: "Anne Dufour" };
+  const { update } = show([basile, anne]);
+  const dialog = await open();
+  await userEvent.type(dialog.getByLabelText("Ce qui s'est dit"), report);
+  await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Recharger" }));
+  expect(refresh).toHaveBeenCalled();
+  update([anne]);
+  expect(dialog.getByLabelText("Ce qui s'est dit")).toHaveValue(report);
+  expect(dialog.getByRole("alert")).toHaveTextContent(
+    "Ce point n'est plus dans la liste, copie ton texte avant de fermer.",
+  );
+  expect(dialog.getByRole("alert")).toHaveFocus();
+  expect(dialog.queryByRole("status")).toBeNull();
+  expect(dialog.getByRole("button", { name: "Enregistrer le point" })).toBeDisabled();
+  expect(dialog.queryByRole("button", { name: /Reporter/ })).toBeNull();
+  expect(dialog.getByRole("link", { name: /^Ouvrir sa fiche/ })).toHaveAttribute(
+    "href",
+    "/benevoles/P-00001?onglet=activite#suivi",
+  );
+  // The last row too: the list is empty, the dialog is still there.
+  update([]);
+  expect(dialog.getByLabelText("Ce qui s'est dit")).toHaveValue(report);
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => {
+    expect(screen.getByRole("region", { name: "Points à faire" })).toHaveFocus();
+  });
+});
+
+it("« Recharger » and the point was moved: the text stays, the new date is sent", async () => {
+  const error = "Le point a changé. Recharge la page.";
+  completeFollowUpAction.mockResolvedValueOnce({ ok: false, error });
+  const { update } = show();
+  const dialog = await open();
+  await userEvent.type(dialog.getByLabelText("Ce qui s'est dit"), report);
+  await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Recharger" }));
+  update([{ ...basile, scheduledAt: day("2026-11-10") }]);
+  expect(dialog.getByRole("status")).toHaveTextContent("La page est à jour.");
+  await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
+  expect(completeFollowUpAction).toHaveBeenLastCalledWith(
+    expect.objectContaining({ summary: report, seenDate: "2026-11-10" }),
+  );
+});
+
+it("each point keeps its own text; closing gives the focus back to its button", async () => {
+  show([basile, { ...basile, id: "f2", name: "Anne Dufour" }]);
+  await userEvent.type((await open()).getByLabelText("Ce qui s'est dit"), report);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Faire le point avec Basile Moreau" })).toHaveFocus();
+  });
+  expect((await open("Anne Dufour")).getByLabelText("Ce qui s'est dit")).toHaveValue("");
 });
 
 it("two clicks send one point", async () => {

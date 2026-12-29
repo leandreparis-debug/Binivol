@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useId, useState } from "react";
-import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
-import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
+import { Button } from "@/components/ui/Button";
+import { Card, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { Toast } from "@/components/ui/Toast";
 import type { FollowUpKind } from "@/generated/prisma/enums";
@@ -11,6 +11,7 @@ import { formatDayInWords } from "@/lib/dates";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 import { personHref } from "@/lib/personTabs";
 import { PointDialog } from "./PointDialog";
+import { useRowDialog } from "./useRowDialog";
 
 export interface PointRow {
   id: string;
@@ -49,16 +50,13 @@ export function PointList({
   title,
   points,
   today,
-  mine,
-  mineHref,
+  empty,
 }: {
   title: string;
   points: PointRow[];
   today: Date;
-  /** Only the points of the people I follow. */
-  mine: boolean;
-  /** Where « Seulement avec moi » leads: on, or off again. */
-  mineHref: string;
+  /** Said when there is no point: it depends on the filters. */
+  empty: string;
 }) {
   const titleId = useId();
   // Here, not in the line: the line goes away once the point is done.
@@ -66,27 +64,19 @@ export function PointList({
   const closeMessage = useCallback(() => {
     setMessage(null);
   }, []);
+  // Both outside the lines: a line may go away while its dialog is open.
+  const { block, row, ...dialog } = useRowDialog(points);
+  const [reports, setReports] = useState<Record<string, string>>({});
+  const write = (id: string, text: string) => {
+    setReports((now) => ({ ...now, [id]: text }));
+  };
   return (
-    <Card
-      role="region"
-      aria-labelledby={titleId}
-      data-focus-after=""
-      tabIndex={-1}
-      className="focus-ring"
-    >
-      <CardHeader className="mb-2 items-center">
-        <CardTitle id={titleId}>{title}</CardTitle>
-        <Link
-          href={mineHref}
-          scroll={false}
-          aria-current={mine ? "page" : undefined}
-          className={filterClasses(mine)}
-        >
-          <SteadyLabel>Seulement avec moi</SteadyLabel>
-        </Link>
-      </CardHeader>
+    <Card ref={block} role="region" aria-labelledby={titleId} tabIndex={-1} className="focus-ring">
+      <CardTitle id={titleId} className="mb-2">
+        {title}
+      </CardTitle>
       {points.length === 0 ? (
-        <p className="py-2 text-body text-ink">Tous les points sont faits.</p>
+        <p className="py-2 text-body text-ink">{empty}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line">
           {points.map((point) => (
@@ -101,10 +91,38 @@ export function PointList({
                 </p>
                 <PointDate date={point.scheduledAt} today={today} />
               </div>
-              <PointDialog point={point} today={today} onSaved={setMessage} />
+              <Button
+                size="sm"
+                aria-haspopup="dialog"
+                aria-label={`Faire le point avec ${point.name}`}
+                onClick={(event) => {
+                  dialog.openRow(point, event.currentTarget);
+                }}
+              >
+                Faire
+              </Button>
             </li>
           ))}
         </ul>
+      )}
+      {row && (
+        <PointDialog
+          point={row}
+          gone={dialog.gone}
+          today={today}
+          open={dialog.open}
+          onOpenChange={dialog.setOpen}
+          onCloseAutoFocus={dialog.onCloseAutoFocus}
+          report={reports[row.id] ?? ""}
+          onReport={(text) => {
+            write(row.id, text);
+          }}
+          onSaved={(text) => {
+            write(row.id, "");
+            dialog.closeSaved();
+            setMessage(text);
+          }}
+        />
       )}
       {message && <Toast key={message} message={message} onClose={closeMessage} />}
     </Card>

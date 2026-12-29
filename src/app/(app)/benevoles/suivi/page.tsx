@@ -22,6 +22,25 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
+/** « Points à faire » under each filter: its title, and what an empty list means. */
+const POINTS = {
+  all: {
+    title: "Points à faire",
+    empty: "Tous les points sont faits.",
+    emptyMine: "Aucun point avec toi.",
+  },
+  retard: {
+    title: "Points en retard",
+    empty: "Aucun point en retard.",
+    emptyMine: "Aucun point en retard avec toi.",
+  },
+  mois: {
+    title: "Points à venir ce mois",
+    empty: "Aucun point prévu ce mois.",
+    emptyMine: "Aucun point prévu ce mois avec toi.",
+  },
+};
+
 /**
  * « Suivi », a tab of « Bénévoles »: the points to do, late or within 31 days,
  * and the people neither seen nor called for a while. The B3 checks stay folded
@@ -32,6 +51,7 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
   const raw = await searchParams;
   const mine = first(raw.responsable) === "moi";
   const view = VIEWS.find((v) => v === first(raw.voir)) ?? null;
+  const all = first(raw.tous) === "1";
   const today = toParisDay();
   const db = getDb();
   const [board, callBacks, b3] = await Promise.all([
@@ -60,25 +80,25 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
         counts={{ retard: late.length, mois: month.length, relancer: callBacks.people.length }}
         view={view}
         mine={mine}
+        all={all}
       />
       <div className={cn("grid grid-cols-1 items-start gap-4", view === null && "lg:grid-cols-2")}>
         {view !== "relancer" && (
           <PointList
-            title={
-              view === "retard"
-                ? "Points en retard"
-                : view === "mois"
-                  ? "Points à venir ce mois"
-                  : "Points à faire"
-            }
+            title={POINTS[view ?? "all"].title}
             points={points}
             today={today}
-            mine={mine}
-            mineHref={followUpHref(view, !mine)}
+            empty={POINTS[view ?? "all"][mine ? "emptyMine" : "empty"]}
           />
         )}
         {(view === null || view === "relancer") && (
-          <CallBackList {...callBacks} today={today} canChange={canSome(actor, "setting.manage")} />
+          <CallBackList
+            {...callBacks}
+            today={today}
+            canChange={canSome(actor, "setting.manage")}
+            showAll={all}
+            allHref={followUpHref(view, mine, true)}
+          />
         )}
       </div>
       {b3 && <B3Block people={b3} />}

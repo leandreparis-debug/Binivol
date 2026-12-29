@@ -8,7 +8,7 @@ import { useFormAction } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
+import { Dialog, DialogContent } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
 import { aboveDialogBar, DialogBar } from "@/components/ui/StickyBar";
 import { Toast } from "@/components/ui/Toast";
@@ -17,9 +17,13 @@ import { formatDate, formatDayInWords, toDate } from "@/lib/dates";
 import { personHref } from "@/lib/personTabs";
 import { addDaysIso, isoDay } from "@/lib/todos";
 import type { CallBackPerson, CallBacks } from "@/server/services/callBacks";
-import { Message, useFocusAfter, useReload } from "../../formations/formTools";
+import { Message, useReload } from "../../formations/formTools";
 import { planFollowUpAction } from "../[ref]/followUpActions";
 import { nameLinkClasses } from "./PointList";
+import { PersonPageLink, useRowDialog } from "./useRowDialog";
+
+/** People shown before « Voir tout ». */
+const SHOWN = 20;
 
 /** Why she is in the list, in words. */
 function reason({ status, pauseUntil, lastMission }: CallBackPerson, today: Date): string {
@@ -44,11 +48,17 @@ function emptyText({ countingSince, startsOn }: CallBacks, today: Date): string 
 export function CallBackList({
   today,
   canChange,
+  showAll,
+  allHref,
   ...callBacks
 }: CallBacks & {
   today: Date;
   /** She may open the settings. */
   canChange: boolean;
+  /** Everybody, not only the first ones. */
+  showAll: boolean;
+  /** Where « Voir tout » leads. */
+  allHref: string;
 }) {
   const { months, people } = callBacks;
   const titleId = useId();
@@ -56,14 +66,11 @@ export function CallBackList({
   const closeMessage = useCallback(() => {
     setMessage(null);
   }, []);
+  // Outside the lines: a line may go away while its dialog is open.
+  const { block, row, ...dialog } = useRowDialog(people);
+  const shown = showAll ? people : people.slice(0, SHOWN);
   return (
-    <Card
-      role="region"
-      aria-labelledby={titleId}
-      data-focus-after=""
-      tabIndex={-1}
-      className="focus-ring"
-    >
+    <Card ref={block} role="region" aria-labelledby={titleId} tabIndex={-1} className="focus-ring">
       <CardTitle id={titleId}>À relancer</CardTitle>
       <p className="mb-1 text-small text-ink">
         Sans mission ni point depuis {months} mois.{" "}
@@ -80,7 +87,7 @@ export function CallBackList({
         <p className="py-2 text-body text-ink">{emptyText(callBacks, today)}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line">
-          {people.map((person) => (
+          {shown.map((person) => (
             <li
               key={person.id}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3"
@@ -91,7 +98,16 @@ export function CallBackList({
                 </Link>
                 <p className="text-small text-ink">{reason(person, today)}</p>
               </div>
-              <PlanDialog person={person} today={today} onSaved={setMessage} />
+              <Button
+                size="sm"
+                aria-haspopup="dialog"
+                aria-label={`Planifier un point avec ${person.name}`}
+                onClick={(event) => {
+                  dialog.openRow(person, event.currentTarget);
+                }}
+              >
+                Planifier
+              </Button>
               <div className="col-span-2 empty:hidden">
                 <ContactButtons name={person.name} phone={person.phone} email={person.email} />
               </div>
@@ -99,52 +115,60 @@ export function CallBackList({
           ))}
         </ul>
       )}
+      {shown.length < people.length && (
+        <Link
+          href={allHref}
+          scroll={false}
+          className="mt-2 inline-flex min-h-11 items-center rounded-inner text-body font-semibold text-ink underline underline-offset-4 focus-ring"
+        >
+          Voir tout ({people.length})
+        </Link>
+      )}
+      {row && (
+        <Dialog open={dialog.open} onOpenChange={dialog.setOpen}>
+          <DialogContent
+            title={row.name}
+            description={reason(row, today)}
+            onCloseAutoFocus={dialog.onCloseAutoFocus}
+          >
+            <PlanForm
+              person={row}
+              gone={dialog.gone}
+              today={today}
+              onSaved={(text) => {
+                dialog.closeSaved();
+                setMessage(text);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {message && <Toast key={message} message={message} onClose={closeMessage} />}
     </Card>
   );
 }
 
+const GONE: FormFeedback = {
+  tone: "danger",
+  text: "Cette personne n'est plus à relancer.",
+};
+
 interface PlanProps {
   person: CallBackPerson;
+  /** She left the list since the dialog opened: nothing can be saved. */
+  gone: boolean;
   today: Date;
   onSaved: (message: string) => void;
 }
 
 /** « Planifier »: the date first, nothing is recorded before it is confirmed. */
-function PlanDialog({ person, today, onSaved }: PlanProps) {
-  const [open, setOpen] = useState(false);
-  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button ref={trigger} size="sm" aria-label={`Planifier un point avec ${person.name}`}>
-          Planifier
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        title={person.name}
-        description={reason(person, today)}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <PlanForm
-          person={person}
-          today={today}
-          onSaved={(message) => {
-            markSaved();
-            setOpen(false);
-            onSaved(message);
-          }}
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function PlanForm({ person, today, onSaved }: PlanProps) {
+function PlanForm({ person, gone, today, onSaved }: PlanProps) {
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
   const [note, setNote] = useState<FormFeedback | null>(null);
   const [date, setDate] = useState(addDaysIso(isoDay(today), 7));
-  const message = feedback ?? note;
+  // While sending, she may leave the list just before the answer.
+  const lost = gone && !pending;
+  const message = lost ? GONE : (feedback ?? note);
   const form = useRefusalFocus(message, !pending);
   const { reload, reloading } = useReload(() => {
     reset();
@@ -159,7 +183,7 @@ function PlanForm({ person, today, onSaved }: PlanProps) {
       className={cn("flex flex-col gap-4", aboveDialogBar)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (pending) return;
+        if (pending || gone) return;
         setNote(null);
         run(
           () =>
@@ -176,7 +200,7 @@ function PlanForm({ person, today, onSaved }: PlanProps) {
         );
       }}
     >
-      {person.openPoint && (
+      {!lost && person.openPoint && (
         <p className="text-body text-ink">
           Un point est déjà prévu le {formatDayInWords(person.openPoint, today)}. Il prendra cette
           date.
@@ -198,8 +222,9 @@ function PlanForm({ person, today, onSaved }: PlanProps) {
         />
       </Field>
       <Message feedback={message} reload={reload} reloading={reloading} />
+      {lost && <PersonPageLink personRef={person.ref} />}
       <DialogBar>
-        <Button type="submit" size="lg" className="w-full" loading={pending}>
+        <Button type="submit" size="lg" className="w-full" loading={pending} disabled={gone}>
           Planifier le point
         </Button>
       </DialogBar>

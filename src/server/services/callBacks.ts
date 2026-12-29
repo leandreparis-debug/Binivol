@@ -5,10 +5,8 @@ import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { addMonthsUtc } from "../reference";
 import { numericSettings } from "../settings";
+import { MONTH_DAYS } from "../statusRules";
 import { countingSince, lastMissionSql } from "./missionActivity";
-
-/** A point within this many days is « Ce mois »: the person is already in « Points à faire ». */
-export const MONTH_DAYS = 31;
 
 export interface CallBackPerson {
   id: string;

@@ -27,7 +27,7 @@ const noe: CallBackPerson = {
 };
 type Props = Partial<React.ComponentProps<typeof CallBackList>>;
 const show = (props: Props = {}) => {
-  render(
+  const list = (more: Props) => (
     <CallBackList
       months={3}
       countingSince={day("2026-01-04")}
@@ -35,9 +35,17 @@ const show = (props: Props = {}) => {
       people={[noe]}
       today={today}
       canChange
-      {...props}
-    />,
+      showAll={false}
+      allHref="/tout"
+      {...more}
+    />
   );
+  const view = render(list(props));
+  return {
+    update: (next: Props) => {
+      view.rerender(list(next));
+    },
+  };
 };
 const open = async () => {
   await userEvent.click(
@@ -126,6 +134,39 @@ it("a refusal keeps the date typed", async () => {
   expect(await dialog.findByRole("alert")).toHaveTextContent(error);
   expect(date).toHaveValue("2026-11-20");
   expect(dialog.getByRole("button", { name: "Recharger" })).toBeInTheDocument();
+});
+
+it("« Recharger » and she is gone from the list: the date stays, nothing can be saved", async () => {
+  const error = "Le point a changé. Recharge la page.";
+  planFollowUpAction.mockResolvedValue({ ok: false, error });
+  const { update } = show();
+  const dialog = await open();
+  const date = dialog.getByLabelText(/Date du point/);
+  await userEvent.clear(date);
+  await userEvent.type(date, "2026-11-20");
+  await userEvent.click(dialog.getByRole("button", { name: "Planifier le point" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Recharger" }));
+  update({ people: [] });
+  expect(dialog.getByLabelText(/Date du point/)).toHaveValue("2026-11-20");
+  expect(dialog.getByRole("alert")).toHaveTextContent("Cette personne n'est plus à relancer.");
+  expect(dialog.getByRole("button", { name: "Planifier le point" })).toBeDisabled();
+  expect(dialog.getByRole("link", { name: /^Ouvrir sa fiche/ })).toHaveAttribute(
+    "href",
+    "/benevoles/P-00001?onglet=activite#suivi",
+  );
+});
+
+it("20 people, then « Voir tout »", () => {
+  const people = Array.from({ length: 21 }, (_, i) => ({ ...noe, id: `p${i}`, name: `Noé ${i}` }));
+  const { update } = show({ people });
+  expect(screen.getAllByRole("listitem")).toHaveLength(20);
+  expect(screen.getByRole("link", { name: "Voir tout (21)" })).toHaveAttribute("href", "/tout");
+  update({ people, showAll: true });
+  expect(screen.getAllByRole("listitem")).toHaveLength(21);
+  expect(screen.queryByRole("link", { name: /^Voir tout/ })).toBeNull();
+  update({ people: people.slice(1) });
+  expect(screen.getAllByRole("listitem")).toHaveLength(20);
+  expect(screen.queryByRole("link", { name: /^Voir tout/ })).toBeNull();
 });
 
 it("says the delay, and where to change it", () => {

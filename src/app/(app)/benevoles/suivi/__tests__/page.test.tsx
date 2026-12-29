@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import OldPage from "../../../candidats/suivi/page";
 import FollowUpPage from "../page";
@@ -45,6 +45,25 @@ const point = (id: string, lastName: string, date: string, more = {}) => ({
   otherOpenAt: null,
   ...more,
 });
+const callBacks = {
+  months: 3,
+  countingSince: day("2026-01-04"),
+  startsOn: day("2026-04-04"),
+  people: [
+    {
+      id: "p9",
+      ref: "P-9",
+      name: "Noé Garnier",
+      phone: null,
+      email: null,
+      status: "ACTIVE",
+      pauseUntil: null,
+      lastMission: null,
+      lastFollowUp: null,
+      openPoint: null,
+    },
+  ],
+};
 const show = async (params: Record<string, string> = {}) => {
   render(await FollowUpPage({ searchParams: Promise.resolve(params) }));
 };
@@ -59,25 +78,7 @@ beforeEach(() => {
     point("2", "Prévue", "2026-11-10", { ownerId: "u1", owner: "Moi Même", usageName: "Dusage" }),
     point("3", "Jour", "2026-11-06"),
   ]);
-  peopleToCallBack.mockResolvedValue({
-    months: 3,
-    countingSince: day("2026-01-04"),
-    startsOn: day("2026-04-04"),
-    people: [
-      {
-        id: "p9",
-        ref: "P-9",
-        name: "Noé Garnier",
-        phone: null,
-        email: null,
-        status: "ACTIVE",
-        pauseUntil: null,
-        lastMission: null,
-        lastFollowUp: null,
-        openPoint: null,
-      },
-    ],
-  });
+  peopleToCallBack.mockResolvedValue(callBacks);
   b3ToCheck.mockResolvedValue([
     { personId: "b1", ref: "P-B1", firstName: "Lina", lastName: "Morel", lastCheckedAt: null },
     {
@@ -155,6 +156,50 @@ describe("/benevoles/suivi", () => {
     const chip = screen.getByRole("link", { name: "Seulement avec moi" });
     expect(chip).not.toHaveAttribute("aria-current");
     expect(chip).toHaveAttribute("href", "/benevoles/suivi?responsable=moi");
+  });
+
+  it("« Seulement avec moi » stays near the cards when only « À relancer » is shown", async () => {
+    await show({ voir: "relancer", responsable: "moi" });
+    const chip = within(screen.getByRole("navigation", { name: "Filtrer le suivi" })).getByRole(
+      "link",
+      { name: "Seulement avec moi" },
+    );
+    expect(chip).toHaveAttribute("aria-current", "page");
+    expect(chip).toHaveAttribute("href", "/benevoles/suivi?voir=relancer");
+  });
+
+  it.each<[Record<string, string>, string]>([
+    [{}, "Tous les points sont faits."],
+    [{ voir: "retard" }, "Aucun point en retard."],
+    [{ voir: "mois" }, "Aucun point prévu ce mois."],
+    [{ responsable: "moi" }, "Aucun point avec toi."],
+    [{ responsable: "moi", voir: "retard" }, "Aucun point en retard avec toi."],
+    [{ responsable: "moi", voir: "mois" }, "Aucun point prévu ce mois avec toi."],
+  ])("no point with %o: « %s »", async (params, text) => {
+    followUpBoard.mockResolvedValue([]);
+    await show(params);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("À relancer: 20 people, all with ?tous=1; the card counts them all", async () => {
+    const people = Array.from({ length: 25 }, (_, i) => ({
+      ...callBacks.people[0],
+      id: `p${i}`,
+      name: `Noé ${i}`,
+    }));
+    peopleToCallBack.mockResolvedValue({ ...callBacks, people });
+    const rows = () =>
+      within(screen.getByRole("region", { name: "À relancer" })).getAllByRole("listitem");
+    await show({ voir: "relancer", responsable: "moi" });
+    expect(rows()).toHaveLength(20);
+    expect(card(/^À relancer/)).toHaveTextContent("25");
+    expect(card(/^Voir tout \(25\)/)).toHaveAttribute(
+      "href",
+      "/benevoles/suivi?voir=relancer&responsable=moi&tous=1",
+    );
+    cleanup();
+    await show({ voir: "relancer", tous: "1" });
+    expect(rows()).toHaveLength(25);
   });
 
   it("B3: folded at the bottom, dates only", async () => {

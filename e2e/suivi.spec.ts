@@ -91,6 +91,14 @@ test.describe("Suivi des bénévoles", () => {
     await page.goto("/benevoles/suivi?voir=relancer");
     const callBack = page.getByRole("region", { name: "À relancer" });
     await expect(callBack).toContainText("Sans mission ni point depuis 3 mois.");
+    // 20 people first, then everybody; the card counts them all.
+    await expect(callBack.getByRole("listitem")).toHaveCount(20);
+    const all = callBack.getByRole("link", { name: /^Voir tout \(\d+\)$/ });
+    const total = Number(/\d+/.exec((await all.textContent()) ?? "")?.[0]);
+    await expect(page.getByRole("link", { name: /^À relancer/ })).toContainText(String(total));
+    await all.click();
+    await expect(page).toHaveURL(/voir=relancer&tous=1$/);
+    await expect(callBack.getByRole("listitem")).toHaveCount(total);
     await expectNoSeriousViolation(page);
     const item = callBack.getByRole("listitem").first();
     const name = (await item.getByRole("link").first().textContent()) ?? "";
