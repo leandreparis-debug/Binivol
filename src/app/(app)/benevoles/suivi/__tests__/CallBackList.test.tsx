@@ -156,6 +156,27 @@ it("« Recharger » and she is gone from the list: the date stays, nothing can b
   );
 });
 
+it("closed while saving: the late answer leaves the dialog opened since", async () => {
+  let answer: (result: unknown) => void = () => undefined;
+  planFollowUpAction.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  show({ people: [noe, { ...noe, id: "p2", name: "Anne Adam" }] });
+  await userEvent.click((await open()).getByRole("button", { name: "Planifier le point" }));
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Planifier un point avec Anne Adam" }));
+  const second = within(screen.getByRole("dialog", { name: "Anne Adam" }));
+  const date = second.getByLabelText(/Date du point/);
+  await userEvent.clear(date);
+  await userEvent.type(date, "2026-11-20");
+  answer({ ok: true, data: { id: "f1", moved: false } });
+  expect(await screen.findByText(/^Point prévu .* avec Noé Garnier$/)).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Anne Adam" })).toBeInTheDocument();
+  expect(second.getByLabelText(/Date du point/)).toHaveValue("2026-11-20");
+});
+
 it("20 people, then « Voir tout »", () => {
   const people = Array.from({ length: 21 }, (_, i) => ({ ...noe, id: `p${i}`, name: `Noé ${i}` }));
   const { update } = show({ people });

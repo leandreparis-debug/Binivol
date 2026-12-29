@@ -27,7 +27,11 @@ const basile: PointRow = {
 };
 
 const show = (points: PointRow[] = [basile]) => {
-  const props = { title: "Points à faire", today, empty: "Tous les points sont faits." };
+  const props = {
+    title: "Points à faire",
+    today,
+    empty: "Aucun point à faire dans le mois qui vient.",
+  };
   const view = render(<PointList points={points} {...props} />);
   return {
     update: (next: PointRow[]) => {
@@ -97,7 +101,7 @@ it("« Enregistrer le point »: what was said, and the next one in a year", asyn
   // Her row goes away: the focus stays on the block.
   expect(screen.getByRole("region", { name: "Points à faire" })).toHaveFocus();
   update([]);
-  expect(screen.getByText("Tous les points sont faits.")).toBeInTheDocument();
+  expect(screen.getByText("Aucun point à faire dans le mois qui vient.")).toBeInTheDocument();
   expect(screen.getByRole("status")).toBeInTheDocument();
 });
 
@@ -229,6 +233,29 @@ it("each point keeps its own text; closing gives the focus back to its button", 
     expect(screen.getByRole("button", { name: "Faire le point avec Basile Moreau" })).toHaveFocus();
   });
   expect((await open("Anne Dufour")).getByLabelText("Ce qui s'est dit")).toHaveValue("");
+});
+
+it("closed while saving: the late answer leaves the dialog opened since", async () => {
+  let answer: (result: unknown) => void = () => undefined;
+  completeFollowUpAction.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  show([basile, { ...basile, id: "f2", name: "Anne Dufour" }]);
+  await userEvent.click((await open()).getByRole("button", { name: "Enregistrer le point" }));
+  await userEvent.keyboard("{Escape}");
+  const second = await open("Anne Dufour");
+  await userEvent.click(second.getByRole("button", { name: "Dans 3 mois" }));
+  await userEvent.type(second.getByLabelText("Ce qui s'est dit"), report);
+  answer({ ok: true, data: { nextFollowUpId: null } });
+  expect(await screen.findByText("Point fait avec Basile Moreau")).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Anne Dufour" })).toBeInTheDocument();
+  expect(second.getByRole("button", { name: "Dans 3 mois" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(second.getByLabelText("Ce qui s'est dit")).toHaveValue(report);
 });
 
 it("two clicks send one point", async () => {

@@ -119,7 +119,7 @@ export function PointList({
           }}
           onSaved={(text) => {
             write(row.id, "");
-            dialog.closeSaved();
+            dialog.closeSaved(row.id);
             setMessage(text);
           }}
         />

@@ -26,8 +26,8 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 const POINTS = {
   all: {
     title: "Points à faire",
-    empty: "Tous les points sont faits.",
-    emptyMine: "Aucun point avec toi.",
+    empty: "Aucun point à faire dans le mois qui vient.",
+    emptyMine: "Aucun point avec toi dans le mois qui vient.",
   },
   retard: {
     title: "Points en retard",

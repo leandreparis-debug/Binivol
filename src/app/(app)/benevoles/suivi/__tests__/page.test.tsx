@@ -175,10 +175,10 @@ describe("/benevoles/suivi", () => {
   });
 
   it.each<[Record<string, string>, string]>([
-    [{}, "Tous les points sont faits."],
+    [{}, "Aucun point à faire dans le mois qui vient."],
     [{ voir: "retard" }, "Aucun point en retard."],
     [{ voir: "mois" }, "Aucun point prévu ce mois."],
-    [{ responsable: "moi" }, "Aucun point avec toi."],
+    [{ responsable: "moi" }, "Aucun point avec toi dans le mois qui vient."],
     [{ responsable: "moi", voir: "retard" }, "Aucun point en retard avec toi."],
     [{ responsable: "moi", voir: "mois" }, "Aucun point prévu ce mois avec toi."],
   ])("no point with %o: « %s »", async (params, text) => {

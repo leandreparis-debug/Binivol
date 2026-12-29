@@ -136,7 +136,7 @@ export function CallBackList({
               gone={dialog.gone}
               today={today}
               onSaved={(text) => {
-                dialog.closeSaved();
+                dialog.closeSaved(row.id);
                 setMessage(text);
               }}
             />

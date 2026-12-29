@@ -15,6 +15,7 @@ export function useRowDialog<T extends { id: string }>(rows: readonly T[]) {
   const block = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
+  const openedId = useRef<string>(null);
   const fresh = rows.find((row) => row.id === opened?.id);
   return {
     block,
@@ -27,10 +28,13 @@ export function useRowDialog<T extends { id: string }>(rows: readonly T[]) {
     openRow: (row: T, from: HTMLButtonElement) => {
       button.current = from;
       saved.current = false;
+      openedId.current = row.id;
       setOpened(row);
       setOpen(true);
     },
-    closeSaved: () => {
+    /** A late answer never closes the dialog of another row, opened meanwhile. */
+    closeSaved: (id: string) => {
+      if (openedId.current !== id) return;
       saved.current = true;
       setOpen(false);
     },
