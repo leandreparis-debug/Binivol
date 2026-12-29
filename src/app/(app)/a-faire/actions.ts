@@ -12,7 +12,10 @@ import {
 } from "@/lib/todos";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
+import { DomainError } from "@/server/errors";
+import { can } from "@/server/policy/can";
 import { loadProjectFacts, loadTodoFacts } from "@/server/policy/todoFacts";
+import type { Actor } from "@/server/policy/types";
 import {
   addProjectMember,
   archiveProject,
@@ -55,9 +58,13 @@ function refresh(): void {
   revalidatePath("/", "layout");
 }
 
-const todoResource = async ({ todoId }: { todoId: string }) => {
+/** The private task of somebody else answers like a task that does not exist. */
+const todoResource = async ({ todoId }: { todoId: string }, actor: Actor) => {
   const todo = await loadTodoFacts(getDb(), todoId);
-  return todo ? { todo } : {};
+  if (!todo || !can(actor, "todo.read", { todo }).allowed) {
+    throw new DomainError("NOT_FOUND", "Tâche introuvable.");
+  }
+  return { todo };
 };
 
 const projectResource = async ({ projectId }: { projectId: string }) => {
