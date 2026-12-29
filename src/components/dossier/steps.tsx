@@ -569,6 +569,7 @@ export function ReviewStep({
 }) {
   const blocking = issues.filter((i) => i.step !== "relecture");
   const pending = Object.entries(uploads).map(([kind, upload]) => ({
+    kind,
     upload,
     step: attachmentStep(kind, steps),
   }));
@@ -609,9 +610,9 @@ export function ReviewStep({
           </ul>
         </div>
       )}
-      {pending.map(({ upload, step }) => (
+      {pending.map(({ kind, upload, step }) => (
         <div
-          key={upload.fileName + step}
+          key={kind}
           className={cn(
             "flex flex-col gap-1 rounded-inner p-4",
             upload.status === "failed" ? "bg-danger-soft" : "bg-veil",

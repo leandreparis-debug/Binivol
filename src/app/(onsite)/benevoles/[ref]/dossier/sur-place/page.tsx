@@ -83,7 +83,11 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
       <div className="flex flex-col gap-4">
         {banner}
         {status.state === "submitted" ? (
-          <DossierSubmitted exitHref={exitHref} signed={signed} />
+          <DossierSubmitted
+            exitHref={exitHref}
+            signed={signed}
+            previewBase={`/benevoles/${person.ref}/dossier/apercu/`}
+          />
         ) : (
           <Card>
             <CardContent className="flex flex-col gap-3">

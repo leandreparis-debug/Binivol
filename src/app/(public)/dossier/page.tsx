@@ -28,7 +28,9 @@ export default async function DossierPage() {
   const db = getDb();
   const session = await candidateSession(db);
   if (session.state === "none") return <InvalidLink />;
-  if (session.state === "submitted") return <DossierSubmitted signed />;
+  if (session.state === "submitted") {
+    return <DossierSubmitted signed previewBase="/dossier/apercu/" />;
+  }
   if (session.state === "signing") {
     const state = await signingState(db, session.context.submissionId);
     return (

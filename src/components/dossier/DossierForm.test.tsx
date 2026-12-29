@@ -50,6 +50,9 @@ const authorisation = {
   sizeBytes: 2048,
 };
 
+/** After `savedAt` of the view and of the save of `formActions`. */
+const LATER = "2026-11-05T11:00:00.000Z";
+
 const formActions = () => ({
   save: vi.fn<DossierFormActions["save"]>(() =>
     Promise.resolve({ ok: true, data: { savedAt: "2026-11-05T10:00:00.000Z" } }),
@@ -435,7 +438,7 @@ describe("reload just after typing", () => {
   it("shows the answers that landed meanwhile", async () => {
     const actions = formActions();
     const { rerender } = render(<DossierForm actions={actions} view={formView({ identity })} />);
-    rerender(<DossierForm actions={actions} view={formView(latest)} />);
+    rerender(<DossierForm actions={actions} view={formView(latest, { savedAt: LATER })} />);
     await click(/^Ton identité/);
     expect(screen.getByLabelText(/^Ville de naissance/)).toHaveValue("Rennes");
     expect(actions.save).not.toHaveBeenCalled();
@@ -446,7 +449,7 @@ describe("reload just after typing", () => {
     const { rerender } = render(<DossierForm actions={actions} view={formView({ identity })} />);
     await click(/^Ton identité/);
     await userEvent.type(screen.getByLabelText(/^Ville de naissance/), " Sud");
-    rerender(<DossierForm actions={actions} view={formView(latest)} />);
+    rerender(<DossierForm actions={actions} view={formView(latest, { savedAt: LATER })} />);
     expect(screen.getByLabelText(/^Ville de naissance/)).toHaveValue("Versailles Sud");
   });
 
@@ -499,5 +502,239 @@ describe("reload just after typing", () => {
       { timeout: 3000 },
     );
     expect(actions.save.mock.lastCall?.[0].data.identity?.birthCity).toBe("Versailles Sud-Est");
+  });
+});
+
+const status = () => screen.getByTestId("dossier-save-status");
+const city = () => screen.getByLabelText(/^Ville de naissance/);
+const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+const setVisibility = (value: "visible" | "hidden") => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(value);
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+describe("saving, with fake time", () => {
+  const typing = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTimeAsync(ms) });
+  const online = (value: boolean) => vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+  const reached = vi.fn(() => Promise.resolve(new Response("{}")));
+  const failure = () => Promise.reject(new Error("network"));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    reached.mockClear();
+    vi.stubGlobal("fetch", reached);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The form on « Ton identité ». */
+  async function openIdentity(view: Partial<DossierFormView> = {}) {
+    const actions = formActions();
+    const page = (data: DossierDraft, v: Partial<DossierFormView> = {}) => (
+      <DossierForm actions={actions} view={formView(data, v)} />
+    );
+    const shown = render(page({ identity }, view));
+    await typing.click(screen.getByRole("button", { name: /^Ton identité/ }));
+    const show = (data: DossierDraft, v: Partial<DossierFormView> = {}) => {
+      shown.rerender(page(data, v));
+    };
+    return { actions, show, unmount: shown.unmount };
+  }
+
+  describe("an old tab coming back", () => {
+    const newer = { identity: { ...identity, birthCity: "Rennes" } };
+
+    it("asks for the latest answers when nothing is unsaved", async () => {
+      await openIdentity();
+      setVisibility("visible");
+      await settle();
+      expect(router.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks nothing with an unsaved answer, nor without a network", async () => {
+      const { actions } = await openIdentity();
+      reached.mockImplementationOnce(failure);
+      setVisibility("visible");
+      await settle();
+      actions.save.mockImplementation(failure);
+      await typing.type(city(), " Sud");
+      setVisibility("visible");
+      await settle(1500);
+      setVisibility("visible");
+      await settle();
+      expect(router.refresh).not.toHaveBeenCalled();
+    });
+
+    it("takes newer answers even after typing, once all is saved", async () => {
+      const { actions, show } = await openIdentity();
+      await typing.type(city(), " Sud");
+      await settle(1000);
+      expect(actions.save).toHaveBeenCalledTimes(1);
+      show(newer, { savedAt: LATER });
+      expect(city()).toHaveValue("Rennes");
+      // The next letter is added to the newer answers.
+      await typing.type(city(), " Est");
+      await settle(1000);
+      expect(actions.save.mock.lastCall?.[0].data.identity?.birthCity).toBe("Rennes Est");
+    });
+
+    it("never goes back to answers older than the last save, nor loses a space being typed", async () => {
+      const { show } = await openIdentity();
+      await typing.type(city(), " Sud ");
+      await settle(1000);
+      show({ identity }, { savedAt: "2026-11-05T09:30:00.000Z" });
+      expect(city()).toHaveValue("Versailles Sud ");
+      // The echo of this very save.
+      show(
+        { identity: { ...identity, birthCity: "Versailles Sud" } },
+        { savedAt: "2026-11-05T10:00:00.000Z" },
+      );
+      expect(city()).toHaveValue("Versailles Sud ");
+    });
+  });
+
+  it("leaving through a link sends the last answer", async () => {
+    const { actions, unmount } = await openIdentity();
+    await typing.type(city(), " Sud");
+    unmount();
+    await settle();
+    expect(actions.save).toHaveBeenCalledTimes(1);
+    expect(actions.save.mock.lastCall?.[0].data.identity?.birthCity).toBe("Versailles Sud");
+    await settle(30_000);
+    expect(actions.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaving with everything saved sends nothing", async () => {
+    const { actions, unmount } = await openIdentity();
+    unmount();
+    await settle(30_000);
+    expect(actions.save).not.toHaveBeenCalled();
+  });
+
+  it("tries again every 10 seconds, without the browser's online event", async () => {
+    const { actions } = await openIdentity();
+    actions.save.mockImplementation(failure);
+    online(true);
+    await typing.type(city(), " Sud");
+    await settle(1000);
+    expect(status()).toHaveTextContent("Enregistrement impossible pour le moment.");
+    online(false);
+    await settle(10_000);
+    expect(actions.save).toHaveBeenCalledTimes(2);
+    expect(status()).toHaveTextContent(/^Connexion perdue/);
+    await settle(10_000);
+    expect(actions.save).toHaveBeenCalledTimes(3);
+    actions.save.mockResolvedValue({ ok: true, data: { savedAt: LATER } });
+    await settle(10_000);
+    expect(status()).toHaveTextContent(/Enregistré à/);
+    await settle(30_000);
+    expect(actions.save).toHaveBeenCalledTimes(4);
+  });
+
+  it("a refusal that will not change is not repeated", async () => {
+    const { actions } = await openIdentity();
+    const error = "Ton dossier a déjà été envoyé : il ne se modifie plus.";
+    actions.save.mockResolvedValue({ ok: false, code: "INVALID_DATA", error });
+    await typing.type(city(), " Sud");
+    await settle(31_000);
+    expect(status()).toHaveTextContent(error);
+    expect(actions.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("another dossier open on the phone: refused, what is typed stays", async () => {
+    const { actions } = await openIdentity();
+    const error = "Un autre dossier est ouvert sur ce téléphone. Rouvre ton lien.";
+    actions.save.mockResolvedValue({ ok: false, code: "DOSSIER_SESSION_EXPIRED", error });
+    await typing.type(city(), " Sud");
+    await settle(1000);
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(city()).toHaveValue("Versailles Sud");
+  });
+
+  describe("« Envoyer » just after a change", () => {
+    async function sendAtOnce(answer: Awaited<ReturnType<DossierFormActions["submit"]>> | Error) {
+      const actions = formActions();
+      if (answer instanceof Error) actions.submit.mockRejectedValue(answer);
+      else actions.submit.mockResolvedValue(answer);
+      render(<DossierForm actions={actions} view={formView({ identity, contact, emergency })} />);
+      await typing.click(screen.getByRole("button", { name: "Relire et envoyer" }));
+      await typing.click(screen.getByRole("checkbox"));
+      expect(status()).toHaveTextContent("Enregistrement…");
+      await typing.click(screen.getByRole("button", { name: "Envoyer mon dossier" }));
+      await settle();
+      return actions;
+    }
+
+    it("incomplete for the server: the answers are saved, and the status says so", async () => {
+      await sendAtOnce({ ok: true, data: { submitted: false, issues: [], savedAt: LATER } });
+      expect(status()).toHaveTextContent(/Enregistré à/);
+      expect(screen.getByRole("alert")).toHaveTextContent(/incomplet/);
+    });
+
+    it("refused: the status is no longer « Enregistrement… »", async () => {
+      await sendAtOnce({ ok: false, code: "INVALID_DATA", error: "Refus fictif." });
+      expect(status()).toHaveTextContent("Refus fictif.");
+    });
+
+    it("no network: not sent, and the answers are saved later", async () => {
+      online(true);
+      const actions = await sendAtOnce(new Error("network"));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Ton dossier n'est pas envoyé. Vérifie ta connexion et réessaie.",
+      );
+      expect(status()).toHaveTextContent("Enregistrement impossible pour le moment.");
+      await settle(10_000);
+      expect(actions.save).toHaveBeenCalledTimes(1);
+      expect(status()).toHaveTextContent(/Enregistré à/);
+    });
+  });
+});
+
+describe("files known by the server", () => {
+  const minor: DossierDraft = { identity: { ...identity, birthDate: "2011-01-01" }, guardian };
+
+  it("a file that arrived during a reload is shown, once", async () => {
+    const actions = formActions();
+    const page = (view: Partial<DossierFormView>) => (
+      <DossierForm actions={actions} view={formView(minor, view)} />
+    );
+    const { rerender } = render(page({}));
+    await click(/^Ton parent ou tuteur/);
+    rerender(page({ attachments: [authorisation] }));
+    expect(screen.getAllByText("autorisation.jpg")).toHaveLength(1);
+
+    // The page rendered again by the upload can come before its answer.
+    const second = { ...authorisation, id: "a2", fileName: "verso.jpg" };
+    actions.addAttachment.mockImplementation(() => {
+      rerender(page({ attachments: [authorisation, second] }));
+      return Promise.resolve({ ok: true, data: second });
+    });
+    await userEvent.upload(
+      screen.getByLabelText("Fichier : Autorisation parentale"),
+      new File(["x"], "verso.jpg", { type: "image/jpeg" }),
+    );
+    expect(screen.getAllByText("verso.jpg")).toHaveLength(1);
+  });
+
+  it("a failed authorisation is forgotten once the candidate is an adult", async () => {
+    const actions = show({ ...minor, contact, emergency });
+    actions.addAttachment.mockResolvedValue({ ok: false, error: "Fichier trop lourd." });
+    await click(/^Ton parent ou tuteur/);
+    await userEvent.upload(
+      screen.getByLabelText("Fichier : Autorisation parentale"),
+      new File(["x"], "photo.jpg", { type: "image/jpeg" }),
+    );
+    expect(screen.getByText(/« photo.jpg » n'a pas été envoyé/)).toBeInTheDocument();
+    for (let i = 0; i < 3; i += 1) await click("Précédent");
+    await userEvent.clear(screen.getByLabelText(/Date de naissance/));
+    await userEvent.type(screen.getByLabelText(/Date de naissance/), "1995-04-12");
+    for (const name of ["Continuer", "Continuer", "Continuer"]) await click(name);
+    expect(title()).toHaveTextContent("Ton profil");
+    expect(screen.queryByText(/photo.jpg/)).not.toBeInTheDocument();
+    await click("Relire");
+    expect(screen.queryByText(/photo.jpg/)).not.toBeInTheDocument();
   });
 });

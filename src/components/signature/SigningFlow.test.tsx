@@ -84,7 +84,11 @@ describe("the candidate signs", () => {
       "/apercu/dossier",
       "/apercu/charte",
       "/apercu/aptitude",
+      "/apercu/reglement",
+      "/apercu/conduite",
     ]);
+    expect(screen.getByRole("heading", { name: "Les documents à signer" })).toBeInTheDocument();
+    expect(container).toHaveTextContent("L'unité locale te remettra les versions finales.");
 
     await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
     await userEvent.click(button("Signer"));
@@ -130,6 +134,17 @@ describe("the candidate signs", () => {
     expect(title()).toHaveTextContent("Ta signature");
     expect(screen.getByRole("alert")).toHaveTextContent(error);
     expect(screen.getByTestId("signature-canvas")).toBeInTheDocument();
+  });
+
+  it("a cut network keeps the signature and says to try again", async () => {
+    const sign = signAction().mockRejectedValue(new Error("network"));
+    show("VOLUNTEER", { sign });
+    await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
+    await userEvent.click(button("Signer"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "On ne sait pas si ta signature est enregistrée. Vérifie ta connexion et réessaie.",
+    );
+    expect(button("Signer")).toBeEnabled();
   });
 
   it("the pad offers to draw or to write the name", async () => {
@@ -183,14 +198,22 @@ describe("screens the legal guardian reads", () => {
     const { container } = show(null);
     expect(title()).toHaveTextContent("C'est signé, merci");
     expect(container).toHaveTextContent(
-      "L'unité locale relit et signe à son tour. Les documents signés arrivent ensuite par e-mail.",
+      "L'unité locale relit et signe à son tour, puis te remet les documents signés.",
     );
     expect(container.textContent).not.toMatch(CANDIDATE_ONLY);
+    expect(container).not.toHaveTextContent("e-mail");
+    expect(screen.getByRole("link", { name: /Code de conduite/ })).toHaveAttribute(
+      "href",
+      "/apercu/conduite",
+    );
   });
 
   it("page of a link already used", () => {
     const { container } = render(<DossierSubmitted signed />);
     expect(screen.getByTestId("dossier-step-title")).toHaveTextContent("Le dossier est signé");
+    expect(container).toHaveTextContent(
+      "Merci. L'unité locale signe à son tour la charte, puis te remet les documents signés.",
+    );
     expect(container.textContent).not.toMatch(CANDIDATE_ONLY);
   });
 });

@@ -10,9 +10,12 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
           <span>Croix-Rouge française, unité locale de Versailles</span>
           <Link
             href="/confidentialite"
+            // The dossier being filled stays open behind.
+            target="_blank"
             className="inline-flex min-h-11 items-center rounded-control text-ink-2 underline underline-offset-4 focus-ring"
           >
             Confidentialité et données personnelles
+            <span className="sr-only"> (nouvel onglet)</span>
           </Link>
         </footer>
       }

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
-import { CircleCheck, FileText, ShieldCheck } from "lucide-react";
+import { CircleCheck, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import type { ActionResult } from "@/server/actions/defineAction";
 import type { SigningState } from "@/server/dossier/signing";
+import { DocumentLink, EnclosureLinks } from "./DocumentLink";
 import { SignaturePad, type SignatureValue } from "./SignaturePad";
 
 export interface SigningActions {
@@ -18,7 +19,7 @@ export interface SigningActions {
 export interface SigningFlowProps {
   initial: SigningState;
   actions: SigningActions;
-  /** Base address of the previews: `<base><dossier|charte|aptitude>`. */
+  /** Base address of the documents: `<base><dossier|charte|aptitude|reglement|conduite>`. */
   previewBase: string;
   /** On-site mode: the person, the responsible who may check the identity, the way back. */
   onSite?: { personId: string; responsibleName: string; exitHref: string };
@@ -26,6 +27,8 @@ export interface SigningFlowProps {
 
 type Step = "overview" | "trace" | "confirm" | "done";
 const STEPS: Step[] = ["overview", "trace", "confirm", "done"];
+
+const LOST = "On ne sait pas si ta signature est enregistrée. Vérifie ta connexion et réessaie.";
 
 /**
  * Signature of the dossier after its submission: the documents (previews),
@@ -68,7 +71,11 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
     else form.set("typedName", signature.name);
     setMessage(null);
     start(async () => {
-      const result = await actions.sign(form);
+      const result = await actions.sign(form).catch(() => null);
+      if (!result) {
+        setMessage({ tone: "danger", text: LOST });
+        return;
+      }
       if (!result.ok) {
         // Back to the signature first: `go` clears the message.
         if (result.code === "SIGNATURE_INVALID") go("trace");
@@ -138,31 +145,25 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
               )}
               <section aria-labelledby="signing-docs" className="flex flex-col gap-2">
                 <h3 id="signing-docs" className="text-body font-semibold text-ink">
-                  Les documents signés
+                  Les documents à signer
                 </h3>
                 <ul className="flex flex-col gap-2">
                   {state.documents.map((d) => (
                     <li key={d.key}>
-                      <a
+                      <DocumentLink
                         href={`${previewBase}${d.key}`}
-                        target="_blank"
-                        rel="noopener"
-                        className="flex min-h-11 items-center gap-2 rounded-inner bg-veil px-3 py-2 text-body text-ink focus-ring hover:bg-line"
-                      >
-                        <FileText className="size-5 shrink-0" aria-hidden="true" />
-                        <span className="flex flex-col">
-                          <span>{d.label}</span>
-                          <span className="text-small text-muted">Voir l&apos;aperçu (PDF)</span>
-                        </span>
-                      </a>
+                        label={d.label}
+                        hint="Voir l'aperçu (PDF)"
+                      />
                     </li>
                   ))}
                 </ul>
                 <p className="text-small text-muted">
-                  L&apos;aperçu montre les documents tels qu&apos;ils seront signés. Les versions
-                  finales seront envoyées par e-mail, avec le règlement et le code de conduite.
+                  L&apos;aperçu montre les documents tels qu&apos;ils seront signés. L&apos;unité
+                  locale te remettra les versions finales.
                 </p>
               </section>
+              <EnclosureLinks base={previewBase} />
               <Button
                 type="button"
                 size="lg"
@@ -261,9 +262,9 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
             <div className="flex flex-col items-start gap-4">
               <CircleCheck className="size-10 text-ink" aria-hidden="true" />
               <p className="text-body text-ink-2">
-                L&apos;unité locale relit et signe à son tour. Les documents signés arrivent ensuite
-                par e-mail.
+                L&apos;unité locale relit et signe à son tour, puis te remet les documents signés.
               </p>
+              <EnclosureLinks base={previewBase} />
               {onSite && (
                 <Button asChild size="lg">
                   <Link href={onSite.exitHref}>Rendre l&apos;appareil au responsable</Link>

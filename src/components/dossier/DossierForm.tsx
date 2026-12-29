@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, CircleCheck, RotateCw, Send } from "lucide-react
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { EnclosureLinks } from "@/components/signature/DocumentLink";
 import { cn } from "@/lib/cn";
 import type { DossierAttachmentKind } from "@/lib/dossierForms";
 import {
@@ -69,7 +70,7 @@ export interface DossierFormProps {
 type SaveState =
   | { status: "saved"; at: string }
   | { status: "saving" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; retry: boolean }
   | { status: "expired"; message: string };
 
 const timeFormatter = new Intl.DateTimeFormat("fr-FR", {
@@ -79,6 +80,10 @@ const timeFormatter = new Intl.DateTimeFormat("fr-FR", {
 });
 
 const OFFLINE = "Connexion perdue : tes réponses seront enregistrées dès le retour du réseau.";
+const UNREACHABLE = "Enregistrement impossible pour le moment.";
+const NOT_SENT = "Ton dossier n'est pas envoyé. Vérifie ta connexion et réessaie.";
+/** Between two tries, as long as something is not saved. */
+const RETRY_MS = 10_000;
 
 /** « Il manque 2 réponses. Tu pourras y revenir. » */
 function flagText(missing: number, wrong: number): string {
@@ -154,81 +159,121 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const inFlight = useRef<Promise<void> | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
-  const flush = useCallback(async (): Promise<void> => {
-    window.clearTimeout(timer.current);
-    while (inFlight.current) await inFlight.current;
-    if (!dirty.current || expired.current) return;
-    dirty.current = false;
-    setSave({ status: "saving" });
-    const run = (async () => {
-      try {
-        const result = await actions.save({ ...scope, data: draftRef.current });
-        // Something typed meanwhile is still to be saved: not « Enregistré » yet.
-        if (result.ok) {
+  /** `savedAt` of the last known save: a page made before it never replaces the answers. */
+  const lastSaved = useRef(view.savedAt);
+  /** Something typed is not on the server yet; `busy`: or is on its way. */
+  const unsaved = () => dirty.current;
+  const busy = useCallback(() => dirty.current || inFlight.current !== null, []);
+
+  /** What was sent is not saved: it stays on the screen, still to be saved. */
+  const notSaved = useCallback((refusal: { code?: string; error: string } | null) => {
+    dirty.current = true;
+    if (!refusal) {
+      const message = navigator.onLine ? UNREACHABLE : OFFLINE;
+      setSave({ status: "error", message, retry: true });
+    } else if (refusal.code === "DOSSIER_SESSION_EXPIRED") {
+      expired.current = true;
+      setSave({ status: "expired", message: refusal.error });
+    } else {
+      // The other refusals would be the same ten seconds later.
+      const retry = refusal.code === "RATE_LIMITED";
+      setSave({ status: "error", message: refusal.error, retry });
+    }
+  }, []);
+
+  /** Saves now what is not saved yet. `quiet`: the message shown stays until the answer. */
+  const flush = useCallback(
+    async (quiet = false): Promise<void> => {
+      window.clearTimeout(timer.current);
+      while (inFlight.current) await inFlight.current;
+      if (!dirty.current || expired.current) return;
+      dirty.current = false;
+      if (!quiet) setSave({ status: "saving" });
+      const run = (async () => {
+        try {
+          const result = await actions.save({ ...scope, data: draftRef.current });
+          if (!result.ok) {
+            notSaved(result);
+            return;
+          }
+          lastSaved.current = result.data.savedAt;
+          // Something typed meanwhile is still to be saved: not « Enregistré » yet.
           if (!dirty.current) setSave({ status: "saved", at: result.data.savedAt });
-        } else if (result.code === "DOSSIER_SESSION_EXPIRED") {
-          expired.current = true;
-          dirty.current = true;
-          setSave({ status: "expired", message: result.error });
-        } else {
-          dirty.current = true;
-          setSave({ status: "error", message: result.error });
+        } catch {
+          notSaved(null);
         }
-      } catch {
-        dirty.current = true;
-        setSave({ status: "error", message: OFFLINE });
-      }
-    })();
-    inFlight.current = run;
-    await run;
-    inFlight.current = null;
-  }, [actions, scope]);
+      })();
+      inFlight.current = run;
+      await run;
+      inFlight.current = null;
+    },
+    [actions, scope, notSaved],
+  );
+  const latestFlush = useRef(flush);
+  useEffect(() => {
+    latestFlush.current = flush;
+  }, [flush]);
+
+  // On a weak network the browser may never say that it is back.
+  useEffect(() => {
+    if (save.status !== "error" || !save.retry) return;
+    const again = window.setTimeout(() => void latestFlush.current(true), RETRY_MS);
+    return () => {
+      window.clearTimeout(again);
+    };
+  }, [save]);
 
   useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden") void flush();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") void latestFlush.current();
+      else void refreshOldTab();
     };
-    const onOnline = () => void flush();
-    document.addEventListener("visibilitychange", onHide);
+    // An old tab coming back: the dossier may have been filled in another one since.
+    const refreshOldTab = async () => {
+      if (busy()) return;
+      // Without a network, `refresh` would replace the page by the browser's error page.
+      const reached = await fetch("/api/health", { cache: "no-store" }).catch(() => null);
+      if (reached?.ok && !busy()) router.refresh();
+    };
+    const onOnline = () => void latestFlush.current();
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onOnline);
     return () => {
-      document.removeEventListener("visibilitychange", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);
     };
-  }, [flush]);
-  // Apart from the listeners: `flush` changes each time a save renders the page
-  // again, and the next save, already waiting, must survive it.
-  useEffect(
-    () => () => {
-      window.clearTimeout(timer.current);
-    },
-    [],
-  );
+  }, [router, busy]);
+  // Leaving through a link of the page: the last answer leaves too.
+  useEffect(() => () => void latestFlush.current(), []);
 
-  // --- Reload just after typing -------------------------------------------
-  // The last save leaves with the old page and lands once this one is made:
-  // ask the server again, and take its answers as long as nothing is typed here.
-  const touched = useRef(false);
+  // --- Newer answers on the server ----------------------------------------
+  // After a reload, the last save leaves with the old page and lands once this
+  // one is made: ask the server again.
   useEffect(() => {
     const [entry] = performance.getEntriesByType("navigation");
     if ((entry as PerformanceNavigationTiming | undefined)?.type !== "reload") return;
     router.refresh();
     const again = window.setTimeout(() => {
-      if (!touched.current) router.refresh();
+      if (!busy()) router.refresh();
     }, 2000);
     return () => {
       window.clearTimeout(again);
     };
-  }, [router]);
+  }, [router, busy]);
+  // The page made again by the server: its files, and its answers if they are
+  // newer than the last save and nothing typed here is waiting. The echo of
+  // the last save is skipped: it would move what is being typed.
   useEffect(() => {
-    if (touched.current || draftRef.current === view.data) return;
+    setAttachments(view.attachments);
+    if (busy() || view.savedAt <= lastSaved.current) return;
+    lastSaved.current = view.savedAt;
     draftRef.current = view.data;
     setDraft(view.data);
+    setServerIssues(null);
     setSave({ status: "saved", at: view.savedAt });
-  }, [view]);
+  }, [view, busy]);
 
   const change = (next: DossierDraft) => {
-    touched.current = true;
     draftRef.current = next;
     setDraft(next);
     setServerIssues(null);
@@ -335,7 +380,8 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
         failed(result.error);
         return;
       }
-      setAttachments((list) => [...list, result.data]);
+      // The page made again by this action may already show it.
+      setAttachments((list) => [...list.filter((a) => a.id !== result.data.id), result.data]);
       setUploads(({ [kind]: _stored, ...others }) => others);
       setServerIssues(null);
     } catch {
@@ -374,22 +420,32 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     window.clearTimeout(timer.current);
     while (inFlight.current) await inFlight.current;
     dirty.current = false;
+    const sending = actions.submit({ ...scope, data: draftRef.current });
+    // Sending saves too: no other save meanwhile.
+    inFlight.current = sending.then(
+      () => undefined,
+      () => undefined,
+    );
     try {
-      const result = await actions.submit({ ...scope, data: draftRef.current });
+      const result = await sending;
       if (!result.ok) {
-        dirty.current = true;
+        notSaved(result);
         setSubmitError(result.error);
       } else if (result.data.submitted) {
+        dirty.current = false;
         setSubmitted(true);
         window.scrollTo({ top: 0 });
       } else {
+        lastSaved.current = result.data.savedAt;
+        if (!unsaved()) setSave({ status: "saved", at: result.data.savedAt });
         setServerIssues(result.data.issues);
         setSubmitError("Le dossier est incomplet : complète les points ci-dessus.");
       }
     } catch {
-      dirty.current = true;
-      setSubmitError(OFFLINE);
+      notSaved(null);
+      setSubmitError(NOT_SENT);
     } finally {
+      inFlight.current = null;
       setSubmitting(false);
     }
   };
@@ -426,6 +482,10 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           ? "Relire"
           : "Continuer";
   const minor = steps.includes("representant");
+  // An authorisation that failed is no longer needed once she is an adult.
+  const { PARENTAL_AUTH: authorisation, ...otherUploads } = uploads;
+  const shownUploads: Uploads =
+    age !== null && age >= 18 && authorisation?.status === "failed" ? otherUploads : uploads;
   const filesOf = (kind: DossierAttachmentKind) => attachments.filter((a) => a.kind === kind);
   const attachmentProps = {
     enabled: view.attachmentsEnabled,
@@ -536,7 +596,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
             files={filesOf("ADHESION")}
             upload={uploads.ADHESION}
           />
-          {!minor && (filesOf("PARENTAL_AUTH").length > 0 || uploads.PARENTAL_AUTH) && (
+          {!minor && (filesOf("PARENTAL_AUTH").length > 0 || shownUploads.PARENTAL_AUTH) && (
             <AttachmentField
               {...attachmentProps}
               kind="PARENTAL_AUTH"
@@ -558,7 +618,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           steps={numbered}
           draft={draft}
           attachments={attachments}
-          uploads={uploads}
+          uploads={shownUploads}
           issues={issues}
           rgpdNotice={view.rgpdNotice}
           onGoTo={(target) => {
@@ -660,10 +720,13 @@ function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void 
 export function DossierSubmitted({
   exitHref,
   signed = false,
+  previewBase,
   onContinue,
 }: {
   exitHref?: string;
   signed?: boolean;
+  /** Base address of the documents to read, once signed. */
+  previewBase?: string;
   onContinue?: () => void;
 }) {
   return (
@@ -675,7 +738,7 @@ export function DossierSubmitted({
         </h2>
         <p className="text-body text-ink-2">
           {signed
-            ? "Merci. L'unité locale contresigne la charte, puis les documents seront envoyés par e-mail."
+            ? "Merci. L'unité locale signe à son tour la charte, puis te remet les documents signés."
             : "Merci. Il reste une étape : signer les documents."}
         </p>
         {!signed && (
@@ -683,6 +746,7 @@ export function DossierSubmitted({
             Le dossier ne se modifie plus. Pour une correction, contacte l&apos;unité locale.
           </p>
         )}
+        {signed && previewBase && <EnclosureLinks base={previewBase} />}
         {onContinue && (
           <Button size="lg" onClick={onContinue}>
             Signer mon dossier
