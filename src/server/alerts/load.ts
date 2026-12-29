@@ -111,7 +111,12 @@ export async function loadAlertPeople(
       },
     }),
     db.trainingRecord.findMany({
-      where: { personId: { in: list }, cancelledAt: null },
+      where: {
+        personId: { in: list },
+        cancelledAt: null,
+        // The old version left the registrations of a cancelled date: nobody is expected there.
+        NOT: { result: "REGISTERED", session: { cancelledAt: { not: null } } },
+      },
       select: {
         personId: true,
         referenceId: true,

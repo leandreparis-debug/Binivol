@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
+import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import { createDb, type DbOrTx } from "@/server/db";
 import { loadPersonFacts } from "@/server/policy/facts";
@@ -85,8 +86,8 @@ describe("personGlance", () => {
     const point = await db.followUp.create({
       data: { personId: p.id, kind: "ANNUAL", scheduledAt: day("2027-01-12") },
     });
-    const label = (await db.referenceItem.findUniqueOrThrow({ where: { code: "CH_RESEAUX" } }))
-      .label;
+    // Named like in the directory: no raw code.
+    await record(p.id, "F_CI");
 
     const seen = await glance(p.id);
     // The seed holds CH_RESEAUX as inactive; this person has no phone nor birth date.
@@ -97,7 +98,12 @@ describe("personGlance", () => {
       "ALERT PROFILE_INCOMPLETE",
       "VALIDATE TCAU",
     ]);
-    expect(seen.canDo).toEqual(["CRB", "PSC", label]);
+    expect(seen.canDo).toEqual([
+      "Formation chef d'intervention",
+      "CRB",
+      "PSC",
+      "Chauffeur réseaux",
+    ]);
     expect(seen.core.map((m) => `${m.code} ${m.state}`)).toEqual([
       "CRB HELD",
       "TCAU PLANNED",
@@ -118,6 +124,30 @@ describe("personGlance", () => {
     const p = await volunteer({ status: "SUSPENDED" });
     await record(p.id, "PSE", { date: day("2024-02-01"), expiresAt: day("2025-12-31") });
     expect(names((await glance(p.id)).items)).toContain("ALERT TRAINING_EXPIRED");
+  });
+
+  it("a registration left on a cancelled date hides no expired training", async () => {
+    const p = await volunteer();
+    await record(p.id, "PSE", { date: day("2024-02-01"), expiresAt: day("2025-12-31") });
+    const session = await db.trainingSession.create({
+      data: { referenceId: ref("PSE"), startDate: day("2026-11-20") },
+    });
+    // As the old version left it: the date is cancelled, the line is not.
+    await record(p.id, "PSE", {
+      result: "REGISTERED",
+      date: day("2026-11-20"),
+      sessionId: session.id,
+    });
+    const codes = async () =>
+      (await alertsFor(db, actor, { day: TODAY, personIds: [p.id], scope: "all" })).map(
+        (a) => a.code,
+      );
+    expect(await codes()).not.toContain("TRAINING_EXPIRED");
+    await db.trainingSession.update({
+      where: { id: session.id },
+      data: { cancelledAt: day("2026-11-05") },
+    });
+    expect(await codes()).toContain("TRAINING_EXPIRED");
   });
 
   it("« À inscrire » of one person is her part of the whole list", async () => {
