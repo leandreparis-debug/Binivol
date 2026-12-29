@@ -82,6 +82,25 @@ it("a form can say it in its own words", async () => {
 });
 
 it.each([
+  ["a server error", "An error occurred in the Server Components render."],
+  ["a page older than the server", "Failed to find Server Action."],
+])("%s says to reload, not that the network is lost", async (_, message) => {
+  render(<Form call={() => Promise.reject(new Error(message))} lost="Réessaie." />);
+  await userEvent.type(screen.getByLabelText("Texte"), "Bonjour");
+  await submit();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Une erreur est survenue. On ne sait pas si c'est enregistré. Recharge la page et vérifie.",
+  );
+  expect(screen.getByLabelText("Texte")).toHaveValue("Bonjour");
+});
+
+it("an answer cut on the way is a lost network", async () => {
+  render(<Form call={() => Promise.reject(new Error("Connection closed."))} />);
+  await submit();
+  expect(screen.getByRole("alert")).toHaveTextContent(LOST);
+});
+
+it.each([
   ["redirect", () => redirect("/connexion"), /digest NEXT_REDIRECT.*\/connexion/],
   ["not found", () => notFound(), /digest NEXT_HTTP_ERROR_FALLBACK;404/],
 ] as const)("a %s of Next goes through", async (_, leave, digest) => {

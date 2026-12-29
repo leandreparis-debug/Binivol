@@ -16,7 +16,8 @@ export function SectionNav({ sections }: { sections: AllowedSection[] }) {
   const pages = sections.find((section) => section.key === key)?.pages ?? [];
 
   // On a phone the row scrolls sideways: bring the current tab into view, on
-  // load and when the screen turns. Only the row moves, never the page.
+  // load and when the width changes (the screen turns), not when the keyboard or
+  // the bars of the browser change the height. Only the row moves, never the page.
   useEffect(() => {
     const show = () => {
       const row = root.current?.querySelector("nav");
@@ -26,9 +27,15 @@ export function SectionNav({ sections }: { sections: AllowedSection[] }) {
       row.scrollLeft += offset - (row.clientWidth - tab.clientWidth) / 2;
     };
     show();
-    window.addEventListener("resize", show);
+    let width = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      show();
+    };
+    window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("resize", show);
+      window.removeEventListener("resize", onResize);
     };
   }, [pathname]);
 

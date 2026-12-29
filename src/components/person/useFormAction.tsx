@@ -10,15 +10,23 @@ export interface FormFeedback {
   text: string;
 }
 
-/** The call failed on the way: the server may have saved, or not. */
+/** The network failed on the way: the server may have saved, or not. */
 const LOST_MESSAGE =
   "Connexion perdue. On ne sait pas si c'est enregistré. Vérifie avant de recommencer.";
+/** The server failed, or no longer knows this page (a new version is online). */
+const FAILED_MESSAGE =
+  "Une erreur est survenue. On ne sait pas si c'est enregistré. Recharge la page et vérifie.";
+
+/** `fetch` rejects with a TypeError; React says « Connection closed. » when the answer is cut. */
+const isNetworkFailure = (error: unknown) =>
+  error instanceof TypeError || (error instanceof Error && error.message === "Connection closed.");
 
 /**
  * Runs a Server Action from a form: pending state, field-by-field errors
  * (from the Zod schema, keyed by field name), a global message, and a
- * refresh of the page on success. When the call itself fails (network), the
- * form stays as it is, with a message (`lost` to word it for one form).
+ * refresh of the page on success. When the call itself fails (network, server),
+ * the form stays as it is, with a message (`lost` words the lost network for
+ * one form).
  */
 export function useFormAction<T>() {
   const router = useRouter();
@@ -37,7 +45,10 @@ export function useFormAction<T>() {
       } catch (error) {
         // A redirect or a 404 asked by the action: Next handles them.
         unstable_rethrow(error);
-        result = { ok: false, error: options.lost ?? LOST_MESSAGE };
+        result = {
+          ok: false,
+          error: isNetworkFailure(error) ? (options.lost ?? LOST_MESSAGE) : FAILED_MESSAGE,
+        };
       }
       if (result.ok) {
         setFieldErrors({});

@@ -154,8 +154,10 @@ describe("from the day of the mission", () => {
     expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(attendance("Basile Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
     expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
-    expect(screen.getByRole("status")).toHaveTextContent(CHECK);
-    expect(screen.getByRole("status")).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La liste a changé. Vérifie : Basile Démo.",
+    );
+    expect(screen.getByRole("alert")).toHaveFocus();
     await confirm();
     expect(sent()).toEqual([change("1", "ABSENT"), change("3", "PRESENT", { minutes: "2 h" })]);
   });
@@ -200,9 +202,80 @@ describe("from the day of the mission", () => {
     );
     expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(attendance("Basile Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
-    expect(screen.getByRole("status")).toHaveTextContent(CHECK);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La liste a changé. Vérifie : Basile Démo.",
+    );
     await confirm();
     expect(sent()).toEqual([change("1", "ABSENT"), change("4", "PRESENT")]);
+  });
+
+  it("names everybody whose choice is lost, on return as after « Recharger »", async () => {
+    actions.saveAttendanceAction.mockResolvedValue({
+      ok: false,
+      error: "La liste a changé. Recharge la page.",
+    });
+    const changed = [
+      line("2", "Basile Démo", { state: "PRESENT" }),
+      line("3", "Chloé Démo", { state: "PRESENT", minutes: 60 }),
+    ];
+    const make = async () => {
+      await choose("Anne Démo", "Absent");
+      await choose("Basile Démo", "Absent");
+      await toggleOptions("Chloé Démo");
+      await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+    };
+    // Anne was taken off the list, Basile and Chloé were confirmed otherwise.
+    const LOST = "La liste a changé. Vérifie : Basile Démo, Chloé Démo, Anne Démo.";
+    const view = render(form(three()));
+    await make();
+    view.rerender(elsewhere);
+    view.rerender(form(changed));
+    expect(screen.getByRole("alert")).toHaveTextContent(LOST);
+    view.unmount();
+
+    const again = render(form(three()));
+    await make();
+    await confirm();
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    again.rerender(form(changed));
+    expect(screen.getByRole("alert")).toHaveTextContent(LOST);
+  });
+
+  it("names nobody when the page now shows what was chosen", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await toggleOptions("Basile Démo");
+    await userEvent.type(screen.getByLabelText("Heures"), "8 h");
+    view.rerender(elsewhere);
+    // A colleague noted the same: 8 h is the duration of the mission.
+    view.rerender(
+      form([
+        line("1", "Anne Démo", { state: "ABSENT" }),
+        line("2", "Basile Démo", { state: "PRESENT" }),
+        line("3", "Chloé Démo"),
+      ]),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("La liste est à jour.");
+  });
+
+  it("says to check when every choice is kept", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    view.rerender(elsewhere);
+    view.rerender(form(three()));
+    expect(screen.getByRole("status")).toHaveTextContent(CHECK);
+  });
+
+  it("does not name somebody the responsible took off the list", async () => {
+    const view = render(form(three()));
+    await choose("Anne Démo", "Absent");
+    await toggleOptions("Anne Démo");
+    await userEvent.click(screen.getByRole("button", { name: "Retirer de la liste, Anne Démo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retirer de la liste" }));
+    view.rerender(elsewhere);
+    view.rerender(form(three().slice(1)));
+    expect(screen.queryByText(/La liste a changé/)).not.toBeInTheDocument();
   });
 
   it("forgets the choices once saved, and when the session ends", async () => {
@@ -556,4 +629,23 @@ describe("before the day", () => {
     expect(sent()).toEqual([change("2", "REGISTERED", { role: "TRAINEE" })]);
     expect(screen.getByRole("status")).toHaveTextContent("Changements enregistrés.");
   });
+
+  it.each(["coming back", "staying on the page"])(
+    "a mission moved to a later day: a state and hours kept block nothing (%s)",
+    async (way) => {
+      const view = render(form(three()));
+      await choose("Anne Démo", "Absent");
+      await toggleOptions("Basile Démo");
+      await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+      await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
+      if (way === "coming back") view.rerender(elsewhere);
+      view.rerender(form(three(), false));
+      if (way === "coming back")
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "La liste a changé. Vérifie : Anne Démo, Basile Démo.",
+        );
+      await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+      expect(sent()).toEqual([change("2", "REGISTERED", { role: "TRAINEE" })]);
+    },
+  );
 });

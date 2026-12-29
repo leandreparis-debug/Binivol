@@ -19,7 +19,12 @@ import { formatDuration, parseDuration, RELOAD_REFUSALS } from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
 import { ConfirmButton } from "../../../a-faire/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
-import { useAttendanceDrafts, validDrafts, type AttendanceDraft } from "../AttendanceDrafts";
+import {
+  useAttendanceDrafts,
+  validDrafts,
+  type AttendanceDraft,
+  type AttendanceDrafts,
+} from "../AttendanceDrafts";
 import { aboveStickyBar, StickyBar } from "../StickyBar";
 import { useRefusalFocus } from "../useRefusalFocus";
 
@@ -45,7 +50,8 @@ function toRow(
   // « Présent » is proposed on screen only: nothing is recorded before the button.
   const proposed =
     confirmable && line.state === "REGISTERED" && line.canBePresent ? "PRESENT" : line.state;
-  const state = draft?.state ?? proposed;
+  // Before the day, a state kept from an earlier date of the mission would be refused.
+  const state = (confirmable ? draft?.state : undefined) ?? proposed;
   const hours = draft?.hours ?? hoursText(loaded.minutes);
   const typed = hours === hoursText(loaded.minutes) ? loaded.minutes : hours.trim() || null;
   return {
@@ -61,6 +67,43 @@ function toRow(
 const toSave = ({ line, state, role, minutes }: Row) =>
   state !== line.state || role !== line.role || minutes !== line.minutes;
 
+/**
+ * The choices kept on fresh lines (`validDrafts`), and the names of the people
+ * whose choice is lost while the page shows something else, or nothing.
+ */
+function settleDrafts(
+  drafts: AttendanceDrafts,
+  lines: AttendanceLine[],
+  confirmable: boolean,
+  durationMinutes: number,
+): { kept: AttendanceDrafts; lost: string[] } {
+  const kept = validDrafts(drafts, lines, confirmable);
+  // Own hours equal to the duration of the mission are stored as none.
+  const own = (hours: string) => {
+    const minutes = hours.trim() === "" ? null : (parseDuration(hours) ?? hours);
+    return minutes === durationMinutes ? null : minutes;
+  };
+  const shown = (line: AttendanceLine, draft: AttendanceDraft) => {
+    const row = toRow(line, kept[line.id], confirmable);
+    return (
+      (draft.state ?? row.state) === row.state &&
+      (draft.role ?? row.role) === row.role &&
+      (draft.hours === undefined ||
+        draft.state === "ABSENT" ||
+        (row.state === "PRESENT" && own(draft.hours) === own(row.hours)))
+    );
+  };
+  const present = new Set(lines.map((l) => l.id));
+  const lost = [
+    ...lines.filter((line) => {
+      const draft = drafts[line.id];
+      return draft !== undefined && !shown(line, draft);
+    }),
+    ...Object.values(drafts).flatMap((d) => (d && !present.has(d.loaded.id) ? [d.loaded] : [])),
+  ].map((line) => line.name);
+  return { kept, lost };
+}
+
 const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
 
 /** « Confirmer : 3 présents, 1 absent », or « Enregistrer » without any presence. */
@@ -74,6 +117,18 @@ function buttonLabel(rows: Row[]): string {
 }
 
 const reloadRefusals: readonly string[] = Object.values(RELOAD_REFUSALS);
+
+/** Said once the list is fresh again: whose choice is lost, or what to check. */
+function checkNote(lost: string[], toSend: boolean): FormFeedback {
+  if (lost.length > 0)
+    return { tone: "danger", text: `La liste a changé. Vérifie : ${lost.join(", ")}.` };
+  return {
+    tone: "ok",
+    text: toSend
+      ? "La liste est à jour. Vérifie tes choix avant de confirmer."
+      : "La liste est à jour.",
+  };
+}
 
 /** Said when there is nothing to save: `left` people still have no presence. */
 function idleNote(left: number): string {
@@ -104,9 +159,14 @@ export function AttendanceForm({
   const router = useRouter();
   const { pending, feedback, run, reset } = useFormAction<unknown>();
   const store = useAttendanceDrafts();
-  const [drafts, setDrafts] = useState(() => validDrafts(store.get(missionId) ?? {}, lines));
-  // Choices found again, or the list reloaded: they are to be checked.
-  const [toCheck, setToCheck] = useState(() => store.has(missionId));
+  const settle = (all: AttendanceDrafts) => settleDrafts(all, lines, confirmable, durationMinutes);
+  const [found] = useState(() => {
+    const before = store.get(missionId);
+    return before ? settle(before) : null;
+  });
+  const [drafts, setDrafts] = useState(found?.kept ?? {});
+  // Choices found again, or the list reloaded: to be checked, with the names of those lost.
+  const [toCheck, setToCheck] = useState(found?.lost ?? null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   /** Wrong hours, by line. */
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
@@ -117,8 +177,9 @@ export function AttendanceForm({
     setSeen(lines);
     if (stale) {
       setStale(false);
-      setDrafts(stale === "saved" ? {} : validDrafts(drafts, lines));
-      setToCheck(stale === "reloading");
+      const { kept, lost } = settle(stale === "saved" ? {} : drafts);
+      setDrafts(kept);
+      setToCheck(stale === "reloading" ? lost : null);
     }
   }
   const busy = pending || stale !== false;
@@ -142,17 +203,10 @@ export function AttendanceForm({
   const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
   const changed = rows.filter(toSave);
   const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
-  const checkNote: FormFeedback = {
-    tone: "ok",
-    text:
-      changed.length > 0
-        ? "La liste est à jour. Vérifie tes choix avant de confirmer."
-        : "La liste est à jour.",
-  };
-  const message = feedback ?? (toCheck ? checkNote : null);
+  const message = feedback ?? (toCheck && checkNote(toCheck, changed.length > 0));
   const change = (line: AttendanceLine, patch: Omit<AttendanceDraft, "loaded">) => {
     setDrafts((all) => ({ ...all, [line.id]: { loaded: line, ...all[line.id], ...patch } }));
-    setToCheck(false);
+    setToCheck(null);
     // The role alone corrects nothing: wrong hours stay marked, as those of the others do.
     const { [line.id]: own, ...others } = errors;
     const left = patch.role === undefined ? others : errors;
@@ -171,7 +225,7 @@ export function AttendanceForm({
   const save = () => {
     if (busy || changed.length === 0) return;
     const ids = changed.map((r) => r.line.id);
-    setToCheck(false);
+    setToCheck(null);
     run(
       async () => {
         const result = await saveAttendanceAction({
@@ -217,10 +271,7 @@ export function AttendanceForm({
         event.preventDefault();
       }}
     >
-      <fieldset
-        disabled={busy}
-        className={cn("mb-4 min-w-0", aboveStickyBar(feedback !== null || toCheck))}
-      >
+      <fieldset disabled={busy} className={cn("mb-4 min-w-0", aboveStickyBar(message !== null))}>
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
           {rows.map((row) => (
@@ -244,6 +295,10 @@ export function AttendanceForm({
               onRemove={() => {
                 run(() => removeFromMissionAction({ missionId, attendanceId: row.line.id }), {
                   success: `${row.line.name} n'est plus sur la liste.`,
+                  // Taken off here: her choice is not one lost to somebody else.
+                  onSuccess: () => {
+                    setDrafts(({ [row.line.id]: _, ...others }) => others);
+                  },
                 });
               }}
             />

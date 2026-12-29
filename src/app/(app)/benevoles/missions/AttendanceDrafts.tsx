@@ -38,17 +38,25 @@ export function useAttendanceDrafts() {
  * The choices still valid on fresh lines: those whose line has the same state,
  * role and hours as when they were made. The others would be refused, or would
  * write over somebody else; so would « Présent » for somebody who cannot be.
+ * Before the day of the mission (moved meanwhile), only the role is kept.
  */
-export function validDrafts(drafts: AttendanceDrafts, lines: AttendanceLine[]): AttendanceDrafts {
+export function validDrafts(
+  drafts: AttendanceDrafts,
+  lines: AttendanceLine[],
+  confirmable: boolean,
+): AttendanceDrafts {
   const valid: AttendanceDrafts = {};
   for (const line of lines) {
     const draft = drafts[line.id];
     if (!draft) continue;
-    const { loaded } = draft;
+    const { loaded, role } = draft;
     const same =
       loaded.state === line.state && loaded.role === line.role && loaded.minutes === line.minutes;
     const impossible = draft.state === "PRESENT" && line.state !== "PRESENT" && !line.canBePresent;
-    if (same && !impossible) valid[line.id] = { ...draft, loaded: line };
+    if (!same) continue;
+    if (!confirmable) {
+      if (role !== undefined) valid[line.id] = { loaded: line, role };
+    } else if (!impossible) valid[line.id] = { ...draft, loaded: line };
   }
   return valid;
 }

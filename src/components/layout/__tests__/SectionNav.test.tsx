@@ -54,8 +54,14 @@ it("brings the current tab into the row on load and when the screen turns", () =
   const row = screen.getByRole("navigation", { name: "Dans cette rubrique" });
   expect(row.scrollLeft).toBe(400);
   row.scrollLeft = 0;
+  // The keyboard or the bars of a phone change the height only: the row stays where the user put it.
+  vi.stubGlobal("innerHeight", 300);
+  fireEvent(window, new Event("resize"));
+  expect(row.scrollLeft).toBe(0);
+  vi.stubGlobal("innerWidth", window.innerWidth + 200);
   fireEvent(window, new Event("resize"));
   expect(row.scrollLeft).toBe(400);
   expect(scrollTo).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

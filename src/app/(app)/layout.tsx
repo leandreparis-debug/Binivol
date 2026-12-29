@@ -33,7 +33,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       badges={{ aujourdhui: urgentTodos, parcours: overdue }}
       canSearch={canSome(actor, "person.directory.read")}
     >
-      <AttendanceDraftsProvider>{children}</AttendanceDraftsProvider>
+      {/* By account: signed in as somebody else in a second tab, nothing is inherited. */}
+      <AttendanceDraftsProvider key={actor.userId}>{children}</AttendanceDraftsProvider>
     </AppShell>
   );
 }
