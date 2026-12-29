@@ -62,7 +62,7 @@ export function perimeterSql(perimeter: Perimeter, day: Date): Prisma.Sql {
 /**
  * The person is in the DIAMANT scope (mirror of `loadPersonFacts`):
  * candidate, open candidacy, entered less than NEW_VOLUNTEER_MONTHS ago, or
- * current mentee.
+ * current mentee for less than that: no screen ends a mentorship any more.
  */
 export function diamantScopeSql(ctx: VisibilityContext): Prisma.Sql {
   const since = addMonthsUtc(ctx.day, -ctx.newVolunteerMonths);
@@ -73,6 +73,7 @@ export function diamantScopeSql(ctx: VisibilityContext): Prisma.Sql {
     OR EXISTS (
       SELECT 1 FROM mentorships m
       WHERE m.mentee_id = p.id
+        AND m.start_date > ${since}::date
         AND m.start_date <= ${ctx.day}::date
         AND (m.end_date IS NULL OR m.end_date >= ${ctx.day}::date)
     ))`;

@@ -139,7 +139,7 @@ it("is not offered without the right to write", async () => {
   expect(screen.queryByRole("button", { name: /^Valider/ })).toBeNull();
 });
 
-it("a request for a training she has already is withdrawn here: « À inscrire » no longer lists it", async () => {
+it("a request for a training she has already can be withdrawn here", async () => {
   const wish = { status: "OPEN", comment: null };
   m.wishes = [
     { ...wish, id: "w1", code: "TCAU", label: "Tronc commun", alreadyHeld: true },

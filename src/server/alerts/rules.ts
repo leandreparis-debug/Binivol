@@ -3,6 +3,7 @@ import { MAJORITY_AGE } from "@/lib/age";
 import { formatDate } from "@/lib/dates";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import { personHref, type PersonPlace } from "@/lib/personTabs";
+import { skillLabel } from "@/lib/skillLabel";
 import type { AlertTopic } from "../policy/alerts";
 import { isValidState, trainingState, type RecordFact, type TrainingState } from "../qualification";
 import { b3Due } from "../statusRules";
@@ -201,6 +202,7 @@ export interface AlertPerson {
   ref: string;
   firstName: string;
   lastName: string;
+  usageName: string | null;
   status: PersonStatus;
   nivol: string | null;
   email: string | null;
@@ -322,7 +324,7 @@ export function personAlerts(
 ): Alert[] {
   const { day } = config;
   const out: Alert[] = [];
-  const subject = `${person.firstName} ${person.lastName}`;
+  const subject = `${person.firstName} ${person.usageName ?? person.lastName}`;
   const push = (
     code: AlertCode,
     message: string,
@@ -363,7 +365,10 @@ export function personAlerts(
     const state = referenceId ? states.get(referenceId) : undefined;
     return state !== undefined && isValidState(state.status);
   };
-  const label = (referenceId: string) => references.get(referenceId)?.code ?? "?";
+  const label = (referenceId: string) => {
+    const reference = references.get(referenceId);
+    return reference ? skillLabel(reference.code, reference.label) : "?";
+  };
 
   // -- High --------------------------------------------------------------
   if (!candidate) {

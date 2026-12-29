@@ -155,8 +155,15 @@ it("a request for a training she has already is told apart, unless it is to rene
     row("c", "EXPIRED", { expiresAt: day("2026-12-01") }),
     row("d", "PLANNED", {}),
     row("e", "PLANNED", { result: "REGISTERED", date: day("2027-02-01") }),
+    row("f", "CALLED_OFF", {}),
+    // Left on a cancelled date by the old version: nothing is planned.
+    row("g", "CALLED_OFF", {
+      result: "REGISTERED",
+      date: day("2027-02-01"),
+      session: { startDate: day("2027-02-01"), endDate: null, cancelledAt: day("2026-12-20") },
+    }),
   ];
-  const wishes = ["HELD", "SOON", "EXPIRED", "PLANNED", "NEVER"].map((code) => ({
+  const wishes = ["HELD", "SOON", "EXPIRED", "PLANNED", "CALLED_OFF", "NEVER"].map((code) => ({
     id: code,
     referenceId: code,
     status: "OPEN",
@@ -169,9 +176,13 @@ it("a request for a training she has already is told apart, unless it is to rene
     trainingRecord: { findMany: () => Promise.resolve(rows) },
     trainingWish: { findMany: () => Promise.resolve(wishes) },
   } as unknown as DbOrTx;
-  const facts = { status: "ACTIVE", archived: false } as PersonFacts;
-  const seen = await personTrainings(db, {} as Actor, "p1", facts, 60, day("2026-12-29"));
-  expect(seen.wishes.filter((w) => w.alreadyHeld).map((w) => w.code)).toEqual(["HELD"]);
+  // Somebody suspended is in no list: her page is the only place left.
+  for (const status of ["ACTIVE", "SUSPENDED"]) {
+    const facts = { status, archived: false } as PersonFacts;
+    const seen = await personTrainings(db, {} as Actor, "p1", facts, 60, day("2026-12-29"));
+    const held = seen.wishes.filter((w) => w.alreadyHeld).map((w) => w.code);
+    expect(held, status).toEqual(["HELD", "CALLED_OFF"]);
+  }
 });
 
 it("the latest dated pass decides what is held, like the alerts", async () => {

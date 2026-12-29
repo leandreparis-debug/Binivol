@@ -85,7 +85,7 @@ export const PARAMETERS: readonly ParameterDef[] = [
     key: "NEW_VOLUNTEER_MONTHS",
     theme: "delais",
     label: "Nouveau bénévole (mois)",
-    help: "En dessous de cette ancienneté, le bénévole relève de DIAMANT ; fin de parrainage proposée.",
+    help: "En dessous de cette ancienneté, le bénévole relève de DIAMANT.",
     kind: "int",
     min: 1,
     max: 60,

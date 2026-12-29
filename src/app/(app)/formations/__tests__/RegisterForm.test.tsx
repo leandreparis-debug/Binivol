@@ -97,6 +97,19 @@ describe("why somebody is in « À inscrire »", () => {
     expect(needReasonText({ kind: "ABSENT", at: null })).toBe("Absence, date inconnue");
   });
 
+  it("a request for a training still valid says so", () => {
+    const asked = {
+      kind: "WISH",
+      at,
+      priority: 2,
+      comment: "Le samedi",
+      stillValid: true,
+    } as const;
+    expect(needReasonText(asked)).toBe(
+      "Demande du 12/11/2026, formation encore valide, priorité 2 : Le samedi",
+    );
+  });
+
   it("keeps the priority and the comment of a request", () => {
     expect(needReasonText({ kind: "WISH", at, priority: 2, comment: "Le samedi" })).toBe(
       "Demande du 12/11/2026, priorité 2 : Le samedi",

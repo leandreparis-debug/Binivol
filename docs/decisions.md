@@ -1385,6 +1385,9 @@ depuis longtemps (spec, § 3).
 - **La réussite la plus récente décide.** Une réussite datée passe avant une réussite sans date, donc
   une formation expirée le reste même si une ancienne ligne sans date existe. Une réussite sans date
   dont l'échéance connue est passée est expirée.
+- **Exception : `?perimetre=`** (`perimeterSql`). Ce filtre dit quelles personnes une fonction suit, pas
+  qui détient une compétence. Une seule réussite non expirée y suffit, même suivie d'une réussite plus
+  récente expirée.
 - **Équivalences** : PSE1 et PSE2 valent PSE, PSE2 vaut PSE1. Rien d'autre. PSC ne se déduit pas de
   PSE, ni PSE de FCPSE.
 - **Les personnes suspendues quittent la liste par défaut.** Elles se retrouvent dans « Autres

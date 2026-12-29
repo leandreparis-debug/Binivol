@@ -97,6 +97,25 @@ function reasons(p: NeedPerson): string[] {
 
 const WISH = "WISH 2026-05-01";
 
+it.each<[string, Partial<NeedTraining>, true | undefined]>([
+  ["valid", { records: [passed("2026-01-10", "2027-12-31")] }, true],
+  ["passed without a date", { records: [passed(null)] }, true],
+  ["never passed", {}, undefined],
+  ["expired", { records: [passed("2022-01-10", "2025-12-31")] }, undefined],
+  // The other reason says until when.
+  ["expiring soon", { records: [passed("2024-12-01", "2026-12-01")] }, undefined],
+  [
+    "valid, its date cancelled",
+    { records: [passed("2026-01-10"), leftBehind("2026-11-20")] },
+    true,
+  ],
+])("a request says that the training is still valid: %s", (_name, training, expected) => {
+  const [need] = trainingNeeds([person({ wishes: [wish()], ...training })], config);
+  const asked = need?.reasons.find((r) => r.kind === "WISH");
+  expect(asked).toBeDefined();
+  expect(asked?.stillValid).toBe(expected);
+});
+
 describe("trainingNeeds, the table of the rule", () => {
   it.each<[string, Partial<NeedTraining>, string[]]>([
     ["nothing known", {}, []],
@@ -120,16 +139,16 @@ describe("trainingNeeds, the table of the rule", () => {
       { wishes: [wish({ id: "w0", status: "CANCELLED" }), wish()] },
       [WISH],
     ],
-    // Asked, but she has it already: nothing to register.
+    // Entered by a manager on purpose: never hidden, valid or not.
     [
-      "a request for a training still valid",
+      "a request for a renewal, the training being valid",
       { wishes: [wish()], records: [passed("2026-01-10", "2027-12-31")] },
-      [],
+      [WISH],
     ],
     [
       "a request for a training passed without a date",
       { wishes: [wish()], records: [passed(null)] },
-      [],
+      [WISH],
     ],
     [
       "a request for a renewal, the training expiring soon",
@@ -545,7 +564,7 @@ describe("trainingNeeds, the table of the rule", () => {
         records: [registered(null), passed("2026-06-01", "2027-12-31")],
         wishes: [wish({ status: "SCHEDULED" })],
       },
-      [],
+      [WISH],
     ],
     ["undated registration cancelled", { records: [registered(null, { own: OTHER })] }, []],
   ])("%s", (_name, training, expected) => {
