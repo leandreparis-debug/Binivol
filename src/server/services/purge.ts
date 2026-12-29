@@ -191,7 +191,8 @@ export async function purgePeople(
       async (tx) => {
         // Locked before `footprint()`: a row being added to her (its foreign key locks the
         // person too) is either committed and seen below, or refused once she is gone.
-        // One person per transaction, so this lock cannot cause a deadlock.
+        // One person per transaction keeps a deadlock unlikely. If one happened, PostgreSQL
+        // would cancel one of the two transactions, whole.
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
         if (locked.length === 0) return null;
