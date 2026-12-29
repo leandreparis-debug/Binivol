@@ -126,10 +126,24 @@ describe("FilterPanel", () => {
       group("Situation")
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Actif", "En pause", "Suspendu", "Inactif", "Parti", "Archivé"]);
+    ).toEqual(["Actif", "En pause", "Suspendu", "Inactif", "Parti", "Stagiaire", "Archivé"]);
     await user.click(chip("Situation", "Suspendu"));
     await user.click(chip("Situation", "Archivé"));
     expect(address()).toBe("/benevoles?statut=SUSPENDED&archives=1");
+  });
+
+  it("« Stagiaire » in « Situation » is the shortcut; « Effacer » takes it off", async () => {
+    const { user, panel, chip, address } = await open({ raccourci: "recycler" });
+    const trainee = () => chip("Situation", "Stagiaire");
+    expect(trainee()).toHaveAttribute("aria-pressed", "false");
+    await user.click(trainee());
+    expect(address()).toBe("/benevoles?raccourci=stagiaires");
+    expect(trainee()).toHaveAttribute("aria-pressed", "true");
+    await user.click(trainee());
+    expect(address()).toBe("/benevoles");
+    await user.click(trainee());
+    await user.click(panel.getByRole("button", { name: "Effacer" }));
+    expect(address()).toBe("/benevoles");
   });
 
   it("« Effacer » keeps the search, the shortcut and the sort", async () => {

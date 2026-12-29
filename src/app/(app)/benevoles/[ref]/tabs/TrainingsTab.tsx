@@ -26,11 +26,13 @@ import {
   type PersonHeader,
   type PersonTrainings,
 } from "@/server/services/personProfile";
+import { traineePage } from "@/server/services/trainees";
 import { appointableFunctions, referenceOptions } from "@/server/services/trainings";
 import { isoDay } from "../../../formations/dateText";
 import { CancelDialog } from "../../../formations/TrainingForms";
 import { RegisterBoard, RemoveWishDialog } from "../../../formations/RegisterForm";
 import { ValidateTraining } from "../../../formations/ValidateTraining";
+import { pseToCheck } from "../../../parcours/traineeText";
 import { DeclaredDiplomas } from "../DeclaredDiplomas";
 import { ListEditor } from "../ListEditor";
 import { Info, Section } from "../parts";
@@ -63,11 +65,14 @@ export async function TrainingsTab({
   day: Date;
 }) {
   const db = getDb();
-  const [glance, reduced, options, proposals] = await Promise.all([
+  const [glance, reduced, options, proposals, track] = await Promise.all([
     full ? personGlance(db, actor, person.id, facts, day) : null,
     full ? null : personTrainings(db, actor, person.id, facts, alertDays, day),
     referenceOptions(db, { kind: "TRAINING" }),
     diplomaProposals(db, actor, person.id),
+    full && can(actor, "trainee.manage", { person: facts }).allowed
+      ? traineePage(db, actor, person.id, facts, day)
+      : null,
   ]);
   const data = glance?.trainings ?? reduced;
   if (!data) return null;
@@ -96,6 +101,7 @@ export async function TrainingsTab({
           followUp={null}
           day={day}
           can={{ train: canWrite, completeFollowUp: false, recordB3: false }}
+          pseToCheck={track && pseToCheck(track.steps)}
           onTrainings
         />
       )}

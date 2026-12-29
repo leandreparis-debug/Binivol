@@ -1,8 +1,10 @@
 import { toParisDay } from "@/lib/dates";
 import type { DbOrTx } from "../db";
-import type { Actor } from "../policy/types";
+import { can } from "../policy/can";
+import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { numericSettings } from "../settings";
+import { heldSql } from "../skillSql";
 import { listMissions, type MissionRow } from "./missions";
 import { inTrackSql } from "./trainees";
 
@@ -33,6 +35,22 @@ export async function openTraineeCount(
     WHERE ${visible} AND ${inTrackSql(day)}
       AND p.status NOT IN ('SUSPENDED'::"PersonStatus", 'INACTIVE'::"PersonStatus")`;
   return Number(rows[0]?.n ?? 0);
+}
+
+/** « Suivre jusqu'au PSE » makes sense: what `startTrack` accepts, and no open track yet. */
+export async function canFollowToPse(
+  db: DbOrTx,
+  actor: Actor,
+  personId: string,
+  facts: PersonFacts,
+  day: Date = toParisDay(),
+): Promise<boolean> {
+  if (facts.archived || (facts.status !== "ACTIVE" && facts.status !== "PAUSED")) return false;
+  if (!can(actor, "trainee.manage", { person: facts }).allowed) return false;
+  const rows = await db.$queryRaw<unknown[]>`
+    SELECT 1 FROM persons p
+    WHERE p.id = ${personId} AND NOT ${inTrackSql(day)} AND NOT ${heldSql("PSE", day)}`;
+  return rows.length > 0;
 }
 
 /** The posts a trainee can be put on, the nearest first. */

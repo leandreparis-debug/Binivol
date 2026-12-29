@@ -114,6 +114,21 @@ describe("« À traiter »", () => {
     expect(document.body.textContent).not.toMatch(/[·→]/);
   });
 
+  it("a PSE registration to check says so once, on the line of the PSE", async () => {
+    const pseToCheck = "Inscription au PSE à vérifier. Il manque : TCAS.";
+    await show(
+      [
+        register("TCAS"),
+        { kind: "VALIDATE", line: line("CRB", "2027-01-10") },
+        { kind: "VALIDATE", line: line("PSE", "2027-01-20") },
+        { kind: "VALIDATE", line: line("PSE1", "2027-02-20") },
+      ],
+      { pseToCheck },
+    );
+    expect(screen.getAllByText(pseToCheck)).toHaveLength(1);
+    expect(row("PSE")).toHaveTextContent(pseToCheck);
+  });
+
   it("a late point and a B3 are done here, other alerts where they are corrected", async () => {
     await show([
       alert("FOLLOW_UP_OVERDUE", "Point de suivi en retard"),

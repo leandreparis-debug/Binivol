@@ -25,6 +25,8 @@ const m = vi.hoisted(() => {
     personActivity: vi.fn(),
     personGlance: vi.fn(),
     personTodos: vi.fn(),
+    traineePage: vi.fn(),
+    canFollowToPse: vi.fn(),
     listPersonDocuments: vi.fn(),
   };
 });
@@ -98,6 +100,11 @@ vi.mock("@/server/services/declaredDiplomas", () => ({
   diplomaProposals: () => Promise.resolve([]),
 }));
 vi.mock("@/server/services/personGlance", () => ({ personGlance: m.personGlance }));
+vi.mock("@/server/services/trainees", () => ({
+  traineePage: m.traineePage,
+  PSE_CODES: ["PSE", "PSE1", "PSE2"],
+}));
+vi.mock("@/server/services/parcours", () => ({ canFollowToPse: m.canFollowToPse }));
 vi.mock("@/server/services/missionActivity", () => ({
   personActivity: m.personActivity,
   countingSince: () => Promise.resolve(null),
@@ -220,6 +227,8 @@ beforeEach(() => {
   m.timelineOf.mockResolvedValue([]);
   m.personJournal.mockResolvedValue({ entries: [], total: 0 });
   m.personTodos.mockResolvedValue([]);
+  m.traineePage.mockResolvedValue(null);
+  m.canFollowToPse.mockResolvedValue(false);
   m.listPersonDocuments.mockResolvedValue([]);
   m.personFollowUp.mockResolvedValue({
     followUps: [
@@ -745,5 +754,48 @@ describe("nothing of the seven tabs is lost", () => {
     expect(document.getElementById("fonctions")).toBeNull();
     expect(screen.getByText("Secours (1)").closest("details")).toHaveAttribute("open");
     expect(screen.queryByRole("button", { name: "Toutes les actions" })).toBeNull();
+  });
+});
+
+describe("trainees", () => {
+  const seeTrack = () => screen.queryByRole("link", { name: "Voir son parcours" });
+  const openMenu = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Toutes les actions" }));
+    return within(screen.getByRole("dialog"));
+  };
+
+  it("in a track: « Tronc commun » leads to it, no « Suivre jusqu'au PSE »", async () => {
+    m.traineePage.mockResolvedValue({ steps: { pse: { state: "MISSING" }, missing: [] } });
+    await show();
+    expect(
+      within(screen.getByRole("region", { name: "Tronc commun" })).getByRole("link", {
+        name: "Voir son parcours",
+      }),
+    ).toHaveAttribute("href", "/parcours/stagiaires/P-00001");
+    expect((await openMenu()).queryByRole("button", { name: "Suivre jusqu'au PSE" })).toBeNull();
+  });
+
+  it("not in a track: no link, and the action when it makes sense", async () => {
+    m.canFollowToPse.mockResolvedValue(true);
+    await show();
+    expect(seeTrack()).toBeNull();
+    expect((await openMenu()).getByRole("button", { name: "Suivre jusqu'au PSE" })).toBeVisible();
+  });
+
+  it.each<Record<string, string>>([{}, { onglet: "formations" }])("a PSE registration to check, once: %o", async (tab) => {
+    m.traineePage.mockResolvedValue({
+      steps: {
+        pse: { state: "REGISTERED" },
+        missing: [{ kind: "MODULE", referenceId: "r9", code: "TCAS", label: "Module" }],
+      },
+    });
+    const glance = (await m.personGlance()) as { items: { line?: object }[] };
+    const [first] = glance.items;
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [{ ...first, line: { ...first?.line, code: "PSE" } }],
+    });
+    await show(tab);
+    expect(screen.getAllByText("Inscription au PSE à vérifier. Il manque : TCAS.")).toHaveLength(1);
   });
 });

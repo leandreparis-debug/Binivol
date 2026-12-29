@@ -27,6 +27,7 @@ const SHORTCUT_LABELS: [Shortcut | null, string][] = [
   ["recycler", "À recycler"],
   ["secouristes", "Secouristes"],
   ["corriger", "Fiche à corriger"],
+  ["stagiaires", "Stagiaires"],
 ];
 const SORTS: [DirectoryQuery["tri"], string][] = [
   ["nom", "Nom"],

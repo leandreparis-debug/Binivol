@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { toParisDay } from "@/lib/dates";
-import { gearSchema, placeSchema, stopTrackSchema } from "@/lib/traineeForms";
+import { gearSchema, placeSchema, trackSchema } from "@/lib/traineeForms";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
-import { placeTrainee } from "@/server/services/placeTrainee";
-import { setGear, stopTrack } from "@/server/services/trainees";
+import { placeTrainee } from "@/server/services/missions";
+import { setGear, startTrack, stopTrack } from "@/server/services/trainees";
 
 /* The track of a trainee. Her trainings go through `formations/actions.ts`. */
 
@@ -34,10 +34,22 @@ export const setGearAction = defineAction({
   },
 });
 
+/** « Suivre jusqu'au PSE », from the person page. */
+export const startTrackAction = defineAction({
+  action: "trainee.manage",
+  input: trackSchema,
+  resource: personResource,
+  handler: async ({ input, actor }) => {
+    await startTrack(getDb(), actor, input);
+    refresh();
+    return null;
+  },
+});
+
 /** « Ne vise pas le PSE ». */
 export const stopTrackAction = defineAction({
   action: "trainee.manage",
-  input: stopTrackSchema,
+  input: trackSchema,
   resource: personResource,
   handler: async ({ input, actor }) => {
     await stopTrack(getDb(), actor, input);

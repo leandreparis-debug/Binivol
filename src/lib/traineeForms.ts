@@ -15,5 +15,5 @@ export const gearSchema = z.discriminatedUnion("step", [
 /** « Choisir un poste ». */
 export const placeSchema = z.object({ personId: id, missionId: id });
 
-/** « Ne vise pas le PSE ». */
-export const stopTrackSchema = z.object({ personId: id });
+/** « Suivre jusqu'au PSE », « Ne vise pas le PSE ». */
+export const trackSchema = z.object({ personId: id });

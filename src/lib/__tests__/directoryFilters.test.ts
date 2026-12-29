@@ -50,7 +50,7 @@ describe("the query of the directory", () => {
         statut: "ACTIVE,NOPE,active",
         echeance: "demain",
         apres: "../x",
-        raccourci: "stagiaires",
+        raccourci: "candidats",
         tri: "age",
         avec: ["PSE", "OPR"],
       }),
@@ -62,6 +62,7 @@ describe("the query of the directory", () => {
       tri: "nom",
       avec: { codes: ["PSE"], any: false },
     });
+    expect(parseDirectoryQuery({ raccourci: "stagiaires" }).raccourci).toBe("stagiaires");
     expect(parseDirectoryQuery({ raccourci: "recycler", tri: "mission" })).toMatchObject({
       raccourci: "recycler",
       tri: "mission",
