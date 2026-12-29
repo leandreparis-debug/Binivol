@@ -45,7 +45,7 @@ import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 
 /**
- * Candidates and integration (profile DIAMANT, step 6). Every change of
+ * Candidates and integration (step 6). Every change of
  * stage is checked by the state machine (`../candidacy/machine.ts`), guarded
  * by the stage the screen showed (`expectedStage`, a concurrent change is
  * refused), and written with a `CandidacyEvent` and its audit entries in the
@@ -843,8 +843,8 @@ async function visibilityContext(db: DbOrTx, day: Date) {
 }
 
 /**
- * The board of `/candidats`, filtered in SQL by `candidacy.manage`: a profile
- * that may not manage a person's candidacy never gets it, nor counts it.
+ * The board of `/candidats`, filtered in SQL by `candidacy.manage`. The policy
+ * no longer hides archived people: the board leaves them out itself.
  */
 export async function candidacyBoard(
   db: DbOrTx,
@@ -853,7 +853,7 @@ export async function candidacyBoard(
   day: Date = toParisDay(),
 ): Promise<CandidacyBoard> {
   const ctx = await visibilityContext(db, day);
-  const visible = visibleSql(actor, "candidacy.manage", ctx);
+  const visible = Prisma.sql`(${visibleSql(actor, "candidacy.manage", ctx)} AND p.archived_at IS NULL)`;
   const conditions: Prisma.Sql[] = [visible];
   conditions.push(
     filters.showAbandoned
@@ -956,7 +956,7 @@ export async function candidacyBoard(
   };
 }
 
-/** Overdue follow-ups visible to the actor (badge of the « Candidats » menu entry). */
+/** Overdue follow-ups, archived people left out (badge of the « Candidats » menu entry). */
 export async function overdueCandidacies(
   db: DbOrTx,
   actor: Actor,
@@ -965,7 +965,8 @@ export async function overdueCandidacies(
   const visible = visibleSql(actor, "candidacy.manage", await visibilityContext(db, day));
   const rows = await db.$queryRaw<{ n: bigint }[]>`
     SELECT count(*) AS n FROM candidacies c JOIN persons p ON p.id = c.person_id
-    WHERE ${visible} AND c.closed_at IS NULL AND c.follow_up_at < ${day}::date`;
+    WHERE ${visible} AND p.archived_at IS NULL
+      AND c.closed_at IS NULL AND c.follow_up_at < ${day}::date`;
   return Number(rows[0]?.n ?? 0);
 }
 

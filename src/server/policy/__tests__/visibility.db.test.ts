@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
-import { POLICY_ACTIONS, type PolicyAction } from "@/lib/actions";
+import type { PolicyAction } from "@/lib/actions";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import { can, evaluate, personPageAccess, relevesOf } from "@/server/policy/can";
 import { loadPersonFacts, loadPersonFactsMany } from "@/server/policy/facts";
-import { ALL_PROFILES, MATRIX, type ActionRule } from "@/server/policy/matrix";
+import { ALL_PROFILES, type ActionRule } from "@/server/policy/matrix";
 import type { Actor, PersonFacts } from "@/server/policy/types";
 import {
   personPageSql,
@@ -23,8 +23,33 @@ let ctx: VisibilityContext;
 let facts: Map<string, PersonFacts>;
 const actors = new Map<string, Actor>();
 
-/** Every rule that targets a person alone. */
-const PERSON_ACTIONS: PolicyAction[] = POLICY_ACTIONS.filter((a) => MATRIX[a].target === "person");
+/** The actions on a person alone, written out: a list taken from the matrix would follow its mistakes. */
+const PERSON_ACTIONS: PolicyAction[] = [
+  "person.directory.read",
+  "person.full.read",
+  "person.sensitive.read",
+  "person.update",
+  "person.status.change",
+  "b3.manage",
+  "person.return",
+  "person.nivol.correct",
+  "training.read",
+  "training.write",
+  "trainingWish.manage",
+  "appointment.read",
+  "candidacy.manage",
+  "candidacy.finalize.undo",
+  "dossier.manage",
+  "mentorship.manage",
+  "followUp.manage",
+  "document.read",
+  "document.upload",
+  "document.archived.read",
+  "alert.training.read",
+  "alert.integration.read",
+  "alert.admin.read",
+  "person.gdprExport",
+];
 
 /** The demo accounts, and one active account without any function. */
 const NO_FUNCTION = "sans-fonction";

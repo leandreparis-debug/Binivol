@@ -178,6 +178,11 @@ describe("sessions and waiting lists", () => {
     ).rejects.toThrow(/déjà ouvert/);
     const list = (await waitingLists(db, who("format"), { referenceId: pse.id }, day))[0];
     expect(list?.wishes[0]?.id).toBe(urgent);
+    // An archived person waits for nothing.
+    await db.person.update({ where: { id: b.id }, data: { archivedAt: new Date() } });
+    const left = (await waitingLists(db, who("format"), { referenceId: pse.id }, day))[0];
+    expect(left?.wishes).toEqual(list?.wishes.filter((w) => w.personId !== b.id));
+    await db.person.update({ where: { id: b.id }, data: { archivedAt: null } });
     await scheduleWish(db, who("format"), { wishId: urgent, sessionId }, day);
     const detail = await sessionDetail(db, who("format"), sessionId);
     expect(detail?.lines.map((l) => [l.personId, l.result])).toEqual([[b.id, "REGISTERED"]]);

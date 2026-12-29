@@ -7,6 +7,7 @@ import {
   stageChangeSchema,
 } from "@/lib/candidacyForms";
 import { loadActor } from "@/server/auth/loadActor";
+import { isOpenStage } from "@/server/candidacy/machine";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import {
@@ -504,6 +505,31 @@ describe("visibility of /candidats", () => {
       expect(board.cards.map((c) => c.personId)).toEqual(ids);
       expect(board.stats).toEqual(reference.stats);
       expect(await overdueCandidacies(db, actor, day)).toBe(overdue);
+    }
+  });
+
+  it("an archived person leaves the board, its counts and the overdue badge", async () => {
+    const before = await candidacyBoard(db, who("diamant"), all, day);
+    const badge = await overdueCandidacies(db, who("diamant"), day);
+    const card = before.cards.find((c) => c.followUp === "overdue");
+    if (!card || !isOpenStage(card.stage)) throw new Error("no overdue card");
+    const done = await db.candidacy.findFirstOrThrow({
+      where: { stage: "DONE", closedAt: { gte: new Date("2026-01-01") } },
+      select: { personId: true },
+    });
+    const archived = { id: { in: [card.personId, done.personId] } };
+    await db.person.updateMany({ where: archived, data: { archivedAt: new Date() } });
+    try {
+      const after = await candidacyBoard(db, who("diamant"), all, day);
+      expect(after.cards.map((c) => c.personId)).toEqual(
+        before.cards.map((c) => c.personId).filter((id) => id !== card.personId),
+      );
+      expect(after.stats.byStage[card.stage]).toBe(before.stats.byStage[card.stage] - 1);
+      expect(after.stats.overdue).toBe(before.stats.overdue - 1);
+      expect(after.stats.finalizedLast12Months).toBe(before.stats.finalizedLast12Months - 1);
+      expect(await overdueCandidacies(db, who("diamant"), day)).toBe(badge - 1);
+    } finally {
+      await db.person.updateMany({ where: archived, data: { archivedAt: null } });
     }
   });
 

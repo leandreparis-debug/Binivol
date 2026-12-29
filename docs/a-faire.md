@@ -56,7 +56,8 @@ Jamais à soi-même. `(user_id, dedupe_key)` est unique : rejouer ne duplique ri
   n'a plus personne revient à son auteur ; les tâches qu'il avait confiées restent visibles de
   leurs assignés ; s'il était le dernier OWNER d'un projet, le membre actif le plus ancien
   devient OWNER (tracé dans l'audit).
-- **RGPD** : l'export d'une personne inclut `taches_liees` (titre, dates) ; la purge détache
+- **RGPD** : l'export d'une personne inclut `taches_liees` (titre, dates), sans les tâches
+  privées des autres responsables ; il le dit toujours, qu'il y en ait ou non. La purge détache
   ses tâches (`person_id` à nul) sans les supprimer.
 - **Restauration** : une tâche ou un projet archivé se restaure pendant 30 jours.
 

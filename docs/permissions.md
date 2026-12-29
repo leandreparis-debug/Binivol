@@ -57,7 +57,7 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Consulter les documents (`document.read`) | une personne | Tout compte actif : oui |
 | Déposer et archiver des documents (`document.upload`) | une personne | Tout compte actif : oui |
 | Consulter les documents archivés (`document.archived.read`) | une personne | Tout compte actif : oui |
-| Gérer les comptes et leurs profils (`user.manage`) | — | Tout compte actif : oui |
+| Gérer les comptes et leurs fonctions (`user.manage`) | — | Tout compte actif : oui |
 | Gérer le référentiel des formations et fonctions (`reference.manage`) | — | Tout compte actif : oui |
 | Gérer les paramètres (`setting.manage`) | — | Tout compte actif : oui |
 | Gérer les règles de rappel (`reminderRule.manage`) | — | Tout compte actif : oui |
@@ -69,14 +69,14 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Consulter ses notifications (`notification.readOwn`) | — | Tout compte actif : oui |
 | Voir les alertes formations et nominations d'une personne (`alert.training.read`) | une personne | Tout compte actif : oui |
 | Voir les alertes d'intégration et de suivi d'une personne (relances, points, pauses, fiche) (`alert.integration.read`) | une personne | Tout compte actif : oui |
-| Voir les alertes réservées à TOPAZE (B3, purge, NIVOL, référentiel) (`alert.admin.read`) | une personne | Tout compte actif : oui |
-| Exporter la matrice des compétences (personnes de son périmètre) (`training.matrix.export`) | — | Tout compte actif : oui |
+| Voir les alertes administratives (B3, purge, NIVOL, référentiel) (`alert.admin.read`) | une personne | Tout compte actif : oui |
+| Exporter la matrice des compétences (`training.matrix.export`) | — | Tout compte actif : oui |
 | Purger les fiches arrivées au terme de leur conservation (RGPD) (`person.purge`) | — | Tout compte actif : oui |
 | Exporter toutes les données d'une personne (droit d'accès, RGPD) (`person.gdprExport`) | une personne | Tout compte actif : oui |
-| Voir une tâche ou un projet « À faire » (auteur, assigné ou membre du projet) (`todo.read`) | une tâche, un projet ou sa propre liste | Tout compte actif : oui, sauf la tâche privée d'un autre responsable |
-| Ajouter, cocher, commenter une tâche, ou se retirer d'une tâche (auteur, assigné ou membre du projet) (`todo.write`) | une tâche, un projet ou sa propre liste | Tout compte actif : oui, sauf la tâche privée d'un autre responsable |
-| Modifier, réattribuer ou archiver une tâche (auteur, ou OWNER de son projet) (`todo.manage`) | une tâche | Tout compte actif : oui, sauf la tâche privée d'un autre responsable |
-| Gérer un projet : membres, rôles, nom, archivage (OWNER du projet) (`todo.project.manage`) | un projet | Tout compte actif : oui |
+| Voir une tâche ou un projet « À faire » (`todo.read`) | une tâche, un projet ou sa propre liste | Tout compte actif : oui, sauf la tâche privée d'un autre responsable |
+| Ajouter, cocher, commenter une tâche, ou se retirer d'une tâche (`todo.write`) | une tâche, un projet ou sa propre liste | Tout compte actif : oui, sauf la tâche privée d'un autre responsable |
+| Modifier, réattribuer ou archiver une tâche (`todo.manage`) | une tâche | Tout compte actif : oui, sauf la tâche privée d'un autre responsable |
+| Gérer un projet : membres, rôles, nom, archivage (`todo.project.manage`) | un projet | Tout compte actif : oui |
 | Voir le tableau de bord DLUS (effectifs, inscriptions, arrivées) (`dashboard.dlus.read`) | — | Tout compte actif : oui |
 
 ## Lexique

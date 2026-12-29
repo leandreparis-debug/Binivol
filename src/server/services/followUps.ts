@@ -106,8 +106,8 @@ export interface BoardFollowUp {
 }
 
 /**
- * Planned points (overdue, this week, this month), filtered by the visibility
- * of `followUp.manage` **in SQL**; optionally by responsible (the owner of the
+ * Planned points (overdue, this week, this month) of people who are not
+ * archived, filtered by the visibility of `followUp.manage` **in SQL**; optionally by responsible (the owner of the
  * person's latest candidacy).
  */
 export async function followUpBoard(
@@ -142,7 +142,7 @@ export async function followUpBoard(
       SELECT owner_id FROM candidacies c WHERE c.person_id = p.id ORDER BY c.created_at DESC LIMIT 1
     ) c ON TRUE
     LEFT JOIN users u ON u.id = c.owner_id
-    WHERE ${visibleSql(actor, "followUp.manage", ctx)}
+    WHERE ${visibleSql(actor, "followUp.manage", ctx)} AND p.archived_at IS NULL
       AND p.status IN ('ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus")
       AND f.done_at IS NULL AND f.cancelled_at IS NULL AND f.scheduled_at IS NOT NULL
       AND f.scheduled_at <= ${limit}::date
@@ -175,7 +175,7 @@ export interface BoardMentorship {
   endSuggested: boolean;
 }
 
-/** Ongoing mentorships whose mentee the actor may follow (`mentorship.manage`). */
+/** Ongoing mentorships of mentees who are not archived (`mentorship.manage`). */
 export async function mentorshipBoard(
   db: DbOrTx,
   actor: Actor,
@@ -184,7 +184,8 @@ export async function mentorshipBoard(
   if (!canSome(actor, "mentorship.manage")) authorize(actor, "mentorship.manage");
   const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
   const visible = await db.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM persons p WHERE ${visibleSql(actor, "mentorship.manage", ctx)}`;
+    SELECT p.id FROM persons p
+    WHERE ${visibleSql(actor, "mentorship.manage", ctx)} AND p.archived_at IS NULL`;
   const { newVolunteerMonths: months } = await numericSettings(db);
   const rows = await db.mentorship.findMany({
     where: {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { Perimeter, Profile } from "@/generated/prisma/enums";
-import { POLICY_ACTIONS } from "@/lib/actions";
+import { POLICY_ACTIONS, type PolicyAction } from "@/lib/actions";
 import {
   authorize,
   can,
@@ -83,19 +83,42 @@ describe("same rights for every active account", () => {
 });
 
 describe("a missing resource still refuses", () => {
-  const targeting = (target: ActionRule["target"]) =>
-    POLICY_ACTIONS.filter((a) => MATRIX[a].target === target);
+  // Written out: a list taken from the matrix would follow its mistakes.
+  const NEEDS_A_PERSON: PolicyAction[] = [
+    "person.directory.read",
+    "person.full.read",
+    "person.sensitive.read",
+    "person.update",
+    "person.status.change",
+    "b3.manage",
+    "person.return",
+    "person.nivol.correct",
+    "training.read",
+    "training.write",
+    "trainingWish.manage",
+    "appointment.read",
+    "candidacy.manage",
+    "candidacy.finalize.undo",
+    "dossier.manage",
+    "mentorship.manage",
+    "followUp.manage",
+    "document.read",
+    "document.upload",
+    "document.archived.read",
+    "alert.training.read",
+    "alert.integration.read",
+    "alert.admin.read",
+    "person.gdprExport",
+    "appointment.write",
+  ];
 
-  it.each([...targeting("person"), ...targeting("personAndFunction")])(
-    "%s without the person",
-    (action) => {
-      for (const profiles of PROFILE_SETS) {
-        const decision = can({ userId: "u0", profiles }, action, { function: chefPaps });
-        expect(decision.allowed).toBe(false);
-        expect(decision.reason).toContain("Personne non précisée");
-      }
-    },
-  );
+  it.each(NEEDS_A_PERSON)("%s without the person", (action) => {
+    for (const profiles of PROFILE_SETS) {
+      const decision = can({ userId: "u0", profiles }, action, { function: chefPaps });
+      expect(decision.allowed).toBe(false);
+      expect(decision.reason).toContain("Personne non précisée");
+    }
+  });
 
   it("an appointment without the function", () => {
     const decision = can(none, "appointment.write", { person: volunteer });

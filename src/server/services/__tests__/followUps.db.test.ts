@@ -233,4 +233,24 @@ describe("follow-ups and mentorships", () => {
     expect(await followUpBoard(db, who("action"), { owner: "all" }, day)).toEqual(board);
     expect(await mentorshipBoard(db, who("action"), day)).toEqual(mentorships);
   });
+
+  it("boards: an archived person is not followed any more", async () => {
+    const board = await followUpBoard(db, who("diamant"), { owner: "all" }, day);
+    const mentorships = await mentorshipBoard(db, who("diamant"), day);
+    const followed = board[0]?.personId;
+    const mentee = mentorships[0]?.menteeId;
+    if (!followed || !mentee) throw new Error("empty boards");
+    const archived = { id: { in: [followed, mentee] } };
+    await db.person.updateMany({ where: archived, data: { archivedAt: new Date() } });
+    try {
+      expect(await followUpBoard(db, who("diamant"), { owner: "all" }, day)).toEqual(
+        board.filter((f) => f.personId !== followed && f.personId !== mentee),
+      );
+      expect(await mentorshipBoard(db, who("diamant"), day)).toEqual(
+        mentorships.filter((m) => m.menteeId !== followed && m.menteeId !== mentee),
+      );
+    } finally {
+      await db.person.updateMany({ where: archived, data: { archivedAt: null } });
+    }
+  });
 });

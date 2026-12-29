@@ -27,9 +27,9 @@ import {
  * « À faire » (step 16, docs/a-faire.md): personal lists, tasks confided or
  * shared between responsibles, team projects.
  *
- * Who sees what is relational (`can()`, conditions `todoParticipant`,
- * `todoManager`, `projectOwner`): the author, the active assignees and the
- * active members of the task's project. No profile sees more, TOPAZE included.
+ * Every active responsible sees and changes every task and project, except a
+ * private task, reserved to its author: no project, and nobody else assigned
+ * (`can()`, condition `todoShared`; `todoVisibleSql()` in SQL).
  * Every write goes through `withAudit`; titles, notes and comments are masked
  * there (`SENSITIVE_FIELDS`): only ids, field names and dates are logged.
  */
@@ -66,7 +66,7 @@ export interface TodoView {
   /** The actor's own assignment: who gave her the task (null when she gave it herself). */
   mine: { assignedByName: string | null; position: number } | null;
   commentCount: number;
-  /** The actor may edit, reassign, archive (author, or OWNER of the project). */
+  /** The actor may edit, reassign, archive (`todo.manage`). */
   canManage: boolean;
 }
 
@@ -105,7 +105,7 @@ function personName(p: { firstName: string; lastName: string; usageName: string 
   return `${p.firstName} ${p.usageName ?? p.lastName}`;
 }
 
-/** Linked persons as the actor sees them now (a profile change can hide one). */
+/** Linked persons as the policy shows them to the actor now. */
 async function linkedPersons(
   db: DbOrTx,
   actor: Actor,
@@ -340,7 +340,7 @@ export async function listMyProjects(
   };
 }
 
-/** A project page: the project and its non-archived tasks. Not a member: not found. */
+/** A project page: the project and its non-archived tasks. */
 export async function getProject(
   db: DbOrTx,
   actor: Actor,
@@ -650,7 +650,7 @@ export interface UpdateTodoInput {
   projectId?: string | null;
 }
 
-/** Edits a task (author, or OWNER of its project). */
+/** Edits a task (`todo.manage`). */
 export async function updateTodo(db: DbOrTx, actor: Actor, input: UpdateTodoInput) {
   await loadManaged(db, actor, input.todoId);
   if (input.personId) await assertPersonLinkable(db, actor, input.personId);
@@ -753,7 +753,7 @@ export async function reorderMyTodos(db: DbOrTx, actor: Actor, input: { todoIds:
 }
 
 /**
- * Sets who has the task (author, or OWNER of its project): adds the new ones
+ * Sets who has the task (`todo.manage`): adds the new ones
  * (notified), removes the others (`removedAt`). An empty list gives the task
  * back to its author.
  */
@@ -870,7 +870,7 @@ export async function commentTodo(
   });
 }
 
-/** « Supprimer »: archives the task (author, or OWNER of its project). */
+/** « Supprimer »: archives the task (`todo.manage`). */
 export async function archiveTodo(db: DbOrTx, actor: Actor, input: { todoId: string }) {
   await loadManaged(db, actor, input.todoId);
   return withAudit(db, actor, async (tx, audit) => {
@@ -973,7 +973,7 @@ async function loadOwnedProject(db: DbOrTx, actor: Actor, projectId: string) {
   return facts;
 }
 
-/** Renames, re-describes or recolours a project (OWNER). */
+/** Renames, re-describes or recolours a project (`todo.project.manage`). */
 export async function updateProject(
   db: DbOrTx,
   actor: Actor,
@@ -998,7 +998,7 @@ export async function updateProject(
   });
 }
 
-/** Adds a member (OWNER). Only active responsibles. */
+/** Adds a member (`todo.project.manage`). Only active responsibles. */
 export async function addProjectMember(
   db: DbOrTx,
   actor: Actor,
@@ -1021,7 +1021,7 @@ export async function addProjectMember(
 }
 
 /**
- * Removes a member (OWNER): her membership gets `removedAt`, and so do her
+ * Removes a member (`todo.project.manage`): her membership gets `removedAt`, and so do her
  * assignments on the project's open tasks. At least one OWNER always stays.
  */
 export async function removeProjectMember(
@@ -1057,7 +1057,7 @@ export async function removeProjectMember(
   });
 }
 
-/** Changes a member's role (OWNER). At least one OWNER always stays. */
+/** Changes a member's role (`todo.project.manage`). At least one OWNER always stays. */
 export async function setProjectMemberRole(
   db: DbOrTx,
   actor: Actor,
@@ -1079,7 +1079,7 @@ export async function setProjectMemberRole(
   });
 }
 
-/** Archives a project (OWNER); its tasks stay where they are. */
+/** Archives a project (`todo.project.manage`); its tasks stay where they are. */
 export async function archiveProject(db: DbOrTx, actor: Actor, input: { projectId: string }) {
   await loadOwnedProject(db, actor, input.projectId);
   return withAudit(db, actor, async (tx, audit) => {
@@ -1148,7 +1148,7 @@ export async function runTodoDueReminders(db: DbOrTx, day: Date): Promise<number
 
 /**
  * A responsible's account is deactivated: her tasks stay; her assignments
- * are removed (tasks she confided stay visible to their assignees); a task
+ * are removed (tasks she confided stay with their assignees); a task
  * left with nobody goes back to its author; for every project where she was
  * the last OWNER, the oldest other member becomes OWNER (traced).
  */
@@ -1191,10 +1191,22 @@ export async function releaseTodosOfUser(tx: Tx, audit: AuditRecorder, userId: s
   }
 }
 
-/** GDPR export of a person: the tasks linked to her (title and dates only). */
-export async function todosForGdprExport(db: DbOrTx, personId: string) {
+/**
+ * Always written in the GDPR export, whether or not such tasks exist: saying
+ * it only when there are some, or how many, would reveal them.
+ */
+export const GDPR_PRIVATE_TODOS_NOTICE =
+  "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne.";
+
+/**
+ * GDPR export of a person: the tasks linked to her, archived ones included
+ * (title and dates only), without the private tasks of somebody else.
+ */
+export async function todosForGdprExport(db: DbOrTx, actor: Actor, personId: string) {
+  const readable = await db.$queryRaw<{ id: string }[]>`
+    SELECT t.id FROM todos t WHERE t.person_id = ${personId} AND ${todoVisibleSql(actor.userId)}`;
   const rows = await db.todo.findMany({
-    where: { personId },
+    where: { id: { in: readable.map((r) => r.id) } },
     orderBy: { createdAt: "asc" },
     select: { title: true, dueDate: true, createdAt: true, completedAt: true, archivedAt: true },
   });

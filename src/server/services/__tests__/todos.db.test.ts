@@ -116,6 +116,29 @@ describe("todoVisibleSql mirrors can() on the seed", () => {
     expect(await seen(id)).toBe(true);
     await db.todo.update({ where: { id }, data: { archivedAt: new Date() } });
   });
+
+  it("assignee with a deactivated account, assignment still active: shared for both", async () => {
+    // `setActive` releases the assignments; written directly, only `removedAt` counts.
+    const inactive = await db.user.create({
+      data: { name: "Dominique Démo", email: "demo.inactif@binivol.test", active: false },
+    });
+    const { id } = await db.todo.create({
+      data: {
+        ownerId: who("topaze").userId,
+        title: "Tâche fictive",
+        assignees: { create: { userId: inactive.id } },
+      },
+      select: { id: true },
+    });
+    const facts = await loadTodoFacts(db, id);
+    if (!facts) throw new Error(id);
+    expect(isPrivateTodo(facts)).toBe(false);
+    for (const key of [...USERS.map((u) => u.key), NO_FUNCTION]) {
+      expect(can(who(key), "todo.read", { todo: facts }).allowed).toBe(true);
+      expect(await visibleTodoIds(db, who(key).userId)).toContain(id);
+    }
+    await db.todo.update({ where: { id }, data: { archivedAt: new Date() } });
+  });
 });
 
 describe("lists", () => {

@@ -5,6 +5,7 @@ import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { gdprExport } from "@/server/services/gdprExport";
 import { getTestDb } from "@/test/db/testDatabase";
+import { pdfText } from "@/test/pdfText";
 
 const db = getTestDb();
 const day = new Date("2026-11-06T00:00:00.000Z");
@@ -77,6 +78,79 @@ describe("GDPR export of a person", () => {
       const result = await gdprExport(db, null, actor, person.id);
       expect([...names(result.zip).keys()]).toContain("donnees.json");
       expect(await db.accessLog.count({ where })).toBe(before + 1);
+    }
+  });
+
+  const PRIVATE_TASKS_NOTICE =
+    "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne.";
+
+  async function exportedTodos(actor: Actor, personId: string) {
+    const files = names((await gdprExport(db, null, actor, personId)).zip);
+    const json = JSON.parse(files.get("donnees.json")?.toString("utf8") ?? "{}") as {
+      taches_liees: { _commentaire: string; taches: { titre: string }[] };
+    };
+    return {
+      raw: files.get("donnees.json")?.toString("utf8") ?? "",
+      notice: json.taches_liees._commentaire,
+      titles: json.taches_liees.taches.map((t) => t.titre).sort(),
+      pdf: await pdfText(files.get("resume.pdf") ?? Buffer.alloc(0)),
+    };
+  }
+
+  it("holds the linked tasks the actor may read, never the private ones of somebody else", async () => {
+    const { topaze, diamant } = actors;
+    if (!topaze || !diamant) throw new Error("actors");
+    const person = await db.person.findFirstOrThrow({
+      where: { status: "ACTIVE", todos: { none: {} } },
+    });
+    const project = await db.todoProject.create({
+      data: { name: "Projet fictif", ownerId: topaze.userId },
+      select: { id: true },
+    });
+    const own = (userId: string) => ({ create: { userId } });
+    const add = (title: string, data: object) =>
+      db.todo.create({
+        data: { title, ownerId: topaze.userId, personId: person.id, ...data },
+      });
+    await add("Privée de Topaze", { assignees: own(topaze.userId) });
+    await add("Privée archivée de Topaze", {
+      assignees: own(topaze.userId),
+      archivedAt: new Date(),
+    });
+    await add("Confiée", { assignees: own(diamant.userId) });
+    await add("Confiée archivée", { assignees: own(diamant.userId), archivedAt: new Date() });
+    await add("De projet", { projectId: project.id, assignees: own(topaze.userId) });
+    await add("Privée de Diamant", {
+      ownerId: diamant.userId,
+      assignees: own(diamant.userId),
+    });
+
+    const shared = ["Confiée", "Confiée archivée", "De projet"];
+    const forDiamant = await exportedTodos(diamant, person.id);
+    expect(forDiamant.titles).toEqual([...shared, "Privée de Diamant"].sort());
+    expect(forDiamant.raw).not.toContain("de Topaze");
+    const forTopaze = await exportedTodos(topaze, person.id);
+    expect(forTopaze.titles).toEqual(
+      [...shared, "Privée de Topaze", "Privée archivée de Topaze"].sort(),
+    );
+    expect(forTopaze.raw).not.toContain("Privée de Diamant");
+  });
+
+  it("always says that private tasks are left out, whether or not there are any", async () => {
+    const { topaze, diamant } = actors;
+    if (!topaze || !diamant) throw new Error("actors");
+    const bare = await db.person.findFirstOrThrow({
+      where: { status: "ACTIVE", todos: { none: {} } },
+    });
+    const none = await exportedTodos(diamant, bare.id);
+    await db.todo.create({
+      data: { title: "Privée fictive", ownerId: topaze.userId, personId: bare.id },
+    });
+    const hidden = await exportedTodos(diamant, bare.id);
+    for (const result of [none, hidden]) {
+      expect(result.notice).toBe(PRIVATE_TASKS_NOTICE);
+      expect(result.titles).toEqual([]);
+      expect(result.pdf).toContain(PRIVATE_TASKS_NOTICE);
     }
   });
 });
