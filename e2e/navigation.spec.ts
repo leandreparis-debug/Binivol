@@ -4,7 +4,7 @@ import { isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
 // The same five sections for everybody: each opens on its first page.
 const SECTIONS = [
   { url: /\/benevoles$/, label: "Bénévoles" },
-  { url: /\/candidats$/, label: "Parcours" },
+  { url: /\/parcours\/candidats$/, label: "Parcours" },
   { url: /\/formations$/, label: "Formations" },
   { url: /\/chiffres$/, label: "Chiffres" },
   { url: /:\d+\/$/, label: "Aujourd'hui" },
@@ -33,8 +33,12 @@ test.describe("Navigation (TOPAZE)", () => {
     await sectionNav(page).getByRole("link", { name: "Suivi" }).click();
     await expect(page).toHaveURL(/\/benevoles\/suivi$/);
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Suivi");
-    await page.goto("/candidats");
-    await expect(sectionNav(page)).toHaveCount(0);
+    await page.goto("/parcours");
+    await expect(page).toHaveURL(/\/parcours\/candidats$/);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText(/^Candidats \d+$/);
+    await sectionNav(page).getByRole("link", { name: "Stagiaires" }).click();
+    await expect(page).toHaveURL(/\/parcours\/stagiaires$/);
+    await expect(page.getByText("Aucun stagiaire suivi pour l'instant.")).toBeVisible();
   });
 
   test("le menu bas remplace celui du bandeau sous 1024 px", async ({ page }) => {

@@ -38,7 +38,7 @@ async function personResource(personId: string | null): Promise<PolicyResource> 
 }
 
 const refresh = () => {
-  revalidatePath("/candidats");
+  revalidatePath("/parcours", "layout");
   revalidatePath("/benevoles/[ref]", "page");
 };
 

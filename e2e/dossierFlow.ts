@@ -34,7 +34,7 @@ export async function createCandidate(
   page: Page,
   who: ReturnType<typeof fictitious>,
 ): Promise<string> {
-  await page.goto("/candidats");
+  await page.goto("/parcours/candidats");
   await page.getByRole("button", { name: "Nouveau candidat" }).click();
   const dialog = page.getByRole("dialog", { name: "Nouveau candidat" });
   await dialog.locator("#nc-first").fill(who.firstName);

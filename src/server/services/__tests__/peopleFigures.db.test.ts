@@ -82,7 +82,7 @@ async function lengthOf(href: string, who: Actor): Promise<number> {
   if (href.startsWith("/benevoles?")) {
     return (await listDirectory(db, who, parseDirectoryQuery(params), { day: TODAY })).total;
   }
-  if (!href.startsWith("/candidats?")) throw new Error(href);
+  if (!href.startsWith("/parcours/candidats?")) throw new Error(href);
   const board = await candidacyBoard(
     db,
     who,

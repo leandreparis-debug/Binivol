@@ -17,8 +17,8 @@ it.each([
   ["/benevoles/missions/AB12", "benevoles"],
   ["/benevoles/suivi", "benevoles"],
   ["/benevoles/competences", "benevoles"],
-  ["/candidats", "parcours"],
-  ["/candidats/AB12", "parcours"],
+  ["/parcours/candidats", "parcours"],
+  ["/parcours/stagiaires/AB12", "parcours"],
   ["/formations", "formations"],
   ["/formations/sessions/7", "formations"],
   ["/chiffres", "chiffres"],
@@ -75,6 +75,16 @@ it("files three pages under Formations", () => {
   expect(formations?.href).toBe("/formations");
 });
 
+it("files the candidates and the trainees under Parcours", () => {
+  const parcours = allowedSections(() => true).find((s) => s.key === "parcours");
+
+  expect(parcours?.pages).toEqual([
+    { href: "/parcours/candidats", label: "Candidats" },
+    { href: "/parcours/stagiaires", label: "Stagiaires" },
+  ]);
+  expect(parcours?.href).toBe("/parcours/candidats");
+});
+
 it("files four pages under Bénévoles", () => {
   const benevoles = allowedSections(() => true).find((s) => s.key === "benevoles");
 
@@ -109,7 +119,8 @@ it("asks for each page the access that the page itself checks", () => {
     "/benevoles/suivi": "followUp.manage",
     "/benevoles/competences": "training.read",
     "/benevoles/missions": "mission.manage",
-    "/candidats": "candidacy.manage",
+    "/parcours/candidats": "candidacy.manage",
+    "/parcours/stagiaires": "candidacy.manage",
     "/formations": "trainingSession.manage",
     "/formations/a-inscrire": "trainingSession.manage",
     "/formations/referentiel": "reference.manage",

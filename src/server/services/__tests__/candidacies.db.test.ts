@@ -26,6 +26,7 @@ import {
   reengagePerson,
   updateCandidacy,
 } from "@/server/services/candidacies";
+import { openCandidacyCount } from "@/server/services/parcours";
 import { changePersonStatus } from "@/server/services/personWrites";
 import { makeUser } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
@@ -542,7 +543,7 @@ describe("mentorship", () => {
   });
 });
 
-describe("visibility of /candidats", () => {
+describe("visibility of /parcours/candidats", () => {
   const all = { owner: "all", overdueOnly: false, source: null, showAbandoned: true } as const;
 
   it("every account, even without a function, gets the same candidacies", async () => {
@@ -556,6 +557,10 @@ describe("visibility of /candidats", () => {
       const board = await candidacyBoard(db, actor, all, day);
       expect(board.cards.map((c) => c.personId)).toEqual(ids);
       expect(board.stats).toEqual(reference.stats);
+      const { byStage } = board.stats;
+      expect(await openCandidacyCount(db, actor, day)).toBe(
+        Object.values(byStage).reduce((sum, value) => sum + value, 0),
+      );
       expect(await overdueCandidacies(db, actor, day)).toBe(overdue);
     }
   });
@@ -563,6 +568,7 @@ describe("visibility of /candidats", () => {
   it("an archived person leaves the board, its counts and the overdue badge", async () => {
     const before = await candidacyBoard(db, who("diamant"), all, day);
     const badge = await overdueCandidacies(db, who("diamant"), day);
+    const open = await openCandidacyCount(db, who("diamant"), day);
     const card = before.cards.find((c) => c.followUp === "overdue");
     if (!card || !isOpenStage(card.stage)) throw new Error("no overdue card");
     const done = await db.candidacy.findFirstOrThrow({
@@ -580,6 +586,7 @@ describe("visibility of /candidats", () => {
       expect(after.stats.overdue).toBe(before.stats.overdue - 1);
       expect(after.stats.finalizedLast12Months).toBe(before.stats.finalizedLast12Months - 1);
       expect(await overdueCandidacies(db, who("diamant"), day)).toBe(badge - 1);
+      expect(await openCandidacyCount(db, who("diamant"), day)).toBe(open - 1);
     } finally {
       await db.person.updateMany({ where: archived, data: { archivedAt: null } });
     }

@@ -166,15 +166,13 @@ test("captures", async ({ browser }) => {
       }
     }
     if (key === "diamant") {
-      await visit(page, "/candidats");
+      await visit(page, "/parcours/candidats");
       await shoot(page, "candidats");
-      await visit(page, "/candidats?gaia=1");
+      await visit(page, "/parcours/candidats?gaia=1");
       await shoot(page, "candidats-gaia");
       // The candidate at « Création Gaia » of the seed: the Gaia block.
       const gaiaHref = await page
-        .locator("main article")
-        .first()
-        .locator('a[href^="/benevoles/P-"]')
+        .locator('main a[href^="/benevoles/P-"]')
         .first()
         .getAttribute("href");
       await visit(page, `${(gaiaHref ?? "").split("?")[0] ?? ""}?onglet=dossier&voir=arrivee`);
