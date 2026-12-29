@@ -22,6 +22,7 @@ import {
   type FullView,
   type ReducedView,
 } from "../projections/person";
+import { isValidState, trainingState, type QualificationStatus } from "../qualification";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
@@ -97,7 +98,6 @@ export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissio
     readSensitive: on("person.sensitive.read"),
     readTrainings: on("training.read"),
     readAppointments: on("appointment.read"),
-    // « Suivi » tab: follow-ups and mentorships.
     readFollowUp: on("followUp.manage"),
     readDocuments: on("document.read"),
     uploadDocuments: on("document.upload"),
@@ -263,6 +263,7 @@ export async function personOverview(
 export interface TrainingLine {
   id: string;
   ref: string;
+  referenceId: string;
   code: string;
   label: string;
   result: TrainingResult;
@@ -292,6 +293,12 @@ export interface PersonTrainings {
     comment: string | null;
   }[];
 }
+
+/** Deadline shown for a training held; a valid one is « ok » by default. */
+const HELD_DEADLINES: Partial<Record<QualificationStatus, DeadlineClass>> = {
+  EXPIRING: "soon",
+  VALID_UNDATED: "none",
+};
 
 const CATEGORY_ORDER: ReferenceCategory[] = [
   "TRONC_COMMUN",
@@ -345,11 +352,17 @@ export async function personTrainings(
       },
     }),
   ]);
+  // Same rule as the alerts and « À inscrire »: the latest dated pass counts.
   const qualifications = qualificationsOf(
     records.map((r) => ({ ...r, ...r.reference })),
     day,
     alertDays,
-  );
+  ).map((q): QualificationState => {
+    const own = records.filter((r) => r.referenceId === q.referenceId);
+    const { status, obtainedAt, expiresAt } = trainingState(own, day, alertDays);
+    const deadline = isValidState(status) ? HELD_DEADLINES[status] : "expired";
+    return { ...q, obtainedAt, expiresAt, deadline: deadline ?? "ok" };
+  });
   // Without a day, the screen asks for it: a recent one is assumed here.
   const comesBackAfterMiss = (line: (typeof records)[number]) =>
     !facts.archived &&
@@ -378,6 +391,7 @@ export async function personTrainings(
         return {
           id: r.id,
           ref: r.ref,
+          referenceId: r.referenceId,
           code: r.reference.code,
           label: r.reference.label,
           result: r.result,
@@ -493,15 +507,6 @@ export interface PersonFollowUp {
     cancelledAt: Date | null;
     cancelReason: string | null;
   }[];
-  mentorships: {
-    id: string;
-    role: "mentee" | "mentor";
-    otherName: string;
-    otherRef: string;
-    startDate: Date;
-    endDate: Date | null;
-    note: string | null;
-  }[];
 }
 
 export async function personFollowUp(
@@ -511,37 +516,21 @@ export async function personFollowUp(
   facts: PersonFacts,
 ): Promise<PersonFollowUp> {
   authorize(actor, "followUp.manage", { person: facts });
-  const other = { select: { firstName: true, lastName: true, ref: true } };
-  const [followUps, mentorships] = await Promise.all([
-    db.followUp.findMany({
-      where: { personId },
-      orderBy: [{ scheduledAt: { sort: "desc", nulls: "last" } }],
-      select: {
-        id: true,
-        kind: true,
-        scheduledAt: true,
-        doneAt: true,
-        summary: true,
-        nextDate: true,
-        cancelledAt: true,
-        cancelReason: true,
-        conductedBy: { select: { name: true } },
-      },
-    }),
-    db.mentorship.findMany({
-      where: { OR: [{ menteeId: personId }, { mentorId: personId }] },
-      orderBy: { startDate: "desc" },
-      select: {
-        id: true,
-        menteeId: true,
-        startDate: true,
-        endDate: true,
-        note: true,
-        mentee: other,
-        mentor: other,
-      },
-    }),
-  ]);
+  const followUps = await db.followUp.findMany({
+    where: { personId },
+    orderBy: [{ scheduledAt: { sort: "desc", nulls: "last" } }],
+    select: {
+      id: true,
+      kind: true,
+      scheduledAt: true,
+      doneAt: true,
+      summary: true,
+      nextDate: true,
+      cancelledAt: true,
+      cancelReason: true,
+      conductedBy: { select: { name: true } },
+    },
+  });
   return {
     followUps: followUps.map((f) => ({
       id: f.id,
@@ -554,33 +543,20 @@ export async function personFollowUp(
       summary: f.summary,
       nextDate: f.nextDate,
     })),
-    mentorships: mentorships.map((m) => {
-      const role = m.menteeId === personId ? "mentee" : "mentor";
-      const counterpart = role === "mentee" ? m.mentor : m.mentee;
-      return {
-        id: m.id,
-        role,
-        otherName: `${counterpart.firstName} ${counterpart.lastName}`,
-        otherRef: counterpart.ref,
-        startDate: m.startDate,
-        endDate: m.endDate,
-        note: m.note,
-      };
-    }),
   };
 }
 
-/** Day of the open follow-up point (the earliest, as `planFollowUp` moves it), or null when none is open. */
+/** The open follow-up point (the earliest, as `planFollowUp` moves it), or null when none is open. */
 export async function openFollowUp(
   db: DbOrTx,
   actor: Actor,
   personId: string,
   facts: PersonFacts,
-): Promise<{ scheduledAt: Date | null } | null> {
+): Promise<{ id: string; kind: FollowUpKind; scheduledAt: Date | null } | null> {
   authorize(actor, "followUp.manage", { person: facts });
   return db.followUp.findFirst({
     where: { personId, doneAt: null, cancelledAt: null },
     orderBy: { scheduledAt: { sort: "asc", nulls: "last" } },
-    select: { scheduledAt: true },
+    select: { id: true, kind: true, scheduledAt: true },
   });
 }

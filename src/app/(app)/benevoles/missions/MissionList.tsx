@@ -15,7 +15,8 @@ const PATH = "/benevoles/missions";
 const PAST_STEP = 50;
 const PAST_MAX = 5000;
 
-const TYPE_MARKS: Record<MissionType, { Icon: LucideIcon; tone: string }> = {
+/** Icon and colour of a type, the same wherever missions are listed. */
+export const TYPE_MARKS: Record<MissionType, { Icon: LucideIcon; tone: string }> = {
   POSTE: { Icon: Heart, tone: "bg-band" },
   RESEAU: { Icon: RefreshCw, tone: "bg-lilac" },
   URGENCE: { Icon: Siren, tone: "bg-sky" },

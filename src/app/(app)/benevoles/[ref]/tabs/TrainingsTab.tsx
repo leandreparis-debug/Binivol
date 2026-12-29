@@ -1,8 +1,9 @@
+import { ChevronDown } from "lucide-react";
 import { DeadlineBar } from "@/components/person/DeadlineBar";
 import { DeadlineDot } from "@/components/person/DeadlineDot";
 import { personDisplayName } from "@/components/person/PersonName";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { formatDate } from "@/lib/dates";
+import { Chip } from "@/components/ui/Chip";
+import { formatDate, formatMonthYear } from "@/lib/dates";
 import {
   LANGUAGE_LEVEL_LABELS,
   REFERENCE_CATEGORY_LABELS,
@@ -10,16 +11,19 @@ import {
   TRAINING_RESULT_LABELS,
   TRAINING_WISH_STATUS_LABELS,
 } from "@/lib/labels";
+import { ALERT_RULES } from "@/server/alerts/rules";
 import { getDb } from "@/server/db";
 import { can } from "@/server/policy/can";
 import type { Actor, PersonFacts } from "@/server/policy/types";
 import { diplomaProposals } from "@/server/services/declaredDiplomas";
+import { personGlance } from "@/server/services/personGlance";
 import {
   personAppointments,
   personOverview,
   personTrainings,
   type AppointmentLine,
   type PersonHeader,
+  type PersonTrainings,
 } from "@/server/services/personProfile";
 import { appointableFunctions, referenceOptions } from "@/server/services/trainings";
 import { isoDay } from "../../../formations/dateText";
@@ -27,7 +31,8 @@ import { CancelDialog } from "../../../formations/TrainingForms";
 import { ValidateTraining } from "../../../formations/ValidateTraining";
 import { DeclaredDiplomas } from "../DeclaredDiplomas";
 import { ListEditor } from "../ListEditor";
-import { Info, Mono, Section } from "../parts";
+import { Info, Section } from "../parts";
+import { ToHandle } from "../ToHandle";
 import {
   AddTrainingDialog,
   AddWishDialog,
@@ -36,9 +41,9 @@ import {
 } from "../TrainingTabTools";
 
 /**
- * « Formations »: trainings, requests, functions (`#fonctions`) and other
- * skills. Without `full` (reduced page, `training.read` alone): the trainings
- * and the requests only.
+ * « Formations »: what to handle, valid trainings, functions (`#fonctions`),
+ * requests, other skills, then every line. Without `full` (reduced page,
+ * `training.read` alone): the trainings and the requests only.
  */
 export async function TrainingsTab({
   actor,
@@ -56,213 +61,251 @@ export async function TrainingsTab({
   day: Date;
 }) {
   const db = getDb();
-  const [data, options, proposals] = await Promise.all([
-    personTrainings(db, actor, person.id, facts, alertDays, day),
+  const [glance, reduced, options, proposals] = await Promise.all([
+    full ? personGlance(db, actor, person.id, facts, day) : null,
+    full ? null : personTrainings(db, actor, person.id, facts, alertDays, day),
     referenceOptions(db, { kind: "TRAINING" }),
     diplomaProposals(db, actor, person.id),
   ]);
+  const data = glance?.trainings ?? reduced;
+  if (!data) return null;
   const canWrite = can(actor, "training.write", { person: facts }).allowed;
   const canWish = can(actor, "trainingWish.manage", { person: facts }).allowed;
   const trainings = options.map((o) => ({ id: o.id, code: o.code, label: o.label }));
-  const todayIso = day.toISOString().slice(0, 10);
+  const today = isoDay(day);
+  const name = personDisplayName(person);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       {(canWrite || canWish) && (
-        <div className="flex flex-wrap gap-2">
+        <div className="mb-1 flex flex-wrap gap-2">
           {canWrite && (
-            <AddTrainingDialog personId={person.id} trainings={trainings} today={todayIso} />
+            <AddTrainingDialog personId={person.id} trainings={trainings} today={today} />
           )}
           {canWish && <AddWishDialog personId={person.id} trainings={trainings} />}
         </div>
       )}
-      {proposals.length > 0 && <DeclaredDiplomas proposals={proposals} canWrite={canWrite} />}
-      <Card>
-        <CardHeader>
-          <CardTitle as="h2">Qualifications détenues</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.qualifications.length === 0 ? (
-            <p className="text-body text-muted">Aucune formation validée.</p>
-          ) : (
-            <DeadlineBar counts={data.counts} />
+      {full && glance && (
+        <ToHandle
+          actor={actor}
+          person={{ id: person.id, name, entryDate: full.person.entryDate }}
+          items={glance.items.filter(
+            (i) => i.kind !== "ALERT" || ALERT_RULES[i.code].topic === "training",
           )}
-        </CardContent>
-      </Card>
-      {data.groups.length === 0 && <p className="text-body text-muted">Aucune formation suivie.</p>}
-      {data.groups.map((group) => (
-        <Card
-          key={group.category}
-          role="group"
-          aria-label={REFERENCE_CATEGORY_LABELS[group.category]}
-          tabIndex={-1}
-          data-focus-after=""
-          className="focus-ring"
-        >
-          <CardHeader>
-            <CardTitle as="h2">{REFERENCE_CATEGORY_LABELS[group.category]}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="flex flex-col divide-y divide-line">
-              {group.lines.map((line) => (
-                <li
-                  key={line.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-3"
-                >
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-body text-ink">
-                      <Mono>{line.code}</Mono> — {line.label}
-                    </span>
-                    <span className="text-small text-ink-2">
-                      {TRAINING_RESULT_LABELS[line.result]}
-                      {line.cancelled && ", annulée"}
-                      {", "}
-                      {line.date ? <Mono>{formatDate(line.date)}</Mono> : "date inconnue"}
-                      {line.place && `, ${line.place}`}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2">
-                    {line.deadline &&
-                      (line.deadline === "none" && line.date ? (
-                        <span className="text-small text-ink-2">Sans échéance</span>
-                      ) : (
-                        <DeadlineDot deadline={line.deadline} date={line.expiresAt} />
-                      ))}
-                    {canWrite && line.pending && (
-                      <ValidateTraining
-                        recordId={line.id}
-                        code={line.code}
-                        name={personDisplayName(person)}
-                        start={line.date && isoDay(line.date)}
-                        day={line.lastDay && isoDay(line.lastDay)}
-                        today={todayIso}
-                        comesBack={line.comesBackAfterMiss}
-                      />
-                    )}
-                    {canWrite && !line.cancelled && (
-                      <CancelDialog
-                        id={line.id}
-                        label={`${line.code}${line.date ? ` du ${formatDate(line.date)}` : ""}`}
-                      />
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ))}
-      <Card>
-        <CardHeader>
-          <CardTitle as="h2">Demandes de formation</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.wishes.length === 0 ? (
-            <p className="text-body text-muted">Aucune demande.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-line">
-              {data.wishes.map((w) => (
-                <li key={w.id} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span className="text-body text-ink">
-                    <Mono>{w.code}</Mono> — {w.label}
-                  </span>
-                  <span className="text-small text-ink-2">
-                    {TRAINING_WISH_STATUS_LABELS[w.status]}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-      {full && (
-        <>
-          {full.permissions.readAppointments && (
-            <Appointments actor={actor} personId={person.id} facts={facts} day={day} />
-          )}
-          <OtherSkills
-            actor={actor}
-            personId={person.id}
-            facts={facts}
-            alertDays={alertDays}
-            editable={full.permissions.update}
-            day={day}
-          />
-        </>
+          followUp={null}
+          day={day}
+          can={{ train: canWrite, completeFollowUp: false, recordB3: false }}
+          onTrainings
+        />
       )}
+      {proposals.length > 0 && <DeclaredDiplomas proposals={proposals} canWrite={canWrite} />}
+      <ValidTrainings data={data} />
+      {full?.permissions.readAppointments && (
+        <Appointments actor={actor} personId={person.id} facts={facts} day={day} />
+      )}
+      <Section title="Demandes de formation">
+        {data.wishes.length === 0 ? (
+          <p>Aucune demande.</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {data.wishes.map((w) => (
+              <li
+                key={w.id}
+                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <Named title={w.code} text={w.label} />
+                <Chip className="shrink-0">{TRAINING_WISH_STATUS_LABELS[w.status]}</Chip>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      {full && (
+        <OtherSkills
+          actor={actor}
+          personId={person.id}
+          facts={facts}
+          alertDays={alertDays}
+          editable={full.permissions.update}
+          day={day}
+        />
+      )}
+      <AllLines
+        groups={data.groups}
+        name={name}
+        today={today}
+        canWrite={canWrite}
+        // Nothing else shows them on the reduced page.
+        open={!full}
+      />
     </div>
   );
 }
 
+/** A name in bold, another one under it. */
+function Named({ title, text }: { title: string; text: string }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="font-semibold">{title}</span>
+      <span className="text-small wrap-anywhere">{text}</span>
+    </span>
+  );
+}
+
+/** The line that opens a folded list, with its number of lines. */
+function Summary({ children }: { children: React.ReactNode }) {
+  return (
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-inner font-semibold focus-ring [&::-webkit-details-marker]:hidden">
+      <span className="min-w-0">{children}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className="size-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
+      />
+    </summary>
+  );
+}
+
+/** « Formations valides », with their deadline, under the summary of everything held. */
+function ValidTrainings({ data }: { data: PersonTrainings }) {
+  const valid = data.qualifications.filter((q) => q.deadline !== "expired");
+  return (
+    <Section title="Formations valides">
+      {data.qualifications.length > 0 && <DeadlineBar counts={data.counts} className="mb-4" />}
+      {valid.length === 0 ? (
+        <p>Aucune formation valide.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {valid.map((q) => (
+            <li
+              key={q.referenceId}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 last:pb-0"
+            >
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <Named title={q.code} text={q.label} />
+                <span className="text-small">
+                  {q.obtainedAt
+                    ? `Obtenue en ${formatMonthYear(q.obtainedAt)}`
+                    : "Date d'obtention inconnue"}
+                </span>
+              </span>
+              {q.expiresAt ? (
+                <DeadlineDot deadline={q.deadline} date={q.expiresAt} />
+              ) : (
+                <span className="text-small">Sans échéance</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** Every line, cancelled ones included, folded by category. */
+function AllLines({
+  groups,
+  name,
+  today,
+  canWrite,
+  open,
+}: {
+  groups: PersonTrainings["groups"];
+  name: string;
+  today: string;
+  canWrite: boolean;
+  open: boolean;
+}) {
+  return (
+    <Section title="Toutes les formations" tabIndex={-1} data-focus-after="" className="focus-ring">
+      {groups.length === 0 && <p>Aucune formation suivie.</p>}
+      {groups.map(({ category, lines }) => (
+        <details key={category} open={open} className="group">
+          <Summary>
+            {REFERENCE_CATEGORY_LABELS[category]} ({lines.length})
+          </Summary>
+          <ul className="flex flex-col divide-y divide-line pb-3">
+            {lines.map((line) => (
+              <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <Named title={line.code} text={line.label} />
+                  <span className="text-small">
+                    {TRAINING_RESULT_LABELS[line.result]}
+                    {line.cancelled && ", annulée"}
+                    {", "}
+                    {line.date ? formatDate(line.date) : "date inconnue"}
+                    {line.place && `, ${line.place}`}
+                  </span>
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {line.deadline &&
+                    (line.deadline === "none" && line.date ? (
+                      <span className="text-small">Sans échéance</span>
+                    ) : (
+                      <DeadlineDot deadline={line.deadline} date={line.expiresAt} />
+                    ))}
+                  {canWrite && line.pending && (
+                    <ValidateTraining
+                      recordId={line.id}
+                      code={line.code}
+                      name={name}
+                      start={line.date && isoDay(line.date)}
+                      day={line.lastDay && isoDay(line.lastDay)}
+                      today={today}
+                      comesBack={line.comesBackAfterMiss}
+                    />
+                  )}
+                  {canWrite && !line.cancelled && (
+                    <CancelDialog
+                      id={line.id}
+                      label={`${line.code}${line.date ? ` du ${formatDate(line.date)}` : ""}`}
+                    />
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </Section>
+  );
+}
+
 function AppointmentList({
-  title,
   lines,
-  empty,
   editable = [],
   today = "",
 }: {
-  title: string;
   lines: AppointmentLine[];
-  empty: string;
   /** Codes of the functions the actor may appoint to (end, cancel). */
   editable?: string[];
   today?: string;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle as="h2">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {lines.length === 0 ? (
-          <p className="text-body text-muted">{empty}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {lines.map((a) => (
-              <li key={a.id} className="flex flex-col gap-0.5 py-3">
-                <span className="text-body text-ink">
-                  <Mono>{a.code}</Mono> — {a.label}
-                </span>
-                <span className="text-small text-ink-2">
-                  {a.startDate ? (
-                    <>
-                      Depuis le <Mono>{formatDate(a.startDate)}</Mono>
-                    </>
-                  ) : (
-                    "Date de début inconnue"
-                  )}
-                  {a.endDate && (
-                    <>
-                      {", "}
-                      fin le <Mono>{formatDate(a.endDate)}</Mono>
-                    </>
-                  )}
-                  {a.authorizedBy && `, autorisée par ${a.authorizedBy}`}
-                  {a.decisionRef && (
-                    <>
-                      {", "}
-                      <Mono>{a.decisionRef}</Mono>
-                    </>
-                  )}
-                </span>
-                {a.cancelledAt && (
-                  <span className="text-small text-danger-ink">
-                    Annulée le <Mono>{formatDate(a.cancelledAt)}</Mono>
-                    {a.cancelReason && ` : ${a.cancelReason}`}
-                  </span>
-                )}
-                {!a.cancelledAt && editable.includes(a.code) && (
-                  <AppointmentLineTools id={a.id} label={`${a.code} — ${a.label}`} today={today} />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <ul className="flex flex-col divide-y divide-line">
+      {lines.map((a) => (
+        <li key={a.id} className="flex flex-col gap-0.5 py-3 first:pt-0">
+          <Named title={a.label} text={a.code} />
+          <span className="text-small">
+            {a.startDate ? `Depuis le ${formatDate(a.startDate)}` : "Date de début inconnue"}
+            {a.endDate && `, fin le ${formatDate(a.endDate)}`}
+            {a.authorizedBy && `, autorisée par ${a.authorizedBy}`}
+            {a.decisionRef && `, ${a.decisionRef}`}
+          </span>
+          {a.cancelledAt && (
+            <span className="text-small">
+              Annulée le {formatDate(a.cancelledAt)}
+              {a.cancelReason && ` : ${a.cancelReason}`}
+            </span>
+          )}
+          {!a.cancelledAt && editable.includes(a.code) && (
+            <AppointmentLineTools id={a.id} label={`${a.code} — ${a.label}`} today={today} />
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** « Fonctions »: active, past and cancelled ones. */
+/** « Fonctions »: active ones, then past and cancelled ones, folded. */
 async function Appointments({
   actor,
   personId,
@@ -279,37 +322,41 @@ async function Appointments({
     personAppointments(db, actor, personId, facts, day),
     appointableFunctions(db, actor, facts),
   ]);
-  const todayIso = day.toISOString().slice(0, 10);
+  const today = isoDay(day);
   const editable = functions.map((f) => f.code);
   return (
-    <section id="fonctions" aria-label="Fonctions" className="flex scroll-mt-4 flex-col gap-6">
-      {functions.length > 0 && (
-        <AppointDialog
-          personId={personId}
-          functions={functions.map((f) => ({ id: f.id, code: f.code, label: f.label }))}
-          today={todayIso}
-        />
+    <Section
+      id="fonctions"
+      title="Fonctions"
+      className="scroll-mt-4"
+      aside={
+        functions.length > 0 && (
+          <AppointDialog
+            personId={personId}
+            functions={functions.map((f) => ({ id: f.id, code: f.code, label: f.label }))}
+            today={today}
+          />
+        )
+      }
+    >
+      {data.active.length === 0 ? (
+        <p>Aucune fonction active.</p>
+      ) : (
+        <AppointmentList lines={data.active} editable={editable} today={today} />
       )}
-      <AppointmentList
-        title="Fonctions actives"
-        lines={data.active}
-        empty="Aucune fonction active."
-        editable={editable}
-        today={todayIso}
-      />
-      <AppointmentList
-        title="Fonctions passées"
-        lines={data.past}
-        empty="Aucune fonction passée."
-        editable={editable}
-        today={todayIso}
-      />
-      <AppointmentList
-        title="Nominations annulées"
-        lines={data.cancelled}
-        empty="Aucune nomination annulée."
-      />
-    </section>
+      {data.past.length > 0 && (
+        <details className="group">
+          <Summary>Fonctions passées ({data.past.length})</Summary>
+          <AppointmentList lines={data.past} editable={editable} today={today} />
+        </details>
+      )}
+      {data.cancelled.length > 0 && (
+        <details className="group">
+          <Summary>Nominations annulées ({data.cancelled.length})</Summary>
+          <AppointmentList lines={data.cancelled} />
+        </details>
+      )}
+    </Section>
   );
 }
 

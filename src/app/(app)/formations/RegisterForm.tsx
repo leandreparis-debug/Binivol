@@ -16,6 +16,7 @@ import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
 import { personHref } from "@/lib/personTabs";
 import { removeWishAction } from "./actions";
+import { needReasonText } from "./dateText";
 import { ignoreEnter, Message, peopleError, peopleText, refusal, useReload } from "./formTools";
 import { useGroupEntry, WarningsBox } from "./TrainingForms";
 
@@ -61,31 +62,6 @@ export function RegisterBoard({ children }: { children: React.ReactNode }) {
       {children}
     </BoardContext>
   );
-}
-
-/** Why somebody is in « À inscrire », in plain words. */
-export function needReasonText(reason: NeedReason): string {
-  if (reason.kind === "NO_DATE") return "Inscription sans date";
-  if (reason.at === null && reason.kind === "FAILED") return "Pas obtenue, date inconnue";
-  if (reason.at === null && reason.kind === "ABSENT") return "Absence, date inconnue";
-  const day = formatDate(reason.at);
-  switch (reason.kind) {
-    case "WISH": {
-      const priority = reason.priority > 0 ? `, priorité ${String(reason.priority)}` : "";
-      const comment = reason.comment ? ` : ${reason.comment}` : "";
-      return `Demande du ${day}${priority}${comment}`;
-    }
-    case "FAILED":
-      return `Pas obtenue le ${day}`;
-    case "ABSENT":
-      return `Absence le ${day}`;
-    case "DATE_CANCELLED":
-      return `Date du ${day} annulée`;
-    case "EXPIRED":
-      return `Expirée, valable jusqu'au ${day}`;
-    case "EXPIRING":
-      return `Expire le ${day}`;
-  }
 }
 
 /** « Retirer la demande » (entered by mistake), with what stays once it is gone. */
@@ -206,6 +182,104 @@ function firstChoice(dates: KnownDate[]): Choice {
   return next ? pick(next) : null;
 }
 
+/**
+ * The choice of a date to register somebody: one of the known ones, or another
+ * day. `onChange` runs at each change, to take the old messages away.
+ */
+export function useDateChoice(dates: KnownDate[], onChange: () => void) {
+  // Fixed once: a date added or started later does not move it.
+  const [choice, setChoice] = useState<Choice>(() => firstChoice(dates));
+  const [day, setDay] = useState("");
+  const known = resolve(dates, choice);
+  return {
+    dates,
+    day,
+    known,
+    other: choice === OTHER,
+    /** The date picked is no longer proposed. */
+    gone:
+      choice !== OTHER && choice !== null && !known
+        ? `La date du ${formatDate(choice.day)} n'est plus proposée. Choisis une autre date.`
+        : undefined,
+    chosenDay: choice === OTHER ? day : known?.day,
+    /** What is missing before sending. */
+    missing: {
+      choice: choice !== OTHER && !known ? "Choisis une date." : null,
+      date: choice === OTHER && !day ? "Choisis le jour." : null,
+    },
+    /** For the actions that register: a known session gives its own day. */
+    input: {
+      sessionId: known?.sessionId ?? null,
+      seenDate: known?.sessionId ? known.day : null,
+      date: known ? (known.sessionId ? "" : known.day) : day,
+    },
+    pickValue: (value: string) => {
+      const next = dates.find((d) => valueOf(d) === value);
+      setChoice(next ? pick(next) : OTHER);
+      onChange();
+    },
+    pickDay: (value: string) => {
+      setDay(value);
+      onChange();
+    },
+  };
+}
+
+/** The fields of `useDateChoice`: the known dates, then the day of another one. */
+export function DateChoice({
+  id,
+  choice,
+  errorOf,
+  otherLabel = "Autre date",
+  className = "sm:grid-cols-2",
+}: {
+  id: string;
+  choice: ReturnType<typeof useDateChoice>;
+  errorOf: (key: "choice" | "date") => string | undefined;
+  otherLabel?: string;
+  className?: string;
+}) {
+  const { dates, known, other, gone, day, pickValue, pickDay } = choice;
+  return (
+    <div className={cn("grid gap-3", className)}>
+      <Field label="Date" htmlFor={`${id}-date`} error={errorOf("choice") ?? gone}>
+        <Select
+          id={`${id}-date`}
+          value={other ? OTHER : known ? valueOf(known) : ""}
+          onChange={(e) => {
+            pickValue(e.target.value);
+          }}
+        >
+          {!other && !known && (
+            <option value="" disabled>
+              Choisis une date
+            </option>
+          )}
+          {dates.map((d) => (
+            <option key={valueOf(d)} value={valueOf(d)}>
+              {d.label}
+            </option>
+          ))}
+          <option value={OTHER}>{otherLabel}</option>
+        </Select>
+      </Field>
+      {other && (
+        <Field label="Jour" htmlFor={`${id}-day`} error={errorOf("date")} required>
+          <Input
+            id={`${id}-day`}
+            type="date"
+            value={day}
+            onKeyDown={ignoreEnter}
+            onChange={(e) => {
+              pickDay(e.target.value);
+            }}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
 /** Who waits for one training: tick the people, pick a date, register them. */
 export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownDate[] }) {
   const board = useContext(BoardContext);
@@ -222,33 +296,24 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
     board.announce("La liste est à jour.");
   });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  // Fixed once: a date added or started later does not move it.
-  const [choice, setChoice] = useState<Choice>(() => firstChoice(dates));
-  const [day, setDay] = useState("");
   const [wrong, setWrong] = useState<Record<string, string[]>>({});
   const id = `reg-${group.referenceId}`;
-  const known = resolve(dates, choice);
-  const gone =
-    choice !== OTHER && choice !== null && !known
-      ? `La date du ${formatDate(choice.day)} n'est plus proposée. Choisis une autre date.`
-      : undefined;
-  const chosenDay = choice === OTHER ? day : known?.day;
-  const onDay = chosenDay ? ` le ${formatDate(chosenDay)}` : "";
-  // Somebody who left the list since is not sent.
-  const personIds = group.people.map((p) => p.personId).filter((p) => ticked.has(p));
-  const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
-
   const change = () => {
     board.announce("");
     setWrong({});
     entry.reset();
   };
+  const date = useDateChoice(dates, change);
+  const onDay = date.chosenDay ? ` le ${formatDate(date.chosenDay)}` : "";
+  // Somebody who left the list since is not sent.
+  const personIds = group.people.map((p) => p.personId).filter((p) => ticked.has(p));
+  const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
+
   const save = () => {
     if (entry.pending) return;
     const refused = refusal({
       personIds: peopleError(personIds.length),
-      choice: choice !== OTHER && !known ? "Choisis une date." : null,
-      date: choice === OTHER && !day ? "Choisis le jour." : null,
+      ...date.missing,
     });
     if (refused && !refused.ok) {
       setWrong(refused.fieldErrors ?? {});
@@ -261,10 +326,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
         referenceId: group.referenceId,
         result: "REGISTERED",
         personIds,
-        sessionId: known?.sessionId ?? null,
-        seenDate: known?.sessionId ? known.day : null,
-        // A known session gives its own day.
-        date: known ? (known.sessionId ? "" : known.day) : day,
+        ...date.input,
       },
       () => {
         setTicked(new Set());
@@ -336,45 +398,7 @@ export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownD
           {errorOf("personIds")}
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Date" htmlFor={`${id}-date`} error={errorOf("choice") ?? gone}>
-          <Select
-            id={`${id}-date`}
-            value={choice === OTHER ? OTHER : known ? valueOf(known) : ""}
-            onChange={(e) => {
-              const next = dates.find((d) => valueOf(d) === e.target.value);
-              setChoice(next ? pick(next) : OTHER);
-              change();
-            }}
-          >
-            {choice !== OTHER && !known && (
-              <option value="" disabled>
-                Choisis une date
-              </option>
-            )}
-            {dates.map((d) => (
-              <option key={valueOf(d)} value={valueOf(d)}>
-                {d.label}
-              </option>
-            ))}
-            <option value={OTHER}>Autre date</option>
-          </Select>
-        </Field>
-        {choice === OTHER && (
-          <Field label="Jour" htmlFor={`${id}-day`} error={errorOf("date")} required>
-            <Input
-              id={`${id}-day`}
-              type="date"
-              value={day}
-              onKeyDown={ignoreEnter}
-              onChange={(e) => {
-                setDay(e.target.value);
-                change();
-              }}
-            />
-          </Field>
-        )}
-      </div>
+      <DateChoice id={id} choice={date} errorOf={errorOf} />
       <StickyBar floating={personIds.length > 0 && !entry.warnings}>
         {entry.warnings && (
           <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />

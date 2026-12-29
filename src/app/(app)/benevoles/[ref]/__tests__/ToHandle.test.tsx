@@ -1,0 +1,224 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { HandleItem } from "@/server/personGlance";
+import type { Actor } from "@/server/policy/types";
+import type { TrainingLine } from "@/server/services/personProfile";
+import { ToHandle } from "../ToHandle";
+
+const m = vi.hoisted(() => ({ recordForPersonAction: vi.fn(), trainingDates: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  unstable_rethrow: vi.fn(),
+}));
+vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/server/services/trainingDates", () => ({ trainingDates: m.trainingDates }));
+vi.mock("../../../formations/actions", () => ({
+  recordForPersonAction: m.recordForPersonAction,
+  recordGroupAction: vi.fn(),
+  cancelRecordAction: vi.fn(),
+  setResultsAction: vi.fn(),
+  removeWishAction: vi.fn(),
+  validateTrainingAction: vi.fn(),
+  moveRegistrationAction: vi.fn(),
+}));
+vi.mock("../followUpActions", () => ({
+  completeFollowUpAction: vi.fn(),
+  planFollowUpAction: vi.fn(),
+  recordB3Action: vi.fn(),
+}));
+
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const TODAY = day("2026-12-29");
+const line = (code: string, at: string | null) =>
+  ({
+    id: `${code}-1`,
+    code,
+    referenceId: code,
+    date: at && day(at),
+    lastDay: at && day(at),
+    pending: true,
+    comesBackAfterMiss: false,
+  }) as TrainingLine;
+const register = (code: string, reasons: object[] = []) =>
+  ({
+    kind: "REGISTER",
+    referenceId: code,
+    code,
+    label: `Formation ${code}`,
+    reasons,
+  }) as HandleItem;
+const alert = (code: string, label: string, href = "/benevoles/P-00001?onglet=dossier") =>
+  ({ kind: "ALERT", code, label, message: `Message ${code}`, href }) as HandleItem;
+
+async function show(items: HandleItem[], props: Partial<Parameters<typeof ToHandle>[0]> = {}) {
+  render(
+    await ToHandle({
+      actor: {} as Actor,
+      person: { id: "p1", name: "Anne Exemple", entryDate: null },
+      items,
+      followUp: { id: "fu1", kind: "ANNUAL", date: day("2026-12-01") },
+      day: TODAY,
+      can: { train: true, completeFollowUp: true, recordB3: true },
+      ...props,
+    }),
+  );
+}
+const row = (text: string) => screen.getByText(text).closest("li") as HTMLElement;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  const date = { sessionId: null, endDate: null, place: null };
+  m.trainingDates.mockResolvedValue({
+    upcoming: [
+      {
+        ...date,
+        sessionId: "s1",
+        referenceId: "PSE",
+        startDate: day("2027-01-16"),
+        place: "Local",
+      },
+      { ...date, sessionId: "s2", referenceId: "PSC", startDate: day("2027-01-20") },
+    ],
+  });
+  m.recordForPersonAction.mockResolvedValue({
+    ok: true,
+    data: { saved: true, recordIds: ["r1"], warnings: [] },
+  });
+});
+
+describe("« À traiter »", () => {
+  it("nothing: it says so, and reads no date", async () => {
+    await show([]);
+    expect(screen.getByRole("region", { name: "À traiter" })).toHaveTextContent("Rien à traiter.");
+    expect(m.trainingDates).not.toHaveBeenCalled();
+  });
+
+  it("each training says why it is there, and has its button", async () => {
+    await show([
+      { kind: "VALIDATE", line: line("CRB", "2026-12-12") },
+      { kind: "VALIDATE", line: line("PSC", "2027-01-20") },
+      { kind: "VALIDATE", line: line("OPR", null) },
+      register("PSE", [{ kind: "EXPIRING", at: day("2027-01-31") }]),
+      register("TCAS"),
+    ]);
+    expect(row("CRB")).toHaveTextContent("Prévue le 12/12/2026, résultat à saisir");
+    expect(within(row("CRB")).getByRole("button", { name: /^Valider CRB/ })).toBeVisible();
+    expect(row("PSC")).toHaveTextContent("Prévue le 20/01/2027");
+    expect(row("PSC")).not.toHaveTextContent("résultat");
+    expect(row("OPR")).toHaveTextContent("Date inconnue, à confirmer");
+    expect(row("PSE")).toHaveTextContent("Expire le 31/01/2027");
+    expect(row("TCAS")).toHaveTextContent("Module du tronc commun");
+    expect(within(row("TCAS")).getByRole("button", { name: "Inscrire en TCAS" })).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/[·→]/);
+  });
+
+  it("a late point and a B3 are done here, other alerts where they are corrected", async () => {
+    await show([
+      alert("FOLLOW_UP_OVERDUE", "Point de suivi en retard"),
+      alert("B3_DUE", "B3 à vérifier cette année"),
+      alert("PROFILE_INCOMPLETE", "Fiche incomplète"),
+      alert("NIVOL_INVALID", "NIVOL manquant ou invalide"),
+      alert("PURGE_DUE", "Fiche à purger"),
+    ]);
+    expect(
+      within(row("Point de suivi en retard")).getByRole("button", { name: /^Faire le point/ }),
+    ).toBeVisible();
+    expect(
+      within(row("B3 à vérifier cette année")).getByRole("button", { name: /B3/ }),
+    ).toBeVisible();
+    expect(
+      within(row("Fiche incomplète")).getByRole("link", { name: "Voir : Fiche incomplète" }),
+    ).toHaveAttribute("href", "/benevoles/P-00001?onglet=dossier");
+    expect(within(row("Fiche à purger")).getByRole("link")).toHaveAttribute("href", "/admin/purge");
+    // Corrected by the menu of the page: a link would lead to this very tab.
+    expect(within(row("NIVOL manquant ou invalide")).queryByRole("link")).toBeNull();
+    expect(row("NIVOL manquant ou invalide")).toHaveTextContent(
+      "À corriger dans « Toutes les actions », « Corriger le NIVOL ».",
+    );
+  });
+
+  it("without the rights: the lines, without their buttons", async () => {
+    await show(
+      [
+        { kind: "VALIDATE", line: line("CRB", "2026-12-12") },
+        register("PSE"),
+        alert("B3_DUE", "B3 à vérifier cette année"),
+      ],
+      { can: { train: false, completeFollowUp: false, recordB3: false } },
+    );
+    expect(screen.getByText("PSE")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("« Inscrire en … »", () => {
+  const open = async () => {
+    await show([register("PSE")]);
+    await userEvent.click(screen.getByRole("button", { name: "Inscrire en PSE" }));
+    return within(screen.getByRole("dialog", { name: "Inscrire en PSE" }));
+  };
+
+  it("proposes the dates to come of this training, and registers her", async () => {
+    const form = await open();
+    expect(
+      within(form.getByLabelText("Date"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["16/01/2027, Local", "Une autre date"]);
+    await userEvent.click(form.getByRole("button", { name: "Inscrire" }));
+    expect(m.recordForPersonAction).toHaveBeenCalledWith({
+      referenceId: "PSE",
+      result: "REGISTERED",
+      personIds: ["p1"],
+      sessionId: "s1",
+      seenDate: "2027-01-16",
+      date: "",
+      acceptedWarnings: null,
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toHaveAttribute("data-focus-after");
+  });
+
+  it("another date: asked before anything is sent", async () => {
+    const form = await open();
+    await userEvent.selectOptions(form.getByLabelText("Date"), "Une autre date");
+    await userEvent.click(form.getByRole("button", { name: "Inscrire" }));
+    expect(form.getByText("Choisis le jour.")).toBeInTheDocument();
+    expect(m.recordForPersonAction).not.toHaveBeenCalled();
+    await userEvent.type(form.getByLabelText(/Jour/), "2027-02-03");
+    await userEvent.click(form.getByRole("button", { name: "Inscrire" }));
+    expect(m.recordForPersonAction).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: null, seenDate: null, date: "2027-02-03" }),
+    );
+  });
+
+  it("shows the warnings, and saves once they are accepted", async () => {
+    m.recordForPersonAction.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        saved: false,
+        warnings: [{ code: "PREREQUISITE", message: "PSC manquant." }],
+        warningsKey: "k1",
+      },
+    });
+    const form = await open();
+    await userEvent.click(form.getByRole("button", { name: "Inscrire" }));
+    expect(await form.findByText("PSC manquant.")).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: "Enregistrer quand même" }));
+    expect(m.recordForPersonAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ acceptedWarnings: "k1" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a refusal stays in the form", async () => {
+    m.recordForPersonAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Cette fiche est archivée.",
+    });
+    const form = await open();
+    await userEvent.click(form.getByRole("button", { name: "Inscrire" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("Cette fiche est archivée.");
+  });
+});

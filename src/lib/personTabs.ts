@@ -9,6 +9,7 @@ export type PersonTab = "apercu" | "formations" | "activite" | "dossier";
 export type PersonPlace =
   | PersonTab
   | "fonctions"
+  | "missions"
   | "suivi"
   | "documents"
   | "journal"
@@ -25,6 +26,7 @@ const PLACES: Record<PersonPlace, string> = {
   activite: "?onglet=activite",
   dossier: "?onglet=dossier",
   fonctions: "?onglet=formations#fonctions",
+  missions: "?onglet=activite&missions=50#missions",
   suivi: "?onglet=activite#suivi",
   documents: "?onglet=dossier#documents",
   journal: `?onglet=dossier#${JOURNAL_FIELD_ID}`,

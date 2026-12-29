@@ -1,0 +1,133 @@
+import { ALERT_RULES, type Alert, type AlertCode } from "./alerts/rules";
+import { isValidState, trainingState } from "./qualification";
+import type { TrainingLine } from "./services/personProfile";
+import type { ReferenceOption } from "./services/trainings";
+import { coreCodesFor } from "./trainees";
+import type { NeedReason, TrainingNeed } from "./trainingNeeds";
+
+/**
+ * « À traiter » and « Tronc commun » of a person page. Pure: the table of
+ * cases in `__tests__/personGlance.test.ts` is the reference of the rule.
+ */
+
+export type HandleItem =
+  | { kind: "VALIDATE"; line: TrainingLine }
+  /** No reason: a core module she never had. */
+  | {
+      kind: "REGISTER";
+      referenceId: string;
+      code: string;
+      label: string;
+      reasons: NeedReason[];
+    }
+  | { kind: "ALERT"; code: AlertCode; label: string; message: string; href: string };
+
+export interface CoreModule {
+  code: string;
+  state: "HELD" | "PLANNED" | "EXPIRED" | "MISSING";
+  /** Obtained, planned or expired on this day; null when unknown or missing. */
+  date: Date | null;
+}
+
+const time = (day: Date | null) => day?.getTime() ?? Number.POSITIVE_INFINITY;
+/** Waiting lines, the earliest day first. */
+const byDay = (a: TrainingLine, b: TrainingLine) => time(a.lastDay) - time(b.lastDay);
+
+/**
+ * What to handle, in order: trainings whose day has passed without a result,
+ * alerts of high priority, trainings to register, other alerts, trainings
+ * planned later. One line per training: an alert about a training that has a
+ * line is dropped, except the one about its reference, which no line tells.
+ */
+export function handleItems(
+  input: {
+    lines: TrainingLine[];
+    needs: TrainingNeed[];
+    alerts: Alert[];
+    core: CoreModule[];
+    references: ReferenceOption[];
+  },
+  today: Date,
+): HandleItem[] {
+  const references = new Map(input.references.map((r) => [r.id, r]));
+  const waiting = input.lines.filter((l) => l.pending).sort(byDay);
+  const isPast = (l: TrainingLine) => time(l.lastDay) < today.getTime();
+
+  /** Trainings with a line, by id. */
+  const told = new Set<string>();
+  const claim = (referenceId: string) => {
+    const first = !told.has(referenceId);
+    told.add(referenceId);
+    return first;
+  };
+  const validate = (lines: TrainingLine[]): HandleItem[] =>
+    lines.filter((l) => claim(l.referenceId)).map((line) => ({ kind: "VALIDATE", line }));
+  const register = (reference: ReferenceOption, reasons: NeedReason[]): HandleItem => ({
+    kind: "REGISTER",
+    referenceId: reference.id,
+    code: reference.code,
+    label: reference.label,
+    reasons,
+  });
+
+  const past = validate(waiting.filter(isPast));
+  const toRegister = input.needs.flatMap((need) => {
+    const reference = references.get(need.referenceId);
+    return reference && claim(need.referenceId) ? [register(reference, need.reasons)] : [];
+  });
+  // Before the core modules: a result to confirm without a date is not a missing module.
+  const planned = validate(waiting.filter((l) => !isPast(l)));
+  const lacking = input.core
+    .filter((m) => m.state !== "HELD")
+    .map((m) => input.references.find((r) => r.code === m.code));
+  for (const reference of lacking) {
+    if (reference?.active && claim(reference.id)) toRegister.push(register(reference, []));
+  }
+
+  const alerts = input.alerts.filter((a) => {
+    if (a.code === "INACTIVE_REFERENCE") return true;
+    if (a.code === "CORE_INCOMPLETE") return !lacking.every((r) => r && told.has(r.id));
+    return a.referenceId === null || !told.has(a.referenceId);
+  });
+  const alertItems = (kept: Alert[]): HandleItem[] =>
+    kept.map(({ code, message, href }) => ({
+      kind: "ALERT",
+      code,
+      label: ALERT_RULES[code].label,
+      message,
+      href,
+    }));
+  return [
+    ...past,
+    ...alertItems(alerts.filter((a) => a.priority === "HIGH")),
+    ...toRegister,
+    ...alertItems(alerts.filter((a) => a.priority !== "HIGH")),
+    ...planned,
+  ];
+}
+
+/** The core modules asked of her, plus those not asked (the GQS) that she holds. */
+export function coreModules(
+  codes: readonly string[],
+  trainee: boolean,
+  lines: TrainingLine[],
+  today: Date,
+  alertDays: number,
+): CoreModule[] {
+  const asked = new Set(coreCodesFor(codes, trainee));
+  return [...new Set(codes)].flatMap((code): CoreModule[] => {
+    const own = lines.filter((l) => l.code === code && !l.cancelled);
+    const { status, obtainedAt, expiresAt } = trainingState(
+      own.map((l) => ({ ...l, cancelledAt: null })),
+      today,
+      alertDays,
+    );
+    if (isValidState(status)) return [{ code, state: "HELD", date: obtainedAt }];
+    if (!asked.has(code)) return [];
+    const [planned] = own.filter((l) => l.pending && l.lastDay && l.lastDay >= today).sort(byDay);
+    if (planned) return [{ code, state: "PLANNED", date: planned.date ?? planned.lastDay }];
+    if (own.some((l) => l.result === "PASSED"))
+      return [{ code, state: "EXPIRED", date: expiresAt }];
+    return [{ code, state: "MISSING", date: null }];
+  });
+}

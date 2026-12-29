@@ -124,3 +124,47 @@ it("says whether a failure or an absence puts the person back in « À inscrire 
   expect(await back({ status: "ACTIVE", archived: true })).toEqual([]);
   expect(await back({ status: "LEFT", archived: false })).toEqual([]);
 });
+
+it("the latest dated pass decides what is held, like the alerts", async () => {
+  const pass = (id: string, code: string, date: string | null, expiresAt: string | null) => ({
+    id,
+    ref: id,
+    referenceId: code,
+    result: "PASSED",
+    date: date && day(date),
+    expiresAt: expiresAt && day(expiresAt),
+    place: null,
+    cancelledAt: null,
+    createdAt: day("2026-01-01"),
+    sessionId: null,
+    session: null,
+    reference: { active: true, code, label: code, category: "SECOURS", sortOrder: 1 },
+  });
+  const rows = [
+    pass("a", "A", "2026-03-01", null),
+    pass("b", "A", "2020-03-01", "2021-12-31"),
+    pass("c", "B", null, "2027-12-31"),
+    pass("d", "B", "2020-03-01", "2021-12-31"),
+    pass("e", "C", "2025-03-01", "2027-01-31"),
+    pass("f", "D", null, null),
+  ];
+  const db = {
+    trainingRecord: { findMany: () => Promise.resolve(rows) },
+    trainingWish: { findMany: () => Promise.resolve([]) },
+  } as unknown as DbOrTx;
+  const facts = { status: "ACTIVE", archived: false } as PersonFacts;
+  const { qualifications } = await personTrainings(
+    db,
+    {} as Actor,
+    "p1",
+    facts,
+    60,
+    day("2026-12-29"),
+  );
+  expect(qualifications.map((q) => `${q.code} ${q.deadline}`)).toEqual([
+    "A ok",
+    "B expired",
+    "C soon",
+    "D none",
+  ]);
+});

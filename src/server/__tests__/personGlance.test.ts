@@ -1,0 +1,260 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import type { Alert, AlertCode } from "@/server/alerts/rules";
+import { ALERT_RULES } from "@/server/alerts/rules";
+import { coreModules, handleItems, type CoreModule } from "@/server/personGlance";
+import type { TrainingLine } from "@/server/services/personProfile";
+import type { ReferenceOption } from "@/server/services/trainings";
+import type { NeedReason, TrainingNeed } from "@/server/trainingNeeds";
+
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const TODAY = day("2026-12-29");
+const PAST = day("2026-12-12");
+const LATER = day("2027-01-12");
+
+const line = (code: string, patch: Partial<TrainingLine> = {}): TrainingLine => ({
+  id: `${code}-line`,
+  ref: `F-${code}`,
+  referenceId: `ref-${code}`,
+  code,
+  label: `Formation ${code}`,
+  result: "PASSED",
+  date: day("2026-01-10"),
+  lastDay: day("2026-01-10"),
+  pending: false,
+  comesBackAfterMiss: false,
+  expiresAt: null,
+  deadline: "ok",
+  place: null,
+  cancelled: false,
+  ...patch,
+});
+const waiting = (code: string, at: Date | null, patch: Partial<TrainingLine> = {}) =>
+  line(code, {
+    result: "REGISTERED",
+    pending: true,
+    date: at,
+    lastDay: at,
+    deadline: null,
+    ...patch,
+  });
+const need = (
+  code: string,
+  reason: NeedReason = { kind: "EXPIRED", at: day("2026-11-30") },
+): TrainingNeed => ({
+  personId: "p1",
+  referenceId: `ref-${code}`,
+  wishId: null,
+  reasons: [reason],
+});
+const alert = (code: AlertCode, about: string | null = null): Alert => ({
+  code,
+  priority: ALERT_RULES[code].priority,
+  topic: ALERT_RULES[code].topic,
+  personId: "p1",
+  referenceId: about && `ref-${about}`,
+  subject: "Anne Exemple",
+  message: `message ${code}`,
+  href: "/benevoles/P-00001",
+});
+const reference = (code: string, active = true) =>
+  ({ id: `ref-${code}`, code, label: `Formation ${code}`, active }) as ReferenceOption;
+const REFERENCES = ["PSE", "PSC", "CRB", "GQS", "TCAU", "TCAS"].map((c) => reference(c));
+const coreModule = (code: string, state: CoreModule["state"]): CoreModule => ({
+  code,
+  state,
+  date: null,
+});
+
+/** « VALIDATE PSE », « REGISTER CRB », « ALERT B3_DUE », in the order of the screen. */
+const told = (input: Partial<Parameters<typeof handleItems>[0]>) =>
+  handleItems(
+    { lines: [], needs: [], alerts: [], core: [], references: REFERENCES, ...input },
+    TODAY,
+  ).map((i) => `${i.kind} ${i.kind === "VALIDATE" ? i.line.code : i.code}`);
+
+describe("handleItems", () => {
+  it.each<[string, Partial<Parameters<typeof handleItems>[0]>, string[]]>([
+    ["nothing to do", { lines: [line("PSE")], core: [coreModule("CRB", "HELD")] }, []],
+    [
+      "the order: past, high alerts, to register, other alerts, planned",
+      {
+        lines: [waiting("PSC", LATER), waiting("PSE", PAST)],
+        needs: [need("TCAU")],
+        alerts: [alert("NIVOL_INVALID"), alert("B3_DUE")],
+        core: [coreModule("CRB", "MISSING")],
+      },
+      [
+        "VALIDATE PSE",
+        "ALERT NIVOL_INVALID",
+        "REGISTER TCAU",
+        "REGISTER CRB",
+        "ALERT B3_DUE",
+        "VALIDATE PSC",
+      ],
+    ],
+    [
+      "an expired training and its alert give one line",
+      { needs: [need("PSE")], alerts: [alert("TRAINING_EXPIRED", "PSE")] },
+      ["REGISTER PSE"],
+    ],
+    [
+      "an expired training already planned again gives one line",
+      { lines: [waiting("PSE", LATER)], alerts: [alert("TRAINING_EXPIRED", "PSE")] },
+      ["VALIDATE PSE"],
+    ],
+    [
+      "a past date tells the alert about its result",
+      { lines: [waiting("PSE", PAST)], alerts: [alert("RESULT_PENDING", "PSE")] },
+      ["VALIDATE PSE"],
+    ],
+    [
+      "an inactive reference keeps its alert next to the line",
+      { lines: [waiting("PSE", LATER)], alerts: [alert("INACTIVE_REFERENCE", "PSE")] },
+      ["ALERT INACTIVE_REFERENCE", "VALIDATE PSE"],
+    ],
+    [
+      "a suspended person, never listed in « À inscrire », keeps her expired alert",
+      { alerts: [alert("TRAINING_EXPIRED", "PSE")] },
+      ["ALERT TRAINING_EXPIRED"],
+    ],
+    [
+      "a candidate: her request and her late follow-up, no core module",
+      {
+        needs: [need("PSC", { kind: "WISH", at: PAST, priority: 0, comment: null })],
+        alerts: [alert("CANDIDACY_FOLLOW_UP_LATE")],
+      },
+      ["REGISTER PSC", "ALERT CANDIDACY_FOLLOW_UP_LATE"],
+    ],
+    [
+      "a registered module leaves « Inscrire »",
+      {
+        lines: [waiting("CRB", LATER)],
+        core: [coreModule("CRB", "PLANNED"), coreModule("TCAU", "MISSING")],
+        alerts: [alert("CORE_INCOMPLETE")],
+      },
+      ["REGISTER TCAU", "VALIDATE CRB"],
+    ],
+    [
+      "a module whose day has passed waits for its result only",
+      { lines: [waiting("CRB", PAST)], core: [coreModule("CRB", "MISSING")] },
+      ["VALIDATE CRB"],
+    ],
+    [
+      "an expired module already in « À inscrire » is there once",
+      { needs: [need("CRB")], core: [coreModule("CRB", "EXPIRED")] },
+      ["REGISTER CRB"],
+    ],
+    [
+      "a module that nobody can be registered for keeps the alert",
+      {
+        core: [coreModule("TCAS", "MISSING")],
+        references: [reference("TCAS", false)],
+        alerts: [alert("CORE_INCOMPLETE")],
+      },
+      ["ALERT CORE_INCOMPLETE"],
+    ],
+    [
+      "two dates of one training: the past one",
+      { lines: [waiting("PSE", LATER), waiting("PSE", PAST)] },
+      ["VALIDATE PSE"],
+    ],
+    [
+      "today is not passed yet",
+      { lines: [waiting("PSE", TODAY)], alerts: [alert("NIVOL_INVALID")] },
+      ["ALERT NIVOL_INVALID", "VALIDATE PSE"],
+    ],
+    [
+      "a result to confirm without a date is not lost",
+      { lines: [waiting("PSC", null, { result: "TO_CONFIRM" })] },
+      ["VALIDATE PSC"],
+    ],
+    [
+      "a registration without a date is to register again",
+      { lines: [waiting("PSC", null)], needs: [need("PSC", { kind: "NO_DATE" })] },
+      ["REGISTER PSC"],
+    ],
+  ])("%s", (_, input, expected) => {
+    expect(told(input)).toEqual(expected);
+  });
+
+  it("the training of two days is past after its last day", () => {
+    const lines = [waiting("PSE", day("2026-12-28"), { lastDay: TODAY })];
+    expect(told({ lines, alerts: [alert("B3_DUE")] })).toEqual(["ALERT B3_DUE", "VALIDATE PSE"]);
+  });
+
+  it("gives the reasons of « À inscrire », none for a core module", () => {
+    const items = handleItems(
+      {
+        lines: [],
+        needs: [need("PSE")],
+        alerts: [],
+        core: [coreModule("CRB", "MISSING")],
+        references: REFERENCES,
+      },
+      TODAY,
+    );
+    expect(items).toEqual([
+      {
+        kind: "REGISTER",
+        referenceId: "ref-PSE",
+        code: "PSE",
+        label: "Formation PSE",
+        reasons: [{ kind: "EXPIRED", at: day("2026-11-30") }],
+      },
+      {
+        kind: "REGISTER",
+        referenceId: "ref-CRB",
+        code: "CRB",
+        label: "Formation CRB",
+        reasons: [],
+      },
+    ]);
+  });
+});
+
+describe("coreModules", () => {
+  const CODES = ["CRB", "GQS", "TCAU"];
+  const states = (lines: TrainingLine[], trainee = false) =>
+    coreModules(CODES, trainee, lines, TODAY, 60).map((m) => `${m.code} ${m.state}`);
+
+  it("asks the GQS of a trainee only, and shows it once held", () => {
+    expect(states([])).toEqual(["CRB MISSING", "TCAU MISSING"]);
+    expect(states([], true)).toEqual(["CRB MISSING", "GQS MISSING", "TCAU MISSING"]);
+    expect(states([line("GQS")])).toEqual(["CRB MISSING", "GQS HELD", "TCAU MISSING"]);
+    expect(states([line("GQS", { expiresAt: PAST })])).toEqual(["CRB MISSING", "TCAU MISSING"]);
+  });
+
+  it.each<[string, TrainingLine[], CoreModule]>([
+    ["valid", [line("CRB")], { code: "CRB", state: "HELD", date: day("2026-01-10") }],
+    [
+      "valid without a date",
+      [line("CRB", { date: null })],
+      { code: "CRB", state: "HELD", date: null },
+    ],
+    ["planned", [waiting("CRB", LATER)], { code: "CRB", state: "PLANNED", date: LATER }],
+    ["expired", [line("CRB", { expiresAt: PAST })], { code: "CRB", state: "EXPIRED", date: PAST }],
+    [
+      "expired, planned again",
+      [line("CRB", { expiresAt: PAST }), waiting("CRB", LATER)],
+      { code: "CRB", state: "PLANNED", date: LATER },
+    ],
+    [
+      "the day has passed, no result",
+      [waiting("CRB", PAST)],
+      { code: "CRB", state: "MISSING", date: null },
+    ],
+    [
+      "a dated pass wins over an undated one",
+      [line("CRB", { date: null }), line("CRB", { expiresAt: PAST })],
+      { code: "CRB", state: "EXPIRED", date: PAST },
+    ],
+    [
+      "cancelled",
+      [line("CRB", { cancelled: true })],
+      { code: "CRB", state: "MISSING", date: null },
+    ],
+  ])("%s", (_, lines, expected) => {
+    expect(coreModules(["CRB"], false, lines, TODAY, 60)).toEqual([expected]);
+  });
+});

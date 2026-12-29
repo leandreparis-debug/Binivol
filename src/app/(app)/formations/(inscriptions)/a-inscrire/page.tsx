@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { ListChecks } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatDate, toParisDay } from "@/lib/dates";
+import { toParisDay } from "@/lib/dates";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { trainingDates } from "@/server/services/trainingDates";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
+import { knownDates } from "../../dateText";
 import { FormationsHeader } from "../FormationsHeader";
 import { RegisterBoard, RegisterForm } from "../../RegisterForm";
 
@@ -40,17 +41,7 @@ export default async function ToRegisterPage() {
               </p>
             </CardHeader>
             <CardContent>
-              <RegisterForm
-                group={group}
-                dates={upcoming
-                  .filter((d) => d.referenceId === group.referenceId)
-                  .map((d) => ({
-                    sessionId: d.sessionId,
-                    day: d.startDate.toISOString().slice(0, 10),
-                    label: [formatDate(d.startDate), d.place].filter(Boolean).join(", "),
-                    started: d.startDate < today,
-                  }))}
-              />
+              <RegisterForm group={group} dates={knownDates(upcoming, group.referenceId, today)} />
             </CardContent>
           </Card>
         ))}

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NeedGroup } from "@/server/services/trainingNeeds";
 import type { NeedReason } from "@/server/trainingNeeds";
-import { needReasonText, RegisterBoard, RegisterForm, type KnownDate } from "../RegisterForm";
+import { needReasonText } from "../dateText";
+import { RegisterBoard, RegisterForm, type KnownDate } from "../RegisterForm";
 
 const actions = vi.hoisted(() => ({ recordGroupAction: vi.fn(), removeWishAction: vi.fn() }));
 const refresh = vi.hoisted(() => vi.fn());

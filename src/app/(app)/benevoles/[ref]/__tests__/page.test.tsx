@@ -20,6 +20,8 @@ const m = vi.hoisted(() => {
     personTrainings: vi.fn(),
     personJournal: vi.fn(),
     personFollowUp: vi.fn(),
+    personActivity: vi.fn(),
+    personGlance: vi.fn(),
     personTodos: vi.fn(),
     listPersonDocuments: vi.fn(),
   };
@@ -73,7 +75,13 @@ vi.mock("@/server/services/personProfile", () => ({
       cancelledAt: null,
       cancelReason: null,
     };
-    return Promise.resolve({ active: [{ ...line, id: "ap1" }], past: [], cancelled: [] });
+    return Promise.resolve({
+      active: [{ ...line, id: "ap1" }],
+      past: [{ ...line, id: "ap2", label: "Fonction passée", endDate: new Date("2025-01-10") }],
+      cancelled: [
+        { ...line, id: "ap3", cancelledAt: new Date("2025-02-10"), cancelReason: "Erreur" },
+      ],
+    });
   },
   personFollowUp: m.personFollowUp,
   openFollowUp: () => Promise.resolve(null),
@@ -86,17 +94,13 @@ vi.mock("@/server/services/trainings", () => ({
 vi.mock("@/server/services/declaredDiplomas", () => ({
   diplomaProposals: () => Promise.resolve([]),
 }));
-vi.mock("@/server/services/alerts", () => ({
-  alertsFor: () =>
-    Promise.resolve([
-      {
-        code: "NIVOL_INVALID",
-        message: "Aucun NIVOL.",
-        href: "/benevoles/P-00001?onglet=apercu",
-        referenceId: null,
-        priority: "HIGH",
-      },
-    ]),
+vi.mock("@/server/services/personGlance", () => ({ personGlance: m.personGlance }));
+vi.mock("@/server/services/missionActivity", () => ({
+  personActivity: m.personActivity,
+  countingSince: () => Promise.resolve(null),
+}));
+vi.mock("@/server/services/trainingDates", () => ({
+  trainingDates: () => Promise.resolve({ upcoming: [] }),
 }));
 vi.mock("@/server/services/todos", () => ({ personTodos: m.personTodos }));
 vi.mock("@/server/services/journal", () => ({ personJournal: m.personJournal }));
@@ -242,16 +246,60 @@ beforeEach(() => {
     place: null,
     cancelled: false,
   };
-  m.personTrainings.mockResolvedValue({
-    groups: [
+  const psc = { ...line, id: "t1", ref: "F-1", referenceId: "r1", code: "PSC", pending: true };
+  const trainings = {
+    groups: [{ category: "SECOURS", lines: [psc] }],
+    qualifications: [
       {
-        category: "SECOURS",
-        lines: [{ ...line, id: "t1", ref: "F-1", code: "PSC", pending: true }],
+        referenceId: "r2",
+        code: "OPR",
+        label: "Opérateur",
+        obtainedAt: new Date("2024-03-10T00:00:00.000Z"),
+        expiresAt: new Date("2027-01-31T00:00:00.000Z"),
+        deadline: "soon",
+      },
+      { referenceId: "r3", code: "ECG", label: "ECG", expiresAt: null, deadline: "expired" },
+    ],
+    counts: { ok: 0, soon: 1, expired: 1, none: 0 },
+    wishes: [{ id: "w1", code: "PSE", label: "Secours en équipe", status: "OPEN", comment: null }],
+  };
+  m.personTrainings.mockResolvedValue(trainings);
+  m.personGlance.mockResolvedValue({
+    items: [
+      { kind: "VALIDATE", line: psc },
+      {
+        kind: "ALERT",
+        code: "NIVOL_INVALID",
+        label: "NIVOL manquant ou invalide",
+        message: "Aucun NIVOL.",
+        href: "/benevoles/P-00001?onglet=apercu",
+      },
+      {
+        kind: "ALERT",
+        code: "PREREQUISITE_MISSING",
+        label: "Prérequis manquant",
+        message: "OPR valide sans PSC à jour.",
+        href: "/benevoles/P-00001?onglet=formations",
       },
     ],
-    qualifications: [],
-    counts: {},
-    wishes: [{ id: "w1", code: "PSE", label: "Secours en équipe", status: "OPEN", comment: null }],
+    canDo: ["OPR", "Chef d'intervention"],
+    core: [
+      { code: "CRB", state: "HELD", date: null },
+      { code: "GQS", state: "EXPIRED", date: new Date("2026-01-31T00:00:00.000Z") },
+      { code: "TCAU", state: "PLANNED", date: new Date("2027-01-12T00:00:00.000Z") },
+      { code: "TCAS", state: "MISSING", date: null },
+    ],
+    followUp: { id: "fu1", kind: "ANNUAL", date: new Date("2026-12-01T00:00:00.000Z") },
+    trainings,
+  });
+  const none = { POSTE: 0, RESEAU: 0, URGENCE: 0, AUTRE: 0 };
+  m.personActivity.mockResolvedValue({
+    range: { from: new Date("2026-01-01"), to: new Date("2026-12-30") },
+    year: { missions: 0, minutes: 0, byType: none, minutesByType: none },
+    months: [],
+    last: null,
+    missions: [],
+    more: false,
   });
 });
 
@@ -355,16 +403,54 @@ describe("header, on every tab", () => {
 describe("nothing of the seven tabs is lost", () => {
   const button = (name: string | RegExp) => screen.getAllByRole("button", { name })[0];
 
-  it("Aperçu: alerts and linked tasks", async () => {
+  it("Aperçu: what to handle and linked tasks", async () => {
     await show({ onglet: "apercu" });
     const todo = within(screen.getByRole("region", { name: "À traiter" }));
     expect(todo.getByText("NIVOL manquant ou invalide")).toBeInTheDocument();
     expect(todo.getByText("Aucun NIVOL.")).toBeInTheDocument();
+    expect(todo.getByRole("button", { name: "Valider PSC, Anne Exemple" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tâches liées" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ajouter une tâche" })).toHaveAttribute(
       "href",
       "/a-faire?personne=P-00001",
     );
+  });
+
+  it("Aperçu: what she can do, her modules in words, her missions and her next point", async () => {
+    await show({ onglet: "apercu" });
+    const card = (name: string) => within(screen.getByRole("region", { name }));
+    expect(
+      card("Peut faire")
+        .getAllByRole("listitem")
+        .map((i) => i.textContent),
+    ).toEqual(["OPR", "Chef d'intervention"]);
+    const core = card("Tronc commun");
+    expect(core.getByText("1 sur 4")).toBeInTheDocument();
+    expect(core.getAllByRole("listitem").map((i) => i.textContent)).toEqual([
+      "CRB acquis",
+      "GQS à repasser",
+      "TCAU prévu le 12/01/2027",
+      "TCAS à passer",
+    ]);
+    expect(card("Activité").getByText("Aucune mission pour l'instant.")).toBeInTheDocument();
+    const next = card("Suivi");
+    expect(next.getByText("1er décembre 2026")).toBeInTheDocument();
+    expect(next.getByText("En retard")).toBeInTheDocument();
+    expect(next.getByRole("button", { name: "Faire le point" })).toBeInTheDocument();
+  });
+
+  it("Aperçu: no point is planned, and planning one only for somebody active or paused", async () => {
+    const glance = (await m.personGlance()) as object;
+    m.personGlance.mockResolvedValue({ ...glance, followUp: null, canDo: [] });
+    await show({ onglet: "apercu" });
+    const next = within(screen.getByRole("region", { name: "Suivi" }));
+    expect(next.getByText("Aucun point prévu.")).toBeInTheDocument();
+    expect(next.getByRole("button", { name: "Planifier un suivi" })).toBeInTheDocument();
+    expect(screen.getByText("Aucune formation valide, aucune fonction.")).toBeInTheDocument();
+    cleanup();
+    m.person.status = "SUSPENDED";
+    await show({ onglet: "apercu" });
+    expect(screen.queryByRole("button", { name: "Planifier un suivi" })).toBeNull();
   });
 
   it("Formations: lines, requests, functions and other skills", async () => {
@@ -380,15 +466,46 @@ describe("nothing of the seven tabs is lost", () => {
     ]) {
       expect(button(name)).toBeInTheDocument();
     }
-    expect(screen.getByText("Demandes de formation")).toBeInTheDocument();
-    const functions = block("fonctions");
-    for (const title of ["Fonctions actives", "Fonctions passées", "Nominations annulées"]) {
-      expect(within(functions).getByRole("heading", { name: title })).toBeInTheDocument();
-    }
+    const requests = within(screen.getByRole("region", { name: "Demandes de formation" }));
+    expect(requests.getByText("PSE")).toBeInTheDocument();
+    const functions = within(block("fonctions"));
+    expect(functions.getByText("Fonctions passées (1)")).toBeInTheDocument();
+    expect(functions.getByText("Fonction passée")).toBeInTheDocument();
+    expect(functions.getByText("Nominations annulées (1)")).toBeInTheDocument();
+    expect(functions.getByText("Annulée le 10/02/2025 : Erreur")).toBeInTheDocument();
     const skills = within(screen.getByRole("region", { name: "Autres compétences" }));
     for (const text of ["CACES", "Cuisine", "Anglais", "B", "BAFA"]) {
       expect(skills.getByText(text)).toBeInTheDocument();
     }
+  });
+
+  it("Formations: its order, only its alerts, and the valid ones with their deadline", async () => {
+    await show({ onglet: "formations" });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "À traiter",
+      "Formations valides",
+      "Fonctions",
+      "Demandes de formation",
+      "Autres compétences",
+      "Toutes les formations",
+    ]);
+    const todo = within(screen.getByRole("region", { name: "À traiter" }));
+    expect(todo.getByText("OPR valide sans PSC à jour.")).toBeInTheDocument();
+    expect(todo.queryByRole("link")).toBeNull();
+    expect(todo.queryByText("Aucun NIVOL.")).toBeNull();
+    const valid = within(screen.getByRole("region", { name: "Formations valides" }));
+    expect(valid.getByText("OPR")).toBeInTheDocument();
+    expect(valid.getByText("Obtenue en mars 2024")).toBeInTheDocument();
+    expect(valid.getByText("31/01/2027")).toBeInTheDocument();
+    expect(valid.queryByText("ECG")).toBeNull();
+    expect(screen.getByText("Secours (1)").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("Activité: 10 missions, 50 on the address of « Voir plus »", async () => {
+    await show({ onglet: "activite" });
+    expect(m.personActivity.mock.lastCall?.[3]).toEqual({ limit: 10 });
+    await show({ onglet: "activite", missions: "50" });
+    expect(m.personActivity.mock.lastCall?.[3]).toEqual({ limit: 50 });
   });
 
   it("Activité: follow-up points and the B3", async () => {
@@ -506,7 +623,6 @@ describe("nothing of the seven tabs is lost", () => {
   it("Dossier: no value of the emergency contacts, and nothing read, before the button", async () => {
     await show({ onglet: "dossier" });
     const block = within(screen.getByRole("region", { name: "Personne à prévenir" }));
-    expect(block.getByRole("button", { name: "Afficher la personne à prévenir" })).toBeVisible();
     expect(block.getByText(/Chaque consultation est enregistrée\./)).toBeInTheDocument();
     m.header.permissions = { ...permissions, readSensitive: false };
     cleanup();
@@ -558,7 +674,8 @@ describe("nothing of the seven tabs is lost", () => {
     expect(currentTab()).toBe("Formations");
     expect(screen.getByText("Fiche réduite aux formations.")).toBeInTheDocument();
     expect(screen.queryByText("Autres compétences")).toBeNull();
-    expect(screen.queryByText("Fonctions actives")).toBeNull();
+    expect(document.getElementById("fonctions")).toBeNull();
+    expect(screen.getByText("Secours (1)").closest("details")).toHaveAttribute("open");
     expect(screen.queryByRole("button", { name: "Toutes les actions" })).toBeNull();
   });
 });

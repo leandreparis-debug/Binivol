@@ -12,6 +12,7 @@ describe("addresses of a person page", () => {
     ["activite", "?onglet=activite"],
     ["dossier", "?onglet=dossier"],
     ["fonctions", "?onglet=formations#fonctions"],
+    ["missions", "?onglet=activite&missions=50#missions"],
     ["suivi", "?onglet=activite#suivi"],
     ["documents", "?onglet=dossier#documents"],
     ["journal", "?onglet=dossier#commentaire"],

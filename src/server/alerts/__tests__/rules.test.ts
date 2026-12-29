@@ -287,6 +287,7 @@ describe("alert rules", () => {
       activite: true,
       dossier: true,
       fonctions: true,
+      missions: true,
       suivi: true,
       documents: true,
       arrivee: true,

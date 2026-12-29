@@ -152,7 +152,7 @@ export default async function Page({
   }
   const header = await personHeader(getDb(), actor, lookup.personId, facts, day);
   const { person } = header;
-  const { onglet, voir, journal } = await searchParams;
+  const { onglet, voir, journal, missions } = await searchParams;
   const old = typeof onglet === "string" ? oldTabPlace(onglet) : null;
   if (old) redirect(personHref(person.ref, old));
 
@@ -179,7 +179,7 @@ export default async function Page({
             active={active}
             label="Sections de la fiche"
           />
-          {active === "apercu" && <OverviewTab actor={actor} header={header} day={day} />}
+          {active === "apercu" && <OverviewTab {...props} />}
           {active === "formations" && (
             <TrainingsTab
               actor={actor}
@@ -190,7 +190,12 @@ export default async function Page({
               day={day}
             />
           )}
-          {active === "activite" && <ActivityTab {...props} />}
+          {active === "activite" && (
+            <ActivityTab
+              {...props}
+              missions={typeof missions === "string" ? missions : undefined}
+            />
+          )}
           {active === "dossier" && (
             <DossierTab
               {...props}

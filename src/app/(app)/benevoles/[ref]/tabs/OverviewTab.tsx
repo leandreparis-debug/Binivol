@@ -1,52 +1,187 @@
-import Link from "next/link";
-import { ALERT_RULES } from "@/server/alerts/rules";
+import { personDisplayName } from "@/components/person/PersonName";
+import { Chip } from "@/components/ui/Chip";
+import { StatusDot } from "@/components/ui/StatusDot";
+import { cn } from "@/lib/cn";
+import { formatDate, formatLongDate } from "@/lib/dates";
+import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
+import { personHref } from "@/lib/personTabs";
+import { isoDay } from "@/lib/todos";
 import { getDb } from "@/server/db";
-import type { Actor } from "@/server/policy/types";
-import { alertsFor } from "@/server/services/alerts";
+import type { CoreModule } from "@/server/personGlance";
+import { can } from "@/server/policy/can";
+import type { Actor, PersonFacts } from "@/server/policy/types";
+import { personActivity } from "@/server/services/missionActivity";
+import { personGlance, type PersonGlance } from "@/server/services/personGlance";
 import type { PersonHeader } from "@/server/services/personProfile";
+import { nextAnniversary } from "@/server/statusRules";
+import { ActivitySummary } from "../ActivityFigures";
+import { CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
+import { DetailLink, Section } from "../parts";
+import { canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
 import { PersonTodos } from "../PersonTodos";
-import { Section } from "../parts";
+import { ToHandle } from "../ToHandle";
 
-/** « Aperçu »: what to handle (her alerts), then the tasks linked to her. */
+const CORE_STATES: Record<
+  CoreModule["state"],
+  { text: (day: string | null) => string; bar: string }
+> = {
+  HELD: { text: () => "acquis", bar: "bg-action" },
+  PLANNED: { text: (day) => (day ? `prévu le ${day}` : "prévu"), bar: "bg-warn" },
+  EXPIRED: { text: () => "à repasser", bar: "bg-danger-soft" },
+  MISSING: { text: () => "à passer", bar: "bg-hatch-track" },
+};
+
+function CoreCard({ core }: { core: CoreModule[] }) {
+  if (core.length === 0) return null;
+  const held = core.filter((m) => m.state === "HELD").length;
+  return (
+    <Section
+      title="Tronc commun"
+      aside={
+        <span className="text-small leading-[26px]">
+          {held} sur {core.length}
+        </span>
+      }
+    >
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-x-2 gap-y-4">
+        {core.map(({ code, state, date }) => (
+          <li key={code} className="flex min-w-0 flex-col text-small">
+            <span
+              aria-hidden="true"
+              className={cn("mb-2 h-3 rounded-bar border border-ink", CORE_STATES[state].bar)}
+            />
+            <span className="font-semibold wrap-anywhere">{code}</span>{" "}
+            <span>{CORE_STATES[state].text(date && formatDate(date))}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function FollowUpCard({
+  followUp,
+  personId,
+  plan,
+  complete,
+  day,
+  nextIso,
+}: {
+  followUp: PersonGlance["followUp"];
+  personId: string;
+  plan: boolean;
+  complete: boolean;
+  day: Date;
+  nextIso: string;
+}) {
+  const today = isoDay(day);
+  if (!followUp) {
+    return (
+      <Section title="Suivi">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p>Aucun point prévu.</p>
+          {plan && <PlanFollowUpDialog personId={personId} today={today} open={openPoint(null)} />}
+        </div>
+      </Section>
+    );
+  }
+  const { id, kind, date } = followUp;
+  return (
+    <Section title="Suivi">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="font-semibold">{date ? formatLongDate(date) : "Date non fixée"}</p>
+          <p className="text-small">{FOLLOW_UP_KIND_LABELS[kind]}</p>
+          {date && date < day && <StatusDot status="expired" label="En retard" />}
+        </div>
+        {complete && (
+          <span className="shrink-0">
+            <CompleteFollowUpDialog
+              short
+              followUpId={id}
+              label={FOLLOW_UP_KIND_LABELS[kind]}
+              today={today}
+              suggestedNext={nextIso}
+            />
+          </span>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** « Aperçu »: what to handle, what she can do, her modules, missions, next point and tasks. */
 export async function OverviewTab({
   actor,
   header,
+  facts,
   day,
 }: {
   actor: Actor;
   header: PersonHeader;
+  facts: PersonFacts;
   day: Date;
 }) {
   const { person } = header;
-  const alerts = await alertsFor(getDb(), actor, { day, personIds: [person.id], scope: "all" });
+  const db = getDb();
+  const [glance, activity] = await Promise.all([
+    personGlance(db, actor, person.id, facts, day),
+    personActivity(db, actor, person.id, { limit: 1 }, day),
+  ]);
+  const complete = can(actor, "followUp.manage", { person: facts }).allowed;
   return (
-    <div className="flex flex-col gap-6">
-      <Section title="À traiter">
-        {alerts.length === 0 ? (
-          <p>Rien à traiter.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {alerts.map((alert) => (
-              <li
-                key={`${alert.code}-${alert.message}`}
-                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-semibold">{ALERT_RULES[alert.code].label}</span>
-                  <span className="text-small">{alert.message}</span>
-                </span>
-                <Link
-                  href={alert.href}
-                  aria-label={`Voir : ${ALERT_RULES[alert.code].label}`}
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-inner px-2 font-semibold underline underline-offset-4 focus-ring"
-                >
-                  Voir
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
+        <div className="flex min-w-0 flex-col gap-3">
+          <ToHandle
+            actor={actor}
+            person={{ ...person, name: personDisplayName(person) }}
+            items={glance.items}
+            followUp={glance.followUp}
+            day={day}
+            can={{
+              train: can(actor, "training.write", { person: facts }).allowed,
+              completeFollowUp: complete,
+              recordB3: canRecordB3(actor, person, facts),
+            }}
+          />
+          <Section
+            title="Peut faire"
+            aside={
+              <DetailLink
+                href={personHref(person.ref, "formations")}
+                label="Détail des formations et des fonctions"
+              />
+            }
+          >
+            {glance.canDo.length === 0 ? (
+              <p>Aucune formation valide, aucune fonction.</p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {glance.canDo.map((name) => (
+                  <li key={name}>
+                    <Chip className="h-auto min-h-7 whitespace-normal">{name}</Chip>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          <CoreCard core={glance.core} />
+          {activity && (
+            <ActivitySummary activity={activity} href={personHref(person.ref, "activite")} />
+          )}
+          <FollowUpCard
+            followUp={glance.followUp}
+            personId={person.id}
+            plan={canPlanFollowUp(actor, person, facts)}
+            complete={complete}
+            day={day}
+            nextIso={isoDay(nextAnniversary(person.entryDate, day))}
+          />
+        </div>
+      </div>
       <PersonTodos actor={actor} personId={person.id} personRef={person.ref} />
     </div>
   );

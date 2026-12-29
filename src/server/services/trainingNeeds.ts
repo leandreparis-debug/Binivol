@@ -1,3 +1,4 @@
+import { Prisma } from "@/generated/prisma/client";
 import type { PersonStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import type { DbOrTx } from "../db";
@@ -136,20 +137,25 @@ export async function loadReturns(
   );
 }
 
-/** Trainings in the order of the reference list, people in the order of the rule. */
+/**
+ * Trainings in the order of the reference list, people in the order of the
+ * rule. `personIds`: these people only (a person page).
+ */
 export async function loadTrainingNeeds(
   db: DbOrTx,
   actor: Actor,
   day: Date = toParisDay(),
+  personIds?: readonly string[],
 ): Promise<NeedGroup[]> {
   if (!canSome(actor, "trainingWish.manage")) authorize(actor, "trainingWish.manage");
   const { alertDays, newVolunteerMonths } = await numericSettings(db);
+  const only = personIds ? Prisma.sql`AND p.id = ANY(${[...personIds]}::text[])` : Prisma.empty;
   const persons = await db.$queryRaw<PersonRow[]>`
     SELECT p.id, p.ref, p.first_name AS "firstName", p.last_name AS "lastName",
       p.status::text AS status
     FROM persons p
     WHERE ${visibleSql(actor, "trainingWish.manage", { day, newVolunteerMonths })}
-      AND p.archived_at IS NULL AND p.status::text = ANY(${[...NEED_STATUSES]}::text[])
+      AND p.archived_at IS NULL AND p.status::text = ANY(${[...NEED_STATUSES]}::text[]) ${only}
     ORDER BY p.last_name, p.first_name, p.ref`;
   if (persons.length === 0) return [];
   const references = await db.referenceItem.findMany({

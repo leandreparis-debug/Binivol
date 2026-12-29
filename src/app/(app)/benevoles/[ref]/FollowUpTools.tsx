@@ -31,11 +31,14 @@ export function CompleteFollowUpDialog({
   label,
   today,
   suggestedNext,
+  short = false,
 }: {
   followUpId: string;
   label: string;
   today: string;
   suggestedNext: string;
+  /** On a line of « Aperçu »: a small green button, « Faire le point ». */
+  short?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
@@ -48,13 +51,17 @@ export function CompleteFollowUpDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          className="self-start"
-          leftIcon={<ClipboardCheck aria-hidden="true" />}
-        >
-          Compléter le point
-        </Button>
+        {short ? (
+          <Button size="sm">Faire le point</Button>
+        ) : (
+          <Button
+            variant="outline"
+            className="self-start"
+            leftIcon={<ClipboardCheck aria-hidden="true" />}
+          >
+            Compléter le point
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent title={`Compléter : ${label}`}>
         <form
@@ -212,10 +219,13 @@ export function PlanFollowUpDialog({
 export function B3Dialog({
   personId,
   today,
+  short = false,
   control,
 }: {
   personId: string;
   today: string;
+  /** On a line of « Aperçu »: a small green button, « Vérifier ». */
+  short?: boolean;
   control?: DialogControl;
 }) {
   const [open, setOpen] = useDialogState(control);
@@ -230,13 +240,19 @@ export function B3Dialog({
     >
       {!control && (
         <DialogTrigger asChild>
-          <Button
-            variant="outline"
-            className="self-start"
-            leftIcon={<ShieldCheck aria-hidden="true" />}
-          >
-            Enregistrer la vérification du B3
-          </Button>
+          {short ? (
+            <Button size="sm" aria-label="Vérifier le B3">
+              Vérifier
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              className="self-start"
+              leftIcon={<ShieldCheck aria-hidden="true" />}
+            >
+              Enregistrer la vérification du B3
+            </Button>
+          )}
         </DialogTrigger>
       )}
       <DialogContent

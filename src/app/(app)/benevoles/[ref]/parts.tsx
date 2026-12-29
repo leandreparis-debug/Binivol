@@ -1,6 +1,7 @@
 /* Small pieces shared by the header and the tabs of a person page. */
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import Link from "next/link";
+import { Card, CardContent, CardHeader, CardTitle, type CardProps } from "@/components/ui/Card";
 
 export const UNKNOWN = <span className="text-muted">Non renseigné</span>;
 
@@ -19,22 +20,33 @@ export function Mono({ children }: { children: React.ReactNode }) {
   return <span className="font-mono text-mono">{children}</span>;
 }
 
-/** A card with its title, named for screen readers. */
+/** A card with its title, named for screen readers. `aside`: at the right of the title. */
 export function Section({
   title,
-  className,
+  aside,
   children,
-}: {
-  title: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
+  ...rest
+}: Omit<CardProps, "title"> & { title: string; aside?: React.ReactNode }) {
   return (
-    <Card role="region" aria-label={title} className={className}>
+    <Card role="region" aria-label={title} {...rest}>
       <CardHeader>
         <CardTitle as="h2">{title}</CardTitle>
+        {aside}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
+  );
+}
+
+/** « Détail », at the right of the title of a card; `label` says of what. */
+export function DetailLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      className="-my-2 inline-flex min-h-11 items-center rounded-inner text-small font-semibold underline underline-offset-4 focus-ring"
+    >
+      Détail
+    </Link>
   );
 }

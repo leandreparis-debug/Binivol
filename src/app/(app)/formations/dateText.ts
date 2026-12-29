@@ -2,7 +2,7 @@ import type { TrainingResult } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import { addMonthsUtc } from "@/server/reference";
-import { RETRY_MONTHS } from "@/server/trainingNeeds";
+import { RETRY_MONTHS, type NeedReason } from "@/server/trainingNeeds";
 
 /** Words and rules shared by the screens that show training dates. Client-safe. */
 
@@ -37,3 +37,48 @@ export const resultText = (result: TrainingResult, over: boolean) =>
  */
 export const isRecent = (day: Date, today: Date) =>
   day.getTime() > addMonthsUtc(today, -RETRY_MONTHS).getTime();
+
+/** The dates to come of one training, as `RegisterForm` proposes them. */
+export const knownDates = (
+  upcoming: readonly {
+    sessionId: string | null;
+    referenceId: string;
+    startDate: Date;
+    place: string | null;
+  }[],
+  referenceId: string,
+  today: Date,
+) =>
+  upcoming
+    .filter((d) => d.referenceId === referenceId)
+    .map((d) => ({
+      sessionId: d.sessionId,
+      day: isoDay(d.startDate),
+      label: [formatDate(d.startDate), d.place].filter(Boolean).join(", "),
+      started: d.startDate < today,
+    }));
+
+/** Why somebody is in « À inscrire », in plain words. */
+export function needReasonText(reason: NeedReason): string {
+  if (reason.kind === "NO_DATE") return "Inscription sans date";
+  if (reason.at === null && reason.kind === "FAILED") return "Pas obtenue, date inconnue";
+  if (reason.at === null && reason.kind === "ABSENT") return "Absence, date inconnue";
+  const day = formatDate(reason.at);
+  switch (reason.kind) {
+    case "WISH": {
+      const priority = reason.priority > 0 ? `, priorité ${String(reason.priority)}` : "";
+      const comment = reason.comment ? ` : ${reason.comment}` : "";
+      return `Demande du ${day}${priority}${comment}`;
+    }
+    case "FAILED":
+      return `Pas obtenue le ${day}`;
+    case "ABSENT":
+      return `Absence le ${day}`;
+    case "DATE_CANCELLED":
+      return `Date du ${day} annulée`;
+    case "EXPIRED":
+      return `Expirée, valable jusqu'au ${day}`;
+    case "EXPIRING":
+      return `Expire le ${day}`;
+  }
+}

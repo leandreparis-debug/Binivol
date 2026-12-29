@@ -591,14 +591,21 @@ describe("openFollowUp", () => {
       ],
     });
     expect(await read()).toBeNull();
-    await db.followUp.create({ data: { ...base, scheduledAt: null } });
-    expect(await read()).toEqual({ scheduledAt: null });
+    const undated = await db.followUp.create({ data: { ...base, scheduledAt: null } });
+    expect(await read()).toEqual({ id: undated.id, kind: "ANNUAL", scheduledAt: null });
     await db.followUp.createMany({
       data: [
         { ...base, scheduledAt: d("2027-05-01") },
         { ...base, scheduledAt: d("2027-03-01") },
       ],
     });
-    expect(await read()).toEqual({ scheduledAt: d("2027-03-01") });
+    const next = await db.followUp.findFirstOrThrow({
+      where: { personId: person.id, scheduledAt: d("2027-03-01") },
+    });
+    expect(await read()).toEqual({
+      id: next.id,
+      kind: "ANNUAL",
+      scheduledAt: d("2027-03-01"),
+    });
   });
 });

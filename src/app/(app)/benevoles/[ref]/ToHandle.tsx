@@ -1,0 +1,167 @@
+import Link from "next/link";
+import type { FollowUpKind } from "@/generated/prisma/enums";
+import { formatDate } from "@/lib/dates";
+import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
+import { ALERT_RULES, type AlertCode } from "@/server/alerts/rules";
+import { getDb } from "@/server/db";
+import type { HandleItem } from "@/server/personGlance";
+import type { Actor } from "@/server/policy/types";
+import type { TrainingLine } from "@/server/services/personProfile";
+import { trainingDates } from "@/server/services/trainingDates";
+import { nextAnniversary } from "@/server/statusRules";
+import { isoDay, knownDates, needReasonText } from "../../formations/dateText";
+import { RegisterPersonDialog } from "../../formations/RegisterPersonDialog";
+import { ValidateTraining } from "../../formations/ValidateTraining";
+import { B3Dialog, CompleteFollowUpDialog } from "./FollowUpTools";
+import { Section } from "./parts";
+
+/** Alerts corrected by a form of « Toutes les actions »: its name. */
+const IN_MENU: Partial<Record<AlertCode, string>> = {
+  NIVOL_INVALID: "Corriger le NIVOL",
+  PAUSE_RETURN_PASSED: "Changer le statut",
+};
+
+export interface ToHandleProps {
+  actor: Actor;
+  person: { id: string; name: string; entryDate: Date | null };
+  items: HandleItem[];
+  /** The open point, for « Faire le point ». */
+  followUp: { id: string; kind: FollowUpKind; date: Date | null } | null;
+  day: Date;
+  can: { train: boolean; completeFollowUp: boolean; recordB3: boolean };
+  /** In « Formations »: an alert that leads to this very tab has no link. */
+  onTrainings?: boolean;
+}
+
+const linkClasses =
+  "inline-flex min-h-11 items-center rounded-inner px-2 font-semibold underline underline-offset-4 focus-ring";
+
+function plannedText({ lastDay }: TrainingLine, today: Date): string {
+  if (!lastDay) return "Date inconnue, à confirmer";
+  return `Prévue le ${formatDate(lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
+}
+
+/** « À traiter »: one line per thing to do, each with the button that does it. */
+export async function ToHandle({
+  actor,
+  person,
+  items,
+  followUp,
+  day,
+  can,
+  onTrainings = false,
+}: ToHandleProps) {
+  const today = isoDay(day);
+  const registering = can.train && items.some((i) => i.kind === "REGISTER");
+  const upcoming = registering ? (await trainingDates(getDb(), actor, day)).upcoming : [];
+
+  const row = (item: HandleItem): { title: string; texts: string[]; tool: React.ReactNode } => {
+    if (item.kind === "VALIDATE") {
+      const { line } = item;
+      return {
+        title: line.code,
+        texts: [plannedText(line, day)],
+        tool: can.train && (
+          <ValidateTraining
+            recordId={line.id}
+            code={line.code}
+            name={person.name}
+            start={line.date && isoDay(line.date)}
+            day={line.lastDay && isoDay(line.lastDay)}
+            today={today}
+            comesBack={line.comesBackAfterMiss}
+          />
+        ),
+      };
+    }
+    if (item.kind === "REGISTER") {
+      return {
+        title: item.code,
+        texts:
+          item.reasons.length > 0 ? item.reasons.map(needReasonText) : ["Module du tronc commun"],
+        tool: can.train && (
+          <RegisterPersonDialog
+            personId={person.id}
+            name={person.name}
+            training={item}
+            dates={knownDates(upcoming, item.referenceId, day)}
+          />
+        ),
+      };
+    }
+    const form = IN_MENU[item.code];
+    return {
+      title: item.label,
+      texts: [
+        item.message,
+        ...(form ? [`À corriger dans « Toutes les actions », « ${form} ».`] : []),
+      ],
+      tool: form ? null : alertTool(item),
+    };
+  };
+
+  const alertTool = (item: Extract<HandleItem, { kind: "ALERT" }>) => {
+    if (item.code === "FOLLOW_UP_OVERDUE" && followUp) {
+      return (
+        can.completeFollowUp && (
+          <CompleteFollowUpDialog
+            short
+            followUpId={followUp.id}
+            label={FOLLOW_UP_KIND_LABELS[followUp.kind]}
+            today={today}
+            suggestedNext={isoDay(nextAnniversary(person.entryDate, day))}
+          />
+        )
+      );
+    }
+    if (item.code === "B3_DUE") {
+      return can.recordB3 && <B3Dialog short personId={person.id} today={today} />;
+    }
+    if (onTrainings && ALERT_RULES[item.code].place === "formations") return null;
+    return (
+      <Link
+        href={item.code === "PURGE_DUE" ? "/admin/purge" : item.href}
+        aria-label={`Voir : ${item.label}`}
+        className={linkClasses}
+      >
+        Voir
+      </Link>
+    );
+  };
+
+  return (
+    <Section title="À traiter" tabIndex={-1} data-focus-after="" className="focus-ring">
+      {items.length === 0 ? (
+        <p>Rien à traiter.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {items.map((item) => {
+            const { title, texts, tool } = row(item);
+            return (
+              <li
+                key={
+                  item.kind === "VALIDATE"
+                    ? item.line.id
+                    : item.kind === "REGISTER"
+                      ? item.referenceId
+                      : `${item.code}-${item.message}`
+                }
+                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-semibold">{title}</span>
+                  {texts.map((text) => (
+                    <span key={text} className="text-small wrap-anywhere">
+                      {text}
+                    </span>
+                  ))}
+                </span>
+                {tool && <span className="shrink-0">{tool}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
+  );
+}
