@@ -57,6 +57,14 @@ export function sectionNav(page: Page) {
   return page.getByRole("navigation", { name: "Dans cette rubrique" });
 }
 
+/** The dialog « Nouvelle tâche », opened by « Ajouter ». */
+export async function openAddTodo(page: Page) {
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Nouvelle tâche" });
+  await expect(dialog.getByLabel("Quoi ?")).toBeFocused();
+  return dialog;
+}
+
 /** Opens « Toutes les actions » of a person page, then one of its forms. */
 export async function openAction(page: Page, name: string) {
   await page.getByRole("button", { name: "Toutes les actions" }).click();

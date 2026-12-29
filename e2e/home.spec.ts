@@ -6,18 +6,15 @@ test.describe("Aujourd'hui", () => {
     await loginAs(page, "topaze");
   });
 
-  test("affiche la date, les tâches, les rappels et les alertes, sans graphique", async ({
-    page,
-  }) => {
+  test("affiche la date, ma liste et ce qui est à corriger, sans graphique", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
-    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("En bref");
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Ma liste");
     const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
     await expect(page.getByRole("main")).toContainText(today);
-    await expect(page.getByRole("heading", { name: "Mes tâches" })).toBeVisible();
+    await expect(page.getByTestId("todo-row").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ajouter", exact: true })).toBeVisible();
     await expect(page.getByTestId("fake-data")).toHaveText("Données fictives");
-    await expect(page.getByRole("heading", { name: "Derniers rappels" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Alertes pour toi" })).toBeVisible();
-    await expect(page.locator("[data-variant='highlight']")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "À corriger" })).toBeVisible();
     await expect(page.getByTestId("dlus-dashboard")).toHaveCount(0);
   });
 

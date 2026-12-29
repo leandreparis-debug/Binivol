@@ -146,9 +146,11 @@ test("un lien expiré ou remplacé est refusé ; un nouveau lien remplace le mot
   await signIn(guestPage, username, PASSWORD);
   await guestPage.waitForURL((u) => !u.pathname.startsWith("/connexion"));
   // The bell says who created a link for this account.
-  await guestPage.goto("/rappels");
+  await guestPage.getByTestId("bell").click();
   await expect(
-    guestPage.getByText("Alex Démo a créé un nouveau lien d'accès pour ton compte"),
+    guestPage
+      .getByRole("menu")
+      .getByText("Alex Démo a créé un nouveau lien d'accès pour ton compte"),
   ).toBeVisible();
   await guest.close();
 });

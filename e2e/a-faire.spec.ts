@@ -1,9 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { isMobileProject, loginAs, sectionNav } from "./helpers";
+import { isMobileProject, loginAs, openAddTodo, sectionNav } from "./helpers";
 
 /*
- * « À faire » (step 16): quick add on a phone, check and undo, a task
+ * The tasks of « Aujourd'hui »: « Ajouter » on a phone, check and undo, a task
  * confided and a task shared between two accounts, a project with a comment,
  * a member removed (the project stays open to her), a person link, the keyboard. Every test types its
  * own titles (a unique suffix), so they never step on each other's data.
@@ -31,16 +31,16 @@ async function asUser(browser: Browser, key: string): Promise<Page> {
 }
 
 async function quickAdd(page: Page, text: string) {
-  const input = page.getByLabel("Nouvelle tâche");
-  await input.fill(text);
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
+  const dialog = await openAddTodo(page);
+  await dialog.getByLabel("Quoi ?").fill(text);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
 }
 
 const row = (page: Page, title: string) =>
   page.getByTestId("todo-row").filter({ hasText: title }).first();
 
-test.describe("À faire (téléphone 390 px)", () => {
+test.describe("Mes tâches (téléphone 390 px)", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(!isMobileProject(testInfo), "Parcours téléphone.");
   });
@@ -49,18 +49,21 @@ test.describe("À faire (téléphone 390 px)", () => {
     page,
   }) => {
     await loginAs(page, "laser");
-    await page.goto("/a-faire");
+    await page.goto("/");
     const title = `Acheter des piles ${unique()}`;
-    const input = page.getByLabel("Nouvelle tâche");
+    const dialog = await openAddTodo(page);
+    const input = dialog.getByLabel("Quoi ?");
     await input.fill(`${title} demain`);
     // The due day is shown, removable, before the task is saved.
-    const preview = page.getByRole("list", { name: "Ce qui sera enregistré" });
-    await expect(preview).toContainText("Échéance");
-    await input.press("Enter");
-    await expect(row(page, title)).toBeVisible();
-    await expect(row(page, title)).not.toContainText("demain");
+    await expect(dialog.getByRole("button", { name: "Demain", pressed: true })).toBeVisible();
     // The 16 px field keeps iOS from zooming.
     expect(await input.evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
+    await expectNoSeriousViolation(page);
+    await input.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Tâche ajoutée à ta liste.")).toBeVisible();
+    await expect(row(page, title)).toBeVisible();
+    await expect(row(page, title)).not.toContainText("demain");
 
     const check = page.getByRole("checkbox", { name: `Terminer : ${title}` });
     const box = await check.boundingBox();
@@ -77,7 +80,7 @@ test.describe("À faire (téléphone 390 px)", () => {
   });
 });
 
-test.describe("À faire (bureau)", () => {
+test.describe("Mes tâches (bureau)", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(isMobileProject(testInfo), "Parcours de bureau.");
   });
@@ -87,57 +90,108 @@ test.describe("À faire (bureau)", () => {
     browser,
   }) => {
     await loginAs(page, "topaze");
-    await page.goto("/a-faire");
+    await page.goto("/");
     const title = `Préparer le planning ${unique()}`;
     await quickAdd(page, `${title} @Sacha`);
     await sectionNav(page).getByRole("link", { name: "Confiées" }).click();
     await expect(row(page, title)).toBeVisible();
 
     const laser = await asUser(browser, "laser");
-    await laser.goto("/a-faire");
+    await laser.goto("/");
     await expect(row(laser, title)).toContainText("Confiée par Alex Démo");
-    await laser.goto("/rappels");
-    await expect(laser.getByText("Alex Démo t'a confié une tâche").first()).toBeVisible();
+    await laser.getByTestId("bell").click();
+    await expect(
+      laser.getByRole("menu").getByText("Alex Démo t'a confié une tâche").first(),
+    ).toBeVisible();
   });
 
   test("une tâche en cours de saisie survit au changement d'onglet, puis le champ se vide", async ({
     page,
   }) => {
     await loginAs(page, "topaze");
-    await page.goto("/a-faire");
-    const input = page.getByLabel("Nouvelle tâche");
-    const chosen = page.getByRole("list", { name: "Ce qui sera enregistré" });
+    await page.goto("/");
     const title = `Commander des couvertures ${unique()}`;
-    await input.fill(title);
-    await page.getByRole("button", { name: /^Options/ }).click();
-    await page
-      .getByLabel("Projet", { exact: true })
-      .selectOption({ label: "Forum des associations" });
+    let dialog = await openAddTodo(page);
+    await dialog.getByLabel("Quoi ?").fill(title);
+    await dialog.getByLabel("Projet").selectOption({ label: "Forum des associations" });
     const tab = (name: string) => sectionNav(page).getByRole("link", { name, exact: true });
+    const stillThere = async () => {
+      dialog = await openAddTodo(page);
+      await expect(dialog.getByLabel("Quoi ?")).toHaveValue(title);
+      await expect(dialog.getByLabel("Projet").locator("option:checked")).toHaveText(
+        "Forum des associations",
+      );
+    };
     for (const [name, url] of [
-      ["Confiées", /\/a-faire\/confiees$/],
-      ["Projets", /\/a-faire\/projets$/],
+      ["Confiées", /\/confiees$/],
+      ["Projets", /\/projets$/],
     ] as const) {
+      await page.keyboard.press("Escape");
       await tab(name).click();
       await expect(page).toHaveURL(url);
-      await expect(input).toHaveValue(title);
-      await expect(chosen).toContainText("Projet : Forum des associations");
+      await stillThere();
     }
+    await page.keyboard.press("Escape");
     await page
       .getByRole("main")
       .getByRole("link", { name: /Forum des associations/ })
       .click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forum des associations");
-    await expect(input).toHaveValue(title);
+    await stillThere();
 
-    await input.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
     await expect(row(page, title)).toBeVisible();
-    await expect(input).toHaveValue("");
     for (const name of ["Ma liste", "Confiées", "Projets"]) {
       await tab(name).click();
       await expect(tab(name)).toHaveAttribute("aria-current", "page");
-      await expect(input).toHaveValue("");
-      await expect(chosen).toHaveCount(0);
+      dialog = await openAddTodo(page);
+      await expect(dialog.getByLabel("Quoi ?")).toHaveValue("");
+      await expect(dialog.getByLabel("Projet")).toHaveValue("");
+      await page.keyboard.press("Escape");
+    }
+  });
+
+  test("dans le panneau : reporter à demain, puis confier ; la tâche passe dans Confiées", async ({
+    page,
+  }) => {
+    await loginAs(page, "topaze");
+    await page.goto("/");
+    const title = `Réserver le minibus ${unique()}`;
+    await quickAdd(page, `${title} aujourd'hui`);
+    await row(page, title).getByRole("link", { name: title }).click();
+    const panel = page.getByRole("dialog", { name: title });
+    await panel.getByRole("button", { name: "Reporter à demain" }).click();
+    await expect(panel.getByText("Tâche reportée à demain.")).toBeVisible();
+    await panel.getByRole("button", { name: "Confier", exact: true }).click();
+    await expectNoSeriousViolation(page);
+    await panel
+      .getByRole("group", { name: "Confier à" })
+      .getByRole("button", { name: "Camille Démo" })
+      .click();
+    await expect(panel.getByText("Tâche confiée à Camille Démo.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(row(page, title)).toHaveCount(0);
+    await sectionNav(page).getByRole("link", { name: "Confiées" }).click();
+    await expect(row(page, title)).toContainText("Camille Démo, pour");
+    await expect(row(page, title)).toContainText("En cours");
+  });
+
+  test("les anciennes adresses mènent aux nouvelles", async ({ page }) => {
+    await loginAs(page, "topaze");
+    for (const [from, to] of [
+      ["/a-faire", /:\d+\/$/],
+      ["/a-faire?projet=seed_tp_forum", /\/projets\/seed_tp_forum\?membre=[^&]+$/],
+      ["/a-faire/confiees", /:\d+\/confiees$/],
+      ["/a-faire/projets", /:\d+\/projets$/],
+      ["/a-faire/projets/seed_tp_forum", /:\d+\/projets\/seed_tp_forum$/],
+      ["/rappels", /:\d+\/$/],
+      ["/alertes", /:\d+\/$/],
+      ["/alertes?regle=B3_DUE", /\/\?voir=corriger&pour=tous&regle=B3_DUE$/],
+    ] as const) {
+      await page.goto(from);
+      await expect(page, from).toHaveURL(to);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     }
   });
 
@@ -149,7 +203,7 @@ test.describe("À faire (bureau)", () => {
       { width: 1440, height: 900 },
     ]) {
       await page.setViewportSize(viewport);
-      await page.goto("/a-faire");
+      await page.goto("/");
       const title = `Vérifier la confirmation ${unique()}`;
       await quickAdd(page, title);
       await page.getByRole("checkbox", { name: `Terminer : ${title}` }).click();
@@ -175,17 +229,17 @@ test.describe("À faire (bureau)", () => {
     browser,
   }) => {
     await loginAs(page, "topaze");
-    await page.goto("/a-faire");
+    await page.goto("/");
     const title = `Inventaire partagé ${unique()}`;
     await quickAdd(page, `${title} @Camille @Noa`);
 
     const action = await asUser(browser, "action");
-    await action.goto("/a-faire");
+    await action.goto("/");
     await action.getByRole("checkbox", { name: `Terminer : ${title}` }).click();
     await expect(action.getByRole("status").filter({ hasText: "Tâche terminée." })).toBeVisible();
 
     const format = await asUser(browser, "format");
-    await format.goto("/a-faire");
+    await format.goto("/");
     await format.getByText("Terminées").click();
     await expect(format.getByRole("checkbox", { name: `Rouvrir : ${title}` })).toHaveAttribute(
       "aria-checked",
@@ -200,7 +254,7 @@ test.describe("À faire (bureau)", () => {
     const suffix = unique();
     const name = `Projet ${suffix}`;
     await loginAs(page, "topaze");
-    await page.goto("/a-faire/projets");
+    await page.goto("/projets");
     await page.getByRole("button", { name: "Nouveau projet" }).click();
     const dialog = page.getByRole("dialog", { name: "Nouveau projet" });
     await dialog.getByLabel("Nom").fill(name);
@@ -237,7 +291,7 @@ test.describe("À faire (bureau)", () => {
     // No longer a member: still open, but listed under « Autres projets ».
     await action.goto(projectUrl);
     await expect(action.getByRole("heading", { level: 1 })).toHaveText(name);
-    await action.goto("/a-faire/projets");
+    await action.goto("/projets");
     await expect(
       action.getByRole("region", { name: "Autres projets" }).getByRole("link", { name }),
     ).toBeVisible();
@@ -264,16 +318,20 @@ test.describe("À faire (bureau)", () => {
 
   test("navigation clavier : ajouter, cocher, déplacer", async ({ page }) => {
     await loginAs(page, "format-gp");
-    await page.goto("/a-faire");
+    await page.goto("/");
     const first = `Clavier A ${unique()}`;
     const second = `Clavier B ${unique()}`;
-    const input = page.getByLabel("Nouvelle tâche");
-    await input.focus();
-    await page.keyboard.type(`${first} demain`);
-    await page.keyboard.press("Enter");
-    await expect(input).toHaveValue("");
-    await page.keyboard.type(`${second} demain`);
-    await page.keyboard.press("Enter");
+    const add = page.getByRole("button", { name: "Ajouter", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Nouvelle tâche" });
+    for (const title of [first, second]) {
+      await add.focus();
+      await page.keyboard.press("Enter");
+      await expect(dialog.getByLabel("Quoi ?")).toBeFocused();
+      await page.keyboard.type(`${title} demain`);
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeHidden();
+      await expect(add).toBeFocused();
+    }
     await expect(row(page, first)).toBeVisible();
     await expect(row(page, second)).toBeVisible();
 

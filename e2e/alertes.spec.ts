@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
- * Step 12: TOPAZE opens /alertes and reaches the right person page; the bell;
+ * Step 12: TOPAZE opens « À corriger » and reaches the right person page; the bell;
  * the settings screen. Runs late: it marks notifications as read and saves a
  * setting.
  */
@@ -32,11 +32,13 @@ test.describe("Alertes, rappels et réglages", () => {
     page,
   }) => {
     await loginAs(page, "topaze");
-    await page.goto("/rappels");
-    await sectionNav(page).getByRole("link", { name: "Alertes", exact: true }).click();
-    await expect(page).toHaveURL(/\/alertes$/);
+    await page
+      .getByRole("region", { name: "À corriger" })
+      .getByRole("link", { name: /^Voir les \d+ alertes$/ })
+      .click();
+    await expect(page).toHaveURL(/\/\?voir=corriger$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
-    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Alertes");
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Ma liste");
     const high = page.getByTestId("alerts-high");
     await expect(high).toBeVisible();
     await expectNoSeriousViolation(page);
@@ -56,7 +58,7 @@ test.describe("Alertes, rappels et réglages", () => {
     );
 
     // Filter by priority.
-    await page.goto("/alertes");
+    await page.goto("/?voir=corriger");
     await page.getByLabel("Priorité").selectOption("LOW");
     await page.getByRole("button", { name: "Filtrer" }).click();
     await expect(page).toHaveURL(/priorite=LOW/);
@@ -96,7 +98,7 @@ test.describe("Alertes, rappels et réglages", () => {
     };
 
     for (const p of [page, other]) {
-      await p.goto("/alertes");
+      await p.goto("/?voir=corriger");
       await expect(choice(p, "Pour moi")).toHaveAttribute("aria-current", "true");
     }
     const mine = await count(page);
@@ -107,7 +109,7 @@ test.describe("Alertes, rappels et réglages", () => {
     await choice(page, "Toutes").click();
     await other.getByRole("link", { name: "Voir toutes les alertes" }).click();
     for (const p of [page, other]) {
-      await expect(p).toHaveURL(/\/alertes\?pour=tous$/);
+      await expect(p).toHaveURL(/\/\?voir=corriger&pour=tous$/);
       await expect(choice(p, "Toutes")).toHaveAttribute("aria-current", "true");
     }
     // Other journeys add and solve alerts meanwhile: both totals are read together.
@@ -136,8 +138,9 @@ test.describe("Alertes, rappels et réglages", () => {
     await expectNoSeriousViolation(page);
     await menu.getByRole("menuitem", { name: "Tout marquer comme lu" }).click();
     await expect(bell).toHaveAccessibleName("Notifications, 0 non lue");
-    await page.goto("/rappels");
-    await expect(page.getByTestId("notifications")).toBeVisible();
+    // Read, they are still there, with their text and date.
+    await expect(menu.getByText("Non lu", { exact: true })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem").first()).toContainText(/\d{2}\/\d{2}\/\d{4}/);
     await expectNoSeriousViolation(page);
   });
 

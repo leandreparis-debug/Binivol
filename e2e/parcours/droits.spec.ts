@@ -14,7 +14,8 @@ const PAGES = [
   "/benevoles/suivi",
   "/benevoles/competences",
   "/benevoles/missions",
-  "/alertes",
+  "/confiees",
+  "/projets",
   "/admin/comptes",
   "/admin/reglages",
   "/admin/purge",
@@ -123,10 +124,10 @@ test.describe("Mêmes droits pour tous", () => {
     const candidate = `${await firstCandidate(page)}?onglet=apercu`;
     await page.goto(candidate);
     await page.getByRole("link", { name: "Ajouter une tâche" }).click();
-    await expect(page).toHaveURL(/\/a-faire\?personne=/);
+    await expect(page).toHaveURL(/\/\?personne=/);
     // The person is loaded after the page: a task sent before her chip shows is not linked to her.
     await expect(page.getByText(/^Lié à : /)).toBeVisible();
-    const input = page.getByLabel("Nouvelle tâche");
+    const input = page.getByLabel("Quoi ?");
     await input.fill(title);
     await input.press("Enter");
     await expect(page.getByTestId("todo-row").filter({ hasText: title })).toBeVisible();
@@ -135,7 +136,7 @@ test.describe("Mêmes droits pour tous", () => {
     const link = page.getByRole("link", { name: title });
     await expect(link).toBeVisible();
     const address = (await link.getAttribute("href")) ?? "";
-    expect(address).toMatch(/^\/a-faire\?tache=/);
+    expect(address).toMatch(/^\/\?tache=/);
     await page.goto(address);
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
 
@@ -144,7 +145,7 @@ test.describe("Mêmes droits pour tous", () => {
       const other = await context.newPage();
       // What the server action answers, read on the way: the page hides the reason.
       const answers: string[] = [];
-      await other.route(/\/a-faire\?tache=/, async (route) => {
+      await other.route(/\/\?tache=/, async (route) => {
         if (route.request().method() !== "POST") return route.continue();
         const response = await route.fetch();
         const body = await response.body();
@@ -156,7 +157,7 @@ test.describe("Mêmes droits pour tous", () => {
       await expect(other.getByRole("heading", { name: "Tâches liées" })).toBeVisible();
       await expect(other.getByRole("link", { name: title })).toHaveCount(0);
       // Same answer as a task that does not exist.
-      for (const url of [address, "/a-faire?tache=tache-inconnue"]) {
+      for (const url of [address, "/?tache=tache-inconnue"]) {
         answers.length = 0;
         await other.goto(url);
         await expect
