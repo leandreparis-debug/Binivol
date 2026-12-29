@@ -186,7 +186,7 @@ les pages existantes sous chaque rubrique.
 | Bénévoles   | Annuaire, Suivi, Compétences, Trouver, Missions        |
 | Parcours    | Candidats                                              |
 | Formations  | Inscriptions, À inscrire, Référentiel                  |
-| Chiffres    | Effectifs (`/chiffres`)                                |
+| Chiffres    | Effectifs (`/chiffres`), Activité                      |
 
 - Les onglets que la spec prévoit sans page existante arrivent avec leur lot.
 - Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une

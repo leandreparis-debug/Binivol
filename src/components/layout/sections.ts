@@ -84,7 +84,10 @@ export const SECTIONS: readonly Section[] = [
   {
     key: "chiffres",
     label: "Chiffres",
-    pages: [{ href: "/chiffres", label: "Effectifs", access: null }],
+    pages: [
+      { href: "/chiffres", label: "Effectifs", access: null },
+      { href: "/chiffres/activite", label: "Activité", access: "mission.manage" },
+    ],
   },
 ];
 

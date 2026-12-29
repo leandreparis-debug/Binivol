@@ -1,0 +1,46 @@
+/**
+ * Addresses of a person page: the only place that builds them. Client-safe.
+ * `voir` opens a folded block; the « # » scrolls to it.
+ */
+
+export type PersonTab = "apercu" | "formations" | "activite" | "dossier";
+
+/** A tab, or a block inside a tab. */
+export type PersonPlace =
+  PersonTab | "fonctions" | "suivi" | "documents" | "arrivee" | "historique";
+
+const PLACES: Record<PersonPlace, string> = {
+  apercu: "?onglet=apercu",
+  formations: "?onglet=formations",
+  activite: "?onglet=activite",
+  dossier: "?onglet=dossier",
+  fonctions: "?onglet=formations#fonctions",
+  suivi: "?onglet=activite#suivi",
+  documents: "?onglet=dossier#documents",
+  arrivee: "?onglet=dossier&voir=arrivee#arrivee",
+  historique: "?onglet=dossier&voir=historique#historique",
+};
+
+/** Keys of the seven former tabs that no longer exist (stored notifications, e-mails, bookmarks). */
+const OLD_TABS = new Map<string, PersonPlace>([
+  ["integration", "arrivee"],
+  ["fonctions", "fonctions"],
+  ["suivi", "suivi"],
+  ["documents", "documents"],
+  ["historique", "historique"],
+]);
+
+/**
+ * Address of the page of a person, on a place of it. Without a place, the page
+ * chooses its tab (« Aperçu », or the arrival of a candidate).
+ *
+ * @example personHref("P-00001", "suivi") // "/benevoles/P-00001?onglet=activite#suivi"
+ */
+export function personHref(ref: string, place?: PersonPlace): string {
+  return `/benevoles/${ref}${place ? PLACES[place] : ""}`;
+}
+
+/** Where a former `?onglet=` key leads now; null for a present key or an unknown one. */
+export function oldTabPlace(key: string): PersonPlace | null {
+  return OLD_TABS.get(key) ?? null;
+}

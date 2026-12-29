@@ -22,6 +22,7 @@ it.each([
   ["/formations", "formations"],
   ["/formations/sessions/7", "formations"],
   ["/chiffres", "chiffres"],
+  ["/chiffres/activite/liste", "chiffres"],
   ["/admin/comptes", null],
   ["/moi", null],
   ["/benevoles-x", null],
@@ -109,6 +110,7 @@ it("asks for each page the access that the page itself checks", () => {
     "/formations/a-inscrire": "trainingSession.manage",
     "/formations/referentiel": "reference.manage",
     "/chiffres": null,
+    "/chiffres/activite": "mission.manage",
   });
 });
 

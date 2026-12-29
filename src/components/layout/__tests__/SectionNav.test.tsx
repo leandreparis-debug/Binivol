@@ -16,7 +16,7 @@ const currentLabels = () =>
     .filter((link) => link.getAttribute("aria-current") === "page")
     .map((link) => link.textContent);
 
-it.each(["/candidats", "/chiffres", "/moi", "/admin/comptes"])("shows nothing on %s", (path) => {
+it.each(["/candidats", "/moi", "/admin/comptes"])("shows nothing on %s", (path) => {
   expect(show(path).container).toBeEmptyDOMElement();
 });
 
@@ -32,6 +32,8 @@ it.each([
   ["/a-faire/confiees", "Confiées"],
   ["/candidats/suivi", "Suivi"],
   ["/formations/sessions/7", "Inscriptions"],
+  ["/chiffres", "Effectifs"],
+  ["/chiffres/activite/liste", "Activité"],
 ])("on %s, « %s » is the current tab", (path, label) => {
   show(path);
   expect(currentLabels()).toEqual([label]);
