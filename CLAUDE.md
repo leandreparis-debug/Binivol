@@ -1,8 +1,11 @@
-# Règles permanentes — Binivol
+# Règles permanentes — Binivole
 
 ## Produit
 
-Binivol gère les bénévoles de l'unité locale (UL) de Versailles de la Croix-Rouge française :
+L'application s'appelle **Binivole** (logo « binivole. »). Les noms techniques restent
+`binivol` (dépôt, `package.json`, base, `binivol_share`, URL, cookies, clés d'import).
+
+Binivole gère les bénévoles de l'unité locale (UL) de Versailles de la Croix-Rouge française :
 candidature, intégration (dossier signé en ligne, compte Gaia, NIVOL), formations, nominations,
 points de suivi, départ. Les bénévoles **n'ont pas de compte** ; les candidats remplissent leur
 dossier depuis un lien sécurisé, sur téléphone.
@@ -47,32 +50,38 @@ production) n'affiche pas ce bandeau. Jamais de vrai nom, NIVOL, mail, télépho
 ## Langue
 
 Interface **en français** (libellés, messages, erreurs, dates `JJ/MM/AAAA`, fuseau
-`Europe/Paris`). Code, noms de fichiers, variables, commentaires de code et commits **en
-anglais**. Routes en kebab-case français (`/benevoles`, `/candidats`, `/formations`, `/rappels`).
+`Europe/Paris`), **tutoiement** partout (`tutoiement.test.ts`), phrases courtes. Code, noms de fichiers, variables, commentaires de code et commits **en
+anglais**. Routes en kebab-case français (`/benevoles`, `/candidats`, `/formations`, `/chiffres`).
 
 ## Direction artistique
 
-- **Le noir agit, l'accent signale** : actions principales en `ink`, l'accent bleu (`accent`)
-  est unique et réservé aux signaux (élément mis en avant, progression, focus).
+- **« Version claire »** (ADR-073 ; `docs/design-system.md`) : pages blanches, texte noir,
+  bandeau vert pâle, cartes de rayon 24 à icône dans l'angle, menu flottant. Police Plus Jakarta
+  Sans (`next/font`, auto-hébergée).
+- Couleurs par les tokens de `src/app/globals.css`. Verts, jaune, saumon, lilas et ciel sont des
+  **fonds sous du texte noir** : jamais de texte coloré pâle, jamais de blanc dessus
+  (`contrast.test.ts`, `colourUsage.test.ts`).
+- **Un état a toujours un mot**, jamais la seule couleur. L'élément choisi : fond, contour noir
+  de 1 px et gras (`src/components/ui/Chosen.tsx`).
+- **Bord des champs noir**, pas vert : écart voulu avec les maquettes.
 - **Une seule `StatCard variant="highlight"` par écran.**
-- **Un statut = une pastille et un libellé**, jamais la couleur seule (`StatusDot`,
-  `src/lib/status.ts`).
-- **Motifs (hachures) réservés aux données** : graphiques, rails de progression. Jamais en
-  décoration.
-- **Direction « Galet »** (ADR-066, qui reprend ADR-064 ; `docs/design-system.md`) : fond gris
-  chaud `#F0EEE9`, noir et blanc, un seul bleu `#1F5BFF` pour signaler ; titres en Inter Tight
-  700, texte en Inter, codes en Geist Mono (polices `next/font`, auto-hébergées).
-- Grandes cartes blanches de rayon 24, **sans ombre** ; navigation latérale en panneau blanc
-  flottant (rayon 28) ; seuls les menus flottants ont `shadow-pop`. Boutons, navigation,
-  recherche et étiquettes **en pilule** (`rounded-control`, `rounded-mark`) ; champs de saisie
-  rayon 12. Jamais de rayon écrit en dur quand un token existe.
-- Logo : `src/components/ui/Logo.tsx` (piste « Point », ADR-065), jamais de croix rouge.
+- **Motifs (hachures) réservés aux données**, jamais en décoration.
+- Boutons, menu, recherche et étiquettes en pilule ; champs de rayon 16 ; pas d'ombre sur les
+  cartes. Jamais de rayon écrit en dur quand un token existe.
+- Logo : `src/components/ui/Logo.tsx`, jamais de croix rouge.
 - Accessibilité WCAG 2.1 AA : contraste ≥ 4,5:1, focus visible (`focus-ring`), cibles ≥ 44 px,
   `prefers-reduced-motion` respecté, champs à 16 px sur mobile.
 - Composants dans `src/components/ui/`, écrits à la main, typés, documentés en JSDoc, `className`
   fusionnable via `cn()`.
-- La taille `sm` du `Button` (36 px) est réservée aux tableaux denses sur ordinateur, jamais sur
-  un écran mobile ni dans le parcours candidat.
+- La taille `sm` du `Button` (44 px, texte plus petit) sert aux lignes de liste.
+
+## Menu
+
+Cinq rubriques, décrites dans `src/components/layout/sections.ts` : **Aujourd'hui**,
+**Bénévoles**, **Parcours**, **Formations**, **Chiffres** (`/chiffres`). Dans le bandeau à partir
+de 1024 px, en menu flottant en bas en dessous. Recherche, cloche et compte en haut ;
+l'administration (`/admin`, `adminGroups.ts`, trois groupes) et l'aide sont dans le compte. Une
+page interdite n'a pas d'onglet ; une rubrique sans page permise est masquée.
 
 ## Base de données
 
