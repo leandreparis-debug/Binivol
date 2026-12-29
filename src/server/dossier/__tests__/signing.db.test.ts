@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { newCandidateSchema, stageChangeSchema } from "@/lib/candidacyForms";
 import { migrateDossierData, type DossierDraft } from "@/lib/dossierSchema";
+import { MAIL_NOT_SENT } from "@/lib/mailTexts";
 import { loadActor } from "@/server/auth/loadActor";
 import { loadDraft, readDossierForReview, saveDraft, submitDraft } from "@/server/dossier/store";
 import { DomainError } from "@/server/errors";
@@ -39,11 +40,11 @@ function who(key: string): Actor {
   return a;
 }
 
-/** Collects the e-mails instead of sending them. */
+/** An SMTP relay that collects the e-mails instead of sending them. */
 function inbox(options: { fail?: boolean } = {}): MailService & { sent: MailMessage[] } {
   const sent: MailMessage[] = [];
   return {
-    driver: "log",
+    driver: "smtp",
     sent,
     send(message) {
       if (options.fail) return Promise.reject(new MailUnavailableError());
@@ -238,9 +239,19 @@ describe("signature, countersignature and final documents", () => {
       signature: { kind: "drawn", png },
       quality: "Responsable de l'intégration",
     });
-    expect(result.mailSent).toBe(true);
+    // Only logged: nothing left, and nothing says it did.
+    expect(result).toMatchObject({ mailSent: false, mailError: MAIL_NOT_SENT });
     const sub = await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } });
-    expect(sub).toMatchObject({ status: "COMPLETE", countersignStartedAt: null });
+    expect(sub).toMatchObject({
+      status: "COMPLETE",
+      countersignStartedAt: null,
+      finalMailSentAt: null,
+      finalMailError: null,
+    });
+    const event = await db.candidacyEvent.findFirstOrThrow({
+      where: { candidacyId: s.candidacyId, toStage: "GAIA" },
+    });
+    expect(event.note).toBe("Dossier signé et contresigné.");
     expect((await db.candidacy.findUniqueOrThrow({ where: { id: s.candidacyId } })).stage).toBe(
       "GAIA",
     );
@@ -438,6 +449,35 @@ describe("signature, countersignature and final documents", () => {
       (await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } }))
         .finalMailError,
     ).toBeNull();
+  }, 60_000);
+
+  it("completed while nothing leaves: sent for real once SMTP is on, and a later log changes nothing", async () => {
+    const s = await submitted();
+    const storage = memoryStorage();
+    await signVolunteer(s.submissionId, storage);
+    await countersign(db, storage, logMail(db), who("diamant"), {
+      submissionId: s.submissionId,
+      signature: { kind: "drawn", png },
+      quality: "",
+    });
+    const relay = inbox();
+    const at = new Date();
+    expect(await resendFinalMail(db, storage, relay, who("diamant"), s.submissionId, at)).toEqual({
+      mailSent: true,
+      mailError: null,
+    });
+    expect(relay.sent).toHaveLength(1);
+    expect((await signatureStatus(db, s.personId))?.finalMailSentAt).toEqual(at);
+
+    expect(await resendFinalMail(db, storage, logMail(db), who("diamant"), s.submissionId)).toEqual(
+      { mailSent: false, mailError: MAIL_NOT_SENT },
+    );
+    expect((await signatureStatus(db, s.personId))?.finalMailSentAt).toEqual(at);
+    const trail = await db.auditLog.findMany({
+      where: { entityId: s.submissionId, field: "finalMail" },
+      orderBy: { at: "asc" },
+    });
+    expect(trail.map((e) => e.newValue)).toEqual(["renvoyé", "consigné"]);
   }, 60_000);
 
   it("two responsibles countersigning at once: the second is refused", async () => {

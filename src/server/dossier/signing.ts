@@ -4,6 +4,7 @@ import { toParisDay } from "@/lib/dates";
 import { dossierAge, migrateDossierData, type DossierDraft } from "@/lib/dossierSchema";
 import { contentDisposition, documentFileName } from "@/lib/fileNames";
 import { PROFILE_LABELS } from "@/lib/labels";
+import { MAIL_NOT_SENT } from "@/lib/mailTexts";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
@@ -20,6 +21,7 @@ import {
   loadTemplate,
   sha256,
   TEMPLATES,
+  type EnclosureKey,
   type TemplateKey,
 } from "../pdf/templates";
 import type { Actor } from "../policy/types";
@@ -349,6 +351,19 @@ export async function previewDocument(
   return { bytes, fileName, disposition: contentDisposition(fileName, "inline") };
 }
 
+export const isTemplateKey = (key: string): key is TemplateKey => Object.hasOwn(TEMPLATES, key);
+export const isEnclosureKey = (key: string): key is EnclosureKey => Object.hasOwn(ENCLOSURES, key);
+
+/** The règlement or the code de conduite, as it is: the same file for everybody, no personal data. */
+export async function enclosureDocument(
+  key: EnclosureKey,
+): Promise<{ bytes: Uint8Array; disposition: string }> {
+  return {
+    bytes: await loadEnclosure(key),
+    disposition: contentDisposition(ENCLOSURES[key].file, "inline"),
+  };
+}
+
 interface Generated {
   key: TemplateKey | "proof";
   kind: "DOSSIER" | "CHARTE" | "APTITUDE" | "OTHER";
@@ -390,7 +405,8 @@ export interface CountersignResult {
  * failure: generation; storage; proof, documents, COMPLETE and GAIA in one
  * transaction; e-mail to the volunteer (and the guardian). Storage down:
  * nothing is marked signed. E-mail down: the documents are kept, « Renvoyer
- * l'e-mail » sends them again.
+ * l'e-mail » sends them again. With the `log` driver nothing leaves: the
+ * e-mail is logged and `mailSent` is false.
  */
 export async function countersign(
   db: Db,
@@ -653,7 +669,7 @@ export async function countersign(
             candidacyId: candidacy.id,
             expectedStage: "FILE",
             toStage: "GAIA",
-            note: "Dossier signé et contresigné : documents envoyés au bénévole.",
+            note: "Dossier signé et contresigné.",
             abandonReason: null,
             nextAction: "Créer le compte Gaia et le NIVOL",
             followUpAt: null,
@@ -709,6 +725,12 @@ async function sendFinal(
     ulName: settings.ulName,
     attachments: attachments.map((a) => a.filename.replace(/\.pdf$/, "")),
   });
+  if (mail.driver === "log") {
+    // Logged only: no sending date, or the dossier would look sent once SMTP is on.
+    // The documents are already filed: a log that fails must not hide it.
+    if (to) await mail.send({ to, ...message, attachments }).catch(() => undefined);
+    return { mailSent: false, mailError: MAIL_NOT_SENT };
+  }
   try {
     if (!to) throw new MailUnavailableError();
     await mail.send({ to, ...message, attachments });
@@ -772,7 +794,7 @@ export async function resendFinalMail(
       entity: "DossierSubmission",
       entityId: submissionId,
       field: "finalMail",
-      newValue: result.mailSent ? "renvoyé" : "échec",
+      newValue: result.mailSent ? "renvoyé" : mail.driver === "log" ? "consigné" : "échec",
     });
     return Promise.resolve();
   });
