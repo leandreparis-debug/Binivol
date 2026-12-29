@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toParisDay } from "@/lib/dates";
-import { erasurePlan, type ErasureFacts } from "../erasure";
+import { erasurePlan, readDossierBirth, type ErasureFacts } from "../erasure";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const day = d("2027-01-02");
@@ -15,6 +15,7 @@ const ready = (more: Partial<ErasureFacts> = {}): ErasureFacts => ({
   dossierInProgress: false,
   attestation: "FILED",
   births: [ADULT],
+  unreadable: false,
   ...more,
 });
 
@@ -95,6 +96,9 @@ describe("erasurePlan: each reason to wait", () => {
     ["OPEN_CANDIDACY", { openCandidacy: true }],
     ["DOSSIER_IN_PROGRESS", { dossierInProgress: true }],
     ["ATTESTATION", { attestation: "PENDING" }],
+    ["UNREADABLE", { unreadable: true }],
+    // A year typed halfway (« 0201 » for 2010) would pass for an adult.
+    ["UNREADABLE", { births: [ADULT, d("1020-05-04")] }],
   ] as const)("%s: nothing goes", (waits, more) => {
     expect(erasurePlan(ready(more), day)).toMatchObject({ address: false, birth: false, waits });
   });
@@ -121,5 +125,59 @@ describe("erasurePlan: each reason to wait", () => {
       keepUntil: d("2028-05-04"),
       waits: "OFF",
     });
+  });
+});
+
+describe("readDossierBirth: a birth present but unreadable is never « no date »", () => {
+  const none = { birth: null, unreadable: false };
+  const doubt = { birth: null, unreadable: true };
+
+  it("reads a real day", () => {
+    expect(readDossierBirth({ identity: { birthDate: "2010-05-04" } })).toEqual({
+      birth: MINOR,
+      unreadable: false,
+    });
+    expect(readDossierBirth({ identity: { birthDate: " 2010-05-04 " } }).birth).toEqual(MINOR);
+  });
+
+  it.each<{ data: unknown }>(
+    [
+      null,
+      {},
+      [],
+      "",
+      { identity: null, contact: null },
+      { identity: {}, contact: [] },
+      { identity: "", contact: " " },
+      { identity: { birthDate: null } },
+      { identity: { birthDate: "" } },
+      { identity: { birthDate: "  " } },
+      { firstName: "Lina", lastName: "Fictif", email: "l@exemple.test", phone: "06" },
+    ].map((data) => ({ data })),
+  )("absent or empty: no date (%#)", ({ data }) => {
+    expect(readDossierBirth(data)).toEqual(none);
+  });
+
+  it.each<{ data: unknown }>(
+    [
+      "texte",
+      ["texte"],
+      12,
+      { identity: "?" },
+      { identity: ["2010-05-04"] },
+      { identity: { birthDate: "04/05/2010" } },
+      { identity: { birthDate: "2010-05" } },
+      { identity: { birthDate: "2010-02-30" } },
+      { identity: { birthDate: "0020-05-04" } },
+      { identity: { birthDate: 2010 } },
+      { identity: { birthDate: ["2010-05-04"] } },
+      // An address or a birth where nothing would remove it.
+      { contact: ["12 allée des Essais"] },
+      { contact: "12 allée des Essais" },
+      { firstName: "Lina", birthDate: "2010-05-04" },
+      { firstName: "Lina", street: "12 allée des Essais" },
+    ].map((data) => ({ data })),
+  )("present but unreadable: in doubt (%#)", ({ data }) => {
+    expect(readDossierBirth(data)).toEqual(doubt);
   });
 });

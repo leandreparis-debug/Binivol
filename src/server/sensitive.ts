@@ -10,7 +10,7 @@ import {
   enterDossierAnswers,
   eraseDossierAnswers,
   latestComplete,
-  lockDossierBirths,
+  lockDossiersForErasure,
   recordedAttestation,
   type FiledAttestation,
 } from "./dossier/store";
@@ -748,7 +748,7 @@ export type ErasureOutcome =
  * Erases the address and birth of a person, on her page and in every dossier,
  * if and only if the setting is ON, she is marked and everything is ready
  * (`erasurePlan`). Otherwise writes nothing. Everything it decides on is read
- * again here, under its locks; `filed` is what `attestationFiled` read back.
+ * again here, under its locks. In doubt it keeps the data and waits. `filed` is what `attestationFiled` read back.
  *
  * Final: only a backup gives the values back.
  */
@@ -764,18 +764,20 @@ export async function eraseIfReady(
   if (!person || !page?.erasureDueAt) return { status: "UNMARKED" };
 
   const openCandidacy = (await tx.candidacy.count({ where: { personId, closedAt: null } })) > 0;
-  const inProgress = await dossierInProgress(tx, personId, now);
-  // A dossier being signed is not locked: its own transaction may need the person's row.
-  const births = openCandidacy || inProgress ? [] : await lockDossierBirths(tx, personId);
+  const dossiers = (await dossierInProgress(tx, personId, now))
+    ? { inProgress: true, births: [], unreadable: false }
+    : await lockDossiersForErasure(tx, personId);
+  const births = [...dossiers.births];
   if (page.birthDate) births.push(page.birthDate);
   const plan = erasurePlan(
     {
       enabled: true,
       hasNivol: person.nivol !== null,
       openCandidacy,
-      dossierInProgress: inProgress,
+      dossierInProgress: dossiers.inProgress,
       attestation: await attestationStatus(tx, personId, person.nivol, filed),
       births,
+      unreadable: dossiers.unreadable,
     },
     toParisDay(now),
   );
@@ -808,7 +810,10 @@ export async function eraseIfReady(
       changes.birthDate = copied;
       audit.updated("PersonSensitive", page.id, page, { birthDate: copied });
     }
-    if (page.birthErasedAt) changes.birthErasedAt = null;
+    if (page.birthErasedAt) {
+      changes.birthErasedAt = null;
+      audit.updated("PersonSensitive", page.id, page, { birthErasedAt: null });
+    }
   }
   if (Object.keys(changes).length > 0) {
     await tx.personSensitive.update({ where: { id: page.id }, data: changes });

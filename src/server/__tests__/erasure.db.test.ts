@@ -4,8 +4,9 @@ import type { SubmissionStatus } from "@/generated/prisma/enums";
 import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 import { withAudit } from "../audit";
+import type { DbOrTx } from "../db";
 import { attestationFiled, type FiledAttestation } from "../dossier/signing";
-import { eraseDossierAnswers, latestDossierId } from "../dossier/store";
+import { eraseDossierAnswers, latestDossierId, submitDraft } from "../dossier/store";
 import { sha256 } from "../pdf/templates";
 import { enterAgain, eraseIfReady, markForErasure, unmarkErasure } from "../sensitive";
 import { memoryStorage } from "../storage/memory";
@@ -35,6 +36,9 @@ const PLACE = {
   birthDepartment: "Départementfictif",
   birthCountry: "Paysfictif",
 };
+const PHONE = "+33639981234";
+/** The address of the parent to notify: hers, never erased. */
+const PARENT = { street: "9 rue du Parent", postalCode: "78000", city: "V", country: "France" };
 /** Everything that must never be read outside the two tables. */
 const VALUES = [...Object.values(ADDRESS), ...Object.values(PLACE), ADULT, MINOR];
 
@@ -274,18 +278,11 @@ describe("eraseIfReady: what goes", () => {
     expect(await latestDossierId(db, personId)).toBe(recent.id);
   });
 
-  it("a flat old dossier is untouched, and one that is not an object breaks nothing", async () => {
+  it("a flat old dossier and empty ones are untouched, and do not stop the erasure", async () => {
     const { personId } = await volunteer();
     const flat = { firstName: "Lina", lastName: "Fictif", email: "l@exemple.test", phone: "06" };
-    const strange: Prisma.InputJsonValue[] = [
-      flat,
-      [],
-      "texte",
-      { contact: [], identity: "?" },
-      { contact: ["street"], identity: "birthDate" },
-    ];
     const rows = [];
-    for (const data of strange)
+    for (const data of [flat, [], { contact: [], identity: "" }])
       rows.push(await submit(personId, "VOID", data, { schemaVersion: 0 }));
     expect(await erase(personId)).toMatchObject({ status: "DONE" });
     for (const row of rows)
@@ -331,6 +328,79 @@ describe("eraseIfReady: what goes", () => {
       addressErasedAt: later,
       birthErasedAt: now,
     });
+  });
+});
+
+describe("eraseIfReady: exactly these fields, for her alone", () => {
+  /** Every full row that belongs to a person. */
+  async function rowsOf(personId: string) {
+    const where = { personId };
+    const orderBy = { id: "asc" as const };
+    return {
+      person: await db.person.findUniqueOrThrow({ where: { id: personId } }),
+      page: await page(personId),
+      dossiers: await db.dossierSubmission.findMany({ where, orderBy }),
+      contacts: await db.emergencyContact.findMany({ where, orderBy }),
+      documents: await db.document.findMany({ where, orderBy }),
+      signatures: await db.signature.findMany({ where: { submission: where }, orderBy }),
+      links: await db.dossierLink.findMany({ where, orderBy }),
+      candidacies: await db.candidacy.findMany({ where, orderBy }),
+    };
+  }
+
+  /** Something in every table: two dossiers, the parental authorisation, a parent to notify. */
+  async function fullPerson(birth: string) {
+    const { personId, nivol } = await volunteer({ birth, page: { b3Status: "FLAGGED" } });
+    const { filed } = await filedDossier(personId, nivol, answers(birth));
+    await submit(personId, "VOID", answers(birth));
+    await db.emergencyContact.create({
+      data: { personId, lastName: "Parent", firstName: "Dominique", phone1: PHONE, ...PARENT },
+    });
+    await db.document.create({
+      data: {
+        personId,
+        kind: "PARENTAL_AUTH",
+        copy: "UL",
+        storageKey: `documents/auth-${personId}.pdf`,
+        fileName: "autorisation.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1,
+        sha256: "b".repeat(64),
+      },
+    });
+    await db.dossierLink.create({
+      data: { personId, tokenHash: personId, expiresAt: MARK, usedAt: MARK },
+    });
+    await db.candidacy.create({ data: { personId, stage: "DONE", closedAt: MARK } });
+    return { personId, filed };
+  }
+
+  it.each([
+    [
+      "an adult",
+      ADULT,
+      { ...NO_ADDRESS, ...NO_BIRTH, addressErasedAt: now, birthErasedAt: now, erasureDueAt: null },
+      { address: true, birth: true },
+    ],
+    ["a minor", MINOR, { ...NO_ADDRESS, addressErasedAt: now }, { address: true }],
+  ] as const)("%s: every other field of every row stays equal", async (_who, birth, page, keys) => {
+    const other = await fullPerson(birth);
+    const { personId, filed } = await fullPerson(birth);
+    const before = await rowsOf(personId);
+    const beforeOther = await rowsOf(other.personId);
+    expect(Object.values(before).every((rows) => !Array.isArray(rows) || rows.length > 0)).toBe(
+      true,
+    );
+
+    expect(await erase(personId, filed)).toMatchObject({ status: "DONE" });
+
+    const after = await rowsOf(personId);
+    expect(after).toEqual({
+      ...before,
+      page: { ...before.page, ...page, updatedAt: after.page.updatedAt },
+      dossiers: before.dossiers.map((d) => ({ ...d, data: without(keys, answers(birth)) })),
+    });
+    expect(await rowsOf(other.personId)).toEqual(beforeOther);
   });
 });
 
@@ -399,6 +469,10 @@ describe("eraseIfReady: a minor", () => {
     const { personId } = await volunteer({ birth: MINOR, page: { birthErasedAt: MARK } });
     await erase(personId);
     expect(await page(personId)).toMatchObject({ birthDate: day(MINOR), birthErasedAt: null });
+    // Said in the audit, without any value.
+    expect(await db.auditLog.findMany({ where: { field: "birthErasedAt" } })).toMatchObject([
+      { entity: "PersonSensitive", oldValue: "[sensible]", newValue: null },
+    ]);
   });
 });
 
@@ -467,6 +541,97 @@ describe("eraseIfReady: when nothing may happen", () => {
     const { personId } = await volunteer();
     await submit(personId, status);
     expect(await nothing(personId)).toEqual({ status: "WAITING", reason: "DOSSIER_IN_PROGRESS" });
+  });
+
+  it.each([
+    { identity: { birthDate: "04/05/2010" }, contact: { ...ADDRESS } },
+    { identity: { birthDate: "0201-05-04" }, contact: { ...ADDRESS } },
+    { identity: "2010-05-04" },
+    { contact: ["12 allée des Essais"] },
+    "texte",
+  ])("something unreadable in an old dossier: waits, even the address stays (%#)", async (data) => {
+    const { personId } = await volunteer();
+    await submit(personId, "VOID", data);
+    expect(await nothing(personId)).toEqual({ status: "WAITING", reason: "UNREADABLE" });
+  });
+
+  it("a year of birth nobody can have on the page: waits", async () => {
+    const { personId } = await volunteer({ birth: "1020-05-04" });
+    expect(await nothing(personId)).toEqual({ status: "WAITING", reason: "UNREADABLE" });
+  });
+
+  /** A complete draft whose link expired: nothing shows that it is being sent. */
+  async function expiredDraft() {
+    const { personId } = await volunteer();
+    const data = {
+      ...answers(),
+      emergency: { ...answers().emergency, firstName: "P", relationship: "Père", phone1: PHONE },
+      contact: {
+        ...ADDRESS,
+        country: "France",
+        postalCode: "78000",
+        phone: PHONE,
+        email: "l@e.fr",
+      },
+    };
+    const { id } = await submit(personId, "DRAFT", data);
+    const send = (tx: DbOrTx) => submitDraft(tx, { submissionId: id, now, structure: "UL" });
+    return { personId, id, send };
+  }
+  const IN_PROGRESS = { status: "WAITING", reason: "DOSSIER_IN_PROGRESS" };
+
+  it.each([false, true])(
+    "a draft being sent by another transaction: waits, no deadlock (attachment: %s)",
+    async (attached) => {
+      const { personId, id, send } = await expiredDraft();
+      if (attached)
+        await db.dossierAttachment.create({
+          data: {
+            submissionId: id,
+            kind: "ADHESION",
+            storageKey: `dossiers/${id}.pdf`,
+            fileName: "a.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 1,
+            sha256: "a".repeat(64),
+          },
+        });
+      let outcome: Promise<unknown> | undefined;
+      await db.$transaction(async (tx) => {
+        // The dossier is held first, as `submitDraft` does before it adds the documents.
+        await tx.$queryRaw`SELECT id FROM dossier_submissions WHERE id = ${id} FOR UPDATE`;
+        outcome = erase(personId);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(await send(tx)).toMatchObject({ ok: true });
+      });
+      expect(await outcome).toEqual(IN_PROGRESS);
+      expect(await page(personId)).toMatchObject({ ...ADDRESS, erasureDueAt: MARK });
+    },
+  );
+
+  it("a draft sent between the first look and the lock: the status is read again", async () => {
+    const { personId, send } = await expiredDraft();
+    let sent = false;
+    const outcome = await withAudit(db, ACTOR, (tx, audit) => {
+      // `dossierInProgress` counts the links last: the candidate sends right after it.
+      const links = new Proxy(tx.dossierLink, {
+        get: (target, key) =>
+          key === "count"
+            ? async () => {
+                sent = (await send(db)).ok;
+                return 0;
+              }
+            : (Reflect.get(target, key) as unknown),
+      });
+      const spied = new Proxy(tx, {
+        get: (target, key) =>
+          key === "dossierLink" ? links : (Reflect.get(target, key) as unknown),
+      });
+      return eraseIfReady(spied, audit, personId, null, now);
+    });
+    expect(sent).toBe(true);
+    expect(outcome).toEqual(IN_PROGRESS);
+    expect(await page(personId)).toMatchObject({ ...ADDRESS, erasureDueAt: MARK });
   });
 
   it("never waits for a dossier being countersigned: it leaves at once", async () => {
@@ -771,6 +936,27 @@ describe("enterAgain", () => {
       ...NO_ADDRESS,
       ...NO_BIRTH,
       birthErasedAt: later,
+    });
+  });
+
+  it.each([
+    { identity: null, contact: null, structure: "UL" },
+    { identity: "texte", contact: "texte", structure: "UL" },
+    { identity: ["a"], contact: ["b"], structure: "UL" },
+    { structure: "UL" },
+  ])("a section that is not an object is written whole (%#)", async (data) => {
+    const { personId } = await volunteer();
+    const { id } = await submit(personId, "COMPLETE", data);
+    await again(personId);
+    expect((await db.dossierSubmission.findUniqueOrThrow({ where: { id } })).data).toEqual({
+      structure: "UL",
+      contact: {
+        street: "3 place du Retour",
+        postalCode: "78000",
+        city: "Versailles",
+        country: "France",
+      },
+      identity: { birthDate: ADULT, birthCity: "Lyon", birthCountry: "France" },
     });
   });
 

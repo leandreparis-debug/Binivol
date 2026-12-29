@@ -5,7 +5,6 @@ import {
   migrateDossierData,
   modernizeDraft,
   normalizeSubmission,
-  parseIsoDay,
   submissionIssues,
   type DossierDraft,
   type DossierIssue,
@@ -14,7 +13,7 @@ import { formatPhone } from "@/lib/phone";
 import { withAudit, type Actor as AuditActor } from "../audit";
 import type { DbOrTx, Tx } from "../db";
 import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
-import { ADDRESS_FIELDS, BIRTH_FIELDS, type AddressAndBirth } from "../erasure";
+import { ADDRESS_FIELDS, BIRTH_FIELDS, readDossierBirth, type AddressAndBirth } from "../erasure";
 import { DomainError } from "../errors";
 import { authorize, can } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
@@ -920,15 +919,33 @@ export async function dossierInProgress(tx: Tx, personId: string, now: Date): Pr
   return links > 0;
 }
 
+/** What the dossiers say, read under their locks. */
+export interface LockedDossiers {
+  /** Sent, signed, or held by another transaction: nothing may be erased. */
+  inProgress: boolean;
+  births: Date[];
+  /** See `readDossierBirth`. */
+  unreadable: boolean;
+}
+
 /**
- * Locks every dossier of the person, by id, and reads their birth dates. The
- * caller holds the lock of the person: no dossier can be added meanwhile.
+ * Locks every dossier of the person, by id, and reads again their status and
+ * their birth dates. The caller holds the lock of the person: no dossier can be
+ * added meanwhile. Never waits: a dossier held by another transaction is being
+ * sent or signed, and that transaction may itself need the person's row.
  */
-export async function lockDossierBirths(tx: Tx, personId: string): Promise<Date[]> {
-  const rows = await tx.$queryRaw<{ birth: string | null }[]>`
-    SELECT data -> 'identity' ->> 'birthDate' AS birth FROM dossier_submissions
-    WHERE person_id = ${personId} ORDER BY id FOR UPDATE`;
-  return rows.flatMap((r) => parseIsoDay(r.birth ?? undefined) ?? []);
+export async function lockDossiersForErasure(tx: Tx, personId: string): Promise<LockedDossiers> {
+  const total = await tx.dossierSubmission.count({ where: { personId } });
+  const rows = await tx.$queryRaw<{ status: SubmissionStatus; data: unknown }[]>`
+    SELECT status::text AS status, data FROM dossier_submissions
+    WHERE person_id = ${personId} ORDER BY id FOR UPDATE SKIP LOCKED`;
+  const read = rows.map((r) => readDossierBirth(r.data));
+  return {
+    inProgress:
+      rows.length < total || rows.some((r) => r.status === "SUBMITTED" || r.status === "SIGNED"),
+    births: read.flatMap((r) => r.birth ?? []),
+    unreadable: read.some((r) => r.unreadable),
+  };
 }
 
 /**
@@ -969,7 +986,8 @@ export async function latestComplete(db: DbOrTx, personId: string) {
 /**
  * Writes an address and a birth typed again into the latest complete dossier
  * (an empty value is an absent key, as in a dossier just sent). `updated_at`
- * does not move. Returns the dossier written, or null without one.
+ * does not move. A section that is not an object is replaced: nothing could read
+ * it. Returns the dossier written, or null without one.
  */
 export async function enterDossierAnswers(
   tx: Tx,
@@ -988,15 +1006,17 @@ export async function enterDossierAnswers(
         }),
       ),
     );
-  await tx.$executeRaw`
+  const written = await tx.$executeRaw`
     UPDATE dossier_submissions SET data = data
       || jsonb_build_object(
-        'contact', COALESCE(data -> 'contact', '{}'::jsonb) - ${[...ADDRESS_FIELDS]}::text[]
+        'contact', CASE WHEN jsonb_typeof(data -> 'contact') = 'object' THEN data -> 'contact'
+          ELSE '{}'::jsonb END - ${[...ADDRESS_FIELDS]}::text[]
           || ${given(ADDRESS_FIELDS)}::jsonb,
-        'identity', COALESCE(data -> 'identity', '{}'::jsonb) - ${[...BIRTH_FIELDS]}::text[]
+        'identity', CASE WHEN jsonb_typeof(data -> 'identity') = 'object' THEN data -> 'identity'
+          ELSE '{}'::jsonb END - ${[...BIRTH_FIELDS]}::text[]
           || ${given(BIRTH_FIELDS)}::jsonb)
-    WHERE id = ${dossier.id}`;
-  return dossier.id;
+    WHERE id = ${dossier.id} AND jsonb_typeof(data) = 'object'`;
+  return written > 0 ? dossier.id : null;
 }
 
 /** The attestation filed for the current NIVOL: which document, and its hash. */

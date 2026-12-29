@@ -1,4 +1,5 @@
 import { ageOn, MAJORITY_AGE } from "@/lib/age";
+import { parseIsoDay } from "@/lib/dossierSchema";
 
 /**
  * Rules of the erasure of the address and birth once the NIVOL is added
@@ -31,7 +32,13 @@ export interface AddressAndBirth {
 
 /** Why nothing is erased yet, in the order they are said. */
 export type WaitReason =
-  "OFF" | "NO_NIVOL" | "OPEN_CANDIDACY" | "DOSSIER_IN_PROGRESS" | "ATTESTATION";
+  | "OFF"
+  | "NO_NIVOL"
+  | "OPEN_CANDIDACY"
+  | "DOSSIER_IN_PROGRESS"
+  | "ATTESTATION"
+  /** A birth (or a whole section) is there but cannot be read: she may be a minor. */
+  | "UNREADABLE";
 
 export interface ErasureFacts {
   /** The setting SENSITIVE_ERASURE is ON. */
@@ -44,6 +51,8 @@ export interface ErasureFacts {
   attestation: "NONE" | "PENDING" | "FILED";
   /** Every known birth date: the page and all the dossiers. */
   births: readonly Date[];
+  /** A dossier holds something that `readDossierBirth` could not read. */
+  unreadable: boolean;
 }
 
 export interface ErasurePlan {
@@ -58,6 +67,9 @@ export interface ErasurePlan {
   waits: WaitReason | null;
 }
 
+/** An earlier year is a typing mistake (« 0201 » for 2010), not an adult. */
+const FIRST_BIRTH_YEAR = 1900;
+
 /** 18th birthday; born on 29 February: 1 March when the year has no 29th. */
 function majorityDay(birth: Date): Date {
   return new Date(
@@ -71,12 +83,16 @@ function waitReason(facts: ErasureFacts): WaitReason | null {
   if (facts.openCandidacy) return "OPEN_CANDIDACY";
   if (facts.dossierInProgress) return "DOSSIER_IN_PROGRESS";
   if (facts.attestation === "PENDING") return "ATTESTATION";
+  if (facts.unreadable || facts.births.some((b) => b.getUTCFullYear() < FIRST_BIRTH_YEAR)) {
+    return "UNREADABLE";
+  }
   return null;
 }
 
 /**
  * What may be erased on `day` (a Paris day, `toParisDay`). One copy that says
- * minor is enough to keep the birth; without any date, everything goes.
+ * minor is enough to keep the birth; without any date, everything goes. In
+ * doubt (`UNREADABLE`), nothing goes.
  */
 export function erasurePlan(facts: ErasureFacts, day: Date): ErasurePlan {
   const youngest = youngestBirth(facts.births);
@@ -94,4 +110,33 @@ export function erasurePlan(facts: ErasureFacts, day: Date): ErasurePlan {
 /** The latest birth date, or null. */
 export function youngestBirth(births: readonly Date[]): Date | null {
   return births.reduce<Date | null>((max, b) => (max && max >= b ? max : b), null);
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+/** Absent, null, a blank text or an empty list. */
+const isEmpty = (v: unknown) =>
+  v === undefined ||
+  v === null ||
+  (typeof v === "string" && v.trim() === "") ||
+  (Array.isArray(v) && v.length === 0);
+
+/**
+ * The birth date of a dossier, from its JSON as stored, whatever its version.
+ * Only an absent or empty value means « no date ». `unreadable`: something is
+ * there that this code cannot read, or could not remove.
+ */
+export function readDossierBirth(data: unknown): { birth: Date | null; unreadable: boolean } {
+  const doubt = { birth: null, unreadable: true };
+  if (!isObject(data)) return { birth: null, unreadable: !isEmpty(data) };
+  const { identity, contact } = data;
+  if ([identity, contact].some((s) => !isObject(s) && !isEmpty(s))) return doubt;
+  // Out of its section: never removed by the erasure.
+  if ([...ADDRESS_FIELDS, ...BIRTH_FIELDS].some((f) => !isEmpty(data[f]))) return doubt;
+  const value = isObject(identity) ? identity.birthDate : undefined;
+  if (isEmpty(value)) return { birth: null, unreadable: false };
+  const text = typeof value === "string" ? value.trim() : "";
+  const birth = parseIsoDay(text);
+  // « 0020-05-04 » is read as 1920 by `Date.UTC`: it must give the same text back.
+  return birth?.toISOString().slice(0, 10) === text ? { birth, unreadable: false } : doubt;
 }
