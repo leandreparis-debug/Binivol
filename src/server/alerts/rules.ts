@@ -1,6 +1,7 @@
 import type { PersonStatus, TrainingResult } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
 import { NIVOL_PATTERN } from "@/lib/nivol";
+import { personHref, type PersonPlace } from "@/lib/personTabs";
 import type { AlertTopic } from "../policy/alerts";
 import { isValidState, trainingState, type RecordFact, type TrainingState } from "../qualification";
 import { b3Due } from "../statusRules";
@@ -23,14 +24,12 @@ export const ALERT_PRIORITY_LABELS: Record<AlertPriority, string> = {
   INFO: "Info",
 };
 
-/** Tab of the person page where the alert is corrected. */
-export type AlertTab = "apercu" | "integration" | "formations" | "fonctions" | "suivi";
-
 export interface AlertRuleDef {
   priority: AlertPriority;
   topic: AlertTopic;
   label: string;
-  tab: AlertTab;
+  /** Place of the person page where the alert is corrected. */
+  place: PersonPlace;
 }
 
 export const ALERT_RULES = {
@@ -38,103 +37,103 @@ export const ALERT_RULES = {
     priority: "HIGH",
     topic: "training",
     label: "Formation expirée",
-    tab: "formations",
+    place: "formations",
   },
   MINOR_FORBIDDEN_FUNCTION: {
     priority: "HIGH",
     topic: "training",
     label: "Mineur nommé à une fonction interdite aux mineurs",
-    tab: "fonctions",
+    place: "fonctions",
   },
   NIVOL_INVALID: {
     priority: "HIGH",
     topic: "admin",
     label: "NIVOL manquant ou invalide",
-    tab: "apercu",
+    place: "apercu",
   },
   INACTIVE_REFERENCE: {
     priority: "HIGH",
     topic: "training",
     label: "Rattachée à une entrée inactive du référentiel",
-    tab: "formations",
+    place: "formations",
   },
   TRAINING_EXPIRING: {
     priority: "MEDIUM",
     topic: "training",
     label: "Formation qui expire bientôt",
-    tab: "formations",
+    place: "formations",
   },
   PREREQUISITE_MISSING: {
     priority: "MEDIUM",
     topic: "training",
     label: "Prérequis manquant",
-    tab: "formations",
+    place: "formations",
   },
   MINOR_NO_PARENTAL_AUTH: {
     priority: "MEDIUM",
     topic: "integration",
     label: "Mineur sans autorisation parentale",
-    tab: "apercu",
+    place: "apercu",
   },
   B3_DUE: {
     priority: "MEDIUM",
     topic: "admin",
     label: "B3 à vérifier cette année",
-    tab: "suivi",
+    place: "suivi",
   },
   CORE_INCOMPLETE: {
     priority: "MEDIUM",
     topic: "training",
     label: "Tronc commun incomplet",
-    tab: "formations",
+    place: "formations",
   },
   COMPANION_MISSING: {
     priority: "MEDIUM",
     topic: "training",
     label: "Compétence associée manquante",
-    tab: "formations",
+    place: "formations",
   },
   PURGE_DUE: {
     priority: "MEDIUM",
     topic: "admin",
     label: "Fiche à purger",
-    tab: "apercu",
+    place: "apercu",
   },
   CANDIDACY_FOLLOW_UP_LATE: {
     priority: "MEDIUM",
     topic: "integration",
     label: "Relance de candidat échue",
-    tab: "integration",
+    place: "arrivee",
   },
   FOLLOW_UP_OVERDUE: {
     priority: "MEDIUM",
     topic: "integration",
     label: "Point de suivi en retard",
-    tab: "suivi",
+    place: "suivi",
   },
   PAUSE_RETURN_PASSED: {
     priority: "MEDIUM",
     topic: "integration",
     label: "Reprise de pause dépassée",
-    tab: "apercu",
+    place: "apercu",
   },
   RESULT_PENDING: {
     priority: "LOW",
     topic: "training",
     label: "Résultat de formation à saisir",
-    tab: "formations",
+    place: "formations",
   },
   PROFILE_INCOMPLETE: {
     priority: "LOW",
     topic: "integration",
     label: "Fiche incomplète",
-    tab: "apercu",
+    place: "apercu",
   },
   REFERENCE_NO_VALIDITY: {
     priority: "INFO",
     topic: "reference",
     label: "Formation sans durée de validité ni règle du 31/12",
-    tab: "apercu",
+    place: "apercu",
   },
 } as const satisfies Record<string, AlertRuleDef>;
 
@@ -152,6 +151,11 @@ export interface Alert {
   topic: AlertTopic;
   /** Null for an alert on the reference list. */
   personId: string | null;
+  /**
+   * The one training or function to act on: the missing one for a prerequisite
+   * or a companion. Null when the alert is about none, or about several.
+   */
+  referenceId: string | null;
   /** « Prénom Nom » or the reference label. */
   subject: string;
   message: string;
@@ -278,18 +282,18 @@ export function personAlerts(
   const { day } = config;
   const out: Alert[] = [];
   const subject = `${person.firstName} ${person.lastName}`;
-  const push = (code: AlertCode, message: string) => {
+  const push = (code: AlertCode, message: string, referenceId: string | null = null) => {
     if (config.disabled.has(code)) return;
     const rule: AlertRuleDef = ALERT_RULES[code];
-    const tab = rule.tab === "apercu" ? "" : `?onglet=${rule.tab}`;
     out.push({
       code,
       priority: rule.priority,
       topic: rule.topic,
       personId: person.id,
+      referenceId,
       subject,
       message,
-      href: `/benevoles/${person.ref}${tab}`,
+      href: personHref(person.ref, rule.place),
     });
   };
 
@@ -321,6 +325,7 @@ export function personAlerts(
         push(
           "TRAINING_EXPIRED",
           `${label(referenceId)} : expirée depuis le ${formatDate(state.expiresAt)}.`,
+          referenceId,
         );
       }
     }
@@ -332,6 +337,7 @@ export function personAlerts(
         push(
           "MINOR_FORBIDDEN_FUNCTION",
           `${label(a.referenceId)} : fonction interdite aux mineurs.`,
+          a.referenceId,
         );
       }
     }
@@ -360,6 +366,7 @@ export function personAlerts(
     push(
       "INACTIVE_REFERENCE",
       `${label(referenceId)} : inscription ou nomination sur une entrée inactive du référentiel.`,
+      referenceId,
     );
   }
 
@@ -370,6 +377,7 @@ export function personAlerts(
         push(
           "TRAINING_EXPIRING",
           `${label(referenceId)} : expire le ${formatDate(state.expiresAt)}.`,
+          referenceId,
         );
       }
     }
@@ -380,6 +388,7 @@ export function personAlerts(
           push(
             "PREREQUISITE_MISSING",
             `${label(referenceId)} valide sans ${label(prerequisiteId)} à jour.`,
+            prerequisiteId,
           );
         }
       }
@@ -414,7 +423,9 @@ export function personAlerts(
     for (const [code, required] of Object.entries(config.companions)) {
       if (!valid(byCode.get(code)?.id)) continue;
       const lacking = required.filter((c) => !valid(byCode.get(c)?.id));
-      if (lacking.length > 0) push("COMPANION_MISSING", `${code} sans ${lacking.join(" ni ")}.`);
+      if (lacking.length === 0) continue;
+      const only = lacking.length === 1 ? byCode.get(lacking[0] ?? "")?.id : undefined;
+      push("COMPANION_MISSING", `${code} sans ${lacking.join(" ni ")}.`, only ?? null);
     }
   }
   if (person.candidacyFollowUpAt && at(person.candidacyFollowUpAt) < at(day)) {
@@ -436,7 +447,11 @@ export function personAlerts(
   // -- Low ---------------------------------------------------------------
   for (const [referenceId, state] of states) {
     if (state.pendingResult)
-      push("RESULT_PENDING", `${label(referenceId)} : date passée, résultat à saisir.`);
+      push(
+        "RESULT_PENDING",
+        `${label(referenceId)} : date passée, résultat à saisir.`,
+        referenceId,
+      );
   }
   const lacking: string[] = [];
   if (!person.email) lacking.push("e-mail");
@@ -465,6 +480,7 @@ export function referenceAlerts(
       priority: rule.priority,
       topic: rule.topic,
       personId: null,
+      referenceId: r.id,
       subject: `${r.code} : ${r.label}`,
       message: "Ni durée de validité ni règle du 31/12 : l'échéance n'est jamais calculée.",
       href: "/formations/referentiel",

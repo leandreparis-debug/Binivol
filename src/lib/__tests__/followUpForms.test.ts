@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b3CheckSchema, completeFollowUpSchema } from "../followUpForms";
+import { b3CheckSchema, completeFollowUpSchema, planFollowUpSchema } from "../followUpForms";
 
 describe("follow-up forms", () => {
   it("parses a point: empty report and next date become null", () => {
@@ -29,5 +29,17 @@ describe("follow-up forms", () => {
     expect(
       b3CheckSchema.safeParse({ personId: "p", checkedAt: "2026-11-06", status: "OK" }).success,
     ).toBe(false);
+  });
+
+  it("parses a planned point: the date seen may be empty, the new one may not", () => {
+    expect(planFollowUpSchema.parse({ personId: "p", date: "2026-12-01", seenDate: "" })).toEqual({
+      personId: "p",
+      date: new Date("2026-12-01T00:00:00.000Z"),
+      seenDate: null,
+    });
+    expect(
+      planFollowUpSchema.parse({ personId: "p", date: "2026-12-01", seenDate: "2026-11-20" }),
+    ).toMatchObject({ seenDate: new Date("2026-11-20T00:00:00.000Z") });
+    expect(planFollowUpSchema.safeParse({ personId: "p", date: "" }).success).toBe(false);
   });
 });

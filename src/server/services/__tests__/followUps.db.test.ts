@@ -4,7 +4,12 @@ import { statusChangeSchema } from "@/lib/personForms";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { b3ToCheck, readPersonSensitive, recordB3Check } from "@/server/sensitive";
-import { completeFollowUp, followUpBoard, mentorshipBoard } from "@/server/services/followUps";
+import {
+  completeFollowUp,
+  followUpBoard,
+  mentorshipBoard,
+  planFollowUp,
+} from "@/server/services/followUps";
 import { changePersonStatus } from "@/server/services/personWrites";
 import { getTestDb } from "@/test/db/testDatabase";
 
@@ -253,5 +258,155 @@ describe("follow-ups and mentorships", () => {
     } finally {
       await db.person.updateMany({ where: archived, data: { archivedAt: null } });
     }
+  });
+});
+
+describe("planning a follow-up", () => {
+  const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+  const open = (personId: string) =>
+    db.followUp.findMany({
+      where: { personId, doneAt: null, cancelledAt: null },
+      orderBy: { scheduledAt: "asc" },
+    });
+  const plan = (personId: string, date: string, seenDate: string | null) =>
+    planFollowUp(
+      db,
+      who("action"),
+      { personId, date: d(date), seenDate: seenDate === null ? null : d(seenDate) },
+      day,
+    );
+
+  /** An active person whose open points are exactly the given dates. */
+  async function personWith(...dates: string[]) {
+    const { id } = await db.person.findFirstOrThrow({
+      where: { status: "ACTIVE", archivedAt: null },
+      orderBy: { ref: "asc" },
+      select: { id: true },
+    });
+    await db.followUp.updateMany({
+      where: { personId: id, doneAt: null, cancelledAt: null },
+      data: { cancelledAt: new Date(), cancelReason: "test" },
+    });
+    for (const date of dates) {
+      await db.followUp.create({
+        data: { personId: id, kind: "ANNUAL", scheduledAt: d(date) },
+      });
+    }
+    return id;
+  }
+
+  it("creates a point when none is open; today is allowed", async () => {
+    const personId = await personWith();
+    const result = await plan(personId, "2026-11-06", null);
+    expect(result.moved).toBe(false);
+    expect(await open(personId)).toMatchObject([
+      {
+        id: result.id,
+        kind: "OTHER",
+        scheduledAt: day,
+        createdById: who("action").userId,
+        updatedById: who("action").userId,
+      },
+    ]);
+    const audits = await db.auditLog.findMany({ where: { entityId: result.id } });
+    expect(audits).toMatchObject([
+      { action: "CREATE", entity: "FollowUp", actorId: who("action").userId },
+    ]);
+  });
+
+  it("moves the open point, keeps its kind, writes both dates in the audit", async () => {
+    const personId = await personWith("2026-11-20");
+    const result = await plan(personId, "2026-12-15", "2026-11-20");
+    expect(result.moved).toBe(true);
+    expect(await open(personId)).toMatchObject([
+      { id: result.id, kind: "ANNUAL", scheduledAt: d("2026-12-15") },
+    ]);
+    const audits = await db.auditLog.findMany({ where: { entityId: result.id } });
+    expect(audits).toMatchObject([
+      {
+        action: "UPDATE",
+        field: "scheduledAt",
+        oldValue: "2026-11-20T00:00:00.000Z",
+        newValue: "2026-12-15T00:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("moves the earliest one when old data holds several", async () => {
+    const personId = await personWith("2027-03-01", "2026-10-01");
+    await plan(personId, "2026-12-15", "2026-10-01");
+    expect((await open(personId)).map((f) => f.scheduledAt)).toEqual([
+      d("2026-12-15"),
+      d("2027-03-01"),
+    ]);
+  });
+
+  it("refuses when the open point is not the one seen, and writes nothing", async () => {
+    const changed = "Le point a changé. Recharge la page.";
+    const personId = await personWith("2026-11-20");
+    await expect(plan(personId, "2026-12-15", "2026-11-13")).rejects.toThrow(changed);
+    await expect(plan(personId, "2026-12-15", null)).rejects.toThrow(changed);
+    expect(await open(personId)).toMatchObject([{ scheduledAt: d("2026-11-20") }]);
+    const without = await personWith();
+    await expect(plan(without, "2026-12-15", "2026-11-20")).rejects.toThrow(changed);
+    expect(await open(without)).toEqual([]);
+  });
+
+  it("two at once leave one open point", async () => {
+    const personId = await personWith();
+    const results = await Promise.allSettled([
+      plan(personId, "2026-12-01", null),
+      plan(personId, "2026-12-02", null),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await open(personId)).toHaveLength(1);
+  });
+
+  it("completing waits for the same lock, then reads the point afresh", async () => {
+    const personId = await personWith("2026-11-05");
+    const [point] = await open(personId);
+    if (!point) throw new Error("point");
+    let done: Promise<unknown> = Promise.resolve();
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`followup:${personId}`}))`;
+      done = completeFollowUp(
+        db,
+        who("diamant"),
+        { followUpId: point.id, doneAt: day, conductedById: null, summary: null, nextDate: null },
+        day,
+      );
+      const first = await Promise.race([
+        done.then(() => "completed"),
+        new Promise((resolve) => setTimeout(resolve, 500, "waiting")),
+      ]);
+      expect(first).toBe("waiting");
+      await tx.followUp.update({
+        where: { id: point.id },
+        data: { cancelledAt: new Date(), cancelReason: "test" },
+      });
+    });
+    await expect(done).rejects.toThrow("Ce point de suivi est annulé.");
+    expect(await open(personId)).toEqual([]);
+  });
+
+  it("refuses a past date, a candidate, a person who left and an archived one", async () => {
+    const personId = await personWith();
+    await expect(plan(personId, "2026-11-05", null)).rejects.toThrow(
+      "Choisis une date à partir d'aujourd'hui.",
+    );
+    const refused = "Un suivi se planifie pour une personne active ou en pause.";
+    for (const status of ["CANDIDATE", "LEFT"] as const) {
+      const person = await db.person.findFirstOrThrow({ where: { status, archivedAt: null } });
+      const before = await open(person.id);
+      await expect(plan(person.id, "2026-12-15", null)).rejects.toThrow(refused);
+      expect(await open(person.id)).toEqual(before);
+    }
+    await db.person.update({ where: { id: personId }, data: { archivedAt: new Date() } });
+    try {
+      await expect(plan(personId, "2026-12-15", null)).rejects.toThrow(refused);
+    } finally {
+      await db.person.update({ where: { id: personId }, data: { archivedAt: null } });
+    }
+    expect(await open(personId)).toEqual([]);
   });
 });

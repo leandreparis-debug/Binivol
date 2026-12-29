@@ -24,6 +24,13 @@ export const completeFollowUpSchema = z.object({
   nextDate: optionalDay,
 });
 
+/** `seenDate`: the open point shown on the screen, empty when there was none. */
+export const planFollowUpSchema = z.object({
+  personId: id,
+  date: isoDay,
+  seenDate: optionalDay,
+});
+
 export const b3CheckSchema = z.object({
   personId: id,
   checkedAt: isoDay,
