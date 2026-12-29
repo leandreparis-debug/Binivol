@@ -541,7 +541,11 @@ export async function placeTrainee(
     const geared = await tx.traineeTrack.count({
       where: { personId: input.personId, endedOn: null, gearDoneOn: { not: null } },
     });
-    if (geared === 0) throw new DomainError("INVALID_DATA", "Après la découverte du matériel.");
+    if (geared === 0)
+      throw new DomainError(
+        "INVALID_DATA",
+        "Le poste vient après la découverte du matériel. Recharge la page.",
+      );
     // Checks her too; nothing when she is on the list already.
     if ((await addPeople(tx, audit, actor, mission, [input.personId], today)) > 0) return;
     const line = await tx.missionAttendance.findFirstOrThrow({

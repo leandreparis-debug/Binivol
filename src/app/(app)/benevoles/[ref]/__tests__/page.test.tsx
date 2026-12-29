@@ -314,6 +314,7 @@ beforeEach(() => {
     core: [
       { code: "CRB", state: "HELD", date: null },
       { code: "GQS", state: "EXPIRED", date: new Date("2026-01-31T00:00:00.000Z") },
+      { code: "PSC", state: "AWAITED", date: new Date("2026-12-12T00:00:00.000Z") },
       { code: "TCAU", state: "PLANNED", date: new Date("2027-01-12T00:00:00.000Z") },
       { code: "TCAS", state: "MISSING", date: null },
     ],
@@ -453,10 +454,11 @@ describe("nothing of the seven tabs is lost", () => {
         .map((i) => i.textContent),
     ).toEqual(["OPR", "Chef d'intervention"]);
     const core = card("Tronc commun");
-    expect(core.getByText("1 sur 4")).toBeInTheDocument();
+    expect(core.getByText("1 sur 5")).toBeInTheDocument();
     expect(core.getAllByRole("listitem").map((i) => i.textContent)).toEqual([
       "CRB acquis",
       "GQS à repasser",
+      "PSC prévu le 12/12/2026, résultat attendu",
       "TCAU prévu le 12/01/2027",
       "TCAS à passer",
     ]);

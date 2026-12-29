@@ -31,6 +31,10 @@ const CORE_STATES: Record<
 > = {
   HELD: { text: () => "acquis", bar: "bg-action" },
   PLANNED: { text: (day) => (day ? `prévu le ${day}` : "prévu"), bar: "bg-warn" },
+  AWAITED: {
+    text: (day) => (day ? `prévu le ${day}, résultat attendu` : "résultat attendu"),
+    bar: "bg-warn",
+  },
   EXPIRED: { text: () => "à repasser", bar: "bg-danger-soft" },
   MISSING: { text: () => "à passer", bar: "bg-hatch-track" },
 };

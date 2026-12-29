@@ -95,6 +95,22 @@ describe("« À traiter »", () => {
     expect(m.trainingDates).not.toHaveBeenCalled();
   });
 
+  it("a training of several days is told by its first day, like the page of a trainee", async () => {
+    const course = (code: string, from: string, to: string) => ({
+      kind: "VALIDATE" as const,
+      line: { ...line(code, from), lastDay: day(to) },
+    });
+    await show([
+      course("PSE", "2026-12-26", "2026-12-29"),
+      course("PSC", "2026-12-12", "2026-12-13"),
+      { ...course("CRB", "2026-12-12", "2026-12-13"), toConfirm: true },
+    ]);
+    expect(row("PSE")).toHaveTextContent("Prévue le 26/12/2026");
+    expect(row("PSE")).not.toHaveTextContent("résultat");
+    expect(row("PSC")).toHaveTextContent("Prévue le 12/12/2026, résultat à saisir");
+    expect(row("CRB")).toHaveTextContent("À confirmer, date du 12/12/2026");
+  });
+
   it("each training says why it is there, and has its button", async () => {
     await show([
       { kind: "VALIDATE", line: line("CRB", "2026-12-12") },

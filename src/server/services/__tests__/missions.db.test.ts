@@ -1016,7 +1016,9 @@ describe("a trainee on a « poste »", () => {
     const v = await volunteer();
     await makeTrack(db, { personId: v.id, gearPlannedOn: YESTERDAY });
     const missionId = await create([], { date: TOMORROW });
-    await expect(place(v.id, missionId)).rejects.toThrow("Après la découverte du matériel.");
+    await expect(place(v.id, missionId)).rejects.toThrow(
+      "Le poste vient après la découverte du matériel. Recharge la page.",
+    );
     expect(await linesOf(missionId)).toEqual([]);
   });
 

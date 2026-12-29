@@ -40,13 +40,15 @@ export interface ToHandleProps {
 const linkClasses =
   "inline-flex min-h-11 items-center rounded-inner px-2 font-semibold underline underline-offset-4 focus-ring";
 
-function plannedText({ lastDay }: TrainingLine, today: Date): string {
+/** The first day, as on the page of a trainee; over once the last one is past. */
+function plannedText({ date, lastDay }: TrainingLine, today: Date): string {
   if (!lastDay) return "Date inconnue, à confirmer";
-  return `Prévue le ${formatDate(lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
+  return `Prévue le ${formatDate(date ?? lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
 }
 
-function toConfirmText({ lastDay }: TrainingLine): string {
-  return `À confirmer, ${lastDay ? `date du ${formatDate(lastDay)}` : "date inconnue"}`;
+function toConfirmText({ date, lastDay }: TrainingLine): string {
+  const day = date ?? lastDay;
+  return `À confirmer, ${day ? `date du ${formatDate(day)}` : "date inconnue"}`;
 }
 
 /** « À traiter »: one line per thing to do, each with the button that does it. */
