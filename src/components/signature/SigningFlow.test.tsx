@@ -152,7 +152,11 @@ describe("the candidate signs", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "On ne sait pas si ta signature est enregistrée. Vérifie ta connexion et réessaie.",
     );
-    expect(button("Signer")).toBeEnabled();
+    await waitFor(() => {
+      expect(button("Signer")).not.toHaveAttribute("aria-busy");
+    });
+    await userEvent.click(button("Signer"));
+    expect(sign).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -195,6 +199,33 @@ describe("the candidate signs", () => {
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
     expect(field).toHaveFocus();
   });
+
+  it.each(["the answer", "the page made again"])(
+    "back on the documents before %s: the parent's turn takes the focus to the title",
+    async (way) => {
+      let answer: (value: Awaited<ReturnType<SigningActions["sign"]>>) => void = () => undefined;
+      const sign = signAction().mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const page = (next: "VOLUNTEER" | "PARENT") => (
+        <SigningFlow initial={state(next, true)} actions={{ sign }} previewBase="/apercu/" />
+      );
+      const { rerender } = render(page("VOLUNTEER"));
+      await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
+      await userEvent.click(button("Signer"));
+      await userEvent.click(button("Refaire ma signature"));
+      await userEvent.click(button("Revenir aux documents"));
+      button(START.VOLUNTEER).focus();
+      if (way === "the answer") answer({ ok: true, data: state("PARENT") });
+      else {
+        answer({ ok: false, code: "SIGNATURE_STATE", error: "Refus fictif." });
+        await waitFor(() => {
+          expect(router.refresh).toHaveBeenCalledTimes(1);
+        });
+        rerender(page("PARENT"));
+      }
+      await expectTitle("Au tour du parent ou tuteur");
+      expect(title()).toHaveFocus();
+    },
+  );
 
   it("already recorded (the answer was lost): the page is asked again, and moves on", async () => {
     const error = "Ce n'est pas le moment de cette signature.";

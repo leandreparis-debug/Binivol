@@ -1348,7 +1348,8 @@ et signée.
 - **Quatre onglets** : Aperçu, Formations, Activité, Dossier. L'en-tête et « Toutes les actions »
   restent sur tous. Seul l'onglet ouvert est chargé.
 - **« Peut faire » montre le nom court connu** (PSE, PSC, TCAU). Un code interne, reconnu à son tiret bas
-  (`F_CI`), est remplacé par le libellé du référentiel.
+  (`F_CI`), est remplacé par le libellé du référentiel. La règle est la même dans l'annuaire et dans
+  « Compétences » (`src/lib/skillLabel.ts`).
 - **Dossier** contient, dans l'ordre : journal, coordonnées, personne à prévenir, données sensibles,
   engagement, documents, « Arrivée », « Historique complet ». Les deux derniers sont repliés et ne
   chargent rien avant d'être ouverts. Pour un candidat, « Arrivée » est en premier, et ouverte.
@@ -1378,8 +1379,8 @@ depuis longtemps (spec, § 3).
 
 **Décision.**
 
-- **Une règle, `heldSql`** (`src/server/skillSql.ts`), pour « Avec », « Sans » et les totaux de
-  « Compétences ». C'est le miroir de `trainingState` et de `functionState`, testé contre eux. « Sans »
+- **Une règle, `heldSql`** (`src/server/skillSql.ts`), pour « Avec », « Sans », les totaux de
+  « Compétences » et les indicateurs de « Chiffres ». C'est le miroir de `trainingState` et de `functionState`, testé contre eux. « Sans »
   est sa négation exacte.
 - **La réussite la plus récente décide.** Une réussite datée passe avant une réussite sans date, donc
   une formation expirée le reste même si une ancienne ligne sans date existe. Une réussite sans date

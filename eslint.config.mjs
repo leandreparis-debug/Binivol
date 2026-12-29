@@ -22,6 +22,8 @@ const eslintConfig = [
       "test-results/**",
       "next-env.d.ts",
       "src/generated/**",
+      // Working notes and throw-away scripts, not versioned.
+      ".superpowers/**",
     ],
   },
   ...compat.extends("next/core-web-vitals"),

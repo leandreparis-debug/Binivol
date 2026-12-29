@@ -119,10 +119,36 @@ describe("trainingNeeds, the table of the rule", () => {
       { wishes: [wish({ id: "w0", status: "CANCELLED" }), wish()] },
       [WISH],
     ],
+    // Asked, but she has it already: nothing to register.
     [
-      "a request for a renewal, the training being valid",
+      "a request for a training still valid",
       { wishes: [wish()], records: [passed("2026-01-10", "2027-12-31")] },
+      [],
+    ],
+    [
+      "a request for a training passed without a date",
+      { wishes: [wish()], records: [passed(null)] },
+      [],
+    ],
+    [
+      "a request for a renewal, the training expiring soon",
+      { wishes: [wish()], records: [passed("2024-12-01", "2026-12-01")] },
+      [WISH, "EXPIRING 2026-12-01"],
+    ],
+    [
+      "a request for a renewal, passed on an unknown day and expiring soon",
+      { wishes: [wish()], records: [passed(null, "2026-12-01")] },
       [WISH],
+    ],
+    [
+      "a request for a renewal, the training having expired",
+      { wishes: [wish()], records: [passed("2022-01-10", "2025-12-31")] },
+      [WISH, "EXPIRED 2025-12-31"],
+    ],
+    [
+      "a request and a failure after a valid pass",
+      { wishes: [wish()], records: [passed("2026-01-10", "2027-12-31"), failed("2026-06-01")] },
+      [WISH, "FAILED 2026-06-01"],
     ],
 
     // Registered on a date: out, whatever the other reasons are
@@ -518,7 +544,7 @@ describe("trainingNeeds, the table of the rule", () => {
         records: [registered(null), passed("2026-06-01", "2027-12-31")],
         wishes: [wish({ status: "SCHEDULED" })],
       },
-      [WISH],
+      [],
     ],
     ["undated registration cancelled", { records: [registered(null, { own: OTHER })] }, []],
   ])("%s", (_name, training, expected) => {

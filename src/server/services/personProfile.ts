@@ -22,7 +22,6 @@ import {
   type FullView,
   type ReducedView,
 } from "../projections/person";
-import { isValidState, trainingState, type QualificationStatus } from "../qualification";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
@@ -293,14 +292,10 @@ export interface PersonTrainings {
     label: string;
     status: TrainingWishStatus;
     comment: string | null;
+    /** She has it already, nothing planned nor to renew: « À inscrire » leaves the request out. */
+    alreadyHeld: boolean;
   }[];
 }
-
-/** Deadline shown for a training held; a valid one is « ok » by default. */
-const HELD_DEADLINES: Partial<Record<QualificationStatus, DeadlineClass>> = {
-  EXPIRING: "soon",
-  VALID_UNDATED: "none",
-};
 
 const CATEGORY_ORDER: ReferenceCategory[] = [
   "TRONC_COMMUN",
@@ -354,17 +349,11 @@ export async function personTrainings(
       },
     }),
   ]);
-  // Same rule as the alerts and « À inscrire »: the latest dated pass counts.
   const qualifications = qualificationsOf(
     records.map((r) => ({ ...r, ...r.reference })),
     day,
     alertDays,
-  ).map((q): QualificationState => {
-    const own = records.filter((r) => r.referenceId === q.referenceId);
-    const { status, obtainedAt, expiresAt } = trainingState(own, day, alertDays);
-    const deadline = isValidState(status) ? HELD_DEADLINES[status] : "expired";
-    return { ...q, obtainedAt, expiresAt, deadline: deadline ?? "ok" };
-  });
+  );
   // Without a day, the screen asks for it: a recent one is assumed here.
   const comesBackAfterMiss = (line: (typeof records)[number]) =>
     !facts.archived &&
@@ -384,6 +373,13 @@ export async function personTrainings(
       },
       { day, alertDays },
     ).comesBackAfterMiss;
+  const alreadyHeld = (referenceId: string) =>
+    qualifications.some(
+      (q) => q.referenceId === referenceId && (q.deadline === "ok" || q.deadline === "none"),
+    ) &&
+    !records.some(
+      (r) => r.referenceId === referenceId && r.result === "REGISTERED" && r.cancelledAt === null,
+    );
   const groups = CATEGORY_ORDER.flatMap((category) => {
     const lines = records
       .filter((r) => r.reference.category === category)
@@ -423,6 +419,7 @@ export async function personTrainings(
       label: w.reference.label,
       status: w.status,
       comment: w.comment,
+      alreadyHeld: alreadyHeld(w.referenceId),
     })),
   };
 }

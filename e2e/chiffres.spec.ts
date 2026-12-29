@@ -44,9 +44,9 @@ test("les effectifs : une carte en vert, « Bénurs » ouvre la bonne liste", as
   expect(value).toBeGreaterThan(0);
   await benurs.click();
   await expect(page).toHaveURL(/\/benevoles\?indicateur=BENURS$/);
-  await expect(page.getByText("Indicateur du tableau de bord : Bénurs")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /personnes?$/ })).toHaveText(
-    people(value),
+  await expect(page.getByRole("button", { name: "Retirer : Bénurs" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^\d+ bénévoles?$/ })).toHaveText(
+    `${String(value)} ${value > 1 ? "bénévoles" : "bénévole"}`,
   );
 });
 
@@ -145,6 +145,7 @@ test("« Activité » : « Sans mission » et un mois ouvrent leur liste, la pé
   await page.getByRole("link", { name: "Année précédente" }).click();
   await expect(page).toHaveURL(/periode=precedente$/);
   await page.getByRole("link", { name: "12 mois glissants" }).click();
+  await expect(page).toHaveURL(/periode=12mois$/);
   await page.getByRole("navigation", { name: "Type de mission" }).getByText("Postes").click();
   await expect(page).toHaveURL(/periode=12mois&type=poste$/);
 
@@ -201,5 +202,9 @@ test("les quatre pages : axe, pas de défilement horizontal, un onglet choisi, u
   await page.keyboard.press("Enter");
   await expect(page.getByRole("table", { name: /par mois$/ })).toBeVisible();
   await page.keyboard.press("Tab");
+  // Too wide for a phone, the table is a stop of its own, to scroll it.
+  const scroller = page.getByRole("region", { name: "Missions par mois (défilement au clavier)" });
+  if (await scroller.evaluateAll((all) => all.includes(document.activeElement as HTMLElement)))
+    await page.keyboard.press("Tab");
   await expect(page.locator(":focus")).toHaveAttribute("href", /voir=missions&mois=/);
 });

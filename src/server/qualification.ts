@@ -3,8 +3,8 @@ import { classifyDeadline } from "@/lib/deadlines";
 
 /**
  * **One state per person and reference item** (step 10), as in the legacy
- * tool. Pure: the person page, the « Trouver » search and the matrix
- * (step 13) all read it from here.
+ * tool. Pure: the person page, the directory and the matrix (step 13) all read
+ * it from here.
  *
  * Trainings:
  * - cancelled lines are ignored;

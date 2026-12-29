@@ -163,7 +163,7 @@ export async function matrixCellDetail(
         place: true,
         comment: true,
         cancelledAt: true,
-        session: { select: { startDate: true } },
+        session: { select: { startDate: true, cancelledAt: true } },
       },
     }),
     numericSettings(db),
@@ -171,14 +171,16 @@ export async function matrixCellDetail(
   if (reference?.kind !== "TRAINING") {
     throw new DomainError("INVALID_DATA", "Formation introuvable.");
   }
+  // Nobody is expected on a cancelled date, as in the table; the line stays listed below.
+  const counted = records.filter((r) => r.result !== "REGISTERED" || !r.session?.cancelledAt);
   const state = trainingState(
-    records.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
+    counted.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
     day,
     alertDays,
   );
   const registeredAt =
     state.status === "REGISTERED"
-      ? (records
+      ? (counted
           .filter((r) => r.result === "REGISTERED")
           .map((r) => r.session?.startDate ?? r.date)
           .filter((d): d is Date => d !== null && d.getTime() >= day.getTime())

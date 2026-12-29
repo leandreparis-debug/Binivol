@@ -169,8 +169,8 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
 
 ## Parrainage
 
-La fiche n'en parle plus (ADR-079) : aucun écran n'attribue de parrain. Les règles ci-dessous restent
-dans le code, et un parrainage en cours se termine sur `/candidats/suivi`.
+Aucun écran n'en parle plus (ADR-079) : on n'attribue ni ne termine de parrainage. Les règles
+ci-dessous restent dans le code. Un départ clôt les parrainages en cours.
 
 `mentorship.manage` sur le filleul. Le parrain est un bénévole
 **actif**, **majeur** (date de naissance connue), différent du filleul, sans parrainage en cours

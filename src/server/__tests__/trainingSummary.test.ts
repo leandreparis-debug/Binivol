@@ -32,6 +32,30 @@ describe("qualificationsOf", () => {
     expect(pse?.expiresAt?.toISOString().slice(0, 10)).toBe("2026-12-31");
   });
 
+  it("the most recent dated pass decides, whatever the expiry of the others", () => {
+    const [pse] = qualificationsOf(
+      [
+        record({ date: d("2024-01-10"), expiresAt: d("2026-01-10") }),
+        record({ date: d("2020-01-10"), expiresAt: d("2030-01-10") }),
+        record({ date: null }),
+      ],
+      day,
+      60,
+    );
+    expect(pse).toMatchObject({
+      obtainedAt: d("2024-01-10"),
+      expiresAt: d("2026-01-10"),
+      deadline: "expired",
+    });
+  });
+
+  it("a known expiry is told, even of an undated pass", () => {
+    const deadline = (expiresAt: Date) =>
+      qualificationsOf([record({ date: null, expiresAt })], day, 60)[0]?.deadline;
+    expect(deadline(d("2026-12-01"))).toBe("soon");
+    expect(deadline(d("2026-01-01"))).toBe("expired");
+  });
+
   it("ignores failed and cancelled records, and orders by the reference list", () => {
     const states = qualificationsOf(
       [

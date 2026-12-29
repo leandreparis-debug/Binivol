@@ -1,5 +1,6 @@
 import type { PersonStatus, TrainingResult, TrainingWishStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
+import { classifyDeadline } from "@/lib/deadlines";
 import { isValidState, trainingState } from "./qualification";
 import { addMonthsUtc, isValidOn } from "./reference";
 
@@ -11,6 +12,10 @@ import { addMonthsUtc, isValidOn } from "./reference";
  * One line per person and training, with all its reasons. Somebody registered
  * on a date that stands is out, even when the date is past and waits for its
  * result. Days are calendar days at 00:00 UTC (Prisma `@db.Date`).
+ *
+ * A request alone does not list somebody whose training is valid for longer than
+ * the alert delay: there is nothing to register. It stays on her page, where it
+ * can be withdrawn, and counts again when the training is to renew.
  *
  * A failure or an absence **without a date** (old workbook: the app now asks
  * for it) has no age, so `RETRY_MONTHS` cannot drop it. Permanent rule: it
@@ -238,6 +243,13 @@ function needOf(
     }
 
     if (undated) reasons.push({ kind: "NO_DATE" });
+  }
+
+  // Asked, but she has it already: a request alone is listed again once it expires.
+  if (reasons.every((r) => r.kind === "WISH")) {
+    const { status, expiresAt } = trainingState(outcomes, config.day, config.alertDays);
+    const toRenew = classifyDeadline(expiresAt, config.day, config.alertDays) === "soon";
+    if (isValidState(status) && !toRenew) return null;
   }
 
   if (reasons.length === 0) return null;

@@ -116,10 +116,20 @@ function People({ skill, people }: { skill: SkillRow; people: SkillPerson[] }) {
  * a computer, in a dialog on a phone. The server renders the first form,
  * hidden on a narrow screen until the dialog takes over.
  */
-export function SkillPeople({ skill, people }: { skill: SkillRow; people: SkillPerson[] }) {
+export function SkillPeople({
+  skill,
+  name,
+  people,
+}: {
+  skill: SkillRow;
+  /** How the skill reads: the title. */
+  name: string;
+  people: SkillPerson[];
+}) {
   const narrow = useNarrow();
   const router = useRouter();
   const [open, setOpen] = useState(true);
+  const label = skill.label === name ? undefined : skill.label;
   if (narrow) {
     return (
       <Dialog
@@ -131,8 +141,8 @@ export function SkillPeople({ skill, people }: { skill: SkillRow; people: SkillP
         }}
       >
         <DialogContent
-          title={skill.code}
-          description={skill.label}
+          title={name}
+          description={label}
           onCloseAutoFocus={(event) => {
             // No trigger here: the focus goes back to the skill in the list.
             event.preventDefault();
@@ -149,8 +159,8 @@ export function SkillPeople({ skill, people }: { skill: SkillRow; people: SkillP
       {/* Always in view, wherever the skill is in the list. */}
       <Card className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
         <CardHeader className="flex-col gap-0">
-          <CardTitle id="skill-people">{skill.code}</CardTitle>
-          <p className="text-body text-ink">{skill.label}</p>
+          <CardTitle id="skill-people">{name}</CardTitle>
+          {label && <p className="text-body text-ink">{label}</p>}
         </CardHeader>
         <CardContent>
           <People skill={skill} people={people} />

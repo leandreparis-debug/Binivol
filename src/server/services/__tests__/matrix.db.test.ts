@@ -158,4 +158,33 @@ describe("matrix: the lines of a cell", () => {
       matrixCellDetail(db, who("topaze"), { personId: someone?.id ?? "", referenceId: fn.id }, day),
     ).rejects.toThrow("Formation introuvable.");
   });
+
+  it("a registration left on a cancelled date: the opened cell says what the table says", async () => {
+    const ecg = await db.referenceItem.findUniqueOrThrow({ where: { code: "ECG" } });
+    const before = await matrixView(db, who("topaze"), { category: null }, day);
+    const personId = before.rows[0]?.id ?? "";
+    await db.trainingRecord.deleteMany({ where: { personId, referenceId: ecg.id } });
+    const date = new Date("2026-11-20T00:00:00.000Z");
+    const session = await db.trainingSession.create({
+      data: { referenceId: ecg.id, startDate: date, cancelledAt: day },
+    });
+    const line = { personId, referenceId: ecg.id };
+    await db.trainingRecord.createMany({
+      data: [
+        {
+          ...line,
+          result: "PASSED",
+          date: new Date("2024-01-10T00:00:00.000Z"),
+          expiresAt: new Date("2025-12-31T00:00:00.000Z"),
+        },
+        { ...line, result: "REGISTERED", date, sessionId: session.id },
+      ],
+    });
+    const detail = await matrixCellDetail(db, who("topaze"), line, day);
+    const view = await matrixView(db, who("topaze"), { category: null }, day);
+    const column = view.columns.findIndex((c) => c.code === "ECG");
+    expect(detail.cell).toEqual(view.rows.find((r) => r.id === personId)?.cells[column]);
+    // The line itself stays listed: it can be cancelled there.
+    expect(detail.records).toHaveLength(2);
+  });
 });

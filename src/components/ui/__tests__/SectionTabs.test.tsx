@@ -85,7 +85,13 @@ describe("one current tab", () => {
   });
 
   // The old addresses only redirect: they never show their rail.
-  const REDIRECTS = ["/formations/saisie", "/formations/attente"];
+  const REDIRECTS = [
+    "/formations/saisie",
+    "/formations/attente",
+    "/formations/trouver",
+    "/formations/matrice",
+    "/candidats/suivi",
+  ];
   const addresses = appRoutes()
     .filter((route) => !REDIRECTS.includes(route))
     .map((route) => route.replace(/\[\w+\]/g, "x"));

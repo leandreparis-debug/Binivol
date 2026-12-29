@@ -11,6 +11,7 @@ import {
   TRAINING_RESULT_LABELS,
   TRAINING_WISH_STATUS_LABELS,
 } from "@/lib/labels";
+import { skillLabel } from "@/lib/skillLabel";
 import { ALERT_RULES } from "@/server/alerts/rules";
 import { getDb } from "@/server/db";
 import { can } from "@/server/policy/can";
@@ -28,6 +29,7 @@ import {
 import { appointableFunctions, referenceOptions } from "@/server/services/trainings";
 import { isoDay } from "../../../formations/dateText";
 import { CancelDialog } from "../../../formations/TrainingForms";
+import { RegisterBoard, RemoveWishDialog } from "../../../formations/RegisterForm";
 import { ValidateTraining } from "../../../formations/ValidateTraining";
 import { DeclaredDiplomas } from "../DeclaredDiplomas";
 import { ListEditor } from "../ListEditor";
@@ -106,17 +108,29 @@ export async function TrainingsTab({
         {data.wishes.length === 0 ? (
           <p>Aucune demande.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {data.wishes.map((w) => (
-              <li
-                key={w.id}
-                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <Named title={w.code} text={w.label} />
-                <Chip className="shrink-0">{TRAINING_WISH_STATUS_LABELS[w.status]}</Chip>
-              </li>
-            ))}
-          </ul>
+          <RegisterBoard>
+            <ul className="flex flex-col divide-y divide-line">
+              {data.wishes.map((w) => (
+                <li
+                  key={w.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <Named code={w.code} label={w.label} />
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Chip>{TRAINING_WISH_STATUS_LABELS[w.status]}</Chip>
+                    {canWish && w.alreadyHeld && (
+                      <RemoveWishDialog
+                        wishId={w.id}
+                        name={name}
+                        code={skillLabel(w.code, w.label)}
+                        held
+                      />
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </RegisterBoard>
         )}
       </Section>
       {full && (
@@ -142,11 +156,13 @@ export async function TrainingsTab({
 }
 
 /** A name in bold, another one under it. */
-function Named({ title, text }: { title: string; text: string }) {
+/** The name of a skill, then its label when it says more. */
+function Named({ code, label }: { code: string; label: string }) {
+  const name = skillLabel(code, label);
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
-      <span className="font-semibold">{title}</span>
-      <span className="text-small wrap-anywhere">{text}</span>
+      <span className="font-semibold wrap-anywhere">{name}</span>
+      {label !== name && <span className="text-small wrap-anywhere">{label}</span>}
     </span>
   );
 }
@@ -180,7 +196,7 @@ function ValidTrainings({ data }: { data: PersonTrainings }) {
               className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 last:pb-0"
             >
               <span className="flex min-w-0 flex-col gap-0.5">
-                <Named title={q.code} text={q.label} />
+                <Named code={q.code} label={q.label} />
                 <span className="text-small">
                   {q.obtainedAt
                     ? `Obtenue en ${formatMonthYear(q.obtainedAt)}`
@@ -228,7 +244,7 @@ function AllLines({
             {lines.map((line) => (
               <li key={line.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <Named title={line.code} text={line.label} />
+                  <Named code={line.code} label={line.label} />
                   <span className="text-small">
                     {TRAINING_RESULT_LABELS[line.result]}
                     {line.cancelled && ", annulée"}
@@ -285,7 +301,7 @@ function AppointmentList({
     <ul className="flex flex-col divide-y divide-line">
       {lines.map((a) => (
         <li key={a.id} className="flex flex-col gap-0.5 py-3 first:pt-0">
-          <Named title={a.label} text={a.code} />
+          <Named code={a.code} label={a.label} />
           <span className="text-small">
             {a.startDate ? `Depuis le ${formatDate(a.startDate)}` : "Date de début inconnue"}
             {a.endDate && `, fin le ${formatDate(a.endDate)}`}

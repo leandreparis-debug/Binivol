@@ -215,6 +215,37 @@ describe("handleItems", () => {
       ["ALERT B3_DUE", "VALIDATE PSC", "VALIDATE PSE"],
     ],
     [
+      "a core module never passed: « Inscrire » first, the old result to confirm last",
+      {
+        lines: [
+          waiting("TCAU", day("2021-01-01"), { result: "TO_CONFIRM" }),
+          waiting("PSC", LATER),
+        ],
+        core: [coreModule("TCAU", "MISSING")],
+        alerts: [alert("CORE_INCOMPLETE"), alert("B3_DUE")],
+      },
+      ["REGISTER TCAU", "ALERT B3_DUE", "VALIDATE PSC", "VALIDATE TCAU"],
+    ],
+    [
+      "two old results for one core module are there once",
+      {
+        lines: [
+          waiting("TCAU", day("2021-01-01"), { result: "TO_CONFIRM" }),
+          waiting("TCAU", null, { result: "TO_CONFIRM" }),
+        ],
+        core: [coreModule("TCAU", "MISSING")],
+      },
+      ["REGISTER TCAU", "VALIDATE TCAU"],
+    ],
+    [
+      "an old result to confirm hides no alert about its training",
+      {
+        lines: [waiting("PSE", day("2021-01-01"), { result: "TO_CONFIRM" })],
+        alerts: [alert("COMPANION_MISSING", "PSE")],
+      },
+      ["ALERT COMPANION_MISSING", "VALIDATE PSE"],
+    ],
+    [
       "a recent result to confirm is still first",
       {
         lines: [waiting("PSE", PAST, { result: "TO_CONFIRM" })],

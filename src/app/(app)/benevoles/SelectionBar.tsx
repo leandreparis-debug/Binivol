@@ -28,6 +28,7 @@ export function SelectionBar({
     <div
       role="region"
       aria-label="Personnes choisies"
+      data-selection=""
       className="fixed bottom-6 left-1/2 z-40 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-sheet bg-ink py-2 pr-2 pl-6 text-white lg:flex"
     >
       <p className="mr-3 text-body font-semibold">{selectionText(people)}</p>

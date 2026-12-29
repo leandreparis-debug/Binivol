@@ -31,6 +31,7 @@ describe("SkillList", () => {
           row("ECG"),
         ]}
         chosen="OPR"
+        names={{}}
       />,
     );
     const links = screen.getAllByRole("link");
@@ -48,11 +49,28 @@ describe("SkillList", () => {
     expect(pse).not.toHaveAttribute("aria-current");
   });
 
+  it("reads the name of the skill, not a raw code, and does not say it twice", () => {
+    const paps = { ...row("CHEF_PAPS", { valid: 1 }), label: "Chef de PAPS" };
+    render(
+      <SkillList
+        skills={[paps, row("PSE")]}
+        chosen={null}
+        names={{ CHEF_PAPS: "Chef de PAPS", PSE: "PSE" }}
+      />,
+    );
+    const [first, second] = screen.getAllByRole("link") as [HTMLElement, HTMLElement];
+    expect(first).not.toHaveTextContent("CHEF_PAPS");
+    expect(within(first).getAllByText("Chef de PAPS")).toHaveLength(1);
+    expect(first).toHaveAttribute("href", "/benevoles/competences?competence=CHEF_PAPS");
+    expect(within(second).getByText("Libellé PSE")).toBeInTheDocument();
+  });
+
   it("draws the three parts on one scale, without the empty ones", () => {
     render(
       <SkillList
         skills={[row("PSE", { valid: 5, expiring: 2, expired: 1 }), row("CI", { valid: 2 })]}
         chosen={null}
+        names={{}}
       />,
     );
     const [pse, ci] = screen.getAllByRole("link") as [HTMLElement, HTMLElement];

@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { parseIndicators, type DashboardIndicator } from "@/lib/indicators";
 import type { DbOrTx } from "../db";
 import { parisMidnight } from "../import/values";
+import { heldSql, heldUntilSql } from "../skillSql";
 
 /**
  * SQL of the DLUS indicators (step 16, docs/tableaux-de-bord.md), on
@@ -11,8 +12,7 @@ import { parisMidnight } from "../import/values";
  *
  * - « Présent actif » = status ACTIVE (paused and suspended people are not
  *   counted in the operational strength);
- * - a valid training = the pass that counts (`countingPassSql`) has not
- *   expired on the day;
+ * - a valid skill = the one of the directory (`heldSql`, `../skillSql.ts`);
  * - an enrolment = REGISTERED, not cancelled, in a session not cancelled and
  *   not finished yet (end date, or start date, on or after the day), or
  *   without session and dated on or after the day (or undated).
@@ -24,40 +24,17 @@ export async function loadIndicators(db: DbOrTx): Promise<readonly DashboardIndi
   return parseIndicators(row?.value);
 }
 
-/**
- * The one pass that counts for each training of `codes`, as rows
- * `(expires_at)`: the most recent dated one, and an undated one only when nothing
- * is dated (the rule of `trainingState`, `../qualification.ts`). `obtainedBy`:
- * only what was already obtained on that day.
- *
- * The only place of Chiffres where this rule is written: lot 7 replaces it
- * by its `heldSql`.
- */
-function countingPassSql(codes: readonly string[], obtainedBy?: Date): Prisma.Sql {
-  const obtained = obtainedBy
-    ? Prisma.sql`AND (tr.date IS NULL OR tr.date <= ${obtainedBy}::date)`
-    : Prisma.empty;
-  return Prisma.sql`(
-    SELECT DISTINCT ON (tr.reference_id) tr.expires_at
-    FROM training_records tr
-    JOIN reference_items ri ON ri.id = tr.reference_id
-    WHERE tr.person_id = p.id AND ri.code = ANY(${[...codes]}::text[])
-      AND tr.result = 'PASSED'::"TrainingResult" AND tr.cancelled_at IS NULL ${obtained}
-    ORDER BY tr.reference_id, tr.date DESC NULLS LAST, tr.expires_at DESC NULLS FIRST
-  )`;
-}
-
-/** Holds a valid training of `codes` on `day`. A known expiry applies to an undated pass too. */
+/** Holds one of `codes` on `day`: the rule of « avec » (`heldSql`). */
 function validSql(codes: readonly string[], day: Date, obtainedBy?: Date): Prisma.Sql {
-  return Prisma.sql`EXISTS (
-    SELECT 1 FROM ${countingPassSql(codes, obtainedBy)} pass
-    WHERE pass.expires_at IS NULL OR pass.expires_at >= ${day}::date
-  )`;
+  return Prisma.sql`(${Prisma.join(
+    codes.map((code) => heldSql(code, day, obtainedBy)),
+    " OR ",
+  )})`;
 }
 
-/** Scalar: the last expiry among the trainings that make her count, or NULL. */
-export function indicatorExpirySql(def: DashboardIndicator): Prisma.Sql {
-  return Prisma.sql`(SELECT max(pass.expires_at) FROM ${countingPassSql(def.required)} pass)`;
+/** Scalar: the last day among the skills that make her count, or NULL. */
+export function indicatorExpirySql(def: DashboardIndicator, day: Date): Prisma.Sql {
+  return heldUntilSql(def.required, day);
 }
 
 function enrolledSql(codes: readonly string[], day: Date): Prisma.Sql {

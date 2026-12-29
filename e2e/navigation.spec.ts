@@ -31,7 +31,7 @@ test.describe("Navigation (TOPAZE)", () => {
   test("les onglets de la rubrique mènent à ses pages", async ({ page }) => {
     await page.goto("/benevoles");
     await sectionNav(page).getByRole("link", { name: "Suivi" }).click();
-    await expect(page).toHaveURL(/\/candidats\/suivi$/);
+    await expect(page).toHaveURL(/\/benevoles\/suivi$/);
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Suivi");
     await page.goto("/candidats");
     await expect(sectionNav(page)).toHaveCount(0);

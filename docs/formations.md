@@ -106,6 +106,9 @@ par personne (candidate, active ou en pause) et par formation, avec toutes ses r
 | Inscription sans date   | inscrite, sans aucun jour connu                                         |
 
 Une inscription à une date en cours, ou un résultat plus récent, retire la personne de la liste.
+Une demande seule ne liste pas une personne dont la formation est encore valide, au-delà du délai
+d'alerte : il n'y a rien à inscrire. La demande reste sur sa fiche, onglet Formations, où elle se
+retire (« Retirer la demande »). Elle revient dans la liste quand la formation est à refaire.
 Un résultat « À confirmer » la retire seulement tant qu'il est dans « Résultats à saisir »
 (`awaitsConfirmation`). Le tableau de cas de `trainingNeeds.test.ts` fait foi.
 
@@ -120,7 +123,8 @@ Un résultat « À confirmer » la retire seulement tant qu'il est dans « Résu
 ## Détenir une compétence
 
 Une seule règle, `heldSql` (`src/server/skillSql.ts`), miroir de `trainingState` et de `functionState` et
-testée contre eux (ADR-080). Elle sert à « Avec », à « Sans » et aux totaux de « Compétences ».
+testée contre eux (ADR-080). Elle sert à « Avec », à « Sans », aux totaux de « Compétences » et aux
+indicateurs de « Chiffres ». La fiche lit la même réussite (`qualificationsOf`).
 
 - **Détenue** : la réussite la plus récente n'est pas expirée (dernier jour compris), ou une fonction
   est en cours. Une réussite datée passe avant une réussite sans date. Un recyclage prévu ne retire

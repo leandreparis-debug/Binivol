@@ -133,6 +133,47 @@ it("says whether a failure or an absence puts the person back in « À inscrire 
   expect(await back({ status: "LEFT", archived: false })).toEqual([]);
 });
 
+it("a request for a training she has already is told apart, unless it is to renew or planned", async () => {
+  const row = (id: string, code: string, patch: object) => ({
+    id,
+    ref: id,
+    referenceId: code,
+    result: "PASSED",
+    date: day("2026-03-01"),
+    expiresAt: null,
+    place: null,
+    cancelledAt: null,
+    createdAt: day("2026-01-01"),
+    sessionId: null,
+    session: null,
+    reference: { active: true, code, label: code, category: "SECOURS", sortOrder: 1 },
+    ...patch,
+  });
+  const rows = [
+    row("a", "HELD", {}),
+    row("b", "SOON", { expiresAt: day("2027-01-31") }),
+    row("c", "EXPIRED", { expiresAt: day("2026-12-01") }),
+    row("d", "PLANNED", {}),
+    row("e", "PLANNED", { result: "REGISTERED", date: day("2027-02-01") }),
+  ];
+  const wishes = ["HELD", "SOON", "EXPIRED", "PLANNED", "NEVER"].map((code) => ({
+    id: code,
+    referenceId: code,
+    status: "OPEN",
+    priority: 0,
+    comment: null,
+    createdAt: day("2026-01-01"),
+    reference: { code, label: code },
+  }));
+  const db = {
+    trainingRecord: { findMany: () => Promise.resolve(rows) },
+    trainingWish: { findMany: () => Promise.resolve(wishes) },
+  } as unknown as DbOrTx;
+  const facts = { status: "ACTIVE", archived: false } as PersonFacts;
+  const seen = await personTrainings(db, {} as Actor, "p1", facts, 60, day("2026-12-29"));
+  expect(seen.wishes.filter((w) => w.alreadyHeld).map((w) => w.code)).toEqual(["HELD"]);
+});
+
 it("the latest dated pass decides what is held, like the alerts", async () => {
   const pass = (id: string, code: string, date: string | null, expiresAt: string | null) => ({
     id,
