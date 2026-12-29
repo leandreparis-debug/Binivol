@@ -69,6 +69,8 @@ export interface ModuleStep {
   state: StepState | "TO_CONFIRM";
   /** Day obtained or declared (null: unknown), or planned. */
   on: Date | null;
+  /** Planned or to confirm: the line, to enter its result. */
+  recordId: string | null;
 }
 
 export interface PostStep {
@@ -197,12 +199,14 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
     .map(({ referenceId, code, label, records }): ModuleStep => {
       const reference = { referenceId, code, label };
       const pass = validPass(records, day);
-      if (pass) return { ...reference, state: "DONE", on: pass.on };
+      if (pass) return { ...reference, state: "DONE", on: pass.on, recordId: null };
       const line = datedLine(records, day);
-      if (line) return { ...reference, state: "PLANNED", on: line.on };
+      if (line)
+        return { ...reference, state: "PLANNED", on: line.on, recordId: line.record.id };
       const declared = declaredLine(records, day);
-      if (declared) return { ...reference, state: "TO_CONFIRM", on: declared.date };
-      return { ...reference, state: "MISSING", on: null };
+      if (declared)
+        return { ...reference, state: "TO_CONFIRM", on: declared.date, recordId: declared.id };
+      return { ...reference, state: "MISSING", on: null, recordId: null };
     });
   const gear: TraineeSteps["gear"] = input.gearDoneOn
     ? { state: "DONE", on: input.gearDoneOn }
