@@ -24,8 +24,8 @@ const DEFAULT_LEGEND: Record<DotState, string> = {
 };
 
 const dotClasses: Record<DotState, string> = {
-  empty: "border border-line bg-surface",
-  hatched: "bg-hatch-accent",
+  empty: "border border-ink bg-surface",
+  hatched: "border border-ink bg-hatch-accent",
   filled: "bg-ink",
 };
 

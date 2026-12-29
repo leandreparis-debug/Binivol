@@ -24,7 +24,7 @@ import {
 } from "../actions";
 import { useGroupEntry, WarningsBox } from "../TrainingForms";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto";
+const DIALOG = "max-h-[90dvh] max-w-xl overflow-y-auto";
 
 interface Selected {
   personId: string;

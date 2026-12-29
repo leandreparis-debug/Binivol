@@ -4,7 +4,7 @@ export interface HatchedBarDatum {
   label: string;
   /** Main series (ink). */
   primary: number;
-  /** Secondary series stacked on top (accent hatch). */
+  /** Secondary series stacked on top (green, striped in ink). */
   secondary?: number;
 }
 
@@ -31,7 +31,7 @@ export function niceMax(value: number): number {
 
 /**
  * Stacked bars without any chart library: the main value in ink, the
- * secondary one hatched in accent. Exposes `role="img"` and a textual summary.
+ * secondary one green with ink stripes. Exposes `role="img"` and a textual summary.
  */
 export function HatchedBarChart({
   data,

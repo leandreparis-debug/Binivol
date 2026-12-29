@@ -17,7 +17,7 @@ import {
   endAppointmentAction,
 } from "./appointmentActions";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
+const DIALOG = "max-h-[90dvh] overflow-y-auto";
 const get = (form: FormData, key: string) => {
   const v = form.get(key);
   return typeof v === "string" ? v : "";

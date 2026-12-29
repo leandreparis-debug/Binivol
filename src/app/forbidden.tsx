@@ -8,7 +8,7 @@ export default function Forbidden() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-gutter py-12 text-center">
       <Logo size={28} />
-      <div className="flex flex-col items-center rounded-card bg-surface px-6 py-10 sm:px-12">
+      <div className="flex flex-col items-center rounded-card bg-surface px-6 py-10 card-edge sm:px-12">
         <span
           aria-hidden="true"
           className="inline-flex size-12 items-center justify-center rounded-control bg-veil text-muted [&>svg]:size-6"

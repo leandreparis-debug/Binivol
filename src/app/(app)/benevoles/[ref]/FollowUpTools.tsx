@@ -54,10 +54,7 @@ export function CompleteFollowUpDialog({
           Compléter le point
         </Button>
       </DialogTrigger>
-      <DialogContent
-        title={`Compléter : ${label}`}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-      >
+      <DialogContent title={`Compléter : ${label}`} className="max-h-[90dvh] overflow-y-auto">
         <form
           noValidate
           className="flex flex-col gap-4"

@@ -25,7 +25,7 @@ import {
   updateCandidacyAction,
 } from "../../candidats/actions";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
+const DIALOG = "max-h-[90dvh] overflow-y-auto";
 const get = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
@@ -714,7 +714,7 @@ export function IntegrationPanel({
       )}
 
       {tab.past.length > 0 && (
-        <details className="rounded-card bg-surface p-6">
+        <details className="rounded-card bg-surface p-6 card-edge">
           <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-control text-section text-ink focus-ring">
             Candidatures passées ({tab.past.length})
           </summary>

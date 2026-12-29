@@ -63,7 +63,7 @@ export function TimelineView({ events }: { events: TimelineEvent[] }) {
                 }}
                 className={cn(
                   "inline-flex h-11 items-center gap-2 rounded-control border px-4 text-small font-medium focus-ring",
-                  shown ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink-2",
+                  shown ? "border-ink bg-action text-ink" : "border-ink bg-surface text-ink",
                 )}
               >
                 <Icon aria-hidden="true" className="size-4" />

@@ -1,8 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { CheckboxBox } from "./Checkbox";
 
 export interface DataTableColumn<Row> {
   key: string;
@@ -63,19 +63,14 @@ function Checkbox({ checked, onChange, label }: CheckboxProps) {
         onChange={onChange}
         aria-label={label}
       />
-      <span
-        aria-hidden="true"
-        className="inline-flex size-5 items-center justify-center rounded-[6px] border border-line bg-surface text-white transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 motion-reduce:transition-none"
-      >
-        {checked && <Check className="size-3.5" strokeWidth={3} />}
-      </span>
+      <CheckboxBox />
     </label>
   );
 }
 
 /**
- * Presentational data table (no sorting logic). Veil header, hairline rows,
- * selected rows on veil, mono cells for NIVOL and dates, and a card list
+ * Presentational data table (no sorting logic). White header, hairline rows,
+ * selected rows on pale green, mono cells for NIVOL and dates, and a card list
  * layout under 640 px.
  */
 export function DataTable<Row extends Record<string, unknown>>({

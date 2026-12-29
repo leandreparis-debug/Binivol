@@ -93,7 +93,6 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           icon={<AlarmClock aria-hidden="true" />}
         />
         <StatCard
-          variant="dark"
           label="Intégrés sur 12 mois"
           value={board.stats.finalizedLast12Months}
           icon={<CheckCircle2 aria-hidden="true" />}

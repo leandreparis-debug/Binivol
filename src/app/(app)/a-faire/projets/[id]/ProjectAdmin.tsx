@@ -54,7 +54,7 @@ export function ProjectAdmin({
   return (
     <aside
       aria-labelledby="project-members"
-      className="flex flex-col gap-4 self-start rounded-card bg-surface p-4 sm:p-6"
+      className="flex flex-col gap-4 self-start rounded-card bg-surface p-4 card-edge sm:p-6"
     >
       <h3 id="project-members" className="text-section text-ink">
         Membres

@@ -54,7 +54,7 @@ export interface PersonActionsProps {
   personRef: string;
 }
 
-const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
+const DIALOG_CLASS = "max-h-[90dvh] overflow-y-auto";
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";

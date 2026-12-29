@@ -21,7 +21,7 @@ import {
   sendDossierLinkAction,
 } from "./dossierActions";
 
-const DIALOG = "max-h-[calc(100dvh-2rem)] overflow-y-auto";
+const DIALOG = "max-h-[90dvh] overflow-y-auto";
 
 interface Created {
   linkId: string;

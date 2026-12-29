@@ -92,14 +92,14 @@ export default async function FollowUpPage({ searchParams }: { searchParams: Sea
           <Link
             href="/candidats/suivi"
             aria-current={owner !== "moi" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-control px-4 text-body focus-ring aria-[current=page]:bg-ink aria-[current=page]:text-white"
+            className="inline-flex min-h-11 items-center rounded-control bg-band px-4 text-body text-ink focus-ring hover:bg-action/45 aria-[current=page]:bg-action"
           >
             Tous les responsables
           </Link>
           <Link
             href="/candidats/suivi?responsable=moi"
             aria-current={owner === "moi" ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-control px-4 text-body focus-ring aria-[current=page]:bg-ink aria-[current=page]:text-white"
+            className="inline-flex min-h-11 items-center rounded-control bg-band px-4 text-body text-ink focus-ring hover:bg-action/45 aria-[current=page]:bg-action"
           >
             Mes candidats
           </Link>

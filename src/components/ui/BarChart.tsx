@@ -5,7 +5,7 @@ export interface BarDatum {
   label: string;
   /** Main series (ink). */
   primary: number;
-  /** Secondary series, stacked after the main one (accent hatch). */
+  /** Secondary series, stacked after the main one (green, striped in ink). */
   secondary?: number;
   /** Optional text shown after the bar instead of the total (« 67 % »). */
   note?: string;
@@ -63,8 +63,8 @@ export function BarChart({
             patternUnits="userSpaceOnUse"
             patternTransform="rotate(45)"
           >
-            <rect width="6" height="6" className="fill-accent-soft" />
-            <line x1="0" y1="0" x2="0" y2="6" className="stroke-accent" strokeWidth="2.5" />
+            <rect width="6" height="6" className="fill-action" />
+            <line x1="0" y1="0" x2="0" y2="6" className="stroke-ink" strokeWidth="2.5" />
           </pattern>
         </defs>
       </svg>

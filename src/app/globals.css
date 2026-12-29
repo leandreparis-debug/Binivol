@@ -223,6 +223,12 @@
   }
 }
 
+/* Edge of a white card: 1.5 px drawn inside, no shadow. It is an inset ring, so
+   it adds up with `focus-ring` and `shadow-pop`. */
+@utility card-edge {
+  @apply inset-ring-[1.5px] inset-ring-line;
+}
+
 @utility press {
   transition: transform 0.12s var(--ease-swiss);
   &:active {
@@ -232,15 +238,12 @@
 
 /* ------------------------------------------------------------------------- */
 /* Patterns — reserved for data visualisations (bars, tracks), never decor.  */
+/* Each has ink stripes or ink itself: the greens alone are too pale on white. */
 /* ------------------------------------------------------------------------- */
 
 @utility bg-hatch-accent {
   background-color: var(--accent);
-  background-image: repeating-linear-gradient(
-    135deg,
-    var(--accent) 0 6px,
-    var(--accent-2) 6px 12px
-  );
+  background-image: repeating-linear-gradient(135deg, var(--accent) 0 6px, var(--ink) 6px 8px);
 }
 
 @utility bg-hatch-ink {
@@ -253,8 +256,8 @@
 }
 
 @utility bg-hatch-track {
-  background-color: var(--veil);
-  background-image: repeating-linear-gradient(135deg, var(--line) 0 6px, var(--veil) 6px 12px);
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(135deg, var(--surface) 0 5px, var(--ink) 5px 6px);
 }
 
 @utility bg-accent-gradient {

@@ -46,7 +46,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     <>
       <PageHeader
         title={`Bonjour ${firstName}`}
-        eyebrow={formatDayWithWeekday(new Date())}
+        overline={formatDayWithWeekday(new Date())}
         subtitle="Voici l'état de l'unité locale aujourd'hui."
         actions={<DemoDataBanner />}
       />

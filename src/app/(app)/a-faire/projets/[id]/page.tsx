@@ -87,7 +87,7 @@ export default async function Page({
               aria-current={active ? "true" : undefined}
               className={cn(
                 "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
-                active ? "bg-ink text-white" : "bg-surface text-ink hover:bg-veil",
+                active ? "bg-action text-ink" : "bg-band text-ink hover:bg-action/45",
               )}
             >
               {m.userId === actor.userId ? "Moi" : m.name}
@@ -98,7 +98,10 @@ export default async function Page({
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
-          <section aria-labelledby="project-todo" className="rounded-card bg-surface p-4 sm:p-6">
+          <section
+            aria-labelledby="project-todo"
+            className="rounded-card bg-surface p-4 card-edge sm:p-6"
+          >
             <h3 id="project-todo" className="mb-3 text-section text-ink">
               À faire
             </h3>
@@ -111,7 +114,10 @@ export default async function Page({
               emptyLabel="Rien à faire pour l'instant."
             />
           </section>
-          <section aria-labelledby="project-done" className="rounded-card bg-surface p-4 sm:p-6">
+          <section
+            aria-labelledby="project-done"
+            className="rounded-card bg-surface p-4 card-edge sm:p-6"
+          >
             <h3 id="project-done" className="mb-3 text-section text-ink">
               Fait
             </h3>

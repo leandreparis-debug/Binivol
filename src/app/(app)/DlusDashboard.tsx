@@ -93,8 +93,8 @@ export function DlusDashboard({ data }: { data: Dashboard }) {
                     className={cn(
                       "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
                       arrivals.period === p
-                        ? "bg-ink text-white"
-                        : "bg-veil text-ink hover:bg-line",
+                        ? "bg-action text-ink"
+                        : "bg-band text-ink hover:bg-action/45",
                     )}
                   >
                     {ARRIVAL_PERIOD_LABELS[p]}

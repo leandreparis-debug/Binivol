@@ -27,7 +27,7 @@ export function DeadlineBar({
       <div
         role="img"
         aria-label={`Qualifications — ${summary}`}
-        className="flex h-4 w-full overflow-hidden rounded-bar bg-veil"
+        className="flex h-4 w-full overflow-hidden rounded-bar border border-ink bg-veil"
       >
         {total > 0 &&
           SEGMENTS.filter((s) => counts[s.key] > 0).map((s) => (
@@ -41,7 +41,7 @@ export function DeadlineBar({
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-small text-ink" aria-hidden="true">
         {SEGMENTS.map((s) => (
           <li key={s.key} className="inline-flex items-center gap-2">
-            <span className={cn("size-3 rounded-[4px]", s.className)} />
+            <span className={cn("size-3 rounded-[4px] border border-ink", s.className)} />
             {s.label} <span className="font-mono text-mono">{counts[s.key]}</span>
           </li>
         ))}

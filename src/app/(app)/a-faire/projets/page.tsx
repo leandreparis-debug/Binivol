@@ -46,7 +46,7 @@ export default async function Page() {
             <li key={p.id}>
               <Link
                 href={`/a-faire/projets/${p.id}`}
-                className="flex h-full hover-lift flex-col gap-4 rounded-card bg-surface p-5 focus-ring sm:p-6"
+                className="flex h-full hover-lift flex-col gap-4 rounded-card bg-surface p-5 focus-ring card-edge sm:p-6"
               >
                 <span className="flex items-center gap-2">
                   <span
@@ -90,7 +90,7 @@ export default async function Page() {
         </ul>
       )}
       {projects.archived.length > 0 && (
-        <details className="rounded-card bg-surface p-4 sm:p-6">
+        <details className="rounded-card bg-surface p-4 card-edge sm:p-6">
           <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-control text-section text-ink focus-ring">
             Projets archivés
           </summary>

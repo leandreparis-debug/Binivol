@@ -183,7 +183,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   return (
     <section
       aria-label="Ajouter une tâche"
-      className="flex flex-col gap-3 rounded-card bg-surface p-4 sm:p-5"
+      className="flex flex-col gap-3 rounded-card bg-surface p-4 card-edge sm:p-5"
     >
       <form
         className="flex items-center gap-2"

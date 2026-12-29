@@ -27,6 +27,15 @@ describe("ProgressBar", () => {
     expect(clampProgress(7, 3)).toBe(3);
   });
 
+  it("outlines the track and the end of the fill in ink (3:1), without a sliver at 0", () => {
+    const { rerender } = render(<ProgressBar value={40} label="Avancement" />);
+    const bar = () => screen.getByRole("progressbar");
+    expect(bar()).toHaveClass("border-ink", "bg-band");
+    expect(bar().firstElementChild).toHaveClass("bg-action", "border-r", "border-ink");
+    rerender(<ProgressBar value={0} label="Avancement" />);
+    expect(bar().firstElementChild).toBeNull();
+  });
+
   it("supports a custom max and value text", () => {
     render(<ProgressBar value={2} max={3} label="Dossier" valueText="Étape 2 sur 3" showValue />);
     const bar = screen.getByRole("progressbar");

@@ -19,10 +19,11 @@ export interface IconButtonProps extends Omit<
 }
 
 const variantClasses: Record<IconButtonVariant, string> = {
-  outline: "bg-surface text-ink border border-line hover:bg-veil",
+  outline: "bg-surface text-ink border border-ink hover:bg-band",
   /** White disc without border, on the canvas (top bar). */
-  surface: "bg-surface text-ink hover:bg-veil",
-  ink: "bg-ink text-white hover:bg-ink-2",
+  surface: "bg-surface text-ink hover:bg-band",
+  /** The main action of a row: same green as the primary button. */
+  ink: "bg-action text-ink hover:bg-action-hover",
   accent: "bg-action text-ink hover:bg-action-hover",
 };
 
@@ -34,7 +35,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   ref,
 ) {
   const classes = cn(
-    "relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control focus-ring transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+    "relative inline-flex size-11 shrink-0 press cursor-pointer items-center justify-center rounded-control focus-ring transition-[color,background-color,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
     variantClasses[variant],
     className,
   );

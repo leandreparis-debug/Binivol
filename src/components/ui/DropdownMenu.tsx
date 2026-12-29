@@ -19,7 +19,7 @@ export const DropdownMenuContent = forwardRef<
         ref={ref}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-56 rounded-inner border border-line bg-surface p-1.5 text-ink shadow-pop",
+          "z-50 min-w-56 rounded-card bg-surface p-2 text-ink shadow-pop card-edge",
           className,
         )}
         {...props}
@@ -37,7 +37,7 @@ export const DropdownMenuItem = forwardRef<
       ref={ref}
       className={cn(
         "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-mark px-3 text-body outline-none select-none",
-        "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-veil",
+        "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-band",
         "[&>svg]:size-4 [&>svg]:text-muted",
         className,
       )}

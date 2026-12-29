@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
                 aria-current={active ? "true" : undefined}
                 className={cn(
                   "inline-flex min-h-11 items-center rounded-mark px-4 text-small font-medium focus-ring",
-                  active ? "bg-ink text-white" : "bg-surface text-ink hover:bg-veil",
+                  active ? "bg-action text-ink" : "bg-band text-ink hover:bg-action/45",
                 )}
               >
                 {p.name}
@@ -62,7 +62,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           description="Tapez une tâche dans le champ ci-dessus, puis Entrée. « demain », « lundi » ou « 12/11 » posent une échéance, « @Prénom » la confie, « #projet » la range."
         />
       ) : (
-        <div className="rounded-card bg-surface p-4 sm:p-6">
+        <div className="rounded-card bg-surface p-4 card-edge sm:p-6">
           <TodoList open={list.open} done={list.done} today={today} actorId={actor.userId} />
         </div>
       )}

@@ -9,7 +9,7 @@ export interface TabLink {
 
 /**
  * Segmented navigation between the tabs of a page, kept in the URL
- * (`?onglet=`). The active tab is ink and carries `aria-current="page"`.
+ * (`?onglet=`). Pale green rail; the active tab is white and carries `aria-current="page"`.
  */
 export function TabNav({
   tabs,
@@ -22,18 +22,18 @@ export function TabNav({
 }) {
   return (
     <nav aria-label={label} className="max-w-full [scrollbar-width:none] overflow-x-auto">
-      <ul className="flex w-max items-center gap-1 rounded-control border border-line bg-surface p-1">
+      <ul className="flex w-max items-center gap-1 rounded-[26px] bg-band p-1 max-sm:min-w-full">
         {tabs.map((tab) => {
           const current = tab.key === active;
           return (
-            <li key={tab.key}>
+            <li key={tab.key} className="max-sm:grow">
               <Link
                 href={tab.href}
                 scroll={false}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-11 items-center rounded-mark px-4 text-body font-medium whitespace-nowrap focus-ring",
-                  current ? "bg-ink text-white" : "text-ink-2 hover:bg-veil hover:text-ink",
+                  "inline-flex h-11 w-full items-center justify-center rounded-mark px-4 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none",
+                  current ? "bg-surface" : "hover:bg-action/45",
                 )}
               >
                 {tab.label}

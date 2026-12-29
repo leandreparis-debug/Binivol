@@ -3,7 +3,7 @@
 import type { AddressSuggestion } from "@/lib/geo";
 import { AddressCombobox, type SuggestAddress } from "./AddressCombobox";
 import { useId } from "react";
-import { Field, Input, Select } from "@/components/ui/Field";
+import { Field, fieldErrorClasses, Input, Select } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
 import type { DossierDraft } from "@/lib/dossierSchema";
 import { fieldId, fieldValue, isRequired, type FieldDef } from "./config";
@@ -23,7 +23,7 @@ export interface ChoiceGroupProps {
 }
 
 /**
- * A short single choice (civility, yes / no) as pill radios, 44 px high.
+ * A short single choice (civility, yes / no) as pill radios, 48 px high.
  * Real radio inputs, grouped by a `fieldset` and its `legend`.
  */
 export function ChoiceGroup({
@@ -49,23 +49,18 @@ export function ChoiceGroup({
     >
       <legend className="mb-1.5 text-small font-medium text-ink">
         {legend}
-        {required && (
-          <span className="text-danger" aria-hidden="true">
-            {" "}
-            *
-          </span>
-        )}
+        {required && <span aria-hidden="true"> *</span>}
       </legend>
       <div className="flex flex-wrap gap-2">
         {options.map((option, index) => (
           <label
             key={option.value}
             className={cn(
-              "inline-flex min-h-11 cursor-pointer items-center rounded-control border px-4 text-body",
+              "inline-flex min-h-12 press cursor-pointer items-center rounded-control border px-[18px] text-body font-semibold text-ink",
               "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
               value === option.value
-                ? "border-ink bg-ink text-white"
-                : "border-line bg-surface text-ink hover:bg-veil",
+                ? "border-ink bg-action"
+                : "border-transparent bg-band hover:bg-action/45",
             )}
           >
             <input
@@ -89,7 +84,7 @@ export function ChoiceGroup({
         </p>
       )}
       {error && (
-        <p id={errorId} className="text-small font-medium text-danger-ink" role="alert">
+        <p id={errorId} className={fieldErrorClasses} role="alert">
           {error}
         </p>
       )}

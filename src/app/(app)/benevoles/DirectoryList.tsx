@@ -72,7 +72,7 @@ function NameCell({ item }: { item: DirectoryItem }) {
       <span
         id={tipId}
         role="tooltip"
-        className="pointer-events-none absolute top-full left-0 z-10 hidden w-64 rounded-inner bg-ink px-3 py-2 text-small text-white shadow-pop group-focus-within:block group-hover:block"
+        className="pointer-events-none absolute top-full left-0 z-10 hidden w-64 rounded-inner bg-surface px-3 py-2 text-small text-ink shadow-pop card-edge group-focus-within:block group-hover:block"
       >
         {NO_ACCESS}
       </span>

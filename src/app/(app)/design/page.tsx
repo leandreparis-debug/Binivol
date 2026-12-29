@@ -1,22 +1,29 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowRight, Bell, Inbox, Plus, Search, Users } from "lucide-react";
+import { ArrowRight, Bell, CalendarDays, Clock, Inbox, Plus, Search, Users } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { FakeDataBanner } from "@/components/layout/FakeDataBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { DeadlineBar } from "@/components/person/DeadlineBar";
+import { TabNav } from "@/components/person/TabNav";
 import { Avatar } from "@/components/ui/Avatar";
+import { BarChart } from "@/components/ui/BarChart";
 import { Button, type ButtonVariant } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
 import { DotMatrix } from "@/components/ui/DotMatrix";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Field";
+import { FlowChart } from "@/components/ui/FlowChart";
 import { HatchedBarChart } from "@/components/ui/HatchedBarChart";
 import { IconButton } from "@/components/ui/IconButton";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { SectionTabs } from "@/components/ui/SectionTabs";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { STATUS_KEYS, type Tone } from "@/lib/status";
 import { DataTableDemo } from "./_sections/DataTableDemo";
+import { ChoiceDemo, OverlayDemo } from "./_sections/OverlayDemo";
 import { Row, Section } from "./_sections/Section";
 import { COLOR_TOKENS, TYPE_SCALE } from "./_sections/tokens";
 import { isDesignPageEnabled } from "./enabled";
@@ -101,7 +108,7 @@ export default function DesignPage() {
             <span
               className="h-10 w-32 rounded-inner bg-hatch-track"
               role="img"
-              aria-label="Rail de progression"
+              aria-label="Hachures fines : sans donnée"
             />
             <span
               className="h-10 w-32 rounded-inner bg-accent-gradient"
@@ -136,7 +143,7 @@ export default function DesignPage() {
         <Section
           id="boutons"
           title="Boutons"
-          description="Toujours en pilule. Taille md = 44 px, minimum pour le tactile."
+          description="Toujours en pilule. Taille md = 46 px ; 44 px au minimum partout."
         >
           {BUTTON_VARIANTS.map((variant) => (
             <Row key={variant} label={`variant="${variant}"`}>
@@ -162,11 +169,11 @@ export default function DesignPage() {
             </Row>
           ))}
           <Row label="États simulés : survol, focus">
-            <Button className="bg-ink-2">Survol (primary)</Button>
+            <Button className="bg-action-hover">Survol (primary)</Button>
             <Button className="ring-2 ring-ink ring-offset-2 ring-offset-surface">
               Focus (primary)
             </Button>
-            <Button variant="outline" className="bg-veil">
+            <Button variant="outline" className="bg-band">
               Survol (outline)
             </Button>
           </Row>
@@ -189,35 +196,33 @@ export default function DesignPage() {
         <Section
           id="cartes"
           title="StatCard"
-          description="Une seule carte highlight par écran : elle marque le chiffre qui compte."
+          description="Icône nichée dans l'angle. Une seule carte highlight par écran : elle marque le chiffre choisi."
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
-              label="Défaut"
-              value="128"
-              icon={<Users />}
-              delta="+4"
-              deltaTone="up"
+              label="En retard"
+              value="3"
+              icon={<Clock />}
+              iconTone="salmon"
+              delta="−2"
+              deltaTone="down"
               footer="sur 30 jours"
             />
             <StatCard
               variant="highlight"
-              label="Highlight"
-              value="92 %"
-              icon={<Users />}
-              delta="+3 pts"
-              deltaTone="up"
-              footer="dossiers complets"
-            />
-            <StatCard
-              variant="dark"
-              label="Sombre"
-              value="7"
+              label="Aujourd'hui"
+              value="4"
               icon={<Bell />}
-              delta="−1"
-              deltaTone="down"
-              footer="échéances"
+              iconTone="yellow"
+              delta="+1"
+              deltaTone="up"
+              footer="à traiter"
             />
+            <StatCard label="Semaine" value="12" icon={<CalendarDays />} />
+            <StatCard label="Bénévoles" value="128" icon={<Users />} iconTone="sky" />
+            <StatCard label="Formateurs" value="4" icon={<Users />} iconTone="green" />
+            <StatCard label="Carte qui ouvre une page" value="40" arrow />
+            <StatCard label="Sans icône" value="7" footer="cette année" />
           </div>
         </Section>
 
@@ -279,6 +284,12 @@ export default function DesignPage() {
               <Textarea placeholder="Notes de suivi…" />
             </Field>
           </div>
+          <Row label="Checkbox, ChoiceGroup">
+            <Checkbox label="Case à cocher" hint="Avec une aide." />
+            <Checkbox label="Case cochée" defaultChecked />
+            <Checkbox label="Désactivée" disabled />
+            <ChoiceDemo />
+          </Row>
           <Row label="SearchInput">
             <SearchInput
               aria-label="Rechercher un bénévole"
@@ -289,9 +300,46 @@ export default function DesignPage() {
         </Section>
 
         <Section
+          id="onglets"
+          title="Onglets"
+          description="Rail vert pâle, onglet choisi en blanc. Le rail défile quand la place manque."
+        >
+          <Row label="SectionTabs (pages d'une rubrique)">
+            <SectionTabs
+              label="Exemple d'onglets de rubrique"
+              items={[
+                { href: "/design", label: "Design system" },
+                { href: "/rappels", label: "Rappels", badge: { count: 2, label: "2 non lus" } },
+                { href: "/benevoles", label: "Bénévoles" },
+              ]}
+            />
+          </Row>
+          <Row label="TabNav (onglets d'une page)">
+            <TabNav
+              label="Exemple d'onglets de page"
+              active="apercu"
+              tabs={[
+                { key: "apercu", label: "Aperçu", href: "/design?onglet=apercu" },
+                { key: "suivi", label: "Suivi", href: "/design?onglet=suivi" },
+              ]}
+            />
+          </Row>
+        </Section>
+
+        <Section
+          id="fenetres"
+          title="Fenêtres, menus et messages"
+          description="La fenêtre devient une feuille collée en bas sur téléphone."
+        >
+          <Row label="Dialog, DropdownMenu, Toast">
+            <OverlayDemo />
+          </Row>
+        </Section>
+
+        <Section
           id="tableau"
           title="DataTable"
-          description="En-tête veil, filets, ligne sélectionnée, cellules mono. Liste de cartes sous 640 px."
+          description="En-tête blanc, filets, ligne sélectionnée, cellules mono. Liste de cartes sous 640 px."
         >
           <DataTableDemo />
         </Section>
@@ -302,14 +350,13 @@ export default function DesignPage() {
             title="Aucun candidat"
             description="Les candidatures reçues par le formulaire apparaîtront ici."
             action={<Button leftIcon={<Plus className="size-4" />}>Ajouter un candidat</Button>}
-            className="bg-veil"
           />
         </Section>
 
         <Section
           id="visualisations"
           title="Visualisations"
-          description="Sans librairie : barres hachurées, matrice de points, barre de progression."
+          description="Sans librairie. Tout repère est noir, rayé de noir ou cerné de noir : les verts seuls seraient trop pâles."
         >
           <Row label="HatchedBarChart">
             <HatchedBarChart
@@ -325,6 +372,36 @@ export default function DesignPage() {
                 { label: "Mai", primary: 170, secondary: 35 },
                 { label: "Juin", primary: 140, secondary: 50 },
               ]}
+            />
+          </Row>
+          <Row label="BarChart">
+            <BarChart
+              className="w-full max-w-xl"
+              title="Fidélisation (fictif)"
+              primaryLabel="restés"
+              secondaryLabel="partis"
+              data={[
+                { label: "Entrés en 2024", primary: 18, secondary: 6, note: "75 %" },
+                { label: "Entrés en 2025", primary: 12, secondary: 3, note: "80 %" },
+              ]}
+            />
+          </Row>
+          <Row label="FlowChart">
+            <FlowChart
+              className="w-full max-w-xl"
+              title="Arrivées et départs (fictif)"
+              data={[
+                { label: "sept. 2026", arrivals: 6, departures: 2 },
+                { label: "oct. 2026", arrivals: 4, departures: 3 },
+                { label: "nov. 2026", arrivals: 3, departures: 1 },
+                { label: "déc. 2026", arrivals: 2, departures: 1, current: true },
+              ]}
+            />
+          </Row>
+          <Row label="DeadlineBar">
+            <DeadlineBar
+              className="w-full max-w-md"
+              counts={{ ok: 5, soon: 2, expired: 1, none: 2 }}
             />
           </Row>
           <Row label="DotMatrix">

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  */
 export default function AccessLinkPage() {
   return (
-    <div className="w-full max-w-md rounded-card bg-surface p-6 sm:p-8">
+    <div className="w-full max-w-md rounded-card bg-surface p-6 card-edge sm:p-8">
       <div className="flex flex-col items-center gap-3 text-center">
         <Logo size={34} />
         <h1 className="text-title text-ink">Accès à Binivole</h1>

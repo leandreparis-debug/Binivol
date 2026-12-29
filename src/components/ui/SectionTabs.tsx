@@ -24,8 +24,8 @@ export interface SectionTabsProps extends React.HTMLAttributes<HTMLElement> {
 
 /**
  * Horizontal sub-navigation of a section (Formations, Rappels…): items on a
- * white band, the active one ink with white text and `aria-current="page"`,
- * 6 px radius. Scrolls horizontally when space is short. The main
+ * pale green rail, the active one white with `aria-current="page"`. On a phone
+ * the tabs share the full width. Scrolls horizontally when space is short. The main
  * navigation is `SideNav` (computer, tablet) and `BottomNav` (phone).
  */
 export function SectionTabs({ items, label, className, ...rest }: SectionTabsProps) {
@@ -39,17 +39,17 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
       )}
       {...rest}
     >
-      <ul className="flex w-max items-center gap-1 rounded-control border border-line bg-surface p-1">
+      <ul className="flex w-max items-center gap-1 rounded-[26px] bg-band p-1 max-sm:min-w-full">
         {items.map((item) => {
           const active = item.exact ? pathname === item.href : isActivePath(pathname, item.href);
           return (
-            <li key={item.href}>
+            <li key={item.href} className="max-sm:grow">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-11 items-center gap-2 rounded-mark px-4 text-body font-medium whitespace-nowrap focus-ring transition-colors duration-150 motion-reduce:transition-none",
-                  active ? "bg-ink text-white" : "text-ink-2 hover:bg-veil hover:text-ink",
+                  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-mark px-4 text-small font-semibold whitespace-nowrap text-ink focus-ring transition-colors duration-150 motion-reduce:transition-none",
+                  active ? "bg-surface" : "hover:bg-action/45",
                 )}
               >
                 {item.icon && (

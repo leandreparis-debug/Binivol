@@ -76,7 +76,7 @@ export function TodoPanel({ actorId, responsibles, projects }: TodoPanelProps) {
       {todoId !== null && (
         <DialogContent
           title={todo?.title ?? (loadError ? "Tâche" : "Chargement…")}
-          className="top-0 right-0 left-auto h-dvh w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none sm:w-[30rem] sm:rounded-l-card"
+          className="top-0 right-0 left-auto h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none sm:w-[30rem] sm:rounded-l-card"
         >
           {loadError && <p className="text-body text-ink-2">{loadError}</p>}
           {!todo && !loadError && (
