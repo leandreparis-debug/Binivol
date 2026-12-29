@@ -8,8 +8,8 @@ import { authorize } from "../policy/can";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
-import { addMonthsUtc, computeExpiresAt } from "../reference";
-import { RETRY_MONTHS } from "../trainingNeeds";
+import { computeExpiresAt } from "../reference";
+import { awaitsConfirmation } from "../trainingNeeds";
 import { notifyUrgence } from "./urgence";
 
 /**
@@ -597,8 +597,8 @@ const PAST_LIMIT = 50;
 
 /**
  * The known dates. `toEnter`: the last day is before today and a result is
- * missing, that is a registration whatever its age, or a line to confirm of
- * less than `RETRY_MONTHS` months; never cut. `upcoming`: today or later, not
+ * missing, that is a registration whatever its age, or a line that
+ * `awaitsConfirmation` (the rule « À inscrire » follows too); never cut. `upcoming`: today or later, not
  * cancelled. `past`: the others, the latest 50. Archived people are left out.
  */
 export async function trainingDates(
@@ -611,12 +611,11 @@ export async function trainingDates(
     day,
     newVolunteerMonths: await newVolunteerMonths(db),
   });
-  const since = addMonthsUtc(day, -RETRY_MONTHS);
   interface Line {
     recordId: string;
     sessionId: string | null;
     referenceId: string;
-    date: Date;
+    date: Date | null;
     place: string | null;
     result: TrainingResult;
     ref: string;
@@ -630,10 +629,14 @@ export async function trainingDates(
     FROM training_records t JOIN persons p ON p.id = t.person_id
     WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
     ORDER BY p.last_name, p.first_name, t.id`;
-  const orphans = await lines(Prisma.sql`t.session_id IS NULL AND t.date IS NOT NULL AND (
-    t.result = 'REGISTERED'::"TrainingResult"
-    OR (t.result = 'TO_CONFIRM'::"TrainingResult"
-      AND t.date < ${day}::date AND t.date > ${since}::date))`);
+  const missesResult = (line: Line) =>
+    line.result === "REGISTERED" ||
+    // Its session, if any, is not cancelled: cancelled dates never reach this test.
+    awaitsConfirmation({ ...line, cancelledAt: null, session: null }, day);
+  const orphans = (
+    await lines(Prisma.sql`t.session_id IS NULL AND t.date IS NOT NULL
+      AND t.result IN ('REGISTERED'::"TrainingResult", 'TO_CONFIRM'::"TrainingResult")`)
+  ).flatMap((line) => (line.date && missesResult(line) ? [{ ...line, date: line.date }] : []));
 
   const live: Prisma.TrainingSessionWhereInput = { cancelledAt: null };
   const notOver: Prisma.TrainingSessionWhereInput[] = [
@@ -699,9 +702,23 @@ export async function trainingDates(
       })
     ).map((r) => [r.id, r]),
   );
-  for (const line of [...linked, ...orphans]) {
+  const waitingRows = new Set<TrainingDateRow>();
+  const addPerson = (row: TrainingDateRow, line: Line) => {
+    row.people.push({
+      recordId: line.recordId,
+      ref: line.ref,
+      name: `${line.firstName} ${line.lastName}`,
+      result: line.result,
+    });
+    if (missesResult(line)) waitingRows.add(row);
+  };
+  for (const line of linked) {
+    const row = line.sessionId ? rows.get(line.sessionId) : undefined;
+    if (row) addPerson(row, line);
+  }
+  for (const line of orphans) {
     const key = dayKey(line.referenceId, line.date);
-    let row = line.sessionId ? rows.get(line.sessionId) : byDay.get(key);
+    let row = byDay.get(key);
     if (!row) {
       const reference = references.get(line.referenceId);
       if (!reference) continue;
@@ -719,27 +736,16 @@ export async function trainingDates(
       rows.set(key, row);
       byDay.set(key, row);
     }
-    row.people.push({
-      recordId: line.recordId,
-      ref: line.ref,
-      name: `${line.firstName} ${line.lastName}`,
-      result: line.result,
-    });
+    addPerson(row, line);
   }
 
   const toEnter: TrainingDateRow[] = [];
   const upcoming: TrainingDateRow[] = [];
   const past: TrainingDateRow[] = [];
   for (const row of rows.values()) {
-    const last = lastDay(row).getTime();
     if (row.cancelledAt) past.push(row);
-    else if (last >= day.getTime()) upcoming.push(row);
-    else if (
-      row.people.some(
-        (p) => p.result === "REGISTERED" || (p.result === "TO_CONFIRM" && last > since.getTime()),
-      )
-    )
-      toEnter.push(row);
+    else if (lastDay(row).getTime() >= day.getTime()) upcoming.push(row);
+    else if (waitingRows.has(row)) toEnter.push(row);
     else past.push(row);
   }
   const order = (a: TrainingDateRow, b: TrainingDateRow) =>
