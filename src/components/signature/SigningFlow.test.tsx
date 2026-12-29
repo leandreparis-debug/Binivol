@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DossierSubmitted } from "@/components/dossier/DossierForm";
@@ -183,6 +183,18 @@ describe("the candidate signs", () => {
       await expectTitle("C'est signé, merci");
     },
   );
+
+  it("a new step gives the focus to its title at once, never later from under a field", async () => {
+    show("VOLUNTEER");
+    expect(title()).not.toHaveFocus();
+    fireEvent.click(button(START.VOLUNTEER));
+    expect(title()).toHaveFocus();
+    fireEvent.click(button("Écrire mon nom à la place"));
+    const field = screen.getByLabelText(/Ton nom complet/);
+    field.focus();
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    expect(field).toHaveFocus();
+  });
 
   it("already recorded (the answer was lost): the page is asked again, and moves on", async () => {
     const error = "Ce n'est pas le moment de cette signature.";

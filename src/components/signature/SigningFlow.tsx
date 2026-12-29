@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { CircleCheck, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -51,11 +51,16 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
   const go = (next: Step) => {
     setStep(next);
     setMessage(null);
-    window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0 });
-      headingRef.current?.focus();
-    });
   };
+
+  // With the new step on screen, not a frame later: the person may already be in a field.
+  const shown = useRef(step);
+  useLayoutEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    window.scrollTo({ top: 0 });
+    headingRef.current?.focus();
+  }, [step]);
 
   // The page made again after « déjà enregistrée »: the answer was lost, not the signature.
   const outdated = useRef(false);
