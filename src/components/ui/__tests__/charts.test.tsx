@@ -217,6 +217,26 @@ describe("MonthChart", () => {
     );
   });
 
+  it("a series keeps the pattern given to it, alone or not", () => {
+    const patterns = (el: HTMLElement) =>
+      [...el.querySelectorAll("[data-pattern]")].map((m) => m.getAttribute("data-pattern"));
+    const alone = chart({
+      series: ["Réseaux"],
+      patterns: ["green"],
+      months: [{ label: "nov. 2026", values: [2] }],
+    });
+    expect(patterns(alone.container)).toEqual(["green"]);
+    expect(alone.container.querySelector("[data-legend]")).toBeNull();
+    alone.unmount();
+    const two = chart({
+      series: ["Urgences", "Autres"],
+      patterns: ["hatched", "dotted"],
+      months: [{ label: "nov. 2026", values: [2, 1] }],
+    });
+    // The bar, then the legend.
+    expect(patterns(two.container)).toEqual(["hatched", "dotted", "hatched", "dotted"]);
+  });
+
   it("names the months by their initial on a phone, the current one in bold", () => {
     chart();
     expect(screen.getByText("S")).toHaveClass("sm:hidden");

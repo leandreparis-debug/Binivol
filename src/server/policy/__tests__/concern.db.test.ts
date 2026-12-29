@@ -21,7 +21,6 @@ import { runReminders } from "@/server/reminders/engine";
 import { listUnheldFunctions } from "@/server/services/accounts";
 import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
 import { runDigest } from "@/server/services/automation";
-import { dashboardFor } from "@/server/services/dashboard";
 import { runPurge } from "@/server/services/purge";
 import type { StorageService } from "@/server/storage/types";
 import { getTestDb } from "@/test/db/testDatabase";
@@ -241,7 +240,6 @@ describe("alerts", () => {
     expect(await alertsFor(db, who(NO_FUNCTION), { day, scope: "mine" })).toEqual([]);
     const page = await alertsPage(db, who(NO_FUNCTION), parseAlertFilters({}), day);
     expect(page).toMatchObject({ alerts: [], total: 0 });
-    expect(await dashboardFor(db, who(NO_FUNCTION), day)).toEqual([]);
   });
 
   it("an alert that no active account follows reaches everybody", async () => {
@@ -586,7 +584,6 @@ describe("changes of functions", () => {
       if (!actor) throw new Error("actor");
       const alerts = await alertsFor(db, actor, { day, scope: "mine" });
       expect(tally(alerts.map((a) => a.code))).toEqual(EVERY_ALERT);
-      expect((await dashboardFor(db, actor, day)).map((b) => b.profile)).toEqual(["DIAMANT"]);
       await runReminders(db, day);
       const keysOf = async (userId: string) =>
         (await db.notification.findMany({ where: { userId } })).map((n) => n.dedupeKey).sort();

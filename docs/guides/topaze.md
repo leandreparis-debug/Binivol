@@ -1,6 +1,6 @@
 # Guide TOPAZE (DLUS)
 
-Tu suis toute l'unité : toutes les alertes sont pour toi. Les autres responsables ont les mêmes droits que toi. **Chiffres** montre l'effectif, les inscriptions et les arrivées.
+Tu suis toute l'unité : toutes les alertes sont pour toi. Les autres responsables ont les mêmes droits que toi. **Chiffres** montre l'effectif de l'unité et ce que chacun fait.
 **Aujourd'hui** compte les alertes par priorité.
 
 ![Aujourd'hui, fonction TOPAZE](../captures/accueil-topaze-1440.png)
@@ -13,16 +13,17 @@ Tu suis toute l'unité : toutes les alertes sont pour toi. Les autres responsabl
    jours). Mot de passe oublié : **Lien de nouveau mot de passe** sur sa ligne (24 h).
    La personne est prévenue par la cloche.
 
-## Chiffres : le tableau de bord DLUS
+## Chiffres
 
-Tous les responsables le voient. Leurs propres chiffres viennent dessous.
+Tous les responsables voient les mêmes. Touche un chiffre : la liste de ce qu'il compte s'ouvre.
 
-- **Effectifs opérationnels** : secouristes, bénurs, formateurs PSC, initiateurs, stagiaires. Clique
-  un chiffre : l'annuaire s'ouvre sur exactement ces personnes. Sous chaque chiffre, la variation
-  sur 12 mois et ceux qui expirent bientôt (60 jours par défaut, réglable).
-- **Dernières inscriptions** en formation, et **Arrivées** (par mois, délai médian, taux de
-  transformation, entonnoir, fidélisation), avec un choix de période.
-- Les définitions se règlent dans **Administration**, « Paramètres de l'unité locale », partie
+- **Effectifs** : secouristes, bénurs, formateurs, stagiaires, avec la variation sur un an et les
+  formations qui expirent bientôt (60 jours par défaut, réglable). Plus bas : arrivées et départs,
+  intégration, fidélisation, ancienneté, nominations.
+- **Activité** : missions et heures par type et par mois, qui les fait, et qui n'est pas venu depuis
+  6 mois. Seules les présences confirmées comptent.
+- Choisis la période en haut. « 12 mois glissants » commence toujours le 1er d'un mois.
+- Les définitions des effectifs se règlent dans **Administration**, « Paramètres de l'unité locale », partie
   « Tableau de bord DLUS » (« Aperçu » avant d'enregistrer).
 
 ## Tâches courantes

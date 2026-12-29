@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { niceMax } from "./HatchedBarChart";
 
@@ -7,6 +8,27 @@ export interface FlowDatum {
   departures: number;
   /** The current month: its arrivals bar is green, outlined in ink. */
   current?: boolean;
+  /** The lists behind the two figures, opened from the table. */
+  arrivalsHref?: string;
+  departuresHref?: string;
+}
+
+/** A value of the table; with its list, a link that says the whole figure. */
+function Cell({ value, name, href }: { value: number; name: string; href?: string }) {
+  return (
+    <td className="py-1 text-right tabular-nums">
+      {href ? (
+        <Link
+          href={href}
+          className="inline-flex min-h-11 min-w-11 items-center justify-end rounded-inner font-semibold underline underline-offset-4 focus-ring"
+        >
+          {value} <span className="sr-only">{name}</span>
+        </Link>
+      ) : (
+        value
+      )}
+    </td>
+  );
 }
 
 export interface FlowChartProps extends Omit<React.HTMLAttributes<HTMLElement>, "children"> {
@@ -53,17 +75,21 @@ export function FlowChart({
       >
         {data.map((d) => (
           <div key={d.label} className="flex h-full items-end justify-center gap-0.5">
-            <span
-              className={cn(
-                "w-1/2 max-w-4 origin-bottom animate-grow rounded-t-bar",
-                d.current ? "border border-ink bg-action" : "bg-ink",
-              )}
-              style={{ height: `${String((d.arrivals / max) * 100)}%` }}
-            />
-            <span
-              className="w-1/2 max-w-4 origin-bottom animate-grow rounded-t-bar bg-hatch-ink"
-              style={{ height: `${String((d.departures / max) * 100)}%` }}
-            />
+            {[
+              { value: d.arrivals, paint: d.current ? "border border-ink bg-action" : "bg-ink" },
+              { value: d.departures, paint: "bg-hatch-ink" },
+            ].map(({ value, paint }, i) => (
+              // The place stays without its bar: a border alone would show at 0.
+              <span key={i} data-slot className="flex h-full w-1/2 max-w-4 items-end">
+                {value > 0 && (
+                  <span
+                    data-bar
+                    className={cn("w-full origin-bottom animate-grow rounded-t-bar", paint)}
+                    style={{ height: `${String((value / max) * 100)}%` }}
+                  />
+                )}
+              </span>
+            ))}
           </div>
         ))}
       </div>
@@ -122,8 +148,16 @@ export function FlowChart({
                 <th scope="row" className="py-1 font-normal text-ink">
                   {d.label}
                 </th>
-                <td className="py-1 text-right tabular-nums">{d.arrivals}</td>
-                <td className="py-1 text-right tabular-nums">{d.departures}</td>
+                <Cell
+                  value={d.arrivals}
+                  name={`arrivée${d.arrivals >= 2 ? "s" : ""}, ${d.label}`}
+                  href={d.arrivalsHref}
+                />
+                <Cell
+                  value={d.departures}
+                  name={`départ${d.departures >= 2 ? "s" : ""}, ${d.label}`}
+                  href={d.departuresHref}
+                />
                 <td className="py-1 text-right tabular-nums">
                   {d.arrivals - d.departures > 0 ? "+" : ""}
                   {d.arrivals - d.departures}

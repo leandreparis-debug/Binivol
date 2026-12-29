@@ -102,10 +102,12 @@ test.describe("Candidats (bureau)", () => {
     await move(page, "Passer à « Dossier »");
     await move(page, "Passer à « Création Gaia »");
 
-    // « Relances échues » of /chiffres opens exactly the candidates it counts.
+    // « Relances en retard » of /chiffres opens exactly the candidates it counts.
     await page.goto("/chiffres");
-    const overdue = page.getByRole("link", { name: /^Relances échues/ });
-    const count = Number(await overdue.locator("p.font-display").innerText());
+    const overdue = page
+      .getByRole("region", { name: "Intégration" })
+      .getByRole("link", { name: /^Relances en retard \d+$/ });
+    const count = Number(/\d+/.exec(await overdue.innerText())?.[0]);
     expect(count).toBeGreaterThan(0);
     await overdue.click();
     await expect(page).toHaveURL(/\/candidats\?responsable=tous&retard=1$/);

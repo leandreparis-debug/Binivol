@@ -170,6 +170,7 @@ Pas de petites capitales décoratives.
 | `EmptyState`                                     | carte vert pâle, icône dans un rond vert                                                                                |
 | `ProgressBar`                                    | remplissage vert cerné de noir, `role="progressbar"`                                                                    |
 | `BarChart`, `HatchedBarChart`, `FlowChart`       | séries distinguées par le noir et les hachures, avec un résumé ou un tableau lisible                                    |
+| `MonthChart`                                     | une colonne par mois, 1 à 4 séries empilées ; `patterns` et `snapshot` (« Graphiques », plus bas)                       |
 | `DotMatrix`, `CopyField`, `Toast`, `Avatar`      | matrice de points, « Copier », confirmation avec « Annuler », initiales sur vert                                        |
 
 ### Fiche d'une personne
@@ -186,6 +187,24 @@ Pas de petites capitales décoratives.
 La taille `sm` des boutons fait 44 px avec un texte plus petit. Tout ce qui se clique mesure au
 moins 44 × 44 px.
 
+### Graphiques
+
+Un graphique n'est jamais le seul chemin : ses barres sont cachées aux lecteurs d'écran, une phrase les
+résume et « Voir les données » déplie le tableau. Un chiffre qui a une liste y mène.
+
+- **`MonthChart`** pour tout ce qui se compte par mois (missions, effectif). `series` : 1 à 4 noms,
+  `values` dans le même ordre, `unit` au singulier et au pluriel.
+  - `href` sur un mois : son total, dans le tableau, ouvre la liste.
+  - `patterns` : un motif par série (`solid`, `green`, `hatched`, `dotted`), par défaut selon la
+    position. À donner dès qu'une série peut être montrée seule, pour qu'elle garde le sien.
+  - `snapshot` : les valeurs sont un état (personnes présentes), pas un flux. Les mois ne sont alors
+    jamais additionnés, et le dernier est « aujourd'hui ».
+- **`BarChart`** : avec `href` sur **chaque** barre et `unit`, chaque ligne devient un lien qui dit son
+  libellé, sa valeur et son unité ; il n'y a plus ni légende ni tableau. S'il manque un seul `href`, le
+  graphique reste sans lien.
+- **`FlowChart`** : `arrivalsHref` et `departuresHref`, facultatifs, mettent un lien sur les deux chiffres
+  du mois dans le tableau. Un mois à zéro n'a pas de barre.
+
 ## Menu
 
 Cinq rubriques, décrites dans un seul fichier, `src/components/layout/sections.ts`. Il range
@@ -197,7 +216,7 @@ les pages existantes sous chaque rubrique.
 | Bénévoles   | Annuaire, Suivi, Compétences, Missions                 |
 | Parcours    | Candidats                                              |
 | Formations  | Inscriptions, À inscrire, Référentiel                  |
-| Chiffres    | Effectifs (`/chiffres`)                                |
+| Chiffres    | Effectifs (`/chiffres`), Activité                      |
 
 - Les onglets que la spec prévoit sans page existante arrivent avec leur lot.
 - Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une

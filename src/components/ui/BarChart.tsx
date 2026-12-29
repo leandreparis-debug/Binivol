@@ -1,3 +1,5 @@
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useId } from "react";
 import { cn } from "@/lib/cn";
 
@@ -9,6 +11,8 @@ export interface BarDatum {
   secondary?: number;
   /** Optional text shown after the bar instead of the total (« 67 % »). */
   note?: string;
+  /** The list behind the value. Given to every bar, each one becomes a link (`unit`). */
+  href?: string;
 }
 
 export interface BarChartProps extends Omit<React.HTMLAttributes<HTMLElement>, "children"> {
@@ -16,8 +20,51 @@ export interface BarChartProps extends Omit<React.HTMLAttributes<HTMLElement>, "
   data: BarDatum[];
   primaryLabel: string;
   secondaryLabel?: string;
+  /** With `href`: what is counted, singular then plural. */
+  unit?: [string, string];
   /** Heading level of the title inside the figure. Default 3. */
   level?: 3 | 4;
+}
+
+/**
+ * One series whose bars are links: each row says its label, its value and its
+ * unit, so no legend nor second table is needed. The note goes under the label.
+ */
+function LinkedBars({ data, unit }: { data: BarDatum[]; unit: [string, string] }) {
+  const max = Math.max(1, ...data.map((d) => d.primary));
+  return (
+    <ul>
+      {data.map((d) => (
+        <li key={d.label}>
+          <Link
+            href={d.href ?? ""}
+            className="grid min-h-11 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem_1rem] items-center gap-3 rounded-inner py-1 text-small text-ink focus-ring hover:underline"
+          >
+            <span>
+              {d.label}
+              {d.note && (
+                <>
+                  {" "}
+                  <span className="block text-muted">{d.note}</span>
+                </>
+              )}{" "}
+              <span className="sr-only">:</span>
+            </span>{" "}
+            <span className="h-4 overflow-hidden rounded-bar bg-veil">
+              <span
+                className="block h-full origin-left animate-grow-x rounded-bar bg-ink"
+                style={{ width: `${String((d.primary / max) * 100)}%` }}
+              />
+            </span>
+            <span className="text-right font-semibold tabular-nums">
+              {d.primary} <span className="sr-only">{d.primary >= 2 ? unit[1] : unit[0]}</span>
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -31,6 +78,7 @@ export function BarChart({
   data,
   primaryLabel,
   secondaryLabel,
+  unit,
   level = 3,
   className,
   ...rest
@@ -38,6 +86,16 @@ export function BarChart({
   const id = useId().replace(/:/g, "");
   const max = Math.max(1, ...data.map((d) => d.primary + (d.secondary ?? 0)));
   const Heading = level === 3 ? "h3" : "h4";
+  if (unit && data.length > 0 && data.every((d) => d.href)) {
+    return (
+      <figure className={cn("flex flex-col gap-1", className)} {...rest}>
+        <figcaption>
+          <Heading className="text-body font-semibold text-ink">{title}</Heading>
+        </figcaption>
+        <LinkedBars data={data} unit={unit} />
+      </figure>
+    );
+  }
   const summary = data
     .map(
       (d) =>

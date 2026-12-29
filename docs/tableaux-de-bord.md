@@ -1,59 +1,72 @@
-# Tableaux de bord (étape 13)
+# Chiffres
 
-La page **Chiffres** (`/chiffres`) montre à tout le monde le **tableau de bord DLUS** (plus bas), puis
-un **bloc par fonction** de la personne connectée, dans l'ordre stable des fonctions (ACTION, LASER,
-FORMAT, FORMAT GP, DIAMANT), sans doublon. Un compte sans fonction n'a que le tableau de bord DLUS. Code : `src/server/services/dashboard.ts` (requêtes) et
-`src/server/dashboard/aggregates.ts` (agrégats purs, testés sans base).
+La rubrique **Chiffres** a deux onglets, les mêmes pour tous les comptes actifs. Aucun bloc ne dépend
+des fonctions (ADR-081).
 
-**Chaque bloc ne compte que les personnes que sa fonction suit** : ses requêtes sont filtrées par
-`topicFunctionSql()` (`src/server/policy/concern.ts`) avant de compter, alors que tout compte peut
-voir tout le monde (ADR-074). Un compte FORMAT +
-DIAMANT voit donc deux blocs, chacun avec ses propres chiffres.
+| Onglet    | Adresse              | Ce qu'il montre                                                                     | Code                                                         |
+| --------- | -------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Effectifs | `/chiffres`          | qui est là, arrivées et départs, intégration, fidélisation, ancienneté, nominations | `services/dlusDashboard.ts`, `services/peopleFigures.ts`     |
+| Activité  | `/chiffres/activite` | missions faites, heures, qui les fait                                               | `services/activityFigures.ts`, `services/missionActivity.ts` |
 
-| Fonction  | Chiffres clés                                                                                | Liste « à faire » | Graphiques                                                             |
-| --------- | -------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
-| TOPAZE    | remplacé par le **tableau de bord DLUS** (étape 16, plus bas)                                |                   |                                                                        |
-| DIAMANT   | relances échues, dossiers à contresigner, points de suivi à venir, nouveaux (< 12 mois)      | points de suivi   | entonnoir (candidats par étape, durée moyenne par étape), fidélisation |
-| ACTION    | PSE valides, PSE qui expirent (60 j), tronc commun incomplet, équipiers disponibles (actifs) | échéances PSE     |                                                                        |
-| LASER     | TCAU valides, CI et CI SDIS nommés, expirations à venir (formations LASER)                   | expirations       |                                                                        |
-| FORMAT    | dates à venir, résultats à reporter, demandes enregistrées                                   | prochaines dates  | demandes par formation                                                 |
-| FORMAT GP | formateurs et assistants actifs, recyclages FCPSE / FCCI à faire                             | recyclages        |                                                                        |
+**Chaque chiffre ouvre la liste de ce qu'il compte**, avec le même total : le chiffre et sa liste
+partagent une seule définition. Les listes sont `/chiffres/liste` et `/chiffres/activite/liste`,
+l'annuaire (`/benevoles`) ou les candidats (`/candidats`). Le retour garde la période, la courbe
+choisie, le type et l'ordre.
 
-Les derniers rappels et le nombre d'alertes « pour moi » par priorité sont sur **Aujourd'hui** (`/`).
+Droits : `dashboard.dlus.read` pour Effectifs, `mission.manage` pour Activité. Les personnes sont
+filtrées en SQL par `visibleSql()` avant d'être comptées. Aucune table sensible n'est lue : ni âge,
+ni nombre de mineurs, ni commentaire de départ.
 
-## Définitions
+## Règles de comptage
 
-- **Entonnoir** : candidatures ouvertes par étape ; durée moyenne d'un passage dans l'étape
-  (de l'entrée dans l'étape au changement suivant, ou à aujourd'hui pour l'étape en cours).
-- **Fidélisation** : par cohorte trimestrielle d'entrée, la part des personnes encore là 12
-  mois après **leur** entrée ; seules les cohortes dont les 12 mois sont écoulés (les 8
-  dernières).
-- **PSE1 / PSE2** : le référentiel n'a qu'une entrée `PSE` (comme l'ancien classeur) ; c'est
-  elle qui est comptée.
+1. **Jour** : jour du calendrier à Paris. Une mission compte le jour où elle commence.
+2. **Rien de futur ne compte** : une période s'arrête au plus tard aujourd'hui, inclus.
+3. **Périodes**, mêmes mots et même `?periode=` sur les deux onglets : `12mois` = le mois en cours et les
+   11 précédents, depuis le 1er ; `annee` = du 1er janvier à aujourd'hui ; `precedente` = toute l'année
+   d'avant. Une valeur inconnue donne `12mois`. La somme des barres est donc toujours le chiffre.
+4. **Présence faite** : « Présent », personne non retirée, mission non annulée, jour dans la période. Une
+   **mission faite** a au moins une présence faite. Elle compte une fois pour l'unité, et une fois pour
+   chaque personne présente.
+5. **Heures** : la durée propre à la personne, sinon celle de la mission, additionnée sur les personnes
+   (4 personnes pendant 8 h = 32 h). Arrondies à l'écran seulement.
+6. **Dans le volume** (missions, heures, classement) : toutes les personnes venues, même en pause,
+   parties ou archivées depuis, avec leur statut en toutes lettres. Une personne purgée disparaît
+   avec ses présences : un total passé peut donc baisser.
+7. **Dans « Sans mission » et les moyennes** : les personnes actives et non archivées, aujourd'hui.
 
-## Graphiques
+## Effectifs
 
-Faits main en SVG (`src/components/ui/BarChart.tsx`, ADR-059) : barres horizontales, série
-secondaire hachurée (motif réservé aux données), titre, résumé textuel pour les lecteurs
-d'écran, **tableau des données dépliable** (« Voir les données »), légende nommée (jamais la
-couleur seule). Une seule `StatCard` mise en avant par écran : le premier chiffre du premier
-bloc.
+| Chiffre                               | Qui est compté                                                                                                     | Sa liste (`/chiffres/liste?voir=`, sauf mention) |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Indicateurs (secouristes, bénurs…)    | actifs avec une formation valide, ou inscrits (paramètre `DASHBOARD_INDICATORS`, plus bas)                         | `/benevoles?indicateur=CLÉ`                      |
+| Bénévoles actifs, En pause, Suspendus | statut du jour                                                                                                     | `/benevoles?statut=`                             |
+| « expirent sous N jours »             | comptés aujourd'hui, mais plus dans `ALERT_DAYS_BEFORE_EXPIRY` jours                                               | `expire`                                         |
+| Évolution sur 12 mois                 | présents au dernier jour de chaque mois ; le dernier point est aujourd'hui                                         | `evolution`                                      |
+| Arrivées, par mois et par activité    | date d'entrée dans la période, personnes archivées comprises, candidats exclus                                     | `arrivees`                                       |
+| Départs, par mois et par motif        | date de départ dans la période ; exclusion et décès sont dans « Autre ou non renseigné », jamais nommés            | `departs`                                        |
+| Durée médiane                         | candidatures abouties dans la période, du premier contact à la fin                                                 | `integration`                                    |
+| Candidatures abouties                 | abouties / (abouties + abandonnées), closes dans la période                                                        | `integration&cle=closes`                         |
+| Candidats en cours, par étape         | candidatures ouvertes ; durée moyenne d'un passage dans l'étape                                                    | `/candidats?responsable=tous&etape=`             |
+| Relances en retard                    | candidatures ouvertes dont la relance est passée                                                                   | `/candidats?responsable=tous&retard=1`           |
+| Dossiers à contresigner               | dossiers signés, avec ou sans candidature ouverte                                                                  | `contresigner`                                   |
+| Fidélisation                          | par trimestre d'arrivée, les personnes restées au moins un an ; les 8 derniers trimestres dont l'année est écoulée | `fidelisation`                                   |
+| Ancienneté                            | actifs, par années depuis l'arrivée ; le jour anniversaire ouvre la tranche suivante                               | `anciennete`                                     |
+| Nominations                           | actifs ou en pause, nomination en cours, par fonction                                                              | `nomination`                                     |
+| « sans date d'entrée »                | actifs sans date d'arrivée                                                                                         | `entree-inconnue`                                |
 
-## Tableau de bord DLUS (pour tous, étape 16, ADR-069 et ADR-074)
+- **Le passé est une estimation.** Les statuts ne sont pas historisés : les personnes en pause, suspendues
+  ou inactives aujourd'hui ne comptent dans aucun point passé. Sans date d'arrivée, une personne ne
+  compte pas non plus dans le passé. La variation « depuis un an » compare donc seulement des
+  personnes dont la date d'arrivée est connue.
+- **Une formation est valide** si la plus récente datée l'est ; une formation sans date ne compte qu'à
+  défaut. Une échéance connue s'applique toujours.
+- Le nombre à côté d'une durée ou d'un taux compte des candidatures ; la liste montre des personnes.
+- « n. c. » : rien à calculer, donc pas de liste. « Solde » est une différence : pas de liste non plus.
+- Un mois qui n'a pas commencé reste à zéro, sans lien.
 
-C'est la vue d'ensemble de l'unité, en trois zones
-(`src/server/services/dlusDashboard.ts`, `src/app/(app)/chiffres/DlusDashboard.tsx`, droit
-`dashboard.dlus.read`, tout compte actif). Les blocs par fonction viennent dessous, sans chiffre mis
-en avant (le seul de l'écran est « Secouristes »). Tout est agrégé en SQL après `visibleSql()`, sans donnée
-sensible.
+### Indicateurs
 
-### 1. Effectifs opérationnels
-
-**Chaque chiffre ouvre l'annuaire filtré sur les personnes comptées**
-(`/benevoles?indicateur=CLÉ`) : le chiffre est compté avec **les conditions mêmes de
-l'annuaire** (`directoryConditions`, visibilité comprise), donc même filtre, même total (testé).
-
-| Indicateur             | Définition retenue (paramètre `DASHBOARD_INDICATORS`)                                          |
+| Indicateur             | Définition par défaut                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | Secouristes (en avant) | actif avec PSE valide (`PSE`, ou `PSE1` / `PSE2` s'ils sont un jour ajoutés au référentiel)    |
 | Bénurs                 | actif avec TCAU valide **et** sans PSE valide                                                  |
@@ -63,37 +76,67 @@ l'annuaire** (`directoryConditions`, visibilité comprise), donc même filtre, m
 | Stagiaires formation   | actif inscrit à une date FPSC, FPSE, `I_GQS`, `I_IPS` ou `I_IPSEN` non terminée                |
 | Stagiaires secours     | actif inscrit à une date PSE non terminée (un PSE valide qui prépare le niveau suivant compte) |
 
-- **Actif** = statut ACTIVE (pause et suspension exclues). **Valide** = PASSED, non annulée,
-  non expirée (la règle des périmètres). **Inscription en cours** = REGISTERED, non annulée,
-  session non annulée dont la fin (ou le début) est aujourd'hui ou plus tard.
-- Sous chaque chiffre : la **variation sur 12 mois** (« +4 depuis le 06/11/2025 » : à cette
-  date, une personne comptait si elle était entrée et pas encore partie — les statuts ne sont
-  pas historisés), et, pour les qualifications, le nombre qui **expire sous 60 jours**
-  (`ALERT_DAYS_BEFORE_EXPIRY`) : comptées aujourd'hui, mais toutes leurs formations qui les font
-  compter expirent dans ce délai. « dont PSE2 : n » n'apparaît que si le référentiel a `PSE2`.
-- Paramètre : menu du compte, **Administration**, « Paramètres de l'unité locale », partie « Tableau de bord DLUS » ; une ligne par indicateur
-  « CLÉ | libellé | valide ou inscription | codes requis | codes exclus | dont X=CODES » ;
-  **Aperçu** donne le nombre de chaque ligne avant d'enregistrer.
+- **Actif** : ni en pause, ni suspendu. **Inscription en cours** : non annulée, à une date non annulée dont
+  la fin (ou le début) est aujourd'hui ou plus tard. Une inscription n'a pas de passé, donc pas de
+  variation : son résultat la remplace.
+- Réglage : menu du compte, **Administration**, « Paramètres de l'unité locale », partie « Tableau de bord
+  DLUS ». Une ligne par indicateur : « CLÉ | libellé | valide ou inscription | codes requis | codes exclus |
+  dont X=CODES ». **Aperçu** donne le nombre de chaque ligne avant d'enregistrer. « dont PSE2 : n »
+  n'apparaît que si le référentiel a `PSE2`.
 
-### 2. Dernières inscriptions en formation
+Les dernières inscriptions en formation sont sur `/formations?inscriptions=recentes` (50 dernières) : ni
+les demandes, ni les inscriptions à une date annulée.
 
-Les 10 dernières inscriptions (`training_records` REGISTERED, date = création). Ni les demandes, ni les
-inscriptions à une date annulée. Statut : **Inscrit**, **Confirmé** (hypothèse : une inscription issue d'une demande). Personne en
-« Prénom NOM », lien vers la fiche si l'acteur peut l'ouvrir. « Tout voir » :
-`/formations?inscriptions=recentes` (50 dernières).
+## Activité
 
-### 3. Arrivées
+`?type=` (`poste`, `reseau`, `urgence`, `autre`) et `?tri=` (`missions`, `heures`, `moins`).
 
-- Sélecteur de période (`?periode=`) : 12 mois glissants, année civile, année précédente.
-- Arrivées (date d'entrée) par mois, mois courant en accent, départs hachurés, solde dans le
-  tableau dépliable (`FlowChart`).
-- Arrivées depuis le 1er janvier et sur 12 mois ; **délai médian** du premier contact à la
-  clôture « bénévole » (candidatures terminées en 12 mois) ; **taux de transformation** =
-  terminées en bénévole / (terminées + abandonnées), candidatures closes en 12 mois.
-- Entonnoir des candidatures ouvertes par étape, chaque étape liée à `/candidats?responsable=tous&etape=`.
-- Arrivées sur 12 mois par activité : la première formation à périmètre (ACTION → secours,
-  LASER → urgence, FORMAT GP → formation), sinon les activités souhaitées, sinon « autre ».
-- Fidélisation par cohorte (déplacée du bloc TOPAZE).
+| Chiffre                           | Ce qui est compté                                                                        | Sa liste (`/chiffres/activite/liste?voir=`) |
+| --------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Postes, Réseaux, Urgences, Autres | missions faites, par type                                                                | `missions&type=`                            |
+| Heures (en avant)                 | heures données par tous                                                                  | le classement, trié par heures              |
+| Sans mission depuis 6 mois        | actifs, arrivés depuis 6 mois ou plus, sans présence faite depuis                        | `sans-mission`                              |
+| Missions par mois                 | missions faites, par type                                                                | `missions&mois=`                            |
+| Qui porte l'activité ?            | actifs, par nombre de missions ; part des 3 plus présents à partir de 4 personnes venues | `personnes&tranche=`                        |
+| Bénévoles venus                   | au moins une présence faite                                                              | `personnes`                                 |
+| Personnes par mission             | présences faites / missions faites                                                       | `missions`                                  |
+| Absences                          | « Absent », par mission, sans dire qui                                                   | `absences`                                  |
+| Stagiaires sur un poste           | présences faites comme stagiaire ; une ligne par présence                                | `stagiaires`                                |
+| Par bénévole                      | missions, heures et dernière mission de chacun                                           | `missions&personne=`                        |
 
-Mise en page : ordinateur = chiffres en haut, Arrivées (2/3) et Inscriptions (1/3) ;
-tablette = deux colonnes ; téléphone = une colonne, chiffres en grille 2 × n.
+- « Sans mission » dit « Trop tôt », avec la date, pendant les 6 mois qui suivent la première mission notée.
+- Une mission à confirmer ne compte pas encore : une ligne le dit, avec un lien vers les missions.
+
+## Où sont passés les anciens blocs
+
+Jusqu'au lot 9, chaque fonction avait un bloc à elle. Leurs listes sont maintenant ici. Elles montrent
+tout le monde, et non les seules personnes que la fonction suivait.
+
+| Ancien bloc                                  | Maintenant                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| DIAMANT : relances                           | **Parcours**, « Relances en retard seulement » ; Effectifs, « Intégration »                                     |
+| DIAMANT : points de suivi                    | **Bénévoles**, onglet **Suivi**                                                                                 |
+| DIAMANT : dossiers à contresigner            | Effectifs, « Intégration »                                                                                      |
+| DIAMANT : nouveaux bénévoles                 | Effectifs, « Ancienneté », « < 1 an » (les arrivées du mois ou de la période sont dans « Arrivées et départs ») |
+| DIAMANT : entonnoir, fidélisation            | Effectifs, « Intégration » et « Fidélisation »                                                                  |
+| ACTION : PSE valides                         | **Bénévoles**, onglet **Compétences**, ou `/benevoles?qualification=PSE`                                        |
+| ACTION : PSE qui expirent                    | Effectifs, sous « Secouristes » ; **Formations**, onglet **À inscrire**                                         |
+| ACTION : tronc commun incomplet              | `/alertes?pour=tous&regle=CORE_INCOMPLETE`                                                                      |
+| ACTION : équipiers disponibles               | `/benevoles?statut=ACTIVE&perimetre=ACTION`                                                                     |
+| LASER : TCAU valides                         | **Bénévoles**, onglet **Compétences**, ou `/benevoles?qualification=TCAU`                                       |
+| LASER : CI et CI SDIS nommés                 | Effectifs, « Nominations »                                                                                      |
+| LASER : expirations à venir                  | **Formations**, onglet **À inscrire**                                                                           |
+| FORMAT : dates à venir, résultats à reporter | **Formations**, onglet **Inscriptions**, « Dates à venir » et « Résultats à saisir »                            |
+| FORMAT : demandes enregistrées               | **Formations**, onglet **À inscrire**                                                                           |
+| FORMAT GP : formateurs et assistants         | Effectifs, et `/benevoles?statut=ACTIVE&perimetre=FORMAT_GP`                                                    |
+| FORMAT GP : recyclages FCPSE et FCCI         | **Formations**, onglet **À inscrire**                                                                           |
+
+Une personne déjà inscrite à une date n'est plus dans « À inscrire » : elle est sur sa date, dans
+« Inscriptions ».
+
+## Graphiques
+
+Faits main (ADR-059), sans bibliothèque : `MonthChart`, `BarChart`, `FlowChart` (`docs/design-system.md`).
+Motifs réservés aux données, jamais la couleur seule, un résumé pour les lecteurs d'écran, un tableau
+à déplier ou des barres qui disent leur valeur. Une seule `StatCard` en avant par écran :
+« Secouristes » sur Effectifs, « Heures » sur Activité.

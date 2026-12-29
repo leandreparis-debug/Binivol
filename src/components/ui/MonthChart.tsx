@@ -2,6 +2,9 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { ScrollRegion } from "./ScrollRegion";
 
+/** Told apart without any colour: each one is ink, or has ink stripes or an ink outline. */
+export type MonthPattern = "solid" | "green" | "hatched" | "dotted";
+
 export interface MonthDatum {
   /** « nov. 2026 ». */
   label: string;
@@ -16,27 +19,31 @@ export interface MonthDatum {
 export interface MonthChartProps extends Omit<React.HTMLAttributes<HTMLElement>, "children"> {
   title: string;
   months: MonthDatum[];
-  /** One to four names, bottom to top. The pattern follows the position. */
+  /** One to four names, bottom to top. */
   series: string[];
+  /** One pattern per series, so that a series shown alone keeps its own. Default: by position. */
+  patterns?: readonly MonthPattern[];
   /** What is counted: singular, plural. */
   unit: [string, string];
+  /**
+   * The values are a state (people present), not a flow: months are never added
+   * up, and the last one is today.
+   */
+  snapshot?: boolean;
   /** Heading level of the title. Default 3. */
   level?: 3 | 4;
   /** Height of the plot area in pixels. Default 170. */
   height?: number;
 }
 
-/** Told apart without any colour: each one is ink, or has ink stripes or an ink outline. */
-const PATTERNS = [
-  { name: "solid", classes: "bg-ink" },
-  { name: "green", classes: "border border-ink bg-action" },
-  { name: "hatched", classes: "bg-hatch-ink" },
-  {
-    name: "dotted",
-    classes:
-      "border border-ink bg-surface bg-[radial-gradient(var(--ink)_1px,transparent_1.4px)] bg-size-[5px_5px]",
-  },
-] as const;
+const PATTERN_CLASSES: Record<MonthPattern, string> = {
+  solid: "bg-ink",
+  green: "border border-ink bg-action",
+  hatched: "bg-hatch-ink",
+  dotted:
+    "border border-ink bg-surface bg-[radial-gradient(var(--ink)_1px,transparent_1.4px)] bg-size-[5px_5px]",
+};
+const BY_POSITION: readonly MonthPattern[] = ["solid", "green", "hatched", "dotted"];
 
 const sum = (values: readonly number[]) => values.reduce((s, v) => s + v, 0);
 const format = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -63,7 +70,9 @@ export function MonthChart({
   title,
   months,
   series,
+  patterns = BY_POSITION,
   unit,
+  snapshot = false,
   level = 3,
   height = 170,
   className,
@@ -82,16 +91,25 @@ export function MonthChart({
     );
   }
 
+  const classesOf = (i: number) => {
+    const pattern = patterns[i];
+    return pattern && PATTERN_CLASSES[pattern];
+  };
   const several = series.length > 1;
   const total = sum(rows.map((m) => m.total));
   // In French, the plural starts at 2.
   const count = (n: number) => `${format(n)} ${n >= 2 ? unit[1] : unit[0]}`;
   const highest = rows.find((m) => m.total === max);
   const current = rows.find((m) => m.current);
+  const [start, end] = [rows[0], rows.at(-1)];
   const summary = [
-    `${count(total)} sur la période.`,
+    !snapshot
+      ? `${count(total)} sur la période.`
+      : start &&
+        end &&
+        `De ${count(start.total)} (${start.label}) à ${count(end.total)} (${end.label}).`,
     highest && `Mois le plus haut : ${highest.label}, ${count(highest.total)}.`,
-    current && `Mois en cours : ${current.label}, ${count(current.total)}.`,
+    !snapshot && current && `Mois en cours : ${current.label}, ${count(current.total)}.`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -134,8 +152,8 @@ export function MonthChart({
                     value > 0 ? (
                       <span
                         key={series[i]}
-                        data-pattern={PATTERNS[i]?.name}
-                        className={cn("basis-0 last:rounded-t-bar", PATTERNS[i]?.classes)}
+                        data-pattern={patterns[i]}
+                        className={cn("basis-0 last:rounded-t-bar", classesOf(i))}
                         // Shares of 100: a sum of flex-grow below 1 would leave the bar unfilled.
                         style={{ flexGrow: (value / m.total) * 100, minHeight: SEGMENT_MIN }}
                       />
@@ -164,8 +182,8 @@ export function MonthChart({
           {series.map((name, i) => (
             <span key={name} data-legend className="inline-flex items-center gap-2">
               <span
-                data-pattern={PATTERNS[i]?.name}
-                className={cn("size-3.5 rounded-[4px]", PATTERNS[i]?.classes)}
+                data-pattern={patterns[i]}
+                className={cn("size-3.5 rounded-[4px]", classesOf(i))}
               />
               {name}
             </span>
@@ -196,7 +214,7 @@ export function MonthChart({
                 <tr key={m.label} className="border-t border-line">
                   <th scope="row" className="py-1 font-normal text-ink">
                     {m.label}
-                    {m.current && " (en cours)"}
+                    {m.current && (snapshot ? " (aujourd'hui)" : " (en cours)")}
                   </th>
                   {/* First, so that a phone shows the links without scrolling. */}
                   <td className={cell}>
@@ -223,20 +241,22 @@ export function MonthChart({
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr className="border-t border-ink font-semibold">
-                <th scope="row" className="py-1">
-                  Période
-                </th>
-                <td className={cell}>{format(total)}</td>
-                {several &&
-                  series.map((name, i) => (
-                    <td key={name} className={cell}>
-                      {format(sum(rows.map((m) => m.values[i] ?? 0)))}
-                    </td>
-                  ))}
-              </tr>
-            </tfoot>
+            {!snapshot && (
+              <tfoot>
+                <tr className="border-t border-ink font-semibold">
+                  <th scope="row" className="py-1">
+                    Période
+                  </th>
+                  <td className={cell}>{format(total)}</td>
+                  {several &&
+                    series.map((name, i) => (
+                      <td key={name} className={cell}>
+                        {format(sum(rows.map((m) => m.values[i] ?? 0)))}
+                      </td>
+                    ))}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </ScrollRegion>
       </details>

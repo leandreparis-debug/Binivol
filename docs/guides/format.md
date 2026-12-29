@@ -1,6 +1,6 @@
 # Guide FORMAT (formation interne)
 
-Tu organises les dates de formation et saisis les résultats pour tous les bénévoles. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
+Tu organises les dates de formation et saisis les résultats pour tous les bénévoles. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
 
 ![Aujourd'hui, fonction FORMAT](../captures/accueil-format-1440.png)
 

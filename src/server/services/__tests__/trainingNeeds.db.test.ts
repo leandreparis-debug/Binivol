@@ -3,7 +3,7 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
-import { dashboardFor } from "@/server/services/dashboard";
+import { dlusDashboard } from "@/server/services/dlusDashboard";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
 import { openTraineeIds } from "@/server/trainees";
 import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
@@ -213,7 +213,7 @@ describe("on the demo data", () => {
     const key = "CORE_TRAINING_CODES";
     const read = async () => ({
       alerts: await alertsFor(db, who(0), { day, scope: "all" }),
-      blocks: await dashboardFor(db, who(1), day),
+      figures: await dlusDashboard(db, who(1), { day }),
     });
     expect((await db.setting.findUniqueOrThrow({ where: { key } })).value).toContain("GQS");
     const withGqs = await read();

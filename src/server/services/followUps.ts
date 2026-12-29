@@ -1,11 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
-import type { FollowUpKind, Profile } from "@/generated/prisma/enums";
+import type { FollowUpKind } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { withAudit } from "../audit";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { authorize, canSome } from "../policy/can";
-import { topicFunctionSql } from "../policy/concern";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
@@ -201,13 +200,12 @@ export interface BoardFollowUp {
 /**
  * Planned points (overdue, this week, this month) of people who are not
  * archived, filtered by the visibility of `followUp.manage` **in SQL**;
- * optionally by responsible (the owner of the person's latest candidacy), or
- * to the people a function follows (`followedBy`).
+ * optionally by responsible (the owner of the person's latest candidacy).
  */
 export async function followUpBoard(
   db: DbOrTx,
   actor: Actor,
-  filter: { owner: string; followedBy?: Profile },
+  filter: { owner: string },
   day: Date = toParisDay(),
 ): Promise<BoardFollowUp[]> {
   if (!canSome(actor, "followUp.manage")) authorize(actor, "followUp.manage");
@@ -248,7 +246,6 @@ export async function followUpBoard(
       AND f.done_at IS NULL AND f.cancelled_at IS NULL AND f.scheduled_at IS NOT NULL
       AND f.scheduled_at <= ${limit}::date
       ${ownerId ? Prisma.sql`AND c.owner_id = ${ownerId}` : Prisma.empty}
-      ${filter.followedBy ? Prisma.sql`AND ${topicFunctionSql("integration", filter.followedBy, ctx)}` : Prisma.empty}
     ORDER BY f.scheduled_at ASC
     LIMIT 300`;
   return rows.map((r) => ({

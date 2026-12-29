@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MissionType } from "@/generated/prisma/enums";
-import { ARRIVAL_PERIODS, periodFlows } from "@/server/dashboard/aggregates";
+import { ARRIVAL_PERIODS } from "@/server/dashboard/aggregates";
 import {
   periodRange,
   rangeMonths,
@@ -79,9 +79,20 @@ describe("rangeMonths", () => {
         current: true,
       },
     ]);
-    expect(rangeMonths(periodRange("12mois", TODAY), TODAY).map((m) => m.label)).toEqual(
-      periodFlows([], "12mois", TODAY).map((m) => m.label),
-    );
+    expect(rangeMonths(periodRange("12mois", TODAY), TODAY).map((m) => m.label)).toEqual([
+      "déc. 2025",
+      "janv. 2026",
+      "févr. 2026",
+      "mars 2026",
+      "avr. 2026",
+      "mai 2026",
+      "juin 2026",
+      "juil. 2026",
+      "août 2026",
+      "sept. 2026",
+      "oct. 2026",
+      "nov. 2026",
+    ]);
   });
 
   it("gives 12 months for the last 12, those so far for this year, no current one last year", () => {
