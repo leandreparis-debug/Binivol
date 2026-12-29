@@ -8,6 +8,8 @@ import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { aboveDialogBar, DialogBar } from "@/components/ui/StickyBar";
+import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import {
   addTrainingDateAction,
@@ -16,7 +18,6 @@ import {
   recordGroupAction,
 } from "./actions";
 import {
-  DialogBar,
   type EntryPerson,
   ignoreEnter,
   Message,
@@ -211,7 +212,7 @@ function AddDateForm({
     <form
       ref={form}
       noValidate
-      className="flex flex-col gap-4 [&_:is(input,select)]:scroll-mb-28"
+      className={cn("flex flex-col gap-4", aboveDialogBar)}
       // Enter in a field never adds a date nor registers a whole list.
       onSubmit={(event) => {
         event.preventDefault();
@@ -390,7 +391,7 @@ function EditDateForm({
     <form
       ref={form}
       noValidate
-      className="flex flex-col gap-4 [&_input]:scroll-mb-28"
+      className={cn("flex flex-col gap-4", aboveDialogBar)}
       onSubmit={(event) => {
         event.preventDefault();
       }}
@@ -524,7 +525,7 @@ function CancelDateForm({
     <form
       ref={form}
       noValidate
-      className="flex flex-col gap-4"
+      className={cn("flex flex-col gap-4", aboveDialogBar)}
       onSubmit={(event) => {
         event.preventDefault();
       }}

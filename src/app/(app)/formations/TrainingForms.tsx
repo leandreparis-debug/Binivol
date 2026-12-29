@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { AlertTriangle, Save, XCircle } from "lucide-react";
+import { AlertTriangle, XCircle } from "lucide-react";
 import { type FormFeedback, FormMessage, guarded } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
@@ -349,12 +349,7 @@ export function GroupEntryForm({
         )}
         <Message feedback={message} reload={reload} reloading={reloading} />
         {!entry.warnings && (
-          <Button
-            className="w-full"
-            loading={entry.pending}
-            leftIcon={<Save aria-hidden="true" />}
-            onClick={save}
-          >
+          <Button className="w-full" loading={entry.pending} onClick={save}>
             {!registering
               ? "Vérifier et enregistrer"
               : chosen.length === 0

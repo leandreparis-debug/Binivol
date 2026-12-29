@@ -8,20 +8,14 @@ import { Button } from "@/components/ui/Button";
 import { chosenMark } from "@/components/ui/Chosen";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, fieldErrorClasses, Input } from "@/components/ui/Field";
+import { aboveDialogBar, DialogBar } from "@/components/ui/StickyBar";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
 import { moveRegistrationAction, validateTrainingAction } from "./actions";
 import { isRecent } from "./dateText";
-import {
-  DialogBar,
-  Message,
-  refusal,
-  useFieldsAction,
-  useFocusAfter,
-  useReload,
-} from "./formTools";
+import { Message, refusal, useFieldsAction, useFocusAfter, useReload } from "./formTools";
 
 type Outcome = "PASSED" | "FAILED" | "ABSENT" | "MOVE";
 const OUTCOMES: readonly [Outcome, string][] = [
@@ -164,7 +158,7 @@ function ValidateForm({
     <form
       ref={form}
       noValidate
-      className="flex flex-col gap-4"
+      className={cn("flex flex-col gap-4", aboveDialogBar)}
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;

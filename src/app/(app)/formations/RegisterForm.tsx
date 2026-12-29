@@ -133,7 +133,7 @@ function RemoveWishDialog({
           board.focus();
         }}
         title="Retirer la demande"
-        description={`La demande de ${name} pour ${code} est retirée.`}
+        description={`${code}, ${name}.`}
       >
         <div className="flex flex-col gap-4">
           <p className="text-body text-ink">

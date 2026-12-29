@@ -89,6 +89,11 @@ La palette par défaut de Tailwind est désactivée : seuls ces noms existent, a
 - Champ en erreur : bord `danger` de 2 px, et un message noir sur fond saumon.
 - Champs à 16 px de texte (pas de zoom sur iPhone), 48 px de haut.
 - `focus-ring` est le seul style de focus : anneau noir de 2 px, séparé par 2 px de blanc.
+- **Boutons toujours visibles** (`src/components/ui/StickyBar.tsx`) : `StickyBar` pour un long
+  formulaire de page, au-dessus du menu flottant ; `DialogBar` pour une fenêtre. Le formulaire porte
+  `aboveStickyBar()` ou `aboveDialogBar`, pour qu'un champ actif ne passe jamais derrière.
+- **Après un refus** (`useRefusalFocus`), le focus va au premier champ faux, sinon au message.
+  `useFormAction` garde la saisie et prévient quand la connexion est perdue.
 
 ## Rayons
 

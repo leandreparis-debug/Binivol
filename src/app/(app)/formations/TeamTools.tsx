@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select } from "@/components/ui/Field";
+import { aboveDialogBar, DialogBar } from "@/components/ui/StickyBar";
+import { cn } from "@/lib/cn";
 import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import type { ReferenceOption } from "@/server/services/trainings";
 import { createReferenceAction, updateReferenceAction } from "./actions";
@@ -173,6 +175,7 @@ function Prerequisites({
 export function AddTrainingDialog({ all }: { all: ReferenceOption[] }) {
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<{ id: string }>();
+  const form = useRefusalFocus(feedback, !pending);
   return (
     <Dialog
       open={open}
@@ -188,8 +191,9 @@ export function AddTrainingDialog({ all }: { all: ReferenceOption[] }) {
       </DialogTrigger>
       <DialogContent title="Ajouter une formation">
         <form
+          ref={form}
           noValidate
-          className="flex flex-col gap-4"
+          className={cn("flex flex-col gap-4", aboveDialogBar)}
           onSubmit={(event) => {
             event.preventDefault();
             const f = new FormData(event.currentTarget);
@@ -212,7 +216,7 @@ export function AddTrainingDialog({ all }: { all: ReferenceOption[] }) {
           <ReferenceFields idPrefix="rf-new" training errorOf={errorOf} />
           <Prerequisites trainings={all.filter((r) => r.kind === "TRAINING")} />
           <FormMessage feedback={feedback} />
-          <div className="flex flex-wrap justify-end gap-2">
+          <DialogBar>
             <DialogClose asChild>
               <Button type="button" variant="ghost">
                 Fermer
@@ -221,7 +225,7 @@ export function AddTrainingDialog({ all }: { all: ReferenceOption[] }) {
             <Button type="submit" loading={pending}>
               Ajouter
             </Button>
-          </div>
+          </DialogBar>
         </form>
       </DialogContent>
     </Dialog>
@@ -339,7 +343,7 @@ function ReferenceForm({
     <form
       ref={form}
       noValidate
-      className="flex flex-col gap-4"
+      className={cn("flex flex-col gap-4", aboveDialogBar)}
       onSubmit={(event) => {
         event.preventDefault();
         const f = new FormData(event.currentTarget);
@@ -399,7 +403,7 @@ function ReferenceForm({
         }}
         reloading={reloading}
       />
-      <div className="flex flex-wrap justify-end gap-2">
+      <DialogBar>
         <DialogClose asChild>
           <Button type="button" variant="ghost">
             Fermer
@@ -408,7 +412,7 @@ function ReferenceForm({
         <Button type="submit" loading={pending}>
           Enregistrer
         </Button>
-      </div>
+      </DialogBar>
     </form>
   );
 }

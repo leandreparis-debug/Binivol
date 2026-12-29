@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +98,19 @@ describe("« Ajouter une formation »", () => {
     const dialog = await open();
     await userEvent.click(within(dialog).getByRole("button", { name: "Ajouter" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Ce code existe déjà.");
+  });
+
+  it("goes back to the wrong field: the button stays in view, the field may not", async () => {
+    actions.createReferenceAction.mockResolvedValue({
+      ok: false,
+      error: "Vérifie les champs.",
+      fieldErrors: { code: ["Ce code est trop court."] },
+    });
+    const dialog = await open();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ajouter" }));
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText(/^Code/)).toHaveFocus();
+    });
   });
 });
 

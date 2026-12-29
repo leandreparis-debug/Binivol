@@ -19,7 +19,7 @@ demande un nouveau lien à un autre responsable.
    plusieurs résultats ».
 3. **Voir qui attend** : onglet **À inscrire**. La liste se fait seule : demande, échec, absence, date
    annulée, formation expirée ou bientôt. Coche les personnes, choisis une date, « Inscrire ».
-4. **Changer ou annuler une date** : ouvre-la. Les inscrits suivent le nouveau jour. Si tu l'annules, une
+4. **Changer ou annuler une date** : ouvre-la. Les inscrits suivent le nouveau jour. Avec « Cette date est annulée », une
    personne active qui en a encore besoin revient dans « À inscrire ». Avec un résultat déjà saisi,
    le jour ne change plus et la date ne s'annule plus.
 5. **Référentiel** : **Formations**, onglet **Référentiel** (codes, validité, prérequis). « Ajouter une
