@@ -60,7 +60,9 @@ import {
   AppointDialog,
   AppointmentLineTools,
 } from "./TrainingTabTools";
+import { comesBack, isoDay } from "../../formations/dateText";
 import { CancelDialog } from "../../formations/TrainingForms";
+import { ValidateTraining } from "../../formations/ValidateTraining";
 import { ArchivedBanner } from "./ArchivedBanner";
 import { IntegrationPanel } from "./IntegrationPanel";
 import { ListEditor } from "./ListEditor";
@@ -434,7 +436,10 @@ async function TrainingsTab({
   day,
 }: {
   actor: Actor;
-  header: { person: { id: string }; alertDays: number };
+  header: {
+    person: { id: string; firstName: string; lastName: string; usageName: string | null };
+    alertDays: number;
+  };
   facts: PersonFacts;
   day: Date;
 }) {
@@ -503,6 +508,16 @@ async function TrainingsTab({
                       ) : (
                         <DeadlineDot deadline={line.deadline} date={line.expiresAt} />
                       ))}
+                    {canWrite && line.pending && (
+                      <ValidateTraining
+                        recordId={line.id}
+                        code={line.code}
+                        name={personDisplayName(header.person)}
+                        day={line.lastDay && isoDay(line.lastDay)}
+                        today={todayIso}
+                        comesBack={comesBack(line.date ?? line.lastDay ?? day, day)}
+                      />
+                    )}
                     {canWrite && !line.cancelled && (
                       <CancelDialog
                         id={line.id}
@@ -904,7 +919,7 @@ export default async function Page({
         </div>
         <TrainingsTab
           actor={actor}
-          header={{ person: { id: reduced.person.id }, alertDays: reduced.alertDays }}
+          header={{ person: reduced.person, alertDays: reduced.alertDays }}
           facts={lookup.facts}
           day={day}
         />

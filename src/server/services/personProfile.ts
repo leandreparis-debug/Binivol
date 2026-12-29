@@ -260,6 +260,10 @@ export interface TrainingLine {
   label: string;
   result: TrainingResult;
   date: Date | null;
+  /** Last day of its date, otherwise `date`; null when no day is known. */
+  lastDay: Date | null;
+  /** Live and still without a result (registered, or to confirm): « Valider ». */
+  pending: boolean;
   expiresAt: Date | null;
   /** Deadline of this record when it is PASSED and not cancelled. */
   deadline: DeadlineClass | null;
@@ -310,6 +314,7 @@ export async function personTrainings(
         expiresAt: true,
         place: true,
         cancelledAt: true,
+        session: { select: { startDate: true, endDate: true } },
         reference: { select: { code: true, label: true, category: true, sortOrder: true } },
       },
     }),
@@ -339,6 +344,8 @@ export async function personTrainings(
         label: r.reference.label,
         result: r.result,
         date: r.date,
+        lastDay: r.session ? (r.session.endDate ?? r.session.startDate) : r.date,
+        pending: r.cancelledAt === null && (r.result === "REGISTERED" || r.result === "TO_CONFIRM"),
         expiresAt: r.expiresAt,
         deadline:
           r.result === "PASSED" && r.cancelledAt === null

@@ -1,0 +1,201 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ValidateTraining } from "../ValidateTraining";
+
+const { validateTrainingAction, moveRegistrationAction, refresh } = vi.hoisted(() => ({
+  validateTrainingAction: vi.fn(),
+  moveRegistrationAction: vi.fn(),
+  refresh: vi.fn(),
+}));
+vi.mock("../actions", () => ({ validateTrainingAction, moveRegistrationAction }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), unstable_rethrow: vi.fn() }));
+
+type Props = Partial<React.ComponentProps<typeof ValidateTraining>>;
+const open = async (props: Props = {}) => {
+  render(
+    <ValidateTraining
+      recordId="r1"
+      code="PSE"
+      name="Anne Exemple"
+      day="2026-12-12"
+      today="2026-12-29"
+      {...props}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Valider PSE, Anne Exemple" }));
+};
+const choose = (name: string) => userEvent.click(screen.getByRole("radio", { name }));
+const save = () => userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  validateTrainingAction.mockResolvedValue({ ok: true, data: null });
+  moveRegistrationAction.mockResolvedValue({ ok: true, data: null });
+});
+
+it("proposes no result: nothing is sent before a choice", async () => {
+  await open();
+  expect(screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).checked)).toEqual([
+    false,
+    false,
+    false,
+    false,
+  ]);
+  await save();
+  expect(validateTrainingAction).not.toHaveBeenCalled();
+  expect(screen.getByText("Choisis un résultat.")).toHaveAttribute("role", "alert");
+  await waitFor(() => {
+    expect(screen.getByRole("radio", { name: "Obtenue" })).toHaveFocus();
+  });
+});
+
+it("« Obtenue » sends the last day of the training, then closes", async () => {
+  await open();
+  expect(screen.queryByLabelText(/Date d'obtention/)).toBeNull();
+  await choose("Obtenue");
+  expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-12");
+  expect(screen.getByLabelText(/Date d'obtention/)).toHaveAttribute("max", "2026-12-29");
+  await save();
+  expect(validateTrainingAction).toHaveBeenCalledWith({
+    id: "r1",
+    outcome: "PASSED",
+    date: "2026-12-12",
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(refresh).toHaveBeenCalled();
+});
+
+it("proposes today at most, and says that the day has not come", async () => {
+  await open({ day: "2027-01-12" });
+  expect(screen.getByText("Cette date n'est pas encore passée.")).toBeInTheDocument();
+  await choose("Obtenue");
+  expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-29");
+});
+
+it("asks for the date when it is not known", async () => {
+  await open({ day: null });
+  await choose("Obtenue");
+  expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("");
+  await save();
+  expect(validateTrainingAction).not.toHaveBeenCalled();
+  await waitFor(() => {
+    expect(screen.getByLabelText(/Date d'obtention/)).toHaveFocus();
+  });
+  expect(screen.getByText("Indique la date d'obtention.")).toHaveAttribute("role", "alert");
+});
+
+it.each([
+  ["Pas obtenue", "FAILED"],
+  ["Absence", "ABSENT"],
+])("« %s » sends no date and says where the person goes", async (label, outcome) => {
+  await open();
+  await choose(label);
+  expect(screen.getByText("La personne revient dans À inscrire.")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Date d'obtention/)).toBeNull();
+  await save();
+  expect(validateTrainingAction).toHaveBeenCalledWith({ id: "r1", outcome });
+});
+
+it("promises nothing for a date too old to send the person back", async () => {
+  await open({ day: "2024-03-02", comesBack: false });
+  await choose("Absence");
+  expect(screen.queryByText("La personne revient dans À inscrire.")).toBeNull();
+  expect(screen.getByText(/12 mois ou plus/)).toBeInTheDocument();
+});
+
+it("« Changer la date » asks for the new day and moves the registration", async () => {
+  await open();
+  await choose("Changer la date");
+  await save();
+  expect(moveRegistrationAction).not.toHaveBeenCalled();
+  expect(screen.getByText("Indique la nouvelle date.")).toHaveAttribute("role", "alert");
+  await userEvent.type(screen.getByLabelText(/Nouvelle date/), "2027-02-01");
+  await save();
+  expect(moveRegistrationAction).toHaveBeenCalledWith({ id: "r1", day: "2027-02-01" });
+  expect(validateTrainingAction).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a refusal", () => Promise.resolve({ ok: false, error: "Ce résultat est déjà saisi." }), /déjà/],
+  ["a lost connection", () => Promise.reject(new Error("network")), /Connexion perdue/],
+])("keeps the choice after %s and goes to the message", async (_, answer, text) => {
+  validateTrainingAction.mockImplementation(answer);
+  await open();
+  await choose("Absence");
+  await save();
+  expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  await waitFor(() => {
+    expect(screen.getByRole("alert")).toHaveFocus();
+  });
+  expect(screen.getByRole("radio", { name: "Absence" })).toBeChecked();
+});
+
+it("is used with the keyboard", async () => {
+  await open();
+  await userEvent.click(screen.getByRole("radio", { name: "Obtenue" }));
+  await userEvent.keyboard("{ArrowDown}");
+  expect(screen.getByRole("radio", { name: "Pas obtenue" })).toBeChecked();
+});
+
+it.each([
+  ["Pas obtenue", "FAILED"],
+  ["Absence", "ABSENT"],
+])("« %s » on a line without a date asks for the day of the training", async (label, outcome) => {
+  await open({ day: null });
+  await choose(label);
+  await save();
+  expect(validateTrainingAction).not.toHaveBeenCalled();
+  const field = screen.getByLabelText(/Date de la formation/);
+  await waitFor(() => {
+    expect(field).toHaveFocus();
+  });
+  expect(screen.getByText("Indique la date de la formation.")).toHaveAttribute("role", "alert");
+  await userEvent.type(field, "2027-01-01");
+  await save();
+  expect(
+    screen.getByText("La date de la formation ne peut pas être dans le futur."),
+  ).toBeInTheDocument();
+  await userEvent.clear(field);
+  await userEvent.type(field, "2024-03-02");
+  expect(screen.getByText(/12 mois ou plus/)).toBeInTheDocument();
+  await userEvent.clear(field);
+  await userEvent.type(field, "2026-12-01");
+  expect(screen.getByText("La personne revient dans À inscrire.")).toBeInTheDocument();
+  await save();
+  expect(validateTrainingAction).toHaveBeenCalledWith({
+    id: "r1",
+    outcome,
+    date: "2026-12-01",
+  });
+});
+
+it("shows next to the field why the new day is refused, and keeps the choice", async () => {
+  const sentence = "Cette personne est déjà inscrite à cette date. Choisis un autre jour.";
+  moveRegistrationAction.mockResolvedValue({ ok: false, error: sentence, code: "INVALID_DATA" });
+  await open();
+  await choose("Changer la date");
+  await userEvent.type(screen.getByLabelText(/Nouvelle date/), "2026-12-12");
+  await save();
+  const field = screen.getByLabelText(/Nouvelle date/);
+  expect(field).toHaveAccessibleDescription(sentence);
+  await waitFor(() => {
+    expect(field).toHaveFocus();
+  });
+  expect(field).toHaveValue("2026-12-12");
+  expect(screen.getByRole("radio", { name: "Changer la date" })).toBeChecked();
+});
+
+it("keeps the focus in the list once saved", async () => {
+  render(
+    <section tabIndex={-1} aria-label="Résultats à saisir" data-people-list="">
+      <ValidateTraining recordId="r1" code="PSE" name="Anne" day="2026-12-12" today="2026-12-29" />
+    </section>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Valider PSE, Anne" }));
+  await choose("Absence");
+  await save();
+  await waitFor(() => {
+    expect(screen.getByRole("region")).toHaveFocus();
+  });
+});

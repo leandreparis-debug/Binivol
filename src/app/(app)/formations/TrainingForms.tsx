@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { AlertTriangle, CalendarPlus, Save, XCircle } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
-import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { Field, fieldErrorClasses, Input, Select, Textarea } from "@/components/ui/Field";
+import type { TrainingResult } from "@/generated/prisma/enums";
+import { cn } from "@/lib/cn";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
 import type { GroupEntryResult } from "@/server/services/trainings";
@@ -20,17 +22,25 @@ import {
   scheduleWishAction,
   setResultsAction,
 } from "./actions";
+import {
+  aboveBar,
+  type EntryPerson,
+  get,
+  guarded,
+  ignoreEnter,
+  PeopleChoice,
+  peopleError,
+  peopleText,
+  refusal,
+  StickyBar,
+  useMessageFocus,
+} from "./formTools";
 
 export interface TrainingOption {
   id: string;
   code: string;
   label: string;
 }
-
-const get = (form: FormData, key: string) => {
-  const v = form.get(key);
-  return typeof v === "string" ? v : "";
-};
 
 /** Warnings shown before saving, with « Enregistrer quand même ». */
 export function WarningsBox({
@@ -42,10 +52,17 @@ export function WarningsBox({
   pending: boolean;
   onAccept: () => void;
 }) {
+  // It takes the place of the button used: the focus must not be lost.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
   return (
     <div
+      ref={box}
+      tabIndex={-1}
       role="alert"
-      className="flex flex-col gap-3 rounded-inner bg-warn-soft p-4"
+      className="flex flex-col gap-3 rounded-inner bg-warn-soft p-4 focus-ring"
       data-testid="warnings"
     >
       <p className="flex items-center gap-2 text-small font-medium text-warn-ink">
@@ -68,6 +85,7 @@ export function WarningsBox({
 /** Runs a group entry: first the warnings, then the save once accepted. */
 export function useGroupEntry(
   action: (input: unknown) => Promise<ActionResult<GroupEntryResult>> = recordGroupAction,
+  savedText = (n: number) => `${n} ligne${n > 1 ? "s" : ""} enregistrée${n > 1 ? "s" : ""}.`,
 ) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -77,7 +95,9 @@ export function useGroupEntry(
   const submit = (input: Record<string, unknown>, onSaved?: () => void) => {
     setMessage(null);
     start(async () => {
-      const result = await action({ ...input, acceptedWarnings: warnings?.key ?? null });
+      const result = await guarded(() =>
+        action({ ...input, acceptedWarnings: warnings?.key ?? null }),
+      );
       if (!result.ok) {
         setErrors(result.fieldErrors ?? {});
         setMessage({ tone: "danger", text: result.error });
@@ -89,11 +109,7 @@ export function useGroupEntry(
         return;
       }
       setWarnings(null);
-      const n = result.data.recordIds.length;
-      setMessage({
-        tone: "ok",
-        text: `${String(n)} ligne${n > 1 ? "s" : ""} enregistrée${n > 1 ? "s" : ""}.`,
-      });
+      setMessage({ tone: "ok", text: savedText(result.data.recordIds.length) });
       onSaved?.();
       router.refresh();
     });
@@ -104,6 +120,10 @@ export function useGroupEntry(
     message,
     errorOf: (k: string) => errors[k]?.[0],
     submit,
+    /** A refusal found before sending. */
+    refuse: (text: string) => {
+      setMessage({ tone: "danger", text });
+    },
     reset: () => {
       setWarnings(null);
       setMessage(null);
@@ -257,270 +277,349 @@ export function CancelDialog({
   );
 }
 
-export interface EntryPerson {
-  id: string;
-  ref: string;
-  firstName: string;
-  lastName: string;
-  status: string;
-}
+const RESULTS = ["PASSED", "FAILED", "ABSENT", "TO_CONFIRM", "REGISTERED"] as const;
 
-/** « Saisie de groupe »: one training, a date, a result, then the people (search, boxes). */
+/** The day proposed for an obtention: the last day of the training, today at most. */
+const obtentionDay = (last: string, today: string) => (last > today ? today : last);
+
+/** Why this obtention date cannot be sent, or null. */
+const obtentionError = (date: string, today: string) =>
+  !date
+    ? "Indique la date d'obtention."
+    : date > today
+      ? "La date d'obtention ne peut pas être dans le futur."
+      : null;
+
+/**
+ * One training, a result, then the people (search, boxes). With `date`: on
+ * the page of a date, where people are registered; another result only once
+ * the day has come. Without: « Saisie de groupe ».
+ */
 export function GroupEntryForm({
   trainings,
   people,
   sessionId,
   fixedTraining,
+  date,
 }: {
   trainings: TrainingOption[];
   people: EntryPerson[];
   sessionId?: string;
   fixedTraining?: TrainingOption;
+  /** Days as `AAAA-MM-JJ`. */
+  date?: { last: string; today: string; dayCame: boolean };
 }) {
-  const entry = useGroupEntry();
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const initialDate = date ? obtentionDay(date.last, date.today) : "";
   const [fields, setFields] = useState({
     referenceId: fixedTraining?.id ?? trainings[0]?.id ?? "",
-    date: "",
-    result: "PASSED",
+    date: initialDate,
+    result: date ? "REGISTERED" : "PASSED",
   });
-  const shown = useMemo(() => {
-    const q = query.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-    if (!q) return people;
-    return people.filter((p) =>
-      `${p.firstName} ${p.lastName} ${p.ref}`
-        .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
-        .toLowerCase()
-        .includes(q),
-    );
-  }, [people, query]);
+  const registering = date !== undefined && fields.result === "REGISTERED";
+  const entry = useGroupEntry(
+    recordGroupAction,
+    registering ? (n) => `${peopleText(n)} inscrite${n > 1 ? "s" : ""}.` : undefined,
+  );
+  const [wrong, setWrong] = useState<Record<string, string[]>>({});
+  const form = useMessageFocus(entry.message, !entry.pending);
+  // On a date, the server takes its day: only an obtention may have another one.
+  const showDate = !date || fields.result === "PASSED";
+  // Somebody else may have registered them meanwhile: only the people offered count.
+  const chosen = people.filter((p) => selected.has(p.id)).map((p) => p.id);
   const input = () => ({
     referenceId: fields.referenceId,
-    date: fields.date,
+    date: showDate ? fields.date : "",
     result: fields.result,
-    personIds: [...selected],
+    personIds: chosen,
     sessionId: sessionId ?? null,
   });
   const change = (patch: Partial<typeof fields>) => {
     setFields((f) => ({ ...f, ...patch }));
+    setWrong({});
     entry.reset();
+  };
+  const errorOf = (key: string) => wrong[key]?.[0] ?? entry.errorOf(key);
+  const save = () => {
+    if (entry.pending) return;
+    const refused = refusal({
+      date: date && showDate ? obtentionError(fields.date, date.today) : null,
+      personIds: peopleError(chosen.length),
+    });
+    if (refused && !refused.ok) {
+      setWrong(refused.fieldErrors ?? {});
+      entry.refuse(refused.error);
+      return;
+    }
+    setWrong({});
+    entry.submit(input(), () => {
+      setSelected(new Set());
+    });
   };
   return (
     <form
+      ref={form}
       noValidate
-      className="flex flex-col gap-5"
+      className={cn("flex flex-col gap-5", aboveBar)}
       onSubmit={(event) => {
         event.preventDefault();
-        entry.submit(input(), () => {
-          setSelected(new Set());
-        });
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
-        {fixedTraining ? (
-          <p className="text-body text-ink">
-            {fixedTraining.code} — {fixedTraining.label}
-          </p>
-        ) : (
-          <Field label="Formation" htmlFor="ge-ref" error={entry.errorOf("referenceId")} required>
+      {(!date || date.dayCame) && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {!fixedTraining && (
+            <Field label="Formation" htmlFor="ge-ref" error={errorOf("referenceId")} required>
+              <Select
+                id="ge-ref"
+                value={fields.referenceId}
+                onChange={(e) => {
+                  change({ referenceId: e.target.value });
+                }}
+              >
+                {trainings.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.code} — {t.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {showDate && (
+            <Field
+              label={date ? "Date d'obtention" : "Date"}
+              htmlFor="ge-date"
+              hint={date ? undefined : "Date de réussite, ou de la formation"}
+              error={errorOf("date")}
+              required={date !== undefined}
+            >
+              <Input
+                id="ge-date"
+                type="date"
+                max={date?.today}
+                value={fields.date}
+                onKeyDown={ignoreEnter}
+                onChange={(e) => {
+                  change({ date: e.target.value });
+                }}
+              />
+            </Field>
+          )}
+          <Field label="Résultat" htmlFor="ge-result" error={errorOf("result")} required>
             <Select
-              id="ge-ref"
-              value={fields.referenceId}
+              id="ge-result"
+              value={fields.result}
               onChange={(e) => {
-                change({ referenceId: e.target.value });
+                change({ result: e.target.value });
               }}
             >
-              {trainings.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.code} — {t.label}
+              {(date
+                ? (["REGISTERED", "PASSED", "FAILED", "ABSENT", "TO_CONFIRM"] as const)
+                : (["PASSED", "REGISTERED", "FAILED", "ABSENT", "TO_CONFIRM"] as const)
+              ).map((r) => (
+                <option key={r} value={r}>
+                  {TRAINING_RESULT_LABELS[r]}
                 </option>
               ))}
             </Select>
           </Field>
+        </div>
+      )}
+      <PeopleChoice
+        legend="Personnes"
+        people={people}
+        selected={new Set(chosen)}
+        onChange={(next) => {
+          setSelected(next);
+          setWrong({});
+          entry.reset();
+        }}
+        error={errorOf("personIds")}
+      />
+      <StickyBar floating={chosen.length > 0 && !entry.warnings}>
+        {entry.warnings && (
+          <WarningsBox warnings={entry.warnings.list} pending={entry.pending} onAccept={save} />
         )}
-        <Field
-          label="Date"
-          htmlFor="ge-date"
-          hint="Date de réussite, ou de la formation"
-          error={entry.errorOf("date")}
-        >
-          <Input
-            id="ge-date"
-            type="date"
-            value={fields.date}
-            onChange={(e) => {
-              change({ date: e.target.value });
-            }}
-          />
-        </Field>
-        <Field label="Résultat" htmlFor="ge-result" error={entry.errorOf("result")} required>
-          <Select
-            id="ge-result"
-            value={fields.result}
-            onChange={(e) => {
-              change({ result: e.target.value });
-            }}
+        <div data-message="">
+          <FormMessage feedback={entry.message} />
+        </div>
+        {!entry.warnings && (
+          <Button
+            className="w-full"
+            loading={entry.pending}
+            leftIcon={<Save aria-hidden="true" />}
+            onClick={save}
           >
-            {(["PASSED", "REGISTERED", "FAILED", "ABSENT", "TO_CONFIRM"] as const).map((r) => (
-              <option key={r} value={r}>
-                {TRAINING_RESULT_LABELS[r]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-      <fieldset className="flex flex-col gap-3">
+            {!registering
+              ? "Vérifier et enregistrer"
+              : chosen.length === 0
+                ? "Inscrire"
+                : `Inscrire ${peopleText(chosen.length)}`}
+          </Button>
+        )}
+      </StickyBar>
+    </form>
+  );
+}
+
+const resultsText = (n: number) => `${n} résultat${n > 1 ? "s" : ""}`;
+
+/**
+ * Results of the people of a date, in bulk. No result is proposed, and each
+ * line says whether its own is saved. Enter never saves the list.
+ */
+export function ResultsForm({
+  lines,
+  day,
+  today,
+}: {
+  lines: { id: string; name: string; result: TrainingResult }[];
+  /** Last day of the training, and Paris day (`AAAA-MM-JJ`). */
+  day: string;
+  today: string;
+}) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [result, setResult] = useState("");
+  const [date, setDate] = useState(obtentionDay(day, today));
+  const [saved, setSaved] = useState<{ tone: "ok"; text: string } | null>(null);
+  const { pending, feedback, errorOf, run, reset } = useFormAction<{ updated: number }>();
+  const message = saved ?? feedback;
+  const form = useMessageFocus(message, !pending);
+  const chosen = lines.filter((l) => selected.has(l.id));
+  const replaced = chosen.filter((l) => l.result !== "REGISTERED").length;
+  const change = () => {
+    setSaved(null);
+    reset();
+  };
+  const save = () => {
+    if (pending) return;
+    setSaved(null);
+    run(
+      () =>
+        guarded(async () => {
+          const refused = refusal({
+            recordIds: chosen.length === 0 ? "Coche au moins une personne." : null,
+            result: result ? null : "Choisis un résultat.",
+            date: result === "PASSED" ? obtentionError(date, today) : null,
+          });
+          return (
+            refused ??
+            (await setResultsAction({
+              recordIds: chosen.map((l) => l.id),
+              result,
+              date: result === "PASSED" ? date : "",
+            }))
+          );
+        }),
+      {
+        onSuccess: ({ updated }) => {
+          const missing = chosen.length - updated;
+          setSaved({
+            tone: "ok",
+            text: `${resultsText(updated)} enregistré${updated > 1 ? "s" : ""}.${
+              missing > 0
+                ? ` ${peopleText(missing)} n'étai${missing > 1 ? "en" : ""}t plus sur la liste.`
+                : ""
+            }`,
+          });
+          setSelected(new Set());
+          setResult("");
+        },
+      },
+    );
+  };
+  return (
+    <form
+      ref={form}
+      noValidate
+      className={cn("flex flex-col gap-4", aboveBar)}
+      onSubmit={(event) => {
+        event.preventDefault();
+      }}
+    >
+      <fieldset className="min-w-0">
         <legend className="mb-1 text-small font-medium text-ink">
-          Personnes ({selected.size} cochée{selected.size > 1 ? "s" : ""})
+          Personnes ({chosen.length} cochée{chosen.length > 1 ? "s" : ""})
         </legend>
-        <Field label="Rechercher" htmlFor="ge-q">
-          <Input
-            id="ge-q"
-            type="search"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-            }}
-          />
-        </Field>
-        <ul
-          className="grid max-h-96 gap-1 overflow-y-auto sm:grid-cols-2"
-          data-testid="group-people"
-        >
-          {shown.map((p) => (
-            <li key={p.id}>
+        <ul className="flex flex-col gap-1">
+          {lines.map((l, i) => (
+            <li key={l.id}>
               <Checkbox
-                checked={selected.has(p.id)}
-                label={`${p.firstName} ${p.lastName}`}
-                hint={p.status === "ACTIVE" ? p.ref : `${p.ref} · ${p.status.toLowerCase()}`}
+                checked={selected.has(l.id)}
+                label={l.name}
+                hint={
+                  l.result === "REGISTERED"
+                    ? "Résultat à saisir"
+                    : `Enregistré : ${TRAINING_RESULT_LABELS[l.result]}`
+                }
+                data-wrong={errorOf("recordIds") && i === 0 ? true : undefined}
+                onKeyDown={ignoreEnter}
                 onChange={(e) => {
                   const next = new Set(selected);
-                  if (e.target.checked) next.add(p.id);
-                  else next.delete(p.id);
+                  if (e.target.checked) next.add(l.id);
+                  else next.delete(l.id);
                   setSelected(next);
-                  entry.reset();
+                  change();
                 }}
               />
             </li>
           ))}
         </ul>
-        {entry.errorOf("personIds") && (
-          <p role="alert" className="text-small font-medium text-danger-ink">
-            {entry.errorOf("personIds")}
+        {errorOf("recordIds") && (
+          <p role="alert" className={fieldErrorClasses}>
+            {errorOf("recordIds")}
           </p>
         )}
       </fieldset>
-      {entry.warnings && (
-        <WarningsBox
-          warnings={entry.warnings.list}
-          pending={entry.pending}
-          onAccept={() => {
-            entry.submit(input(), () => {
-              setSelected(new Set());
-            });
-          }}
-        />
-      )}
-      {entry.message && (
-        <p
-          role={entry.message.tone === "ok" ? "status" : "alert"}
-          className={
-            entry.message.tone === "ok"
-              ? "text-small text-ink-2"
-              : "text-small font-medium text-danger-ink"
-          }
-        >
-          {entry.message.text}
-        </p>
-      )}
-      {!entry.warnings && (
-        <Button
-          type="submit"
-          className="self-start"
-          loading={entry.pending}
-          leftIcon={<Save aria-hidden="true" />}
-        >
-          Vérifier et enregistrer
-        </Button>
-      )}
-    </form>
-  );
-}
-
-/** Results of the lines of a session, one by one or in bulk. */
-export function ResultsForm({
-  lines,
-}: {
-  lines: { id: string; name: string; result: string; cancelled: boolean }[];
-}) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const { pending, feedback, errorOf, run } = useFormAction<{ updated: number }>();
-  const live = lines.filter((l) => !l.cancelled);
-  return (
-    <form
-      noValidate
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const f = new FormData(event.currentTarget);
-        run(
-          () =>
-            setResultsAction({
-              recordIds: [...selected],
-              result: get(f, "result"),
-              date: get(f, "date"),
-            }),
-          { success: "Résultats enregistrés." },
-        );
-      }}
-    >
-      <ul className="flex flex-col gap-1">
-        {live.map((l) => (
-          <li key={l.id}>
-            <Checkbox
-              checked={selected.has(l.id)}
-              label={l.name}
-              hint={TRAINING_RESULT_LABELS[l.result as keyof typeof TRAINING_RESULT_LABELS]}
-              onChange={(e) => {
-                const next = new Set(selected);
-                if (e.target.checked) next.add(l.id);
-                else next.delete(l.id);
-                setSelected(next);
-              }}
-            />
-          </li>
-        ))}
-      </ul>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Résultat" htmlFor="rs-result" required>
-          <Select id="rs-result" name="result" defaultValue="PASSED">
-            {(["PASSED", "FAILED", "ABSENT", "TO_CONFIRM", "REGISTERED"] as const).map((r) => (
+        <Field label="Résultat" htmlFor="rs-result" error={errorOf("result")} required>
+          <Select
+            id="rs-result"
+            value={result}
+            onChange={(e) => {
+              setResult(e.target.value);
+              change();
+            }}
+          >
+            <option value="">Choisir</option>
+            {RESULTS.map((r) => (
               <option key={r} value={r}>
                 {TRAINING_RESULT_LABELS[r]}
               </option>
             ))}
           </Select>
         </Field>
-        <Field
-          label="Date de réussite"
-          htmlFor="rs-date"
-          hint="Par défaut : la date de la session"
-          error={errorOf("date")}
-        >
-          <Input id="rs-date" name="date" type="date" />
-        </Field>
+        {result === "PASSED" && (
+          <Field label="Date d'obtention" htmlFor="rs-date" error={errorOf("date")} required>
+            <Input
+              id="rs-date"
+              type="date"
+              max={today}
+              value={date}
+              onKeyDown={ignoreEnter}
+              onChange={(e) => {
+                setDate(e.target.value);
+                change();
+              }}
+            />
+          </Field>
+        )}
       </div>
-      {errorOf("recordIds") && (
-        <p role="alert" className="text-small font-medium text-danger-ink">
-          {errorOf("recordIds")}
+      {replaced > 0 && (
+        <p className="rounded-inner bg-warn-soft px-3 py-2 text-small text-ink">
+          {resultsText(replaced)} déjà enregistré
+          {replaced > 1 ? "s seront remplacés" : " sera remplacé"}.
         </p>
       )}
-      <FormMessage feedback={feedback} />
-      <Button type="submit" className="self-start" loading={pending}>
-        Enregistrer les résultats
-      </Button>
+      <StickyBar floating={chosen.length > 0}>
+        <div data-message="">
+          <FormMessage feedback={message} />
+        </div>
+        <Button className="w-full" loading={pending} onClick={save}>
+          {chosen.length === 0
+            ? "Enregistrer les résultats"
+            : `Enregistrer pour ${peopleText(chosen.length)}`}
+        </Button>
+      </StickyBar>
     </form>
   );
 }

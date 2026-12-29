@@ -1,0 +1,229 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { Button } from "@/components/ui/Button";
+import { chosenMark } from "@/components/ui/Chosen";
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
+import { Field, fieldErrorClasses, Input } from "@/components/ui/Field";
+import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/dates";
+import { TRAINING_RESULT_LABELS } from "@/lib/labels";
+import type { ActionResult } from "@/server/actions/defineAction";
+import { moveRegistrationAction, validateTrainingAction } from "./actions";
+import { comesBack as sendsBack } from "./dateText";
+import { DialogBar, guarded, refusal, useMessageFocus } from "./formTools";
+
+type Outcome = "PASSED" | "FAILED" | "ABSENT" | "MOVE";
+const OUTCOMES: readonly [Outcome, string][] = [
+  ["PASSED", TRAINING_RESULT_LABELS.PASSED],
+  ["FAILED", TRAINING_RESULT_LABELS.FAILED],
+  ["ABSENT", TRAINING_RESULT_LABELS.ABSENT],
+  ["MOVE", "Changer la date"],
+];
+
+/** Refusals of the server about the date typed: shown under its field. */
+const ABOUT_THE_DATE = /^(Indique la date|La date |Cette personne est déjà inscrite)/;
+
+export interface ValidateTrainingProps {
+  recordId: string;
+  code: string;
+  name: string;
+  /** Last day of the training, `AAAA-MM-JJ`; null when the line has no date. */
+  day: string | null;
+  /** Paris day, `AAAA-MM-JJ`. */
+  today: string;
+  /** False: `day` is too old for a failure or an absence to send the person back. */
+  comesBack?: boolean;
+}
+
+/** « Valider »: the result of one planned training, or its new date. */
+export function ValidateTraining(props: ValidateTrainingProps) {
+  const [open, setOpen] = useState(false);
+  const { code, name, day } = props;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          ref={trigger}
+          size="sm"
+          aria-label={`Valider ${code}, ${name}`}
+          leftIcon={<Check className="size-4" aria-hidden="true" />}
+        >
+          Valider
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="Valider la formation"
+        description={`${code}, ${name}. ${day ? `Prévue le ${formatDate(day)}.` : "Date inconnue."}`}
+        onCloseAutoFocus={(event) => {
+          // The button is about to go with its line: the focus stays in the list.
+          const list = saved.current && trigger.current?.closest<HTMLElement>("[data-people-list]");
+          if (!list) return;
+          event.preventDefault();
+          list.focus();
+        }}
+      >
+        <ValidateForm
+          {...props}
+          onSaved={() => {
+            saved.current = true;
+            setOpen(false);
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ValidateForm({
+  recordId,
+  day,
+  today,
+  comesBack = true,
+  onSaved,
+}: ValidateTrainingProps & { onSaved: () => void }) {
+  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
+  const form = useMessageFocus(feedback, !pending);
+  // Nothing chosen in advance: a result is never saved by a hasty click.
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [obtained, setObtained] = useState(day && day > today ? today : (day ?? ""));
+  const [trainingDay, setTrainingDay] = useState("");
+  const [newDay, setNewDay] = useState("");
+  const missed = outcome === "FAILED" || outcome === "ABSENT";
+  const field =
+    outcome === "PASSED"
+      ? { label: "Date d'obtention", value: obtained, set: setObtained, max: today }
+      : outcome === "MOVE"
+        ? { label: "Nouvelle date", value: newDay, set: setNewDay }
+        : missed && !day
+          ? { label: "Date de la formation", value: trainingDay, set: setTrainingDay, max: today }
+          : null;
+
+  const dateError = () => {
+    if (!field) return null;
+    const name = { PASSED: "la date d'obtention", MOVE: "la nouvelle date" };
+    const what =
+      outcome === "PASSED" || outcome === "MOVE" ? name[outcome] : "la date de la formation";
+    if (!field.value) return `Indique ${what}.`;
+    return field.max && field.value > field.max
+      ? `L${what.slice(1)} ne peut pas être dans le futur.`
+      : null;
+  };
+  const send = async (): Promise<ActionResult<null>> => {
+    const refused = refusal({
+      outcome: outcome ? null : "Choisis un résultat.",
+      date: dateError(),
+    });
+    if (refused || !outcome) return refused ?? { ok: false, error: "Choisis un résultat." };
+    const result =
+      outcome === "MOVE"
+        ? await moveRegistrationAction({ id: recordId, day: newDay })
+        : await validateTrainingAction({
+            id: recordId,
+            outcome,
+            // The line keeps the date it has.
+            ...(field && { date: field.value }),
+          });
+    if (result.ok || !field) return result;
+    const wrong =
+      result.fieldErrors?.date?.[0] ??
+      result.fieldErrors?.day?.[0] ??
+      (ABOUT_THE_DATE.test(result.error) ? result.error : null);
+    return refusal({ date: wrong }) ?? result;
+  };
+  const wrongOutcome = errorOf("outcome");
+  const wrongDate = errorOf("date");
+  const goesBack =
+    day || !trainingDay
+      ? comesBack
+      : sendsBack(new Date(`${trainingDay}T00:00:00.000Z`), new Date(`${today}T00:00:00.000Z`));
+
+  return (
+    <form
+      ref={form}
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        run(() => guarded(send), { onSuccess: onSaved });
+      }}
+    >
+      {day && day > today && (
+        <p className="rounded-inner bg-warn-soft px-3 py-2 text-small font-semibold text-ink">
+          Cette date n'est pas encore passée.
+        </p>
+      )}
+      <fieldset
+        className="flex min-w-0 flex-col gap-2"
+        aria-describedby={wrongOutcome ? `vt-${recordId}-error` : undefined}
+      >
+        <legend className="mb-2 text-small font-medium text-ink">Résultat</legend>
+        {OUTCOMES.map(([value, label]) => (
+          <label
+            key={value}
+            className={cn(
+              "flex min-h-12 cursor-pointer items-center gap-3 rounded-inner px-4 text-body text-ink",
+              "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
+              outcome === value ? [chosenMark, "bg-action"] : "bg-band hover:bg-action/45",
+            )}
+          >
+            <input
+              type="radio"
+              className="size-5 shrink-0 accent-ink outline-none"
+              name={`vt-${recordId}`}
+              value={value}
+              checked={outcome === value}
+              data-wrong={wrongOutcome && value === "PASSED" ? true : undefined}
+              onChange={() => {
+                setOutcome(value);
+                // The message was about the previous choice.
+                reset();
+              }}
+            />
+            {label}
+          </label>
+        ))}
+        {wrongOutcome && (
+          <p id={`vt-${recordId}-error`} role="alert" className={fieldErrorClasses}>
+            {wrongOutcome}
+          </p>
+        )}
+      </fieldset>
+      {field && (
+        <Field key={outcome} label={field.label} {...(wrongDate && { error: wrongDate })} required>
+          <Input
+            type="date"
+            max={field.max}
+            value={field.value}
+            onChange={(e) => {
+              field.set(e.target.value);
+            }}
+          />
+        </Field>
+      )}
+      {missed && (
+        <p className="text-small text-ink">
+          {goesBack
+            ? "La personne revient dans À inscrire."
+            : "Cette date a 12 mois ou plus. La personne revient dans À inscrire seulement si elle a une demande ou une formation expirée."}
+        </p>
+      )}
+      <div data-message="">
+        <FormMessage feedback={feedback} />
+      </div>
+      <DialogBar>
+        <DialogClose asChild>
+          <Button variant="ghost">Fermer</Button>
+        </DialogClose>
+        <Button type="submit" loading={pending}>
+          Enregistrer
+        </Button>
+      </DialogBar>
+    </form>
+  );
+}
