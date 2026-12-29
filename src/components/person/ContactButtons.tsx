@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Copy, Mail, Phone } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { copyToClipboard } from "@/components/ui/CopyField";
@@ -29,15 +29,15 @@ const linkTo = (kind: Kind, value: string) =>
 /** The value in very large type and its copy button. Mounted with the dialog: it starts afresh. */
 function LargeValue({ kind, value }: { kind: Kind; value: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const valueRef = useRef<HTMLParagraphElement>(null);
   const text = shown(kind, value);
   return (
     <div className="flex flex-col items-start gap-5">
       <p
+        ref={valueRef}
         className={cn(
-          "max-w-full font-bold text-ink select-all",
-          kind === "phone"
-            ? "text-[clamp(28px,10vw,44px)] leading-tight"
-            : "text-title wrap-anywhere",
+          "max-w-full font-bold wrap-anywhere text-ink select-all",
+          kind === "phone" ? "text-[clamp(28px,10vw,44px)] leading-tight" : "text-title",
         )}
       >
         {text}
@@ -47,6 +47,10 @@ function LargeValue({ kind, value }: { kind: Kind; value: string }) {
         onClick={() => {
           void copyToClipboard(text).then((ok) => {
             setState(ok ? "done" : "failed");
+            // Selected for her: Ctrl+C or Cmd+C is enough.
+            if (!ok && valueRef.current) {
+              window.getSelection()?.selectAllChildren(valueRef.current);
+            }
           });
         }}
       >

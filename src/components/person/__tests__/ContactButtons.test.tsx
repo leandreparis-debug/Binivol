@@ -52,10 +52,19 @@ describe("ContactButtons", () => {
     const message = "La copie est bloquée ici. Sélectionne le texte, puis copie-le.";
     expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Copié" })).toBeNull();
+    // Already selected: Ctrl+C or Cmd+C is enough.
+    expect(window.getSelection()?.toString()).toBe("anne@exemple.test");
     await user.keyboard("{Escape}");
     expect(open).toHaveFocus();
     await user.click(open);
     expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it("wraps a number kept as it was written", async () => {
+    const written = "0033639980011poste4567890123456789";
+    const { user } = setup(<ContactButtons name="Anne Exemple" phone={written} email={null} />);
+    await user.click(screen.getByRole("button", { name: "Téléphone, Anne Exemple" }));
+    expect(screen.getByText(written)).toHaveClass("wrap-anywhere");
   });
 
   it("wraps a long address instead of cutting it", async () => {

@@ -28,8 +28,11 @@ const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name 
 
 export const SUMMARY_MAX = 2000;
 
-/** One writer at a time on the points of a person: taken first in the transaction. */
-const lockFollowUps = (tx: Tx, personId: string) =>
+/**
+ * One writer at a time on the points of a person. Taken before any row is
+ * locked in the transaction, by every writer: otherwise two could deadlock.
+ */
+export const lockFollowUps = (tx: Tx, personId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`followup:${personId}`}))`;
 
 /**

@@ -20,6 +20,7 @@ import { authorize, can } from "../policy/can";
 import type { Actor, PersonFacts } from "../policy/types";
 import { hasDocumentOfKind, readPersonSensitive } from "../sensitive";
 import { STALE_MESSAGE } from "./candidacies";
+import { lockFollowUps } from "./followUps";
 
 /**
  * Gaia assistant (step 9, docs/integration.md). Binivol never calls Gaia: it
@@ -207,6 +208,7 @@ export async function undoFinalize(
   const reason = input.reason.trim();
   if (reason.length < 3) throw new DomainError("INVALID_DATA", "Le motif est obligatoire.");
   await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockFollowUps(tx, facts.personId);
     const candidacy = await tx.candidacy.findUniqueOrThrow({ where: { id: input.candidacyId } });
     if (candidacy.personId !== facts.personId) {
       throw new DomainError("INVALID_DATA", "Candidature introuvable.");

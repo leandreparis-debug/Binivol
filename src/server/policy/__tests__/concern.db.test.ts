@@ -406,6 +406,39 @@ describe("reminders", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("a point that is moved reminds again, once; one notified under the old key does not", async () => {
+    await db.notification.deleteMany();
+    const about = async (id: string) =>
+      (
+        await db.notification.findMany({
+          where: { dedupeKey: { startsWith: `FOLLOWUP_DUE:${id}` }, userId: who("diamant").userId },
+          orderBy: { createdAt: "asc" },
+        })
+      ).map((n) => n.body);
+    await runReminders(db, day);
+    const some = await db.notification.findFirstOrThrow({
+      where: { rule: { key: "FOLLOWUP_DUE" } },
+    });
+    const id = some.dedupeKey.split(":")[1] ?? "";
+    const point = await db.followUp.findUniqueOrThrow({ where: { id } });
+    const [firstBody] = await about(id);
+    // As the previous version stored it: no date in the key.
+    await db.notification.updateMany({
+      where: { dedupeKey: some.dedupeKey },
+      data: { dedupeKey: `FOLLOWUP_DUE:${id}` },
+    });
+    try {
+      await runReminders(db, day);
+      expect(await about(id)).toEqual([firstBody]);
+      await db.followUp.update({ where: { id }, data: { scheduledAt: d("2026-11-05") } });
+      await runReminders(db, day);
+      await runReminders(db, day);
+      expect(await about(id)).toEqual([firstBody, "Prévu le 05/11/2026."]);
+    } finally {
+      await db.followUp.update({ where: { id }, data: { scheduledAt: point.scheduledAt } });
+    }
+  });
+
   it("each reminder opens the place of the person page where she is looked after", async () => {
     await db.notification.deleteMany();
     for (const on of ["2026-11-06", "2026-12-01", "2027-01-05"]) await runReminders(db, d(on));
