@@ -1959,12 +1959,14 @@ async function seedTodos(
     ["recrutement", "diamant", "OWNER"],
     ["recrutement", "topaze", "MEMBER"],
     ["recrutement", "format-diamant", "MEMBER"],
-  ].map(([project = "", user = "", role = "MEMBER"]) => ({
+  ].map(([project = "", user = "", role = "MEMBER"], i) => ({
     id: `seed_tpm_${project}_${user}`,
     projectId: `seed_tp_${project}`,
     userId: userId(user),
     role: role as "OWNER" | "MEMBER",
     addedById: userId(project === "forum" ? "topaze" : "diamant"),
+    // In this order, one minute apart: the oldest member inherits a project left without OWNER.
+    addedAt: new Date(addDays(today, -30).getTime() + i * 60_000),
   }));
   const projectTasks: [string, string, string, number | null, boolean][] = [
     ["forum", "Réserver le stand", "topaze", -10, true],
