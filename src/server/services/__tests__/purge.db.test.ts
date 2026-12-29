@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import { withAudit } from "@/server/audit";
@@ -224,5 +224,43 @@ describe("GDPR purge", () => {
     expect(await naming(other.id)).toEqual(otherEntries);
     for (const id of missionIds)
       expect(await db.auditLog.count({ where: { entity: "Mission", entityId: id } })).toBe(1);
+  });
+
+  it("waits for a line being added to her, then anonymises its entry too", async () => {
+    const actor = who("topaze");
+    const target = await makePerson(db, {
+      status: "LEFT",
+      leftAt: new Date("2021-01-15T00:00:00.000Z"),
+      purgeEligibleAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+    const mission = await makeMission(db);
+    const blocked = async () => {
+      const [row] = await db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+      return row?.n ?? 0;
+    };
+
+    let purge: ReturnType<typeof purgePeople> | undefined;
+    await withAudit(db, actor, async (tx, audit) => {
+      const row = await tx.missionAttendance.create({
+        data: { missionId: mission.id, personId: target.id },
+      });
+      audit.created("MissionAttendance", row.id, row);
+      // The purge starts while this line is not committed yet, and has to wait for it.
+      purge = purgePeople(db, storage(), actor, { personIds: [target.id] }, day);
+      await vi.waitFor(
+        async () => {
+          expect(await blocked()).toBe(1);
+        },
+        { timeout: 4_000 },
+      );
+    });
+    expect(await purge).toEqual({ purged: 1, orphans: 0 });
+
+    expect(await remaining(target.id)).toEqual({});
+    const entries = await db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM audit_logs WHERE strpos(coalesce(new_value::text, ''), ${target.id}) > 0`;
+    expect(entries).toEqual([]);
   });
 });

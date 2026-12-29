@@ -189,11 +189,12 @@ export async function purgePeople(
     }
     const keys = await db.$transaction(
       async (tx) => {
-        const exists = await tx.person.findUnique({
-          where: { id: personId },
-          select: { id: true },
-        });
-        if (!exists) return null;
+        // Locked before `footprint()`: a row being added to her (its foreign key locks the
+        // person too) is either committed and seen below, or refused once she is gone.
+        // One person per transaction, so this lock cannot cause a deadlock.
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
+        if (locked.length === 0) return null;
         const { ids, storageKeys } = await footprint(tx, personId);
         const alias = pseudonym();
         await tx.$executeRawUnsafe("SET LOCAL binivol.allow_purge = 'on'");

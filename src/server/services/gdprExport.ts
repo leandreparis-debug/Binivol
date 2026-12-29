@@ -32,9 +32,12 @@ import { createZip, type ZipEntry } from "../zip";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
-/** Keeps what the standard PDF font can draw (Latin-1 and common French punctuation). */
+/**
+ * Keeps what the standard PDF font can draw (Latin-1 and common French punctuation). A control
+ * character (tab, line break…) becomes a space: pdf-lib throws on it, and the export would fail.
+ */
 function printable(text: string): string {
-  return text.replace(/[^\u0000-ÿŒœ€‘’“”…–]/g, "?");
+  return text.replace(/\p{Cc}/gu, " ").replace(/[^\u0000-ÿŒœ€‘’“”…–]/g, "?");
 }
 
 async function summaryPdf(title: string, sections: { heading: string; lines: string[] }[]) {

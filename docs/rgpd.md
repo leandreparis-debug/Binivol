@@ -48,8 +48,8 @@ les e-mails d'anniversaire et le droit de s'y opposer.
      elles restent dans les listes des responsables, sans lien vers personne (étape 16) ;
   3. la personne est **supprimée physiquement**, et tout ce qui en dépend par cascade (la seule
      suppression physique autorisée). Ses présences aux missions partent avec elle ; les missions
-     et les présences des autres restent. Le nom et le lieu d'une mission sont du texte libre, que
-     la purge ne relit pas : n'y mets jamais de nom de personne ;
+     et les présences des autres restent. Le nom et le lieu d'une mission, et le motif de son
+     annulation, sont du texte libre que la purge ne relit pas : n'y mets jamais de nom de personne ;
   4. une **trace minimale** est écrite : « 1 fiche purgée, par X, règle Y » (action `PURGE`,
      sans donnée personnelle) ;
   5. après la transaction, ses fichiers (documents, pièces jointes du dossier, images de

@@ -272,4 +272,21 @@ describe("GDPR export of a person", () => {
     expect(result.missions).toEqual([]);
     expect(result.section).toBe("Aucune donnée.");
   });
+
+  it("exports a person whose texts hold control characters", async () => {
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    // Texts already printed before the missions: the address.
+    await db.personSensitive.create({
+      data: { personId: person.id, street: "1 rue\tFictive\nBât. B", city: "Ville\u0085Test" },
+    });
+    const name = "Poste\tdu parc\nfictif\u0085nord";
+    const mission = await makeMission(db, { name });
+    await db.missionAttendance.create({ data: { missionId: mission.id, personId: person.id } });
+
+    const result = await exportedMissions(person.id);
+    expect(result.section).toContain("Poste du parc fictif nord");
+    expect(result.pdf).toContain("1 rue Fictive Bât. B Ville Test");
+    // The JSON keeps the text as it was typed.
+    expect(result.missions).toMatchObject([{ nom: name }]);
+  });
 });
