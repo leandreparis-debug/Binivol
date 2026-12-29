@@ -173,7 +173,7 @@ describe("two dossiers on one phone", () => {
       await saveDossierAction({ submissionId: a.submissionId, data: complete("Aya") }),
     ).toMatchObject({
       ok: false,
-      code: "INVALID_DATA",
+      code: "DOSSIER_SENT",
       error: expect.stringContaining("déjà été envoyé") as string,
     });
   });

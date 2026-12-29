@@ -168,7 +168,7 @@ export async function saveDraft(
   return withAudit(db, actor, async (tx, audit) => {
     const before = await tx.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
     if (before.status !== "DRAFT") {
-      throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
+      throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
     }
     const after = await tx.dossierSubmission.update({
       where: { id: submissionId },
@@ -198,7 +198,7 @@ export async function addAttachment(
     select: { status: true },
   });
   if (draft?.status !== "DRAFT")
-    throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
+    throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
   // Even called without the form: only the kinds still accepted (no diploma copy, ADR-049).
   if (!(ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError("INVALID_DATA", "Ce type de pièce n'est plus accepté.");
@@ -287,7 +287,7 @@ export async function submitDraft(
       include: { attachments: { where: { archivedAt: null } } },
     });
     if (before.status !== "DRAFT") {
-      throw new DomainError("INVALID_DATA", "Ce dossier a déjà été envoyé.");
+      throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
     }
     // Whatever the stored version: after a rollback, an old label can come back.
     const data = modernizeDraft(migrateDossierData(before.data, before.schemaVersion).data);

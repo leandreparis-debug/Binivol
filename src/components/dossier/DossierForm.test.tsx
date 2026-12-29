@@ -634,6 +634,43 @@ describe("saving, with fake time", () => {
     expect(actions.save).toHaveBeenCalledTimes(4);
   });
 
+  it("still impossible online (page older than the server): says to copy and reload", async () => {
+    const advice =
+      "Enregistrement toujours impossible. Copie tes dernières réponses, puis recharge la page.";
+    const { actions } = await openIdentity();
+    actions.save.mockImplementation(failure);
+    online(false);
+    await typing.type(city(), " Sud");
+    await settle(1000);
+    for (let i = 0; i < 3; i += 1) await settle(10_000);
+    expect(status()).toHaveTextContent(/^Connexion perdue/);
+    online(true);
+    await settle(10_000);
+    expect(status()).toHaveTextContent("Enregistrement impossible pour le moment.");
+    for (let i = 0; i < 2; i += 1) await settle(10_000);
+    expect(status()).toHaveTextContent(advice);
+    expect(city()).toHaveValue("Versailles Sud");
+    // Saved in the end: the count starts again.
+    actions.save.mockResolvedValueOnce({ ok: true, data: { savedAt: LATER } });
+    await settle(10_000);
+    expect(status()).toHaveTextContent(/Enregistré à/);
+    await typing.type(city(), "-Est");
+    await settle(1000);
+    expect(status()).toHaveTextContent("Enregistrement impossible pour le moment.");
+  });
+
+  it("changes typed in an old tab stay when the dossier was sent from another one", async () => {
+    const { actions } = await openIdentity();
+    const error = "Ton dossier a déjà été envoyé : il ne se modifie plus.";
+    actions.save.mockResolvedValue({ ok: false, code: "DOSSIER_SENT", error });
+    await typing.type(city(), " Sud");
+    await settle(31_000);
+    expect(status()).toHaveTextContent(error);
+    expect(city()).toHaveValue("Versailles Sud");
+    expect(actions.save).toHaveBeenCalledTimes(1);
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
   it("a refusal that will not change is not repeated", async () => {
     const { actions } = await openIdentity();
     const error = "Ton dossier a déjà été envoyé : il ne se modifie plus.";
@@ -672,6 +709,52 @@ describe("saving, with fake time", () => {
       await sendAtOnce({ ok: true, data: { submitted: false, issues: [], savedAt: LATER } });
       expect(status()).toHaveTextContent(/Enregistré à/);
       expect(screen.getByRole("alert")).toHaveTextContent(/incomplet/);
+    });
+
+    it("after an expired session, a link reopened elsewhere: the next changes are saved again", async () => {
+      const actions = formActions();
+      const error = "Ta session a expiré.";
+      actions.save.mockResolvedValueOnce({ ok: false, code: "DOSSIER_SESSION_EXPIRED", error });
+      actions.submit.mockResolvedValue({
+        ok: true,
+        data: { submitted: false, issues: [], savedAt: LATER },
+      });
+      render(<DossierForm actions={actions} view={formView({ identity, contact, emergency })} />);
+      await typing.click(screen.getByRole("button", { name: "Relire et envoyer" }));
+      await typing.click(screen.getByRole("checkbox"));
+      await settle(1000);
+      expect(screen.getByRole("alert")).toHaveTextContent(error);
+      await typing.click(screen.getByRole("button", { name: "Envoyer mon dossier" }));
+      await settle();
+      expect(status()).toHaveTextContent(/Enregistré à/);
+      await typing.click(screen.getByRole("checkbox"));
+      await settle(1000);
+      expect(actions.save).toHaveBeenCalledTimes(2);
+    });
+
+    const SENT = {
+      ok: false,
+      code: "DOSSIER_SENT",
+      error: "Ton dossier a déjà été envoyé : il ne se modifie plus.",
+    } as const;
+
+    it("already sent: the page is asked again, to show what follows", async () => {
+      await sendAtOnce(SENT);
+      expect(router.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("sent, but the answer was lost: the next try of the page shows what follows", async () => {
+      const actions = formActions();
+      actions.save.mockResolvedValue(SENT);
+      actions.submit.mockRejectedValue(new Error("network"));
+      render(<DossierForm actions={actions} view={formView({ identity, contact, emergency })} />);
+      await typing.click(screen.getByRole("button", { name: "Relire et envoyer" }));
+      await typing.click(screen.getByRole("checkbox"));
+      await typing.click(screen.getByRole("button", { name: "Envoyer mon dossier" }));
+      await settle();
+      expect(router.refresh).not.toHaveBeenCalled();
+      await settle(10_000);
+      expect(router.refresh).toHaveBeenCalledTimes(1);
     });
 
     it("refused: the status is no longer « Enregistrement… »", async () => {

@@ -1,6 +1,7 @@
 /**
  * Clears the sending date of the final e-mails that were only logged
- * (`MAIL_DRIVER=log` before lot 10). Counts only, never a name:
+ * (`MAIL_DRIVER=log` before lot 10). Counts, and the internal
+ * ids of the dossiers without proof, never a name:
  *
  *   pnpm dossier:mail-dates            simulation, writes nothing
  *   pnpm dossier:mail-dates --write    clears the proved dates
@@ -29,7 +30,8 @@ async function main(): Promise<void> {
         write ? "Correction des dates d'envoi" : "Simulation : rien n'est écrit",
         `Dossiers complets avec une date d'envoi : ${String(r.dated)}`,
         `E-mail seulement consigné, date à vider : ${String(r.logged)}`,
-        `Sans preuve, date laissée : ${String(r.unknown)}`,
+        `Sans preuve, date laissée : ${String(r.unknown.length)}`,
+        ...r.unknown.map((id) => `  ${id}`),
         `Dates vidées : ${String(r.cleared)}`,
         "",
       ].join("\n"),

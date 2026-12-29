@@ -17,7 +17,10 @@ ne sont pas traitées ici.
    reprendre avec le même lien : « Reprendre » mène à la première étape incomplète. Une page
    rechargée juste après la frappe relit le serveur, et montre la dernière réponse enregistrée.
    Partir par un lien de la page enregistre aussi. Sans réseau, le formulaire réessaie toutes les
-   dix secondes tant qu'une réponse n'est pas enregistrée.
+   dix secondes tant qu'une réponse n'est pas enregistrée. Après trois échecs avec du réseau (page
+   ouverte pendant une mise en ligne, par exemple), il conseille de copier les dernières réponses et
+   de recharger. Un envoi ou une signature reçu, mais dont la réponse s'est perdue : au nouvel essai,
+   la page passe d'elle-même à la suite.
 3. **Envoi.** À la relecture, le candidat coche la case d'information sur ses données
    (`RGPD_NOTICE`) et envoie. Le dossier passe à `SUBMITTED` ; les pièces jointes deviennent des
    `Document` de la personne ; le lien est marqué utilisé (`usedAt`).

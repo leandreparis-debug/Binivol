@@ -6,8 +6,11 @@ import type { SigningState } from "@/server/dossier/signing";
 import { SigningFlow, type SigningActions, type SigningFlowProps } from "./SigningFlow";
 
 vi.mock("@fontsource/caveat/400.css", () => ({}));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 beforeEach(() => {
+  router.refresh.mockClear();
   // Not implemented by jsdom.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
@@ -145,6 +148,28 @@ describe("the candidate signs", () => {
       "On ne sait pas si ta signature est enregistrée. Vérifie ta connexion et réessaie.",
     );
     expect(button("Signer")).toBeEnabled();
+  });
+
+  it("already recorded (the answer was lost): the page is asked again, and moves on", async () => {
+    const error = "Ce n'est pas le moment de cette signature.";
+    const sign = signAction().mockResolvedValue({ ok: false, code: "SIGNATURE_STATE", error });
+    const page = (next: "VOLUNTEER" | "PARENT") => (
+      <SigningFlow initial={state(next, true)} actions={{ sign }} previewBase="/apercu/" />
+    );
+    const { rerender } = render(page("VOLUNTEER"));
+    await typeSignature(START.VOLUNTEER, NAMES.VOLUNTEER);
+    await userEvent.click(button("Signer"));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    // The same state: nothing to show but the message.
+    rerender(page("VOLUNTEER"));
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    rerender(page("PARENT"));
+    expect(title()).toHaveTextContent("Au tour du parent ou tuteur");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(button(START.PARENT));
+    await userEvent.click(button("Écrire mon nom à la place"));
+    expect(screen.getByLabelText(/Ton nom complet/)).toHaveValue("");
   });
 
   it("the pad offers to draw or to write the name", async () => {

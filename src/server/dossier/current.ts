@@ -68,7 +68,7 @@ export const SESSION_EXPIRED_MESSAGE =
 export async function requireCandidate(db: Db): Promise<DossierSessionContext> {
   const session = await candidateSession(db);
   if (session.state === "submitted" || session.state === "signing") {
-    throw new DomainError("INVALID_DATA", "Ton dossier a déjà été envoyé : il ne se modifie plus.");
+    throw new DomainError("DOSSIER_SENT", "Ton dossier a déjà été envoyé : il ne se modifie plus.");
   }
   if (session.state === "none") {
     throw new DomainError("DOSSIER_SESSION_EXPIRED", SESSION_EXPIRED_MESSAGE);

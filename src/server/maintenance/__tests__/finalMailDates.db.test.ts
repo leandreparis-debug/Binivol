@@ -5,7 +5,7 @@ import { getTestDb } from "@/test/db/testDatabase";
 const db = getTestDb();
 const SENT_AT = new Date("2026-12-01T10:00:00.000Z");
 const later = (ms: number) => new Date(SENT_AT.getTime() + ms);
-const NOTHING = { dated: 0, logged: 0, unknown: 0, cleared: 0 };
+const NOTHING = { dated: 0, logged: 0, unknown: [], cleared: 0 };
 let n = 0;
 
 /** A COMPLETE dossier with a sending date and its three filed documents. */
@@ -88,7 +88,7 @@ describe("sending dates of e-mails that were only logged", () => {
   it("counts first, writes on demand, then has nothing left to do", async () => {
     const dossier = await complete();
     await logged(dossier);
-    const found = { dated: 1, logged: 1, unknown: 0 };
+    const found = { dated: 1, logged: 1, unknown: [] };
     expect(await clearLoggedMailDates(db, { write: false })).toEqual({ ...found, cleared: 0 });
     expect(await dateOf(dossier)).toEqual(SENT_AT);
     const trail = { where: { entityId: dossier.id, field: "finalMailSentAt" } };
@@ -146,7 +146,7 @@ describe("sending dates of e-mails that were only logged", () => {
     expect(await clearLoggedMailDates(db, { write: true })).toEqual({
       dated: 1,
       logged: 0,
-      unknown: 1,
+      unknown: [dossier.id],
       cleared: 0,
     });
     expect(await dateOf(dossier)).toEqual(SENT_AT);
@@ -156,12 +156,9 @@ describe("sending dates of e-mails that were only logged", () => {
     const first = await complete({ name: "MEME_Nom", size: 500 });
     const second = await complete({ name: "MEME_Nom", size: 500 });
     await logged(first);
-    expect(await clearLoggedMailDates(db, { write: true })).toEqual({
-      dated: 2,
-      logged: 0,
-      unknown: 2,
-      cleared: 0,
-    });
+    const found = await clearLoggedMailDates(db, { write: true });
+    expect(found).toMatchObject({ dated: 2, logged: 0, cleared: 0 });
+    expect(found.unknown.toSorted()).toEqual([first.id, second.id].toSorted());
     expect(await dateOf(second)).toEqual(SENT_AT);
   });
 });

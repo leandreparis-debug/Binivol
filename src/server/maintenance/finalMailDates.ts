@@ -21,8 +21,8 @@ export interface FinalMailDatesReport {
   dated: number;
   /** Proved: every e-mail was logged, none left. */
   logged: number;
-  /** No proof: the date stays. */
-  unknown: number;
+  /** No proof: the date stays. Internal ids of these dossiers, to find them. */
+  unknown: string[];
   cleared: number;
 }
 
@@ -68,7 +68,8 @@ async function inspect(db: DbOrTx) {
       dates.length >= sends && dates.some((d) => d.getTime() >= finalMailSentAt.getTime());
     return allLogged ? [{ id, finalMailSentAt }] : [];
   });
-  return { dated: rows.length, proved };
+  const known = new Set(proved.map((p) => p.id));
+  return { dated: rows.length, proved, unknown: ids.filter((id) => !known.has(id)) };
 }
 
 /** Counts, and with `write` clears the proved dates (one audit entry each, no name). */
@@ -79,7 +80,7 @@ export async function clearLoggedMailDates(
   const report = (found: Awaited<ReturnType<typeof inspect>>, cleared: number) => ({
     dated: found.dated,
     logged: found.proved.length,
-    unknown: found.dated - found.proved.length,
+    unknown: found.unknown,
     cleared,
   });
   if (!write) return report(await inspect(db), 0);

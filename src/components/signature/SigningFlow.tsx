@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { CircleCheck, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -37,6 +38,7 @@ const LOST = "On ne sait pas si ta signature est enregistrée. Vérifie ta conne
  * (ADR-072): the personal dossier link stands as the verification.
  */
 export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFlowProps) {
+  const router = useRouter();
   const [state, setState] = useState<SigningState>(initial);
   const [step, setStep] = useState<Step>(initial.next ? "overview" : "done");
   const [signature, setSignature] = useState<SignatureValue | null>(null);
@@ -54,6 +56,17 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
       headingRef.current?.focus();
     });
   };
+
+  // The page made again after « déjà enregistrée »: the answer was lost, not the signature.
+  const outdated = useRef(false);
+  useEffect(() => {
+    if (!outdated.current || initial.next === state.next) return;
+    outdated.current = false;
+    setState(initial);
+    setSignature(null);
+    setConfirmed(false);
+    go(initial.next ? "overview" : "done");
+  }, [initial, state.next]);
 
   const role = state.next;
   const parentTurn = role === "PARENT";
@@ -80,6 +93,10 @@ export function SigningFlow({ initial, actions, previewBase, onSite }: SigningFl
         // Back to the signature first: `go` clears the message.
         if (result.code === "SIGNATURE_INVALID") go("trace");
         setMessage({ tone: "danger", text: result.error });
+        if (result.code === "SIGNATURE_STATE") {
+          outdated.current = true;
+          router.refresh();
+        }
         return;
       }
       setState(result.data);

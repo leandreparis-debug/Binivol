@@ -81,6 +81,11 @@ const timeFormatter = new Intl.DateTimeFormat("fr-FR", {
 
 const OFFLINE = "Connexion perdue : tes réponses seront enregistrées dès le retour du réseau.";
 const UNREACHABLE = "Enregistrement impossible pour le moment.";
+/** A page older than the server (new version put online) can only be reloaded. */
+const RELOAD =
+  "Enregistrement toujours impossible. Copie tes dernières réponses, puis recharge la page.";
+/** Failures in a row, with a network, before `RELOAD`. */
+const MANY_FAILURES = 3;
 const NOT_SENT = "Ton dossier n'est pas envoyé. Vérifie ta connexion et réessaie.";
 /** Between two tries, as long as something is not saved. */
 const RETRY_MS = 10_000;
@@ -156,6 +161,9 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const draftRef = useRef(draft);
   const dirty = useRef(false);
   const expired = useRef(false);
+  /** Sent by this page, without an answer: maybe received. */
+  const maybeSent = useRef(false);
+  const failures = useRef(0);
   const inFlight = useRef<Promise<void> | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -166,20 +174,30 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const busy = useCallback(() => dirty.current || inFlight.current !== null, []);
 
   /** What was sent is not saved: it stays on the screen, still to be saved. */
-  const notSaved = useCallback((refusal: { code?: string; error: string } | null) => {
-    dirty.current = true;
-    if (!refusal) {
-      const message = navigator.onLine ? UNREACHABLE : OFFLINE;
-      setSave({ status: "error", message, retry: true });
-    } else if (refusal.code === "DOSSIER_SESSION_EXPIRED") {
-      expired.current = true;
-      setSave({ status: "expired", message: refusal.error });
-    } else {
-      // The other refusals would be the same ten seconds later.
-      const retry = refusal.code === "RATE_LIMITED";
-      setSave({ status: "error", message: refusal.error, retry });
-    }
-  }, []);
+  const notSaved = useCallback(
+    (refusal: { code?: string; error: string } | null) => {
+      dirty.current = true;
+      if (!refusal) {
+        failures.current = navigator.onLine ? failures.current + 1 : 0;
+        const online = failures.current < MANY_FAILURES ? UNREACHABLE : RELOAD;
+        const message = navigator.onLine ? online : OFFLINE;
+        setSave({ status: "error", message, retry: true });
+        return;
+      }
+      failures.current = 0;
+      if (refusal.code === "DOSSIER_SESSION_EXPIRED") {
+        expired.current = true;
+        setSave({ status: "expired", message: refusal.error });
+      } else {
+        // The other refusals would be the same ten seconds later.
+        const retry = refusal.code === "RATE_LIMITED";
+        setSave({ status: "error", message: refusal.error, retry });
+        // Sent from here: the signature follows. Sent from another tab: what is typed here stays.
+        if (refusal.code === "DOSSIER_SENT" && maybeSent.current) router.refresh();
+      }
+    },
+    [router],
+  );
 
   /** Saves now what is not saved yet. `quiet`: the message shown stays until the answer. */
   const flush = useCallback(
@@ -196,6 +214,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
             notSaved(result);
             return;
           }
+          failures.current = 0;
           lastSaved.current = result.data.savedAt;
           // Something typed meanwhile is still to be saved: not « Enregistré » yet.
           if (!dirty.current) setSave({ status: "saved", at: result.data.savedAt });
@@ -279,6 +298,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     setServerIssues(null);
     setSubmitError(null);
     dirty.current = true;
+    maybeSent.current = false;
     if (!expired.current) setSave({ status: "saving" });
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void flush(), 1000);
@@ -420,6 +440,9 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     window.clearTimeout(timer.current);
     while (inFlight.current) await inFlight.current;
     dirty.current = false;
+    // The link may have been opened again elsewhere: this answer tells.
+    expired.current = false;
+    maybeSent.current = true;
     const sending = actions.submit({ ...scope, data: draftRef.current });
     // Sending saves too: no other save meanwhile.
     inFlight.current = sending.then(
@@ -436,6 +459,8 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
         setSubmitted(true);
         window.scrollTo({ top: 0 });
       } else {
+        failures.current = 0;
+        maybeSent.current = false;
         lastSaved.current = result.data.savedAt;
         if (!unsaved()) setSave({ status: "saved", at: result.data.savedAt });
         setServerIssues(result.data.issues);

@@ -324,7 +324,8 @@ Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
 6. **Recompter** (Léandre), avec la requête du point 3. Les nombres sont les mêmes, sauf activité entre les
    deux.
 7. **Pages déjà ouvertes** (tous). Une page de dossier ouverte pendant la mise en ligne n'enregistre plus :
-   **il faut la recharger**, ou rouvrir le lien. Le candidat retrouve son dernier enregistrement. Préviens
+   **il faut la recharger**, ou rouvrir le lien. Le candidat retrouve son dernier enregistrement. Après trois
+   essais ratés, le formulaire lui conseille de copier ses dernières réponses et de recharger. Préviens
    ceux qui sont en train de remplir leur dossier.
 8. **Un tour dans l'application** (DLUS). Ouvre la fiche d'une personne dont le dossier est complet, onglet
    Intégration : le bloc « Dossier » s'affiche. N'invente pas de candidat d'essai : une fiche se purge, elle
@@ -332,7 +333,7 @@ Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
 9. **Dates d'envoi des documents** (Léandre), avec l'accord du DLUS et la sauvegarde du point 2. Seulement si
    des dossiers ont été contresignés avec `MAIL_DRIVER=log` : leur date d'envoi correspond alors à un e-mail
    consigné, pas envoyé. La commande se lance dans le service `migrate`. Sans option, elle **n'écrit rien**
-   et ne donne que des nombres :
+   et ne donne aucun nom :
 
    ```bash
    docker compose run --rm migrate pnpm dossier:mail-dates
@@ -346,7 +347,15 @@ Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
 
    - Elle vide une date seulement si la base prouve qu'aucun e-mail du dossier n'est parti : autant
      d'e-mails consignés, avec les mêmes fichiers signés (noms et tailles), que d'envois demandés.
-     « Sans preuve » : elle ne touche pas au dossier, qui affiche toujours « E-mail envoyé ».
+     « Sans preuve » : elle ne touche pas au dossier, qui affiche toujours « E-mail envoyé ». Elle donne
+     son identifiant interne, jamais de nom. Pour trouver la fiche, cette requête donne sa référence
+     (`P-…`), à ouvrir dans l'application :
+
+     ```sql
+     SELECT p.ref FROM dossier_submissions d JOIN persons p ON p.id = d.person_id
+     WHERE d.id = 'IDENTIFIANT';
+     ```
+
    - Chaque date vidée est écrite dans le journal (auteur « CLI »), sans nom. La relancer ne change
      plus rien.
    - Ces dossiers affichent ensuite « E-mail non envoyé ». Tant que les e-mails ne partent pas,

@@ -9,7 +9,12 @@ import { appBaseUrl } from "@/server/baseUrl";
 import { REPORT_KEYS, type ReportKey } from "@/server/dossier/compare";
 import { countersignInput, signFormInput } from "@/lib/signatureForms";
 import { countersign, resendFinalMail, signatureStatus } from "@/server/dossier/signing";
-import { applyDossier, readDossierForReview, submissionToSign } from "@/server/dossier/store";
+import {
+  applyDossier,
+  dossierStatus,
+  readDossierForReview,
+  submissionToSign,
+} from "@/server/dossier/store";
 import { getMail } from "@/server/mail";
 import { submitSignature } from "@/server/services/signatureForm";
 import { dossierLinkUrl } from "@/server/dossier/token";
@@ -144,6 +149,13 @@ async function onSite(
   actor: Actor,
 ) {
   const context = personId ? await onSiteContext(getDb(), personId) : null;
+  if (!context && personId && submissionId) {
+    const { state, submissionId: latest } = await dossierStatus(getDb(), personId);
+    // Sent, but the page still shows the form: the answer was lost.
+    if (state === "submitted" && latest === submissionId) {
+      throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
+    }
+  }
   // An old page never writes in a dossier started since.
   if (!context || (submissionId && submissionId !== context.draft.submissionId)) {
     throw new DomainError(
