@@ -43,8 +43,10 @@ const byDay = (a: TrainingLine, b: TrainingLine) => time(a.lastDay) - time(b.las
 /**
  * What to handle, in order: trainings whose day has passed without a result,
  * alerts of high priority, trainings to register, other alerts, trainings
- * planned later, results to confirm. One line per training: an alert about a training that has a
- * line is dropped, except the one about its reference, which no line tells.
+ * planned later, results to confirm. One line per training: an alert about a
+ * training that has a line is dropped, except the one about its reference, which
+ * no line tells. An old result to confirm hides neither an alert nor a core
+ * module to register.
  */
 export function handleItems(
   input: {
@@ -99,17 +101,11 @@ export function handleItems(
       input.lines.filter((l) => l.referenceId === referenceId),
       today,
     );
-  // Before the core modules: a result to confirm is not a missing module.
-  const toConfirm = validate(
-    standing.filter((l) => isDoubtful(l) && !covered(l.referenceId)),
-    true,
-  );
   const lacking = input.core
     .filter((m) => m.state !== "HELD")
     .map((m) => input.references.find((r) => r.code === m.code));
-  for (const reference of lacking) {
-    if (reference?.active && claim(reference.id)) toRegister.push(register(reference, []));
-  }
+  const modules = lacking.flatMap((r) => (r?.active && claim(r.id) ? [r] : []));
+  toRegister.push(...modules.map((r) => register(r, [])));
 
   const alerts = input.alerts.filter((a) => {
     if (a.code === "INACTIVE_REFERENCE") return true;
@@ -118,6 +114,13 @@ export function handleItems(
     if (a.code === "CORE_INCOMPLETE") return !lacking.every((r) => r && told.has(r.id));
     return a.referenceId === null || !told.has(a.referenceId);
   });
+  // After the alerts and the core modules: an old result to confirm hides no need,
+  // and has its own line next to a module to register.
+  for (const { id } of modules) told.delete(id);
+  const toConfirm = validate(
+    standing.filter((l) => isDoubtful(l) && !covered(l.referenceId)),
+    true,
+  );
   const alertItems = (kept: Alert[]): HandleItem[] =>
     kept.map(({ code, message, href }) => ({
       kind: "ALERT",
