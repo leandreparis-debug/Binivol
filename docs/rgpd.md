@@ -34,7 +34,7 @@ les e-mails d'anniversaire et le droit de s'y opposer.
 ### Compléter les dates de purge manquantes
 
 **Demande l'accord du responsable du projet avant de l'utiliser en production**, et fais une sauvegarde
-(`docs/sauvegarde.md`). Sur le serveur, dans `/opt/apps/binivol` :
+(`docs/sauvegarde.md`). Lance-la quand personne ne saisit. Sur le serveur, dans `/opt/apps/binivol` :
 
 ```bash
 docker compose run --rm migrate pnpm purge:dates

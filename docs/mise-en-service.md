@@ -282,7 +282,8 @@ Ouvre `psql` comme pour le lot 2.
 
 ### Avant
 
-1. **Sauvegarde** (Léandre). La base et le volume des documents, comme pour le lot 2.
+1. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+   `binivol-app:avant-lot3`. Sans la copie de la base, celle des documents et cette image, ne déploie pas.
 2. **Inscriptions annulées à part** (Léandre). Une personne revient dans « À inscrire » si son inscription a
    été annulée **au même instant** que la date. Cette requête compte celles annulées à un autre moment. Elles
    ne reviendront pas d'elles-mêmes. **0** : rien à faire. Sinon, note le nombre pour le point 6.
@@ -317,7 +318,8 @@ Ouvre `psql` comme pour le lot 2.
 
 5. **Remplacer ces textes par des codes** (Léandre), **seulement avec l'accord du responsable du projet**. La commande
    garde la date, l'auteur et l'action, et laisse une trace avec
-   le nombre d'entrées. Sans `--write`, elle compte et n'écrit rien : le nombre doit être celui du point 4.
+   le nombre d'entrées. Sans `--write`, elle compte et n'écrit rien : le nombre doit être au moins
+   celui du point 4.
 
    ```bash
    cd /opt/apps/binivol
@@ -325,18 +327,28 @@ Ouvre `psql` comme pour le lot 2.
    docker compose run --rm migrate pnpm audit:clean-warnings --write
    ```
 
+   Si un texte n'est pas reconnu, le compte affiche une ligne `UNKNOWN`. Dans ce cas, `--write` refuse et
+   n'écrit rien du tout : la commande doit d'abord apprendre ce texte.
+
    Relance ensuite la requête du point 4. Le résultat attendu est **0**. Les sauvegardes d'avant gardent
    les anciens textes jusqu'à leur suppression.
 
 6. **Un tour dans l'application** (DLUS). **Formations**, onglet **Inscriptions** : saisis les résultats en
    attente. Onglet **À inscrire** : la liste se remplit seule, retire les demandes qui ne valent plus. Si le
-   point 2 a trouvé des lignes, ouvre les dates annulées et vérifie que chaque personne est dans la liste ;
-   sinon, « Ajouter une demande » sur sa fiche.
+   point 2 a trouvé des lignes, ouvre les dates annulées et vérifie que chaque personne est dans la liste,
+   sauf si la personne s'était désistée ; sinon, « Ajouter une demande » sur sa fiche.
 7. **Prévenir les responsables** (DLUS). « Saisie de groupe » n'existe plus : on inscrit depuis une date ou
-   depuis « À inscrire ». Les anciennes adresses mènent aux nouvelles pages.
+   depuis « À inscrire ». Les anciennes adresses mènent aux nouvelles pages. Une page restée ouverte pendant
+   le déploiement peut refuser une saisie avec « Certaines valeurs sont invalides. » : recharge-la.
 
 À savoir :
 
-- **Retour en arrière** : remettre la version précédente de l'application suffit, les données restent
-  lisibles. Elle écrit de nouveau des textes dans le journal : au retour du lot 3, refais les points 4 et 5.
+- **Retour en arrière** : remets l'image `binivol-app:avant-lot3` (`docs/deploy.md`, « Revenir en arrière »).
+  Les données restent lisibles. L'ancienne version écrit de nouveau des textes dans le journal : au retour
+  du lot 3, refais les points 4 et 5.
+- **Pendant un retour en arrière, des personnes ne sont dans aucune liste d'attente** : celles qui, avec le
+  lot 3, ont échoué, étaient absentes ou ont eu leur date annulée, et qui n'ont pas de demande. Rien n'est
+  perdu : elles reviennent dans « À inscrire » avec le lot 3.
+- **Revenir plus loin que le lot 4** : aucune purge et aucun export RGPD, comme l'explique « Passage au
+  lot 4 ».
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes.
