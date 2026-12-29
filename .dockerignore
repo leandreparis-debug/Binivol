@@ -8,7 +8,9 @@ playwright-report
 test-results
 .git
 .github
-docs
+# The guides are read at run time (/aide); the rest of the docs stays out.
+docs/*
+!docs/guides
 e2e
 .env
 .env.*
