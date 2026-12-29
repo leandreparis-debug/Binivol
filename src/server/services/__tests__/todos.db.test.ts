@@ -280,10 +280,10 @@ describe("projects", () => {
         userId: who("laser").userId,
         role: "MEMBER",
       }),
-    ).rejects.toThrow("au moins un OWNER");
+    ).rejects.toThrow("au moins un responsable du projet");
     await expect(
       removeProjectMember(db, who("laser"), { projectId: id, userId: who("laser").userId }),
-    ).rejects.toThrow("au moins un OWNER");
+    ).rejects.toThrow("au moins un responsable du projet");
     // Anybody manages the project, a MEMBER as well as an account outside it.
     await addProjectMember(db, who("action"), { projectId: id, userId: who("format").userId });
     await addProjectMember(db, who("diamant"), { projectId: id, userId: who("topaze").userId });
@@ -441,6 +441,165 @@ describe("the same tasks and projects for every responsible", () => {
     expect(told.map((n) => n.userId).sort()).toEqual(
       [who("diamant").userId, who("format").userId].sort(),
     );
+  });
+});
+
+describe("a task is never lost", () => {
+  const listed = async (key: string, id: string) =>
+    (await listMyTodos(db, who(key))).open.some((t) => t.id === id);
+  const told = (key: string, todoId: string, title: string) =>
+    db.notification.count({
+      where: { userId: who(key).userId, href: { contains: todoId }, title: { contains: title } },
+    });
+  /** A task of FORMAT in a project of LASER, left with nobody. */
+  async function orphan() {
+    const { id: projectId } = await createProject(db, who("laser"), {
+      name: "Projet quitté",
+      memberIds: [who("format").userId],
+    });
+    const { id } = await createTodo(db, who("format"), { title: "Sans personne", projectId });
+    await removeProjectMember(db, who("laser"), { projectId, userId: who("format").userId });
+    expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([]);
+    return { id, projectId };
+  }
+  async function whileInactive(key: string, run: () => Promise<void>) {
+    const { userId } = who(key);
+    await db.user.update({ where: { id: userId }, data: { active: false } });
+    try {
+      await run();
+    } finally {
+      await db.user.update({ where: { id: userId }, data: { active: true } });
+    }
+  }
+
+  it("taken out of its project without anybody, it returns to its author, who is told", async () => {
+    const { id } = await orphan();
+    await updateTodo(db, who("action"), { todoId: id, projectId: null });
+    expect(await listed("format", id)).toBe(true);
+    expect(await told("format", id, "revient dans ta liste")).toBe(1);
+    // By the author herself: in her list, no bell.
+    const own = await orphan();
+    await updateTodo(db, who("format"), { todoId: own.id, projectId: null });
+    expect(await listed("format", own.id)).toBe(true);
+    expect(await told("format", own.id, "revient")).toBe(0);
+  });
+
+  it("nobody left and the author's account inactive: it goes to who does the change", async () => {
+    const moved = await orphan();
+    const { id: emptied } = await createTodo(db, who("format"), {
+      title: "À reprendre",
+      assigneeIds: [who("laser").userId],
+    });
+    await whileInactive("format", async () => {
+      await updateTodo(db, who("action"), { todoId: moved.id, projectId: null });
+      await updateTodo(db, who("action"), { todoId: emptied, assigneeIds: [] });
+      for (const id of [moved.id, emptied]) {
+        expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([who("action").userId]);
+        expect(await listed("action", id)).toBe(true);
+      }
+      // She is the last one: refusing it would lose it.
+      await expect(withdrawFromTodo(db, who("action"), { todoId: emptied })).rejects.toThrow(
+        "Confie-la d'abord à quelqu'un d'autre",
+      );
+      expect(await listed("action", emptied)).toBe(true);
+    });
+  });
+
+  it("two people refusing the same task at the same time leave it to its author", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const { id } = await createTodo(db, who("diamant"), {
+        title: "Refusée deux fois",
+        assigneeIds: [who("laser").userId, who("format").userId],
+      });
+      await Promise.all(
+        ["laser", "format"].map((key) => withdrawFromTodo(db, who(key), { todoId: id })),
+      );
+      expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([who("diamant").userId]);
+    }
+  });
+
+  it("a deactivated assignee: back to the author, or to who deactivates when she is gone too", async () => {
+    const { id } = await createTodo(db, who("format"), {
+      title: "Chez Noa",
+      assigneeIds: [who("laser").userId],
+    });
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: false });
+    expect(await listed("format", id)).toBe(true);
+    expect(await told("format", id, "revient dans ta liste")).toBe(1);
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: true });
+
+    await updateTodo(db, who("format"), { todoId: id, assigneeIds: [who("laser").userId] });
+    await whileInactive("format", async () => {
+      await setActive(db, who("topaze"), { userId: who("laser").userId, active: false });
+      expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([who("topaze").userId]);
+    });
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: true });
+  });
+
+  it("a reactivated account finds its private tasks again, and nobody saw them", async () => {
+    const { id } = await createTodo(db, who("laser"), { title: "Rien qu'à moi" });
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: false });
+    expect(await visibleTodoIds(db, who("topaze").userId)).not.toContain(id);
+    await setActive(db, who("topaze"), { userId: who("laser").userId, active: true });
+    expect(await listed("laser", id)).toBe(true);
+  });
+
+  it("unticking everybody on a project task says what to do when the author is no member", async () => {
+    const { id: projectId } = await createProject(db, who("laser"), { name: "Sans l'auteur" });
+    const { id } = await createTodo(db, who("format"), {
+      title: "Confiée à Noa",
+      projectId,
+      assigneeIds: [who("laser").userId],
+    });
+    await expect(updateTodo(db, who("action"), { todoId: id, assigneeIds: [] })).rejects.toThrow(
+      "L'auteur de cette tâche n'est pas membre du projet. Choisis au moins un membre, ou ajoute l'auteur au projet.",
+    );
+    await whileInactive("format", async () => {
+      await expect(updateTodo(db, who("action"), { todoId: id, assigneeIds: [] })).rejects.toThrow(
+        "Choisis au moins un membre du projet.",
+      );
+    });
+    expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([who("laser").userId]);
+  });
+
+  it("an assignee who left the project does not block adding a member", async () => {
+    const { id: projectId } = await createProject(db, who("laser"), {
+      name: "Avec une ancienne",
+      memberIds: [who("diamant").userId],
+    });
+    const { id } = await createTodo(db, who("format"), {
+      title: "Rendue à son auteur",
+      projectId,
+      assigneeIds: [who("diamant").userId],
+    });
+    await withdrawFromTodo(db, who("diamant"), { todoId: id });
+    const { userId: author } = who("format");
+    expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([author]);
+    const both = [author, who("laser").userId];
+    await updateTodo(db, who("action"), { todoId: id, assigneeIds: both });
+    expect(new Set((await loadTodoFacts(db, id))?.assigneeIds)).toEqual(new Set(both));
+  });
+
+  it("the author is told when somebody else deletes her task, without its note", async () => {
+    const { id } = await createTodo(db, who("format"), {
+      title: "À supprimer",
+      note: "Note fictive",
+      assigneeIds: [who("laser").userId],
+    });
+    const notices = () =>
+      db.notification.findMany({ where: { dedupeKey: { startsWith: `todo:archived:${id}` } } });
+    await archiveTodo(db, who("action"), { todoId: id });
+    const [notice, ...others] = await notices();
+    expect(others).toEqual([]);
+    expect(notice).toMatchObject({
+      userId: who("format").userId,
+      title: `${who("action").name} a supprimé une tâche`,
+      href: "/a-faire",
+    });
+    expect(notice?.body).toBe("À supprimer. Tu peux la restaurer pendant 30 jours.");
+    await restoreTodo(db, who("format"), { todoId: id });
+    await archiveTodo(db, who("format"), { todoId: id });
+    expect(await notices()).toHaveLength(1);
   });
 });
 

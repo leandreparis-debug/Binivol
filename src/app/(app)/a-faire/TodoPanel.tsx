@@ -140,12 +140,46 @@ function PanelBody({
       ? [...projects, { id: todo.project.id, name: todo.project.name, mine: false }]
       : projects;
   const project = projectChoices.find((p) => p.id === projectId);
-  const choices = project
-    ? responsibles.filter((r) => [...(project.memberIds ?? []), ...assignees].includes(r.id))
+  const offered = project
+    ? responsibles.filter((r) => project.memberIds?.includes(r.id))
     : responsibles;
-  /** Without project nor other assignee, only its author sees the task again. */
-  const lost =
-    todo.owner.id !== actorId && !projectId && assignees.every((id) => id === todo.owner.id);
+  // Whoever has the task can always be unticked: a former member, a deactivated account.
+  const moved = projectId !== (todo.project?.id ?? "");
+  const choices = [
+    ...offered,
+    ...todo.assignees.filter(
+      (a) => !offered.some((r) => r.id === a.id) && (!moved || assignees.includes(a.id)),
+    ),
+  ];
+
+  const isMine = todo.owner.id === actorId;
+  const onlyAuthor = (project: string, people: string[]) =>
+    !project && people.every((id) => id === todo.owner.id);
+  const wasPrivate = onlyAuthor(
+    todo.project?.id ?? "",
+    todo.assignees.map((a) => a.id),
+  );
+  const willBePrivate = onlyAuthor(projectId, assignees);
+  // Without anybody, the task of an inactive author goes to who saves.
+  const comesToMe =
+    !projectId && assignees.length === 0 && !responsibles.some((r) => r.id === todo.owner.id);
+  /** Somebody else's task that only its author will see: the panel cannot show it again. */
+  const lost = !isMine && willBePrivate && !comesToMe;
+  const visibility = (): string => {
+    if (isMine) {
+      if (wasPrivate === willBePrivate) return "";
+      return willBePrivate
+        ? "En l'enregistrant ainsi, toi seul verras cette tâche."
+        : "En l'enregistrant ainsi, tous les responsables verront cette tâche, sa note et ses commentaires.";
+    }
+    if (comesToMe) {
+      return "Son auteur n'a plus de compte actif. En l'enregistrant ainsi, cette tâche arrive dans ta liste.";
+    }
+    return lost
+      ? `Sans projet ni autre responsable, cette tâche redevient privée : seul son auteur, ${todo.owner.name}, la verra.`
+      : "";
+  };
+  const notice = visibility();
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: () => void) => {
     startTransition(async () => {
@@ -278,7 +312,7 @@ function PanelBody({
           </Field>
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-small font-medium text-ink">
-              Dans la liste de (plusieurs : tâche partagée)
+              Dans la liste de (un ou plusieurs responsables)
             </legend>
             {choices.length === 0 && (
               <p className="text-small text-muted">Aucun responsable actif dans ce projet.</p>
@@ -299,17 +333,18 @@ function PanelBody({
               ))}
             </div>
           </fieldset>
-          {lost && (
-            <p role="status" className="rounded-inner bg-veil px-4 py-3 text-small text-ink">
-              Sans projet ni autre responsable, cette tâche redevient privée : seul son auteur,{" "}
-              {todo.owner.name}, la verra.
-            </p>
-          )}
+          {/* Always there, so that a screen reader says the text when it comes. */}
+          <p
+            role="status"
+            className={notice ? "rounded-inner bg-veil px-4 py-3 text-small text-ink" : "sr-only"}
+          >
+            {notice}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={pending}>
               Enregistrer
             </Button>
-            {todo.owner.id === actorId ? (
+            {isMine ? (
               <Button
                 type="button"
                 variant="outline"

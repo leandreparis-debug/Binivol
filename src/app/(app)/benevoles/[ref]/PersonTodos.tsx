@@ -58,7 +58,9 @@ export async function PersonTodos({
                 </Link>
                 <span className="flex flex-wrap items-center gap-3 text-small text-ink-2">
                   <span>
-                    {t.assignees.map((a) => (a.id === actor.userId ? "Toi" : a.name)).join(", ")}
+                    {t.assignees.length > 0
+                      ? t.assignees.map((a) => (a.id === actor.userId ? "Toi" : a.name)).join(", ")
+                      : "Personne pour l'instant"}
                   </span>
                   {t.dueDate && (
                     <span className="font-mono tabular-nums">{shortDay(t.dueDate)}</span>

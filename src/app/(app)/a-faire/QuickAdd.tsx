@@ -352,7 +352,7 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
         )}
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-small font-medium text-ink">
-            Mettre dans la liste de… (plusieurs : tâche partagée)
+            Mettre dans la liste de (un ou plusieurs responsables)
           </legend>
           {peopleChoices.length === 0 && (
             <p className="text-small text-muted">Personne d&apos;autre à qui la confier ici.</p>
