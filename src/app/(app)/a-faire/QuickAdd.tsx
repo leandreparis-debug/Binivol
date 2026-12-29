@@ -92,11 +92,11 @@ export function QuickAdd({ today, actorId, responsibles, projects, fixedProject 
   const submit = () => {
     const title = parsed.title.slice(0, TODO_TITLE_MAX);
     if (!title) {
-      setError("Écrivez d'abord ce qu'il y a à faire.");
+      setError("Écris d'abord ce qu'il y a à faire.");
       return;
     }
     if (parsed.projectTag && !taggedProject && !manualProject && !fixedProject) {
-      setError(`Projet « #${parsed.projectTag} » introuvable parmi vos projets.`);
+      setError(`Projet « #${parsed.projectTag} » introuvable parmi tes projets.`);
       return;
     }
     startTransition(async () => {

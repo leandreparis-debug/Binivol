@@ -46,7 +46,7 @@ function UploadForm({ personId }: { personId: string }) {
         const form = new FormData(event.currentTarget);
         const file = form.get("file");
         if (!(file instanceof File) || file.size === 0) {
-          setLocalError("Choisissez un fichier PDF, JPEG ou PNG.");
+          setLocalError("Choisis un fichier PDF, JPEG ou PNG.");
           return;
         }
         if (file.size > MAX_BYTES) {

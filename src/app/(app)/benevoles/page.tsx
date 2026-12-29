@@ -136,7 +136,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           <EmptyState
             icon={<Users />}
             title="Aucune personne visible"
-            description="Aucune personne ne relève de vos profils pour le moment."
+            description="Aucune personne ne relève de tes profils pour le moment."
           />
         )
       ) : (

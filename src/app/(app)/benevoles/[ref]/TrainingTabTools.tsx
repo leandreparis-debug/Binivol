@@ -319,7 +319,7 @@ export function AppointDialog({
               data-testid="warnings"
             >
               <p className="text-small font-medium text-warn-ink">
-                Avertissement : rien n&apos;est bloqué, vérifiez avant d&apos;enregistrer.
+                Avertissement : rien n&apos;est bloqué, vérifie avant d&apos;enregistrer.
               </p>
               <ul className="list-disc pl-5 text-small text-ink">
                 {warnings.list.map((w) => (

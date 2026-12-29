@@ -72,7 +72,7 @@ function CreateLinkDialog({
         title={created ? "Lien créé" : "Créer un lien de dossier"}
         description={
           created
-            ? "Ce lien ne sera plus affiché : copiez-le ou envoyez-le maintenant."
+            ? "Ce lien ne sera plus affiché : copie-le ou envoie-le maintenant."
             : "Le candidat remplit son dossier sur son téléphone, sans compte. Le lien reste utilisable jusqu'à l'envoi du dossier."
         }
         className={DIALOG}
@@ -127,7 +127,7 @@ function CreateLinkDialog({
             </div>
             {!hasEmail && (
               <p className="text-small text-muted">
-                Aucun e-mail sur la fiche : copiez le lien pour le transmettre.
+                Aucun e-mail sur la fiche : copie le lien pour le transmettre.
               </p>
             )}
             {sent && (
@@ -357,7 +357,7 @@ export function DossierBlock({
               block.status.submittedAt &&
               `Envoyé le ${formatDateTime(block.status.submittedAt)} : à relire avant le report dans la fiche.`}
             {block.status.state === "none" &&
-              "Créez un lien pour que le candidat remplisse son dossier, ou remplissez-le avec lui sur place."}
+              "Crée un lien pour que le candidat remplisse son dossier, ou remplis-le avec lui sur place."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

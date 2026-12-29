@@ -31,7 +31,7 @@ export class StorageNotFoundError extends Error {
 export class StorageUnavailableError extends Error {
   constructor(options?: { cause?: unknown }) {
     super(
-      "Le stockage des documents est injoignable pour le moment. Réessayez plus tard ; rien n'a été enregistré.",
+      "Le stockage des documents est injoignable pour le moment. Réessaie plus tard ; rien n'a été enregistré.",
       options,
     );
     this.name = "StorageUnavailableError";

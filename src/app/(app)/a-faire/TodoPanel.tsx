@@ -175,7 +175,7 @@ function PanelBody({
     <div className="flex flex-col gap-6">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-small">
         <dt className="text-muted">Créée par</dt>
-        <dd className="text-ink">{todo.owner.id === actorId ? "Vous" : todo.owner.name}</dd>
+        <dd className="text-ink">{todo.owner.id === actorId ? "Toi" : todo.owner.name}</dd>
         {todo.mine?.assignedByName && (
           <>
             <dt className="text-muted">Confiée par</dt>
@@ -185,7 +185,7 @@ function PanelBody({
         <dt className="text-muted">État</dt>
         <dd className="text-ink">
           {todo.completedAt
-            ? `Faite${todo.completedBy ? ` par ${todo.completedBy.id === actorId ? "vous" : todo.completedBy.name}` : ""} le ${formatDateTime(todo.completedAt)}`
+            ? `Faite${todo.completedBy ? ` par ${todo.completedBy.id === actorId ? "toi" : todo.completedBy.name}` : ""} le ${formatDateTime(todo.completedAt)}`
             : todo.dueDate
               ? `À faire pour le ${longDay(todo.dueDate)}`
               : "À faire, sans date"}
@@ -228,10 +228,7 @@ function PanelBody({
               }}
             />
           </Field>
-          <Field
-            label="Note"
-            hint="N'écrivez pas de donnée de santé ni d'information sensible ici."
-          >
+          <Field label="Note" hint="N'écris pas de donnée de santé ni d'information sensible ici.">
             <Textarea
               value={note}
               rows={4}
@@ -273,7 +270,7 @@ function PanelBody({
               {choices.map((r) => (
                 <Checkbox
                   key={r.id}
-                  label={r.id === actorId ? `${r.name} (vous)` : r.name}
+                  label={r.id === actorId ? `${r.name} (toi)` : r.name}
                   checked={assignees.includes(r.id)}
                   onChange={(event) => {
                     const checked = event.target.checked;
@@ -316,7 +313,7 @@ function PanelBody({
       {!todo.canManage && (
         <p className="text-small text-ink-2">
           Dans la liste de :{" "}
-          {todo.assignees.map((a) => (a.id === actorId ? "vous" : a.name)).join(", ")}
+          {todo.assignees.map((a) => (a.id === actorId ? "toi" : a.name)).join(", ")}
         </p>
       )}
 
@@ -358,7 +355,8 @@ function PanelBody({
             {todo.comments.map((c) => (
               <li key={c.id} className="flex flex-col gap-1 rounded-inner bg-veil/60 px-4 py-3">
                 <span className="text-small text-muted">
-                  {c.author.id === actorId ? "Vous" : c.author.name} · {formatDateTime(c.createdAt)}
+                  {c.author.id === actorId ? "Toi" : c.author.name}, le{" "}
+                  {formatDateTime(c.createdAt)}
                 </span>
                 <span className="text-body whitespace-pre-line text-ink">{c.body}</span>
               </li>
@@ -379,7 +377,7 @@ function PanelBody({
         >
           <Field
             label="Ajouter un commentaire"
-            hint="N'écrivez pas de donnée de santé ni d'information sensible ici."
+            hint="N'écris pas de donnée de santé ni d'information sensible ici."
           >
             <Textarea
               value={comment}

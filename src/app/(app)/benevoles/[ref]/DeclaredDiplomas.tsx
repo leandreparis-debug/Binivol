@@ -31,7 +31,7 @@ export function DeclaredDiplomas({
       <CardContent className="flex flex-col gap-3">
         <p className="text-small text-muted">
           Diplômes déclarés par la personne et connus du référentiel. Rien n&apos;est ouvert sans
-          vous : vérifiez dans Pegass.
+          toi : vérifie dans Pegass.
         </p>
         <ul className="flex flex-col divide-y divide-line">
           {proposals.map((p) => (

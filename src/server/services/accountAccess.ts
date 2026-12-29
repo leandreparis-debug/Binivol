@@ -63,7 +63,7 @@ async function issueLink(
     });
     if (!found) throw new DomainError("ACCOUNT_NOT_FOUND", "Compte introuvable.");
     if (!found.active) {
-      throw new DomainError("ACCOUNT_INACTIVE", "Réactivez d'abord ce compte.");
+      throw new DomainError("ACCOUNT_INACTIVE", "Réactive d'abord ce compte.");
     }
     const revoked = await tx.accountToken.updateMany({
       where: { userId, usedAt: null, revokedAt: null },
@@ -183,7 +183,7 @@ export async function inspectAccessLink(
 }
 
 export const INVALID_LINK_MESSAGE =
-  "Ce lien n'est plus valable (déjà utilisé, expiré ou remplacé). Demandez-en un nouveau au DLUS.";
+  "Ce lien n'est plus valable (déjà utilisé, expiré ou remplacé). Demandes-en un nouveau au DLUS.";
 
 /**
  * Uses a link: sets the identifier (when not fixed) and the password, closes

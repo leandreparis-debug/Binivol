@@ -22,7 +22,7 @@ export default async function PrivacyPage() {
       ))}
       {contactEmail && (
         <p className="text-body text-ink-2">
-          Pour exercer vos droits (accès, rectification, opposition, effacement) :{" "}
+          Pour exercer tes droits (accès, rectification, opposition, effacement) :{" "}
           <a href={`mailto:${contactEmail}`} className="text-ink underline underline-offset-4">
             {contactEmail}
           </a>

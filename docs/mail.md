@@ -43,7 +43,7 @@ directement dans Vercel ou sur le serveur : jamais dans un message, un commit ou
 ## Erreurs
 
 Un SMTP en panne (connexion refusée, délai de 10 s dépassé, identifiants refusés) lève
-`MailUnavailableError`. DIAMANT voit « L'e-mail n'a pas pu être envoyé pour le moment. Le lien reste valable : copiez-le pour le transmettre. »
+`MailUnavailableError`. DIAMANT voit « L'e-mail n'a pas pu être envoyé pour le moment. Le lien reste valable : copie-le pour le transmettre. »
 dans la boîte de dialogue ; **le lien reste valable** et peut être copié. L'envoi réussi est
 journalisé (`DossierLink`, champ `sentByMail`, pilote utilisé), sans le contenu.
 

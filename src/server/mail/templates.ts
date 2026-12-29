@@ -15,23 +15,23 @@ export function dossierLinkMail(input: {
     year: "numeric",
   }).format(input.expiresAt);
   const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
-  const subject = `${input.ulName} : votre dossier bénévole`;
+  const subject = `${input.ulName} : ton dossier bénévole`;
   const text = [
     `Bonjour ${input.firstName},`,
     "",
-    "Merci pour votre engagement. Pour compléter votre dossier bénévole, ouvrez ce lien personnel :",
+    "Merci pour ton engagement. Pour compléter ton dossier bénévole, ouvre ce lien personnel :",
     input.url,
     "",
-    `Le lien est valable jusqu'au ${until}. Vous pouvez remplir le dossier en plusieurs fois.`,
-    "Ne transférez pas ce message : le lien ouvre votre dossier.",
+    `Le lien est valable jusqu'au ${until}. Tu peux remplir le dossier en plusieurs fois.`,
+    "Ne transfère pas ce message : le lien ouvre ton dossier.",
     "",
     input.ulName,
     "Croix-Rouge française",
   ].join("\n");
   const html = `<p>Bonjour ${escape(input.firstName)},</p>
-<p>Merci pour votre engagement. Pour compléter votre dossier bénévole, ouvrez ce lien personnel :</p>
+<p>Merci pour ton engagement. Pour compléter ton dossier bénévole, ouvre ce lien personnel :</p>
 <p><a href="${escape(input.url)}">Compléter mon dossier</a></p>
-<p>Le lien est valable jusqu'au ${until}. Vous pouvez remplir le dossier en plusieurs fois.<br>Ne transférez pas ce message : le lien ouvre votre dossier.</p>
+<p>Le lien est valable jusqu'au ${until}. Tu peux remplir le dossier en plusieurs fois.<br>Ne transfère pas ce message : le lien ouvre ton dossier.</p>
 <p>${escape(input.ulName)}<br>Croix-Rouge française</p>`;
   return { subject, text, html };
 }
@@ -78,11 +78,11 @@ export function accessLinkMail(input: {
   const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
   const invite = input.purpose === "INVITE";
   const subject = invite
-    ? `${input.ulName} : votre accès à Binivole`
+    ? `${input.ulName} : ton accès à Binivole`
     : `${input.ulName} : nouveau mot de passe Binivole`;
   const intro = invite
-    ? "Un accès à Binivole vous a été ouvert. Pour choisir votre identifiant et votre mot de passe, ouvrez ce lien personnel :"
-    : "Pour choisir un nouveau mot de passe Binivole, ouvrez ce lien personnel :";
+    ? "On t'a ouvert un accès à Binivole. Pour choisir ton identifiant et ton mot de passe, ouvre ce lien personnel :"
+    : "Pour choisir un nouveau mot de passe Binivole, ouvre ce lien personnel :";
   const text = [
     `Bonjour ${input.name},`,
     "",
@@ -90,7 +90,7 @@ export function accessLinkMail(input: {
     input.url,
     "",
     `Le lien ne sert qu'une fois et reste valable jusqu'au ${until}.`,
-    "Ne transférez pas ce message. Si vous n'attendiez pas ce lien, ignorez-le et prévenez le DLUS.",
+    "Ne transfère pas ce message. Si tu n'attendais pas ce lien, ignore-le et préviens le DLUS.",
     "",
     input.ulName,
     "Croix-Rouge française",
@@ -98,7 +98,7 @@ export function accessLinkMail(input: {
   const html = `<p>Bonjour ${escape(input.name)},</p>
 <p>${escape(intro)}</p>
 <p><a href="${escape(input.url)}">${invite ? "Activer mon accès" : "Choisir un nouveau mot de passe"}</a></p>
-<p>Le lien ne sert qu'une fois et reste valable jusqu'au ${escape(until)}.<br>Ne transférez pas ce message. Si vous n'attendiez pas ce lien, ignorez-le et prévenez le DLUS.</p>
+<p>Le lien ne sert qu'une fois et reste valable jusqu'au ${escape(until)}.<br>Ne transfère pas ce message. Si tu n'attendais pas ce lien, ignore-le et préviens le DLUS.</p>
 <p>${escape(input.ulName)}<br>Croix-Rouge française</p>`;
   return { subject, text, html };
 }

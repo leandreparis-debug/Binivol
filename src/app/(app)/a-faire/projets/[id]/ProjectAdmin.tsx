@@ -65,7 +65,7 @@ export function ProjectAdmin({
             <span className="flex flex-col">
               <span className="text-body text-ink">
                 {m.name}
-                {m.userId === actorId ? " (vous)" : ""}
+                {m.userId === actorId ? " (toi)" : ""}
               </span>
               {!project.isOwner && (
                 <span className="text-small text-muted">{TODO_PROJECT_ROLE_LABELS[m.role]}</span>

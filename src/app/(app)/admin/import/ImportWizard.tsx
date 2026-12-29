@@ -346,7 +346,7 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
           )}
           {simulation?.blocking && (
             <p className="rounded-inner bg-warn-soft px-4 py-3 text-body font-medium text-warn-ink">
-              Le classeur a des erreurs bloquantes : corrigez-les dans le classeur, puis relancez la
+              Le classeur a des erreurs bloquantes : corrige-les dans le classeur, puis relance la
               simulation.
             </p>
           )}
@@ -375,8 +375,8 @@ export function ImportWizard({ runs }: { runs: ImportRunSummary[] }) {
           title="Confirmer l'import réel"
           description={
             <>
-              Vous allez importer {persons} personne{persons > 1 ? "s" : ""}. L'accord du DPO a-t-il
-              été donné ?
+              Tu vas importer {persons} personne{persons > 1 ? "s" : ""}. L'accord du DPO a-t-il été
+              donné ?
             </>
           }
         >

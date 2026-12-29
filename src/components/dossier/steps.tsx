@@ -44,6 +44,9 @@ export function CrfStep({
   const crf = draft.crf ?? {};
   const activities = crf.activities ?? [];
   const full = activities.length >= LIMITS.activities;
+  // A choice no longer offered stays listed while the draft holds it, so it can be unticked.
+  const offered: readonly string[] = ACTIVITY_OPTIONS;
+  const keptActivities = activities.filter((a) => !offered.includes(a));
   return (
     <div className="flex flex-col gap-5">
       <Field
@@ -54,7 +57,7 @@ export function CrfStep({
         <Input value={ulName} readOnly aria-readonly="true" className="bg-veil" />
       </Field>
       <YesNo
-        legend="Êtes-vous déjà bénévole à la Croix-Rouge française ?"
+        legend="Es-tu déjà bénévole à la Croix-Rouge française ?"
         name="alreadyVolunteer"
         id={fieldId("crf", "alreadyVolunteer")}
         value={crf.alreadyVolunteer}
@@ -64,7 +67,7 @@ export function CrfStep({
         error={errorOf("alreadyVolunteer")}
       />
       <YesNo
-        legend="Avez-vous déjà un NIVOL ?"
+        legend="As-tu déjà un NIVOL ?"
         hint="Le NIVOL est le numéro de bénévole de la Croix-Rouge : 11 chiffres et une lettre."
         name="hasNivol"
         id={fieldId("crf", "hasNivol")}
@@ -76,7 +79,7 @@ export function CrfStep({
       />
       {crf.hasNivol && (
         <Field
-          label="Votre NIVOL"
+          label="Ton NIVOL"
           htmlFor={fieldId("crf", "nivol")}
           hint="Par exemple : 00012345678A. L'unité locale le vérifiera."
           error={errorOf("nivol")}
@@ -94,7 +97,7 @@ export function CrfStep({
         </Field>
       )}
       <YesNo
-        legend="Avez-vous déjà une adresse e-mail Croix-Rouge ?"
+        legend="As-tu déjà une adresse e-mail Croix-Rouge ?"
         hint="Une adresse qui se termine par @croix-rouge.fr."
         name="hasCrfEmail"
         id={fieldId("crf", "hasCrfEmail")}
@@ -106,7 +109,7 @@ export function CrfStep({
       />
       {crf.hasCrfEmail && (
         <Field
-          label="Votre e-mail Croix-Rouge"
+          label="Ton e-mail Croix-Rouge"
           htmlFor={fieldId("crf", "crfEmail")}
           error={errorOf("crfEmail")}
           required
@@ -125,9 +128,9 @@ export function CrfStep({
       <fieldset className="flex flex-col gap-1" aria-describedby="dossier-activities-hint">
         <legend className="mb-1 text-small font-medium text-ink">Activités souhaitées</legend>
         <p id="dossier-activities-hint" className="mb-1 text-small text-muted">
-          Jusqu&apos;à {LIMITS.activities} activités. Vous pourrez changer d&apos;avis.
+          Jusqu&apos;à {LIMITS.activities} activités. Tu pourras changer d&apos;avis.
         </p>
-        {ACTIVITY_OPTIONS.map((option) => {
+        {[...ACTIVITY_OPTIONS, ...keptActivities].map((option) => {
           const checked = activities.includes(option);
           return (
             <Checkbox
@@ -216,7 +219,7 @@ export function ProfileStep({
           Compétences ({skills.length}/{LIMITS.skills})
         </h3>
         <p className="text-small text-muted">
-          Ce que vous savez faire et qui peut servir : bricolage, informatique, cuisine…
+          Ce que tu sais faire et qui peut servir : bricolage, informatique, cuisine…
         </p>
         {skills.map((skill, i) => (
           <div key={i} className="flex flex-col gap-2 rounded-inner bg-veil p-3">
@@ -351,8 +354,8 @@ export function ProfileStep({
           Diplômes ({diplomas.length}/{LIMITS.diplomas})
         </h3>
         <p className="text-small text-muted">
-          Choisissez dans la liste, ou tapez un autre diplôme. Ils seront vérifiés dans Pegass : pas
-          de copie à joindre.
+          Choisis dans la liste, ou tape un autre diplôme. Ils seront vérifiés dans Pegass : pas de
+          copie à joindre.
         </p>
         {diplomas.map((diploma, i) => {
           const set = (patch: Partial<DeclaredDiplomaDraft>) => {
@@ -455,7 +458,7 @@ export function ProfileStep({
           Permis de conduire ({licenses.length}/{LIMITS.licenses})
         </legend>
         <p id="dossier-licenses-hint" className="mb-1 text-small text-muted">
-          Cochez seulement les catégories que vous avez. Le permis lui-même n&apos;est pas demandé.
+          Coche seulement les catégories que tu as. Le permis lui-même n&apos;est pas demandé.
         </p>
         <div className="grid grid-cols-2 gap-x-2">
           {LICENSE_OPTIONS.map((category) => {
@@ -516,19 +519,19 @@ export function AttachmentsStep({
   const [message, setMessage] = useState<{ kind: string; text: string } | null>(null);
   const inputs = useRef<Partial<Record<string, HTMLInputElement | null>>>({});
   const hints: Record<DossierAttachmentKind, string> = {
-    PARENTAL_AUTH: "Signée par votre représentant légal. Obligatoire avant 16 ans.",
-    ADHESION: "Si l'unité locale vous l'a demandée.",
+    PARENTAL_AUTH: "Signée par ton représentant légal. Obligatoire avant 16 ans.",
+    ADHESION: "Si l'unité locale te l'a demandée.",
   };
   return (
     <div className="flex flex-col gap-5">
       {!enabled && (
         <p role="status" className="rounded-inner bg-warn-soft p-3 text-small text-warn-ink">
           L&apos;envoi de pièces jointes n&apos;est pas disponible sur cette démonstration. Le reste
-          du dossier fonctionne : remettez les pièces à l&apos;unité locale.
+          du dossier fonctionne : remets les pièces à l&apos;unité locale.
         </p>
       )}
       <p className="text-small text-muted">
-        PDF, JPEG ou PNG, 10 Mo au plus par fichier. Ne joignez ni extrait de casier judiciaire, ni
+        PDF, JPEG ou PNG, 10 Mo au plus par fichier. Ne joins ni extrait de casier judiciaire, ni
         permis de conduire : ils ne sont pas demandés.
       </p>
       <p className="text-small text-ink-2" data-testid="dossier-pegass">
@@ -795,11 +798,11 @@ export function ReviewStep({
         ))}
       <section className="flex flex-col gap-3" aria-labelledby="dossier-rgpd-title">
         <h3 id="dossier-rgpd-title" className="text-body font-semibold text-ink">
-          Vos données personnelles
+          Tes données personnelles
         </h3>
         <details className="rounded-inner bg-veil p-4">
           <summary className="min-h-11 cursor-pointer rounded-control py-2 font-medium text-ink focus-ring">
-            Lire l&apos;information sur vos données
+            Lire l&apos;information sur tes données
           </summary>
           <div className="mt-2 text-small whitespace-pre-line text-ink-2">{rgpdNotice}</div>
         </details>

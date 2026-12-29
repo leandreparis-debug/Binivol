@@ -562,7 +562,7 @@ async function addAssignees(
     await notify(tx, actor.userId, [
       {
         userId,
-        title: `${actor.name} vous a confié une tâche`,
+        title: `${actor.name} t'a confié une tâche`,
         body: todo.title,
         href: todoHref(todo.id),
         dedupeKey: `todo:assigned:${row.id}`,
@@ -725,7 +725,7 @@ export async function reorderMyTodos(db: DbOrTx, actor: Actor, input: { todoIds:
       select: { id: true, todoId: true, position: true },
     });
     if (rows.length !== ids.length) {
-      throw new DomainError("INVALID_DATA", "Seules les tâches de votre liste se réordonnent.");
+      throw new DomainError("INVALID_DATA", "Seules les tâches de ta liste se réordonnent.");
     }
     const byTodo = new Map(rows.map((r) => [r.todoId, r]));
     // Keep the slots the group already used, so other groups do not move.
@@ -806,7 +806,7 @@ export async function withdrawFromTodo(db: DbOrTx, actor: Actor, input: { todoId
     const mine = await tx.todoAssignee.findFirst({
       where: { todoId: todo.id, userId: actor.userId, removedAt: null },
     });
-    if (!mine) throw new DomainError("INVALID_DATA", "Cette tâche n'est pas dans votre liste.");
+    if (!mine) throw new DomainError("INVALID_DATA", "Cette tâche n'est pas dans ta liste.");
     const now = new Date();
     await tx.todoAssignee.update({ where: { id: mine.id }, data: { removedAt: now } });
     audit.updated("TodoAssignee", mine.id, { removedAt: null }, { removedAt: now });
@@ -828,7 +828,7 @@ export async function withdrawFromTodo(db: DbOrTx, actor: Actor, input: { todoId
         title: `${actor.name} a refusé une tâche`,
         body:
           left === 0
-            ? `${todo.title} — elle revient dans votre liste.`
+            ? `${todo.title} — elle revient dans ta liste.`
             : `${todo.title} — « Ce n'est pas pour moi ».`,
         href: todoHref(todo.id),
         dedupeKey: `todo:declined:${mine.id}`,
@@ -956,7 +956,7 @@ async function addMemberRow(
   await notify(tx, actor.userId, [
     {
       userId,
-      title: `${actor.name} vous a ajouté à un projet`,
+      title: `${actor.name} t'a donné accès à un projet`,
       body: project.name,
       href: projectHref(project.id),
       dedupeKey: `todo:project-member:${row.id}`,

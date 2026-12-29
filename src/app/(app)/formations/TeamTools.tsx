@@ -29,7 +29,7 @@ export function CopyEmails({ emails }: { emails: string[] }) {
               );
             })
             .catch(() => {
-              setDone("Copie impossible : sélectionnez les adresses.");
+              setDone("Copie impossible : sélectionne les adresses.");
             });
         }}
       >

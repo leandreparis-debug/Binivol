@@ -21,8 +21,8 @@ export default async function Page() {
     return (
       <EmptyState
         icon={<Send />}
-        title="Vous n'avez rien confié"
-        description="Ajoutez « @Prénom » à une tâche, ou choisissez un responsable dans les options : elle arrive dans sa liste, et vous la suivez ici."
+        title="Tu n'as rien confié"
+        description="Ajoute « @Prénom » à une tâche, ou choisis un responsable dans les options : elle arrive dans sa liste, et tu la suis ici."
       />
     );
   }

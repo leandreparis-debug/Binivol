@@ -38,10 +38,10 @@ export function OpenLink({
   return (
     <div className="flex flex-col items-center gap-3 py-16 text-center" role="status">
       <Spinner />
-      <p className="text-body text-ink-2">Ouverture de votre dossier…</p>
+      <p className="text-body text-ink-2">Ouverture de ton dossier…</p>
       <noscript>
         <p className="text-body text-ink">
-          Activez JavaScript dans votre navigateur pour ouvrir votre dossier.
+          Active JavaScript dans ton navigateur pour ouvrir ton dossier.
         </p>
       </noscript>
     </div>

@@ -58,8 +58,8 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
       {list.open.length === 0 && list.done.length === 0 ? (
         <EmptyState
           icon={<ListTodo />}
-          title={projectId ? "Rien à faire dans ce projet" : "Votre liste est vide"}
-          description="Tapez une tâche dans le champ ci-dessus, puis Entrée. « demain », « lundi » ou « 12/11 » posent une échéance, « @Prénom » la confie, « #projet » la range."
+          title={projectId ? "Rien à faire dans ce projet" : "Ta liste est vide"}
+          description="Tape une tâche dans le champ ci-dessus, puis Entrée. « demain », « lundi » ou « 12/11 » posent une échéance, « @Prénom » la confie, « #projet » la range."
         />
       ) : (
         <div className="rounded-card bg-surface p-4 sm:p-6">

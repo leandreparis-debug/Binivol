@@ -35,7 +35,7 @@ export const inviteAccountAction = defineAction({
     email: z.email("Adresse e-mail invalide.").trim(),
     name: z.string().trim().max(120).default(""),
     username: z.string().trim().max(80).default(""),
-    profiles: profiles.min(1, "Cochez au moins un profil."),
+    profiles: profiles.min(1, "Coche au moins un profil."),
   }),
   handler: async ({ input, actor }) => {
     const { account, link } = await inviteAccount(getDb(), auditActor(actor), input, {

@@ -38,7 +38,7 @@ export async function PersonTodos({
       </CardHeader>
       <CardContent>
         {todos.length === 0 ? (
-          <p className="text-body text-muted">Aucune de vos tâches ne concerne cette personne.</p>
+          <p className="text-body text-muted">Aucune de tes tâches ne concerne cette personne.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {todos.map((t) => (

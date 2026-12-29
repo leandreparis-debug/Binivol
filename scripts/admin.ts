@@ -81,7 +81,7 @@ async function main(): Promise<void> {
             ? "Lien d'invitation (usage unique) :"
             : "Lien de nouveau mot de passe (usage unique ; l'ancien mot de passe reste valable jusqu'à son utilisation) :",
           link.url,
-          `Valable jusqu'au ${formatDateTime(link.expiresAt)}. Ne le collez ni dans un ticket ni dans une conversation.`,
+          `Valable jusqu'au ${formatDateTime(link.expiresAt)}. Ne le colle ni dans un ticket ni dans une conversation.`,
           "",
         ].join("\n"),
       );

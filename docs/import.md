@@ -75,7 +75,7 @@ erreurs bloquantes l'empêchent.
 
 1. Dans les **30 minutes** qui suivent la simulation, avec **le même fichier** et le même
    compte, cliquer sur **Importer**.
-2. Confirmer : « Vous allez importer N personnes. L'accord du DPO a-t-il été donné ? ».
+2. Confirmer : « Tu vas importer N personnes. L'accord du DPO a-t-il été donné ? ».
 3. L'import tient en une seule transaction : tout est écrit, ou rien. Un second import lancé en
    même temps est refusé.
 4. Télécharger le **rapport CSV** depuis l'historique et le conserver avec l'accord du DPO.
@@ -114,7 +114,7 @@ pnpm import:classeur chemin/vers/classeur.xlsx
   message.
 - « Un autre import est déjà en cours » : attendre la fin de l'autre import, puis relancer une
   simulation et l'import.
-- « lancez d'abord une simulation » ou « ce fichier n'est pas celui de la dernière simulation » :
+- « lance d'abord une simulation » ou « ce fichier n'est pas celui de la dernière simulation » :
   relancer la simulation avec le fichier exact, puis importer dans les 30 minutes.
 - Erreur technique : noter le message de l'historique, ne pas modifier la base à la main, et
   transmettre le message (sans le fichier) pour analyse. Une fois corrigé, relancer simulation

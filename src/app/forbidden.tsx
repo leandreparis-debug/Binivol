@@ -16,10 +16,10 @@ export default function Forbidden() {
           <ShieldOff />
         </span>
         <p className="mt-4 font-mono text-mono text-muted">Erreur 403</p>
-        <h1 className="mt-2 text-title text-ink">Vous n'avez pas accès à cette page</h1>
+        <h1 className="mt-2 text-title text-ink">Tu n'as pas accès à cette page</h1>
         <p className="mt-2 max-w-md text-body text-muted">
-          Vos profils ne permettent pas d'afficher cette page. Si vous pensez que c'est une erreur,
-          contactez le DLUS.
+          Tes profils ne permettent pas d'afficher cette page. Si tu penses que c'est une erreur,
+          contacte le DLUS.
         </p>
         <Button asChild className="mt-6">
           <Link href="/">Retour à l'accueil</Link>

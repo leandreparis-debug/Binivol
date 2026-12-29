@@ -64,7 +64,7 @@ export async function GET(
       },
     });
   } catch (error) {
-    if (error instanceof ForbiddenError) return text(403, "Vous n'avez pas accès à cet export.");
+    if (error instanceof ForbiddenError) return text(403, "Tu n'as pas accès à cet export.");
     throw error;
   }
 }

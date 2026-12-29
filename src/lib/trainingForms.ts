@@ -47,8 +47,8 @@ export const ENTRY_RESULTS = ["REGISTERED", "PASSED", "FAILED", "ABSENT", "TO_CO
 export const groupEntrySchema = z.object({
   referenceId: id,
   date: optionalDay,
-  result: z.enum(ENTRY_RESULTS, { error: "Choisissez un résultat." }),
-  personIds: z.array(id).min(1, "Choisissez au moins une personne.").max(60),
+  result: z.enum(ENTRY_RESULTS, { error: "Choisis un résultat." }),
+  personIds: z.array(id).min(1, "Choisis au moins une personne.").max(60),
   sessionId: id.nullable().optional(),
   place: text(120),
   comment: text(500),
@@ -78,7 +78,7 @@ export const cancelSchema = z.object({ id, reason });
 /** One line edited from the matrix: its result and, optionally, its date. */
 export const recordUpdateSchema = z.object({
   id,
-  result: z.enum(ENTRY_RESULTS, { error: "Choisissez un résultat." }),
+  result: z.enum(ENTRY_RESULTS, { error: "Choisis un résultat." }),
   date: optionalDay,
 });
 
@@ -86,7 +86,7 @@ export const recordUpdateSchema = z.object({
 export const matrixCellSchema = z.object({ personId: id, referenceId: id });
 
 export const resultsSchema = z.object({
-  recordIds: z.array(id).min(1, "Cochez au moins une ligne.").max(200),
+  recordIds: z.array(id).min(1, "Coche au moins une ligne.").max(200),
   result: z.enum(Object.values(TrainingResult) as [TrainingResult, ...TrainingResult[]]),
   date: optionalDay,
 });

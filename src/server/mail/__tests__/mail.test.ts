@@ -12,7 +12,7 @@ describe("dossier link e-mail", () => {
   });
 
   it("holds the first name, the link and the expiry date, in French", () => {
-    expect(message.subject).toBe("Unité locale de Versailles : votre dossier bénévole");
+    expect(message.subject).toBe("Unité locale de Versailles : ton dossier bénévole");
     expect(message.text).toContain("Bonjour Camille,");
     expect(message.text).toContain("https://binivol.exemple.test/dossier/ouvrir#TOKEN");
     expect(message.text).toContain("12/11/2026");

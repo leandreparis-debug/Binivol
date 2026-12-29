@@ -112,7 +112,7 @@ describe("DLUS dashboard aggregates (step 16)", () => {
     expect(
       arrivalActivity({ firstTrainingPerimeters: [], wishedActivities: ["Postes de secours"] }),
     ).toBe("secours");
-    expect(arrivalActivity({ firstTrainingPerimeters: [], wishedActivities: ["Maraude"] })).toBe(
+    expect(arrivalActivity({ firstTrainingPerimeters: [], wishedActivities: ["Logistique"] })).toBe(
       "autre",
     );
   });

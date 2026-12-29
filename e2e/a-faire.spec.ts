@@ -97,7 +97,7 @@ test.describe("À faire (bureau)", () => {
     await laser.goto("/a-faire");
     await expect(row(laser, title)).toContainText("Confiée par Alex Démo");
     await laser.goto("/rappels");
-    await expect(laser.getByText("Alex Démo vous a confié une tâche").first()).toBeVisible();
+    await expect(laser.getByText("Alex Démo t'a confié une tâche").first()).toBeVisible();
   });
 
   test("une tâche partagée cochée par l'un est vue faite par l'autre", async ({

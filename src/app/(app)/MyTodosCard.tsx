@@ -34,7 +34,7 @@ export async function MyTodosCard({ actor }: { actor: Actor }) {
           <EmptyState
             icon={<ListChecks />}
             title="Rien en retard ni pour aujourd'hui"
-            description="Vos tâches du jour s'afficheront ici."
+            description="Tes tâches du jour s'afficheront ici."
           />
         ) : (
           <ul className="flex flex-col gap-2">

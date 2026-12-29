@@ -111,7 +111,7 @@ export const CONSTRAINT_RULES: Record<string, Rule> = {
   },
   users_username_key: {
     code: "USERNAME_TAKEN",
-    message: "Cet identifiant est déjà utilisé. Choisissez-en un autre.",
+    message: "Cet identifiant est déjà utilisé. Choisis-en un autre.",
   },
 };
 

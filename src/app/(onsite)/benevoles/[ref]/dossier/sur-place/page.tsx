@@ -83,7 +83,7 @@ export default async function OnSitePage({ params }: { params: Promise<{ ref: st
             <CardContent className="flex flex-col gap-3 pt-6">
               <h1 className="text-title text-ink">Le mode sur place n&apos;est pas ouvert</h1>
               <p className="text-body text-ink-2">
-                Ouvrez-le depuis l&apos;onglet Intégration de la fiche (« Remplir sur place »).
+                Ouvre-le depuis l&apos;onglet Intégration de la fiche (« Remplir sur place »).
               </p>
             </CardContent>
           </Card>
