@@ -75,7 +75,7 @@ d'audit et un `CandidacyEvent` (qui, quand, de quelle étape vers laquelle, quel
 
 Chaque passage envoie l'étape affichée à l'écran (`expectedStage`). La mise à jour ne s'applique
 que si l'étape est toujours celle-là (`UPDATE … WHERE stage = expectedStage`) ; sinon le second
-responsable reçoit « La candidature a changé entre-temps : rechargez la page. », et rien n'est
+responsable reçoit « La candidature a changé entre-temps : recharge la page. », et rien n'est
 écrit (ADR-033).
 
 ## Relances

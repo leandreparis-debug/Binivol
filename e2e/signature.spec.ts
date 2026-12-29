@@ -124,7 +124,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     await sign(candidate.page);
     // Signed: the link is used, the page says so.
     await expect(candidate.page.getByTestId("dossier-step-title")).toHaveText(
-      "Ton dossier est signé",
+      "Le dossier est signé",
     );
     await expectNoSeriousViolation(candidate.page);
     await candidate.context.close();
@@ -187,7 +187,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     const who = fictitious("Mineur8");
     const { candidate } = await sentDossier(browser, page, who, true);
     await sign(candidate.page);
-    await expect(signingTitle(candidate.page)).toHaveText("Au tour de ton représentant légal");
+    await expect(signingTitle(candidate.page)).toHaveText("Au tour du représentant légal");
     await expect(
       candidate.page.getByText("La signature du bénévole est enregistrée."),
     ).toBeVisible();
@@ -197,7 +197,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
       typedName: `Dominique ${who.lastName}`,
     });
     await expect(candidate.page.getByTestId("dossier-step-title")).toHaveText(
-      "Ton dossier est signé",
+      "Le dossier est signé",
     );
     await candidate.context.close();
   });
@@ -222,7 +222,7 @@ test.describe("Signature électronique (mobile 390 px)", () => {
     await candidate.page.getByTestId("signature-validate").click();
     await candidate.page.getByRole("button", { name: "Signer", exact: true }).click();
     await expect(candidate.page.getByTestId("dossier-step-title")).toHaveText(
-      "Ton dossier est signé",
+      "Le dossier est signé",
     );
     await candidate.context.close();
   });

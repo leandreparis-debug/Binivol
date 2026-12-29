@@ -566,7 +566,7 @@ function Welcome({
         la Croix-Rouge française, {ulName}.
       </p>
       <p>
-        Compte 10 à 15 minutes.{" "}
+        Prévois 10 à 15 minutes.{" "}
         {onSite
           ? "Tes réponses sont enregistrées au fur et à mesure."
           : "Tes réponses sont enregistrées au fur et à mesure : tu peux t'arrêter et reprendre plus tard avec le même lien, jusqu'à l'envoi."}
@@ -612,11 +612,11 @@ export function DossierSubmitted({
       <CardContent className="flex flex-col items-start gap-4 pt-6">
         <CircleCheck className="size-10 text-ink" aria-hidden="true" />
         <h2 className="text-title text-ink" data-testid="dossier-step-title">
-          {signed ? "Ton dossier est signé" : "Ton dossier a bien été envoyé"}
+          {signed ? "Le dossier est signé" : "Ton dossier a bien été envoyé"}
         </h2>
         <p className="text-body text-ink-2">
           {signed
-            ? "Merci. L'unité locale contresigne la charte, puis tu recevras tes documents par e-mail."
+            ? "Merci. L'unité locale contresigne la charte, puis les documents seront envoyés par e-mail."
             : "Merci. Il reste une étape : signer les documents."}
         </p>
         {!signed && (

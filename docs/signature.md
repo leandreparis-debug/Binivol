@@ -20,7 +20,7 @@ les aplatit, les range et les envoie. **Aucun service de signature externe** n'e
 
    **Pas de code** (ADR-072) : la vérification est le lien personnel du dossier lui-même.
 
-3. **Mineur** : « Au tour de ton représentant légal ». Il signe à son tour, sur le même lien.
+3. **Mineur** : « Au tour du représentant légal ». Il signe à son tour, sur le même lien.
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans l'onglet Intégration, le bloc « Dossier » affiche « À contresigner ».
 5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de

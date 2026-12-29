@@ -96,7 +96,7 @@ Un envoi incomplet est refusé, avec le message à l'étape concernée.
 - **En-têtes** `/dossier*` (et le mode sur place) : `Referrer-Policy: no-referrer`,
   `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`.
 - **Refus neutre** : jeton inconnu, expiré, révoqué ou utilisé → une seule page, « Ce lien
-  n'est plus valable. Contactez l'unité locale. » La tentative est journalisée
+  n'est plus valable. Contacte l'unité locale. » La tentative est journalisée
   (`LOGIN_DENIED`, entité `DossierLink`, raison), **sans le jeton**.
 - **Usage** (ADR-039, ADR-044) : le lien reste réutilisable pour reprendre le brouillon jusqu'à
   l'envoi. Entre l'envoi et la signature, il ne rouvre que les **écrans de signature** (le

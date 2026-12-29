@@ -355,7 +355,8 @@ function PanelBody({
             {todo.comments.map((c) => (
               <li key={c.id} className="flex flex-col gap-1 rounded-inner bg-veil/60 px-4 py-3">
                 <span className="text-small text-muted">
-                  {c.author.id === actorId ? "Toi" : c.author.name} · {formatDateTime(c.createdAt)}
+                  {c.author.id === actorId ? "Toi" : c.author.name}, le{" "}
+                  {formatDateTime(c.createdAt)}
                 </span>
                 <span className="text-body whitespace-pre-line text-ink">{c.body}</span>
               </li>

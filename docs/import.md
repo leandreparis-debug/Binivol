@@ -114,7 +114,7 @@ pnpm import:classeur chemin/vers/classeur.xlsx
   message.
 - « Un autre import est déjà en cours » : attendre la fin de l'autre import, puis relancer une
   simulation et l'import.
-- « lancez d'abord une simulation » ou « ce fichier n'est pas celui de la dernière simulation » :
+- « lance d'abord une simulation » ou « ce fichier n'est pas celui de la dernière simulation » :
   relancer la simulation avec le fichier exact, puis importer dans les 30 minutes.
 - Erreur technique : noter le message de l'historique, ne pas modifier la base à la main, et
   transmettre le message (sans le fichier) pour analyse. Une fois corrigé, relancer simulation
