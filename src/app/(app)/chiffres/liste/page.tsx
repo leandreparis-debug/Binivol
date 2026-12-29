@@ -27,10 +27,9 @@ const WRONG_ADDRESS: Partial<Record<string, string>> = {
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("dashboard.dlus.read");
   const query = parseFigureQuery(await searchParams);
-  const { title, people } = await figurePeople(getDb(), actor, query);
+  const { title, people, evolution } = await figurePeople(getDb(), actor, query);
   const wrong = WRONG_ADDRESS[title];
-  const trend = query.voir === "evolution" && title !== UNKNOWN_LIST ? query.cle : null;
-  const back = strengthHref(query.periode, trend);
+  const back = strengthHref(query.periode, evolution);
   return (
     <>
       <BackLink href={back}>Effectifs</BackLink>

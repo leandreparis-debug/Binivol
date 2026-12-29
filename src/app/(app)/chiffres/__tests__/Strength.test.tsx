@@ -179,9 +179,7 @@ describe("Strength", () => {
     expect(href(/^Bénévoles actifs ?42$/)).toBe("/benevoles?statut=ACTIVE");
     expect(href(/^En pause ?1$/)).toBe("/benevoles?statut=PAUSED");
     expect(href(/^Suspendus ?0$/)).toBe("/benevoles?statut=SUSPENDED");
-    expect(href(/^Secouristes ?40.*−7 ?depuis un an.*dont PSE2 : 12$/)).toBe(
-      "/benevoles?indicateur=SECOURISTES",
-    );
+    expect(href(/^Secouristes ?40.*−7 ?depuis un an$/)).toBe("/benevoles?indicateur=SECOURISTES");
     expect(href("40 personnes, déc. 2026")).toBe(list("tendance-12"));
     expect(href("47 personnes il y a un an")).toBe(list("il-y-a-un-an"));
     expect(href("Arrivées 6")).toBe(list("arrivees"));
@@ -214,12 +212,32 @@ describe("Strength", () => {
     expect(container.querySelector("a a")).toBeNull();
   });
 
-  it("says that the past is an estimate, by the variation and under the trend", () => {
+  it("says once that the past is an estimate, under the trend", () => {
     show();
-    expect(screen.getAllByText(NOTE)).toHaveLength(2);
+    expect(screen.getAllByText(NOTE)).toHaveLength(1);
     expect(
       within(screen.getByRole("region", { name: "Évolution sur 12 mois" })).getByText(NOTE),
     ).toBeInTheDocument();
+  });
+
+  it("the detail of a card is plain text, outside its link", () => {
+    show();
+    expect(screen.getByText("dont PSE2 : 12").closest("a")).toBeNull();
+    expect(screen.getByTestId("indicator-SECOURISTES")).not.toHaveTextContent("PSE2");
+  });
+
+  it("a month not started has no link", () => {
+    const [month] = DATA.flows.months;
+    if (!month) throw new Error("no month");
+    const none = { value: 0, href: null } as const;
+    const next = { ...month, month: "2027-01", label: "janv. 2027", current: false };
+    show({
+      flows: { ...DATA.flows, months: [month, { ...next, arrivals: none, departures: none }] },
+    });
+    unfold();
+    expect(screen.getByRole("rowheader", { name: "janv. 2027" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /janv\. 2027/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "2 arrivées, déc. 2026" })).toBeInTheDocument();
   });
 
   it("a registration has no variation, an unchanged figure says so", () => {
@@ -278,6 +296,17 @@ describe("Strength", () => {
     show({ withoutEntryDate: figure(n, "entree-inconnue") });
     const link = screen.queryByRole("link", { name: /sans date d'entrée/ });
     expect(link?.textContent ?? null).toBe(text);
+  });
+
+  it.each([
+    [1, "1 personne sans date d'entrée n'est pas comptée, même aujourd'hui."],
+    [3, "3 personnes sans date d'entrée ne sont pas comptées, même aujourd'hui."],
+  ])("« Effectif » leaves %i without a date out of today too", (n, text) => {
+    show({
+      evolution: { ...DATA.evolution, key: "effectif", label: "Effectif" },
+      withoutEntryDate: figure(n, "entree-inconnue"),
+    });
+    expect(screen.getByRole("link", { name: /sans date d'entrée/ }).textContent).toBe(text);
   });
 
   it.each([

@@ -11,6 +11,7 @@ import {
   figureRange,
   figureSql,
   figureTitle,
+  namedTrend,
   type FigureContext,
   type FigureQuery,
 } from "../dashboard/peopleFigures";
@@ -221,13 +222,13 @@ async function detailsOf(
   }
 }
 
-/** The people a figure counts, by name. */
+/** The people a figure counts, by name, and the trend to go back to. */
 export async function figurePeople(
   db: DbOrTx,
   actor: Actor,
   q: FigureQuery,
   today: Date = toParisDay(),
-): Promise<{ title: string; people: FigurePerson[] }> {
+): Promise<{ title: string; people: FigurePerson[]; evolution: string | null }> {
   authorize(actor, "dashboard.dlus.read");
   const ctx = await figureContext(db, [q], today);
   const [rows, reference] = await Promise.all([
@@ -246,6 +247,7 @@ export async function figurePeople(
   const detail = await detailsOf(db, actor, q, ctx, rows);
   return {
     title: figureTitle(q, ctx, reference?.label),
+    evolution: namedTrend(q.evolution, ctx.indicators),
     people: rows.map((p) => ({
       ref: p.ref,
       name: p.name,

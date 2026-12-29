@@ -18,9 +18,9 @@ import {
   REASON_GROUPS,
   SENIORITY_BANDS,
   STAYED,
-  STRENGTH_KEY,
   trendDay,
-  trendIndicators,
+  namedTrend,
+  trendChoices,
   type FigureQuery,
 } from "../dashboard/peopleFigures";
 import type { DbOrTx } from "../db";
@@ -58,7 +58,10 @@ export interface LabelledFigure extends Figure {
 }
 
 export interface IndicatorFigure extends LabelledFigure {
-  /** The people counted a year ago and the difference; null for a registration. */
+  /**
+   * The people counted a year ago, and the difference with those of today who
+   * have an entry date: the past never counts the others. Null for a registration.
+   */
   past: (Figure & { variation: number; since: string }) | null;
   /** Counted today, but losing it within the alert window; null for a registration. */
   expiring: Figure | null;
@@ -86,10 +89,13 @@ export interface TrendZone {
   months: (MonthFigure & Figure)[];
 }
 
+/** A month not started has no list. */
+export type FlowFigure = Figure | { value: 0; href: null };
+
 export interface FlowsZone {
   period: ArrivalPeriod;
   /** 12 months, those to come included (at zero). */
-  months: (MonthFigure & { arrivals: Figure; departures: Figure; balance: number })[];
+  months: (MonthFigure & { arrivals: FlowFigure; departures: FlowFigure; balance: number })[];
   arrivals: Figure;
   departures: Figure;
   balance: number;
@@ -158,8 +164,8 @@ export interface RecentEnrolment {
 
 const DEFAULT_QUERY = directoryQuerySchema.parse({});
 
-/** What a figure counts. The period of the page is added to every one (`Count`). */
-type Question = Omit<FigureQuery, "periode">;
+/** What a figure counts. The state of the page is added to every one (`Count`). */
+type Question = Omit<FigureQuery, "periode" | "evolution">;
 const ask = (voir: Question["voir"], rest: Partial<Omit<Question, "voir">> = {}): Question => ({
   voir,
   mois: null,
@@ -172,7 +178,7 @@ const percent = (part: number, whole: number) =>
 
 /**
  * Reads several figures at once: one per question, in the same order. Every
- * link keeps the period of the page, even where it changes nothing.
+ * link keeps the period and the trend of the page, even where they change nothing.
  */
 type Count = <const T extends readonly Question[]>(
   queries: T,
@@ -189,6 +195,17 @@ async function counted<T extends object>(
     const figure = figures[i];
     return figure ? [{ ...item, ...figure }] : [];
   });
+}
+
+/** Finds the figure of a question among those asked in one read. */
+function figuresOf(questions: readonly Question[], figures: readonly Figure[]) {
+  const key = ({ voir, mois, cle }: Question) => [voir, mois, cle].join("|");
+  const byKey = new Map(questions.map((q, i) => [key(q), figures[i]]));
+  return (...question: Parameters<typeof ask>): Figure => {
+    const figure = byKey.get(key(ask(...question)));
+    if (!figure) throw new Error(`not asked: ${question[0]}`);
+    return figure;
+  };
 }
 
 /** The conditions of the directory for this filter: same people, same total. */
@@ -219,8 +236,9 @@ async function indicatorFigure(
   // The same day a year ago: the month before those of the trend.
   const yearAgo = `${String(ctx.day.getUTCFullYear() - 1)}-${ctx.day.toISOString().slice(5, 7)}`;
   const [[row], over] = await Promise.all([
-    db.$queryRaw<{ value: number; detail: number }[]>`
+    db.$queryRaw<{ value: number; dated: number; detail: number }[]>`
       SELECT count(*)::int AS value,
+        count(p.entry_date)::int AS dated,
         count(*) FILTER (WHERE ${detail ?? Prisma.sql`FALSE`})::int AS detail
       FROM persons p WHERE ${listed}`,
     def.kind === "valid"
@@ -235,7 +253,7 @@ async function indicatorFigure(
     href: `/benevoles?indicateur=${def.key}`,
     past: over && {
       ...over[0],
-      variation: value - over[0].value,
+      variation: (row?.dated ?? 0) - over[0].value,
       since: formatDate(trendDay(yearAgo, ctx.day)),
     },
     expiring: over?.[1] ?? null,
@@ -249,12 +267,9 @@ async function trend(
   ctx: PeopleContext,
   count: Count,
 ): Promise<TrendZone> {
-  const strength = { key: STRENGTH_KEY, label: "Effectif" };
-  const choices = [
-    ...trendIndicators(ctx.indicators).map(({ key, label }) => ({ key, label })),
-    strength,
-  ];
-  const chosen = choices.find((c) => c.key === wanted) ?? choices[0] ?? strength;
+  const choices = trendChoices(ctx.indicators);
+  const chosen = choices.find((c) => c.key === wanted) ?? choices[0];
+  if (!chosen) throw new Error("the trend always has a choice");
   const months = rangeMonths(periodRange("12mois", ctx.day), ctx.day);
   return {
     ...chosen,
@@ -345,33 +360,38 @@ async function flows(period: ArrivalPeriod, day: Date, count: Count): Promise<Fl
   const calendar = periodMonths(period, day).flatMap(({ start, end }) =>
     rangeMonths({ from: start, to: end }, day),
   );
-  const [[arrivals, departures], months, reasons, byActivity] = await Promise.all([
-    count([ask("arrivees"), ask("departs")]),
-    Promise.all(
-      calendar.map(async ({ month, label, current }) => {
-        const [arrived, left] = await count([
-          ask("arrivees", { mois: month }),
-          ask("departs", { mois: month }),
-        ]);
-        const balance = arrived.value - left.value;
-        return { month, label, current, arrivals: arrived, departures: left, balance };
-      }),
-    ),
-    counted(
-      count,
-      REASON_GROUPS.map(({ key, label }) => ({ key, label })),
-      ({ key }) => ask("departs", { cle: key }),
-    ),
-    counted(count, activities, ({ key }) => ask("arrivees", { cle: key })),
-  ]);
+  const started = calendar.filter((m) => m.range.from <= day);
+  // One read for the whole zone.
+  const questions = [
+    ask("arrivees"),
+    ask("departs"),
+    ...started.map(({ month }) => ask("arrivees", { mois: month })),
+    ...started.map(({ month }) => ask("departs", { mois: month })),
+    ...REASON_GROUPS.map(({ key }) => ask("departs", { cle: key })),
+    ...activities.map(({ key }) => ask("arrivees", { cle: key })),
+  ];
+  const figureOf = figuresOf(questions, await count(questions));
+  const arrivals = figureOf("arrivees");
+  const departures = figureOf("departs");
+  const months = calendar.map(({ month, label, current, range }) => {
+    const of = (voir: "arrivees" | "departs"): FlowFigure =>
+      range.from <= day ? figureOf(voir, { mois: month }) : { value: 0, href: null };
+    const [arrived, left] = [of("arrivees"), of("departs")];
+    const balance = arrived.value - left.value;
+    return { month, label, current, arrivals: arrived, departures: left, balance };
+  });
   return {
     period,
     months,
     arrivals,
     departures,
     balance: arrivals.value - departures.value,
-    reasons,
-    byActivity,
+    reasons: REASON_GROUPS.map(({ key, label }) => ({
+      key,
+      label,
+      ...figureOf("departs", { cle: key }),
+    })),
+    byActivity: activities.map((a) => ({ ...a, ...figureOf("arrivees", { cle: a.key }) })),
   };
 }
 
@@ -388,7 +408,7 @@ async function integration(
     AND p.archived_at IS NULL)`;
   const [[done, closed, toCountersign], ended, candidacies, [late]] = await Promise.all([
     count([{ ...every, cle: null }, every, ask("contresigner")]),
-    closedCandidacies(db, actor, { ...every, periode: period }, ctx),
+    closedCandidacies(db, actor, { ...every, periode: period, evolution: null }, ctx),
     db.$queryRaw<{ id: string }[]>`
         SELECT c.id FROM candidacies c JOIN persons p ON p.id = c.person_id WHERE ${present}`.then(
       (rows) =>
@@ -427,24 +447,19 @@ async function integration(
 
 /** Who stayed a year, by quarter of arrival. */
 async function retention(day: Date, count: Count): Promise<RetentionZone> {
-  const rated = async (all: string | null, stayed: string): Promise<Retention> => {
-    const [entered, retained] = await count([
-      ask("fidelisation", { cle: all }),
-      ask("fidelisation", { cle: stayed }),
-    ]);
+  const quarters = cohortQuarters(day);
+  const keys = [null, STAYED, ...quarters.flatMap(({ key }) => [key, `${key}-${STAYED}`])];
+  const questions = keys.map((cle) => ask("fidelisation", { cle }));
+  const figureOf = figuresOf(questions, await count(questions));
+  const rated = (all: string | null, stayed: string): Retention => {
+    const entered = figureOf("fidelisation", { cle: all });
+    const retained = figureOf("fidelisation", { cle: stayed });
     return { entered, retained, rate: percent(retained.value, entered.value) };
   };
-  const [total, cohorts] = await Promise.all([
-    rated(null, STAYED),
-    Promise.all(
-      cohortQuarters(day).map(async ({ key, label }) => ({
-        key,
-        label,
-        ...(await rated(key, `${key}-${STAYED}`)),
-      })),
-    ),
-  ]);
-  return { cohorts, total };
+  return {
+    cohorts: quarters.map(({ key, label }) => ({ key, label, ...rated(key, `${key}-${STAYED}`) })),
+    total: rated(null, STAYED),
+  };
 }
 
 /** The whole page (`dashboard.dlus.read`). `evolution`: the choice of the trend. */
@@ -456,12 +471,15 @@ export async function dlusDashboard(
   authorize(actor, "dashboard.dlus.read");
   const day = options.day ?? toParisDay();
   const period = options.period ?? "12mois";
-  const inPeriod = (q: Question): FigureQuery => ({ ...q, periode: period });
   const [ctx, references] = await Promise.all([
     // Everything the zones below may ask.
     figureContext(
       db,
-      [ask("contresigner"), ask("arrivees", { cle: ARRIVAL_ACTIVITIES[0] })].map(inPeriod),
+      [ask("contresigner"), ask("arrivees", { cle: ARRIVAL_ACTIVITIES[0] })].map((q) => ({
+        ...q,
+        periode: period,
+        evolution: null,
+      })),
       day,
     ),
     db.referenceItem.findMany({
@@ -471,8 +489,14 @@ export async function dlusDashboard(
   ]);
   const codes = new Set(references.map((r) => r.code));
   const functions = references.filter((r) => r.kind === "FUNCTION");
+  const state = { periode: period, evolution: namedTrend(options.evolution, ctx.indicators) };
   const count = ((queries: readonly Question[]) =>
-    countFigures(db, actor, queries.map(inPeriod), ctx)) as Count;
+    countFigures(
+      db,
+      actor,
+      queries.map((q) => ({ ...q, ...state })),
+      ctx,
+    )) as Count;
   const [statuses, indicators, evolution, flow, joined, kept, seniority, held, [undated]] =
     await Promise.all([
       statusFigures(db, actor, ctx),

@@ -56,6 +56,7 @@ const query = (voir: FigureQuery["voir"], rest: Partial<FigureQuery> = {}): Figu
   periode: "12mois",
   mois: null,
   cle: null,
+  evolution: null,
   ...rest,
 });
 const listed = async (voir: FigureQuery["voir"], rest: Partial<FigureQuery> = {}) =>
@@ -98,7 +99,12 @@ async function lengthOf(href: string, who: Actor): Promise<number> {
 
 describe("the address of a figure", () => {
   it("reads back what it wrote", () => {
-    const q = query("departs", { periode: "annee", mois: "2026-03", cle: "mutation" });
+    const q = query("departs", {
+      periode: "annee",
+      mois: "2026-03",
+      cle: "mutation",
+      evolution: "effectif",
+    });
     expect(parseFigureQuery(paramsOf(figureHref(q)))).toEqual(q);
     expect(figureHref(query("anciennete"))).toBe("/chiffres/liste?voir=anciennete&periode=12mois");
   });
@@ -106,7 +112,13 @@ describe("the address of a figure", () => {
   it("falls back on the arrivals of 12 months, and drops what it cannot read", () => {
     expect(parseFigureQuery({})).toEqual(query("arrivees"));
     expect(
-      parseFigureQuery({ voir: "naissances", periode: "toujours", mois: "2026-13", cle: "a b'" }),
+      parseFigureQuery({
+        voir: "naissances",
+        periode: "toujours",
+        mois: "2026-13",
+        cle: "a b'",
+        evolution: "//x",
+      }),
     ).toEqual(query("arrivees"));
     expect(parseFigureQuery({ voir: ["departs", "expire"], mois: ["2026-02"] })).toEqual(
       query("departs", { mois: "2026-02" }),
@@ -144,6 +156,49 @@ describe("a figure and its list", () => {
       expect(Math.max(...values.map(([, value]) => value)), voir).toBeGreaterThan(0);
     }
   }, 120_000);
+
+  it("every list keeps the trend of the page, unless it is the first one", async () => {
+    const trends = async (evolution: string) => {
+      const dash = await dlusDashboard(db, actor, { day: TODAY, evolution });
+      const lists = figuresIn(dash).filter((f) => f.href.startsWith("/chiffres/liste?"));
+      expect(lists.length).toBeGreaterThan(50);
+      return new Set(lists.map((f) => paramsOf(f.href).evolution));
+    };
+    expect(await trends("effectif")).toEqual(new Set(["effectif"]));
+    expect(await trends("BENURS")).toEqual(new Set(["BENURS"]));
+    expect(await trends("SECOURISTES")).toEqual(new Set([undefined]));
+    expect(await trends("inconnue")).toEqual(new Set([undefined]));
+  });
+
+  it("a list says which trend to go back to, a known one only", async () => {
+    const back = async (evolution: string | null) =>
+      (await figurePeople(db, actor, query("departs", { evolution }), TODAY)).evolution;
+    expect(await back("effectif")).toBe("effectif");
+    expect(await back("BENURS")).toBe("BENURS");
+    for (const other of [null, "SECOURISTES", "STAGIAIRES_SECOURS", "constructor"]) {
+      expect(await back(other)).toBeNull();
+    }
+  });
+
+  it("a month not started has no list", async () => {
+    const { flows } = await dlusDashboard(db, actor, { day: TODAY, period: "annee" });
+    expect(flows.months).toHaveLength(12);
+    const hrefs = flows.months.flatMap((m) => [m.arrivals.href, m.departures.href]);
+    expect(hrefs.slice(0, 22).every((h) => h?.startsWith("/chiffres/liste?"))).toBe(true);
+    expect(hrefs.slice(22)).toEqual([null, null]);
+    expect(flows.months.at(-1)).toMatchObject({ month: "2026-12", balance: 0 });
+  });
+
+  it("the whole page takes a bounded number of queries", async () => {
+    let queries = 0;
+    const counted = createDb(resolveTestDatabaseUrl(), { onQuery: () => (queries += 1) });
+    try {
+      await dlusDashboard(counted, actor, { day: TODAY });
+    } finally {
+      await counted.$disconnect();
+    }
+    expect(queries).toBeLessThanOrEqual(32);
+  });
 
   it("same figures and lists for every account", async () => {
     expect(actors.length).toBeGreaterThan(5);
@@ -360,6 +415,22 @@ describe("valid trainings and the trend", () => {
       const added = (await read(key)).map((value, i) => value - (before[key][i] ?? 0));
       expect(added, key).toEqual(Array(13).fill(1));
     }
+  });
+
+  it("the variation compares dated people only: a holder without a date leaves it unchanged", async () => {
+    const read = async () => {
+      const { indicators } = await dlusDashboard(db, actor, { day: TODAY });
+      const figure = indicators.find((i) => i.key === "SECOURISTES");
+      return { value: figure?.value ?? 0, variation: figure?.past?.variation ?? 0 };
+    };
+    const before = await read();
+    const pass = [{ date: "2021-03-01", expiresAt: null }];
+    const ref = await withPasses(pass);
+    await db.person.update({ where: { ref }, data: { entryDate: null } });
+    expect(await read()).toEqual({ value: before.value + 1, variation: before.variation });
+    // With a recent date, she is one more than a year ago.
+    await db.person.update({ where: { ref }, data: { entryDate: day("2026-10-01") } });
+    expect(await read()).toEqual({ value: before.value + 1, variation: before.variation + 1 });
   });
 
   it("somebody without an entry date counts today, not in the past, and is counted apart", async () => {

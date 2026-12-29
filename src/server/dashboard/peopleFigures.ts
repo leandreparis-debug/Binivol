@@ -51,7 +51,11 @@ export interface FigureQuery {
    * Null: everybody, or the first indicator. An unknown one lists nobody.
    */
   cle: string | null;
+  /** The trend shown on the page, for the way back. It changes nothing to the list. */
+  evolution: string | null;
 }
+
+const KEY = /^[A-Za-z0-9_-]{1,40}$/;
 
 /** Reads the address of a list. Missing or unknown `voir`: the arrivals. */
 export function parseFigureQuery(raw: Record<string, string | string[] | undefined>): FigureQuery {
@@ -64,15 +68,17 @@ export function parseFigureQuery(raw: Record<string, string | string[] | undefin
     voir: PEOPLE_FIGURES.find((f) => f === first("voir")) ?? "arrivees",
     periode: ARRIVAL_PERIODS.find((p) => p === first("periode")) ?? "12mois",
     mois: matching("mois", /^\d{4}-(0[1-9]|1[0-2])$/),
-    cle: matching("cle", /^[A-Za-z0-9_-]{1,40}$/),
+    cle: matching("cle", KEY),
+    evolution: matching("evolution", KEY),
   };
 }
 
 /** The address of the list behind a figure. */
-export function figureHref({ voir, periode, mois, cle }: FigureQuery): string {
+export function figureHref({ voir, periode, mois, cle, evolution }: FigureQuery): string {
   const params = new URLSearchParams({ voir, periode });
   if (mois) params.set("mois", mois);
   if (cle) params.set("cle", cle);
+  if (evolution) params.set("evolution", evolution);
   return `/chiffres/liste?${params.toString()}`;
 }
 
@@ -157,6 +163,21 @@ export function trendDay(mois: string | null, day: Date): Date | null {
 /** The indicators that have a past: a registration is replaced by its result. */
 export const trendIndicators = (indicators: readonly DashboardIndicator[]) =>
   indicators.filter((i) => i.kind === "valid");
+
+/** What the trend can show, the first one by default. */
+export const trendChoices = (indicators: readonly DashboardIndicator[]) => [
+  ...trendIndicators(indicators).map(({ key, label }) => ({ key, label })),
+  { key: STRENGTH_KEY, label: "Effectif" },
+];
+
+/** The trend an address has to name: null for the first one, and for an unknown one. */
+export function namedTrend(
+  wanted: string | null | undefined,
+  indicators: readonly DashboardIndicator[],
+): string | null {
+  const [, ...others] = trendChoices(indicators);
+  return others.find((c) => c.key === wanted)?.key ?? null;
+}
 
 /** The indicator of `cle`, the first one without key. */
 export function figureIndicator(

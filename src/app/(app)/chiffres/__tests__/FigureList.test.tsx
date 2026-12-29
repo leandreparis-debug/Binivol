@@ -33,8 +33,9 @@ async function show(
   raw: Record<string, string | string[]>,
   people = PEOPLE,
   title = "Arrivées, nov. 2026",
+  evolution: string | null = null,
 ) {
-  figurePeople.mockResolvedValue({ title, people });
+  figurePeople.mockResolvedValue({ title, people, evolution });
   render(await FigureListPage({ searchParams: Promise.resolve(raw) }));
 }
 const back = () => screen.getByRole("link", { name: "Effectifs" }).getAttribute("href");
@@ -52,6 +53,7 @@ describe("/chiffres/liste", () => {
       periode: "annee",
       mois: "2026-11",
       cle: null,
+      evolution: null,
     });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Arrivées, nov. 2026");
     expect(screen.getByText("2 personnes")).toBeInTheDocument();
@@ -61,8 +63,20 @@ describe("/chiffres/liste", () => {
     await show({ voir: "departs", periode: "precedente", cle: "mutation" });
     expect(back()).toBe("/chiffres?periode=precedente");
     document.body.replaceChildren();
-    await show({ voir: "evolution", periode: "annee", cle: "effectif" });
+    // The trend comes back checked by the service.
+    await show(
+      { voir: "departs", periode: "annee", evolution: "effectif" },
+      PEOPLE,
+      "Départs",
+      "effectif",
+    );
+    expect((figurePeople.mock.calls.at(-1) as unknown[])[2]).toMatchObject({
+      evolution: "effectif",
+    });
     expect(back()).toBe("/chiffres?periode=annee&evolution=effectif");
+    document.body.replaceChildren();
+    await show({ voir: "evolution", periode: "annee", cle: "x", evolution: "x" });
+    expect(back()).toBe("/chiffres?periode=annee");
   });
 
   it("each person: a link to the page, a status in words when not active, the detail", async () => {
@@ -87,19 +101,15 @@ describe("/chiffres/liste", () => {
   });
 
   it.each([
-    [UNKNOWN_LIST, "Cette adresse ne correspond à aucun chiffre.", "/chiffres?periode=annee"],
-    [
-      OUTSIDE_PERIOD,
-      "Ce mois n'est pas dans la période choisie.",
-      "/chiffres?periode=annee&evolution=x",
-    ],
-  ])("%s: says why and leads back to the figures", async (title, why, address) => {
-    await show({ voir: "evolution", periode: "annee", cle: "x" }, [], title);
+    [UNKNOWN_LIST, "Cette adresse ne correspond à aucun chiffre."],
+    [OUTSIDE_PERIOD, "Ce mois n'est pas dans la période choisie."],
+  ])("%s: says why and leads back to the same figures", async (title, why) => {
+    await show({ voir: "evolution", periode: "annee", cle: "x" }, [], title, "effectif");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
     expect(screen.getByText(why)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Revenir aux chiffres" })).toHaveAttribute(
       "href",
-      address,
+      "/chiffres?periode=annee&evolution=effectif",
     );
     expect(screen.queryByText("Personne dans cette liste.")).toBeNull();
   });

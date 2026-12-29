@@ -21,6 +21,7 @@ import { StatCard, type StatCardIconTone } from "@/components/ui/StatCard";
 import { cn } from "@/lib/cn";
 import { CANDIDACY_STAGE_LABELS } from "@/lib/labels";
 import { ARRIVAL_PERIOD_LABELS } from "@/server/dashboard/aggregates";
+import { STRENGTH_KEY } from "@/server/dashboard/peopleFigures";
 import type {
   DlusDashboard,
   Figure,
@@ -63,16 +64,6 @@ const linkClasses =
 const cardItem = "row-span-2 mb-3 grid grid-rows-subgrid";
 const cardLink = "block hover-lift rounded-card focus-ring";
 
-/** By the variation and under the trend: both compare with a past that is not fully known. */
-function PastNote() {
-  return (
-    <p className="text-small text-muted">
-      Estimation : les personnes en pause, suspendues ou inactives aujourd&apos;hui ne sont pas
-      comptées dans le passé.
-    </p>
-  );
-}
-
 function IndicatorCard({
   figure: { key, label, value, href, past, expiring, detail },
   highlight,
@@ -101,58 +92,55 @@ function IndicatorCard({
                   deltaTone: past.variation > 0 ? ("up" as const) : ("down" as const),
                   footer: "depuis un an",
                 }))}
-          extra={detail && `${detail.label} : ${String(detail.count)}`}
         />
       </Link>
-      {expiring !== null && expiring.value > 0 && (
-        <Link
-          href={expiring.href}
-          className={cn(linkClasses, "justify-self-start px-1 text-small")}
-        >
-          {expiring.value} {expiring.value >= 2 ? "expirent" : "expire"} sous {alertDays} jours
-          <span className="sr-only">, {label}</span>
-        </Link>
-      )}
+      <div className="flex flex-col items-start px-1 text-small">
+        {detail && <p className="pt-2">{`${detail.label} : ${String(detail.count)}`}</p>}
+        {expiring !== null && expiring.value > 0 && (
+          <Link href={expiring.href} className={linkClasses}>
+            {expiring.value} {expiring.value >= 2 ? "expirent" : "expire"} sous {alertDays} jours
+            <span className="sr-only">, {label}</span>
+          </Link>
+        )}
+      </div>
     </li>
   );
 }
 
 function Cards({ data }: { data: DlusDashboard }) {
   return (
-    <div className="flex flex-col">
-      <ul className="grid grid-cols-2 gap-x-3 md:grid-cols-3 xl:grid-cols-5">
-        {data.indicators.map((figure, i) => (
-          <IndicatorCard
-            key={figure.key}
-            figure={figure}
-            highlight={i === 0}
-            alertDays={data.alertDays}
-          />
-        ))}
-        {data.statuses.map(({ status, value, href }) => {
-          const { label, Icon, tone } = STATUS_MARKS[status as keyof typeof STATUS_MARKS];
-          return (
-            <li key={status} className={cardItem}>
-              <Link href={href} className={cardLink}>
-                <StatCard
-                  className="h-full"
-                  label={label}
-                  value={value}
-                  icon={<Icon />}
-                  iconTone={tone}
-                />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      {data.indicators.some((i) => i.past) && <PastNote />}
-    </div>
+    <ul className="grid grid-cols-2 gap-x-3 md:grid-cols-3 xl:grid-cols-5">
+      {data.indicators.map((figure, i) => (
+        <IndicatorCard
+          key={figure.key}
+          figure={figure}
+          highlight={i === 0}
+          alertDays={data.alertDays}
+        />
+      ))}
+      {data.statuses.map(({ status, value, href }) => {
+        const { label, Icon, tone } = STATUS_MARKS[status as keyof typeof STATUS_MARKS];
+        return (
+          <li key={status} className={cardItem}>
+            <Link href={href} className={cardLink}>
+              <StatCard
+                className="h-full"
+                label={label}
+                value={value}
+                icon={<Icon />}
+                iconTone={tone}
+              />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function Trend({ data }: { data: DlusDashboard }) {
   const { evolution, flows, indicators, withoutEntryDate } = data;
+  const undated = withoutEntryDate.value;
   const yearAgo = indicators.find((i) => i.key === evolution.key)?.past;
   return (
     <section aria-labelledby="strength-trend" className="min-w-0">
@@ -189,11 +177,16 @@ function Trend({ data }: { data: DlusDashboard }) {
               {count(yearAgo.value, PEOPLE)} il y a un an
             </Link>
           )}
-          <PastNote />
-          {withoutEntryDate.value > 0 && (
+          <p className="text-small text-muted">
+            Estimation : les personnes en pause, suspendues ou inactives aujourd&apos;hui ne sont
+            pas comptées dans le passé.
+          </p>
+          {undated > 0 && (
             <Link href={withoutEntryDate.href} className={cn(linkClasses, "self-start text-small")}>
-              {count(withoutEntryDate.value, PEOPLE)} sans date d&apos;entrée ne{" "}
-              {withoutEntryDate.value >= 2 ? "comptent" : "compte"} pas dans le passé.
+              {count(undated, PEOPLE)} sans date d&apos;entrée{" "}
+              {evolution.key === STRENGTH_KEY
+                ? `${undated >= 2 ? "ne sont pas comptées" : "n'est pas comptée"}, même aujourd'hui.`
+                : `ne ${undated >= 2 ? "comptent" : "compte"} pas dans le passé.`}
             </Link>
           )}
         </div>
@@ -255,8 +248,8 @@ function Flows({ data }: { data: DlusDashboard }) {
             current: m.current,
             arrivals: m.arrivals.value,
             departures: m.departures.value,
-            arrivalsHref: m.arrivals.href,
-            departuresHref: m.departures.href,
+            arrivalsHref: m.arrivals.href ?? undefined,
+            departuresHref: m.departures.href ?? undefined,
           }))}
         />
         <ul className={rowsClasses}>
