@@ -2,7 +2,7 @@
 
 Tu suis les formateurs et assistants de formation grand public.
 
-![Accueil FORMAT GP](../captures/accueil-format-gp-1440.png)
+![Aujourd'hui, profil FORMAT GP](../captures/accueil-format-gp-1440.png)
 
 ## Se connecter
 
@@ -10,9 +10,10 @@ Ton identifiant et ton mot de passe, choisis en ouvrant le lien d'invitation env
 
 ## Tâches courantes
 
-- **Recyclages** : l'accueil liste les FCPSE et FCCI à faire avant le 31/12.
-- **Nommer un assistant** : fiche → Fonctions → « Nommer » (fonctions de ton périmètre).
-- **Trouver des formateurs** : Formations → Trouver (FPSE, FPSC).
+- **Recyclages** : **Chiffres** liste les FCPSE et FCCI à faire avant le 31/12.
+- **Nommer un assistant** : ouvre la fiche, onglet Fonctions, « Nommer » (fonctions de ton
+  périmètre).
+- **Trouver des formateurs** : **Bénévoles**, onglet **Trouver** (FPSE, FPSC).
 
 ## Qui contacter
 

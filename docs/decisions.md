@@ -908,7 +908,7 @@ ajustements de contraste : texte sur `accent-soft` en `accent-ink`, StatCard hig
 plein (le dégradé vers le nouvel `accent-2` serait illisible). Aucune modification de
 `src/server/`, du schéma ni de la logique métier.
 
-## ADR-065 — Logo « Point » en tracés SVG
+## ADR-065 — Logo « Point » en tracés SVG (remplacé par l'ADR-073)
 
 **Contexte.** La piste A « Point » est validée le 06/11/2026 : « binivol » en minuscules, Inter
 Tight 700, suivi d'un carré bleu ; l'icône est un carré encre avec un « b » blanc.
@@ -925,7 +925,7 @@ favicon, PDF). Changer le logo = relancer les deux scripts. Le PNG des e-mails e
 vivent dans `src/server/mail/` (hors du périmètre de cette refonte) : une ligne à ajouter en
 tête du HTML des modèles.
 
-## ADR-066 — Direction « Galet » (cartes arrondies, pilules, navigation flottante)
+## ADR-066 — Direction « Galet » (cartes arrondies, pilules, navigation flottante) (remplacé par l'ADR-073)
 
 **Contexte.** Le 06/11/2026, le responsable du projet a jugé la direction « Suisse » trop
 austère et fourni deux tableaux de bord de référence. Deux maquettes ont été proposées sur le
@@ -1144,3 +1144,37 @@ signé lui-même ; la contresignature par un responsable reste le contrôle. Le 
 d'éléments de `docs/signature.md` est mis à jour en conséquence ; l'avis du DPO et du service
 juridique reste à recueillir avant l'usage réel. Revenir au code demanderait de rétablir le
 module et l'écran, les tables sont toujours là.
+
+## ADR-073 — Binivole : nom, aspect et menu à cinq rubriques
+
+Remplace l'ADR-065 et l'ADR-066.
+
+**Contexte.** L'information était dispersée et le menu changeait selon le profil. Une refonte
+par lots a été validée le 29/12/2026
+(`docs/superpowers/specs/2026-12-29-refonte-binivol-design.md`, maquettes dans
+`docs/maquettes/`). Le lot 1 change le nom, l'aspect, le menu et le ton. Il ne change ni les
+règles, ni les droits, ni les données.
+
+**Décision.**
+
+- **Nom.** L'application s'appelle « Binivole », le logo « binivole. » avec un carré rouge. Les
+  noms techniques restent `binivol`. L'ancienne valeur `NEXT_PUBLIC_APP_NAME=Binivol` est lue
+  comme « Binivole ».
+- **Aspect « Version claire ».** Pages blanches, texte noir, bandeau vert pâle, vert `#78d2aa`
+  pour l'action et le choix, saumon pour le retard, jaune pour bientôt, cartes de rayon 24,
+  police Plus Jakarta Sans. Détail dans `docs/design-system.md`.
+- **État choisi.** Fond, contour noir de 1 px et gras. Jamais la seule couleur.
+- **Champs.** Leur bord est noir et fin, alors que les maquettes le montrent vert. L'écart est
+  voulu : le vert contraste trop peu sur blanc pour délimiter un champ.
+- **Menu.** Cinq rubriques : Aujourd'hui, Bénévoles, Parcours, Formations, Chiffres. Elles sont
+  dans le bandeau sur ordinateur et dans un menu flottant en bas sous 1024 px. L'administration
+  (page `/admin`, trois groupes) et l'aide sont dans le compte. Les chiffres passent sur
+  `/chiffres`. Les autres adresses ne changent pas dans ce lot.
+- **Ton.** Tutoiement partout.
+- **Gardes.** Les tests `contrast`, `colourUsage` et `tutoiement` tiennent ces règles.
+
+**Conséquences.** La barre latérale, le rail, le bleu unique, Inter et Geist Mono disparaissent
+de l'interface. Les couleurs pâles ne peuvent jamais servir de texte. Chaque rubrique changera
+ses adresses et ses écrans dans son lot ; d'ici là, un onglet sans page n'est pas affiché et une
+rubrique interdite à un profil reste masquée pour lui. Les droits identiques pour tous viennent
+au lot 2.
