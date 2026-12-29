@@ -23,7 +23,14 @@ import { DOCUMENT_KIND_LABELS } from "@/lib/labels";
 import type { SuggestAddress } from "./AddressCombobox";
 import { displayValue, fieldId, fieldValue, STEP_FIELDS, STEP_MORE, type FieldDef } from "./config";
 import { DiplomaPicker } from "./DiplomaPicker";
-import { DeclaredField, MultiChoice, YesNo, type AttachmentView } from "./fields";
+import {
+  DeclaredField,
+  MultiChoice,
+  YesNo,
+  uploadText,
+  type AttachmentView,
+  type UploadState,
+} from "./fields";
 
 type Crf = NonNullable<DossierDraft["crf"]>;
 type Profile = NonNullable<DossierDraft["profile"]>;
@@ -328,6 +335,7 @@ export function ProfileStep({
               htmlFor={fieldId("crf", "nivol")}
               hint="11 chiffres et une lettre, si tu le connais."
               error={errorOf("nivol")}
+              quietError
             >
               <Input
                 value={crf.hasNivol === false ? "" : (crf.nivol ?? "")}
@@ -344,6 +352,7 @@ export function ProfileStep({
               htmlFor={fieldId("crf", "crfEmail")}
               hint="Il se termine par @croix-rouge.fr."
               error={errorOf("crfEmail")}
+              quietError
             >
               <Input
                 type="email"
@@ -470,6 +479,9 @@ export function ProfileStep({
   );
 }
 
+/** The files not stored yet, by kind. */
+export type Uploads = Partial<Record<DossierAttachmentKind, UploadState>>;
+
 /** The step showing an attachment: an authorisation kept by an adult moves to « Ton profil ». */
 export const attachmentStep = (kind: string, steps: readonly DossierStep[]): DossierStep =>
   kind === "PARENTAL_AUTH" && steps.includes("representant") ? "representant" : "profil";
@@ -536,6 +548,7 @@ export function ReviewStep({
   steps,
   draft,
   attachments,
+  uploads,
   issues,
   rgpdNotice,
   onGoTo,
@@ -546,6 +559,7 @@ export function ReviewStep({
   steps: readonly DossierStep[];
   draft: DossierDraft;
   attachments: AttachmentView[];
+  uploads: Uploads;
   issues: DossierIssue[];
   rgpdNotice: string;
   /** Opens a step with its errors shown. */
@@ -554,6 +568,10 @@ export function ReviewStep({
   consentError?: string;
 }) {
   const blocking = issues.filter((i) => i.step !== "relecture");
+  const pending = Object.entries(uploads).map(([kind, upload]) => ({
+    upload,
+    step: attachmentStep(kind, steps),
+  }));
   return (
     <div className="flex flex-col gap-5">
       {blocking.length > 0 && (
@@ -591,6 +609,29 @@ export function ReviewStep({
           </ul>
         </div>
       )}
+      {pending.map(({ upload, step }) => (
+        <div
+          key={upload.fileName + step}
+          className={cn(
+            "flex flex-col gap-1 rounded-inner p-4",
+            upload.status === "failed" ? "bg-danger-soft" : "bg-veil",
+          )}
+        >
+          <p className="text-small font-semibold wrap-anywhere text-ink">{uploadText(upload)}</p>
+          {upload.status === "failed" && (
+            <button
+              type="button"
+              aria-label={`Revoir le fichier : ${DOSSIER_STEP_LABELS[step]}`}
+              className="min-h-11 cursor-pointer self-start rounded-control text-small font-semibold text-ink underline underline-offset-2 focus-ring"
+              onClick={() => {
+                onGoTo(step);
+              }}
+            >
+              Revoir le fichier
+            </button>
+          )}
+        </div>
+      ))}
       {steps.map((step) => (
         <section
           key={step}
@@ -644,7 +685,7 @@ export function ReviewStep({
           }}
         />
         {consentError && (
-          <p id="dossier-consent-error" role="alert" className={fieldErrorClasses}>
+          <p id="dossier-consent-error" className={fieldErrorClasses}>
             {consentError}
           </p>
         )}

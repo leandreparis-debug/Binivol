@@ -25,7 +25,26 @@ describe("ChoiceGroup", () => {
     expect(screen.getByText("Oui")).toHaveClass("bg-action", "text-ink", "border-ink");
     expect(screen.getByText("Non")).toHaveClass("bg-band", "border-transparent");
     expect(screen.getByRole("radio", { name: "Oui" })).toBeChecked();
-    expect(screen.getByRole("alert")).toHaveClass("bg-danger-soft", "text-ink");
+    expect(screen.getByText("Choisis une réponse")).toHaveClass("bg-danger-soft", "text-ink");
+  });
+
+  it("is announced as required, with its error, without interrupting", () => {
+    render(
+      <ChoiceGroup
+        legend="Cette personne est"
+        name="q"
+        value={undefined}
+        options={[{ value: "a", label: "Mère" }]}
+        onChange={vi.fn()}
+        required
+        error="Choisis une réponse"
+      />,
+    );
+    const group = screen.getByRole("radiogroup", { name: /Cette personne est/ });
+    expect(group).toBeRequired();
+    expect(group).toBeInvalid();
+    expect(group).toHaveAccessibleDescription("Choisis une réponse");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
@@ -59,7 +78,7 @@ describe("YesNo", () => {
 describe("AttachmentField", () => {
   const file = { id: "a1", kind: "PARENTAL_AUTH", fileName: "autorisation.jpg", sizeBytes: 2048 };
   const show = (props: Partial<React.ComponentProps<typeof AttachmentField>> = {}) => {
-    const onAdd = vi.fn(() => Promise.resolve<string | null>(null));
+    const onAdd = vi.fn();
     const onRemove = vi.fn(() => Promise.resolve<string | null>(null));
     render(
       <AttachmentField
@@ -77,13 +96,27 @@ describe("AttachmentField", () => {
   };
   const input = () => screen.getByLabelText<HTMLInputElement>("Fichier : Autorisation parentale");
 
-  it("sends the file as soon as it is chosen, and shows a refusal", async () => {
-    const onAdd = vi.fn(() => Promise.resolve<string | null>("Fichier trop lourd."));
-    show({ onAdd });
+  it("sends the file as soon as it is chosen", async () => {
+    const { onAdd } = show();
     const photo = new File(["x"], "photo.jpg", { type: "image/jpeg" });
     await userEvent.upload(input(), photo);
     expect(onAdd).toHaveBeenCalledWith("PARENTAL_AUTH", photo);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Fichier trop lourd.");
+  });
+
+  it("says which file failed, and why", () => {
+    show({ upload: { status: "failed", fileName: "photo.jpg", message: "Fichier trop lourd." } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "« photo.jpg » n'a pas été envoyé. Fichier trop lourd.",
+    );
+    expect(screen.getByRole("button", { name: /Ajouter/ })).toBeEnabled();
+  });
+
+  it("a missing file is described on its button, without an alert", () => {
+    show({ error: "L'autorisation est obligatoire." });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ajouter/ })).toHaveAccessibleDescription(
+      "L'autorisation est obligatoire.",
+    );
   });
 
   it("removes a file", async () => {

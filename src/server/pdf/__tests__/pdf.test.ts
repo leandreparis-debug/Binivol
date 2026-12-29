@@ -151,7 +151,7 @@ describe("mappings", () => {
         diplomas: [{ label: "BAFA", year: "2019" }],
       },
     };
-    const { fields } = MAPPINGS.dossier(context({ data: normalizeSubmission(typed) }));
+    const { fields } = MAPPINGS.dossier(context({ data: normalizeSubmission(typed, today) }));
     for (const box of levels) expect(fields[box], box).toBe(false);
     expect([fields["Compétence 4"], fields["Langue 3"], fields["Diplome 1"]]).toEqual([
       "Dessin",
@@ -170,7 +170,7 @@ describe("mappings", () => {
     expect([fields.NIVOL, fields["Mail CRf"]]).toEqual(["", ""]);
 
     // « Non » to « Déjà bénévole » never ticks the two other « Non » boxes.
-    const no = normalizeSubmission({ ...typed, crf: { alreadyVolunteer: false } });
+    const no = normalizeSubmission({ ...typed, crf: { alreadyVolunteer: false } }, today);
     const answered = MAPPINGS.dossier(context({ data: no })).fields;
     expect(crfBoxes.filter((box) => answered[box] === true)).toEqual(["Déjà bénévole - NON"]);
 

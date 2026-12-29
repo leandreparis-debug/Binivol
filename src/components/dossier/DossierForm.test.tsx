@@ -111,14 +111,14 @@ describe("home", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     await click("Commencer");
     expect(title()).toHaveTextContent("Ton identité");
-    expect(screen.getByText("Étape 1 sur 4")).toBeInTheDocument();
+    expect(title()).toHaveFocus();
+    expect(title()).toHaveAccessibleDescription("Étape 1 sur 4");
   });
 
   it("opens the step that is chosen", async () => {
     show({ identity });
     await click(/^Personne à prévenir/);
     expect(title()).toHaveTextContent("Personne à prévenir");
-    expect(title()).not.toHaveTextContent("Étape");
     await waitFor(() => {
       expect(title()).toHaveFocus();
     });
@@ -156,6 +156,9 @@ describe("a missing answer never blocks", () => {
     expect(title()).toHaveTextContent("Personne à prévenir");
     expect(screen.getByText("Il manque 2 réponses. Tu pourras y revenir.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Téléphone/)).toBeInvalid();
+    expect(screen.getByLabelText(/^Téléphone/)).toHaveAccessibleDescription(/obligatoire/);
+    // One announcement: the summary. The errors are read with their field.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     await userEvent.type(screen.getByLabelText(/^Téléphone/), "0639980002");
     expect(screen.getByText("Il manque 1 réponse. Tu pourras y revenir.")).toBeInTheDocument();
     await click("Continuer quand même");
@@ -246,12 +249,14 @@ describe("under 18", () => {
   it("15 years old: five steps, the authorisation is asked in the parent step", async () => {
     show(at("2011-01-01"));
     await click("Reprendre");
-    expect(screen.getByText("Étape 4 sur 5")).toBeInTheDocument();
+    expect(title()).toHaveAccessibleDescription("Étape 4 sur 5");
     expect(title()).toHaveTextContent("Ton parent ou tuteur");
     // The parent signs the charter only.
     expect(screen.getByText("Ton parent ou tuteur signera aussi la charte.")).toBeInTheDocument();
     await click("Continuer");
-    expect(screen.getByText(/obligatoire avant 16 ans\. Ajoute-la/)).toBeInTheDocument();
+    expect(
+      screen.getByText("L'autorisation parentale est obligatoire avant 16 ans."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Il manque 1 réponse. Tu pourras y revenir.")).toBeInTheDocument();
   });
 
@@ -282,6 +287,38 @@ describe("under 18", () => {
     });
   });
 
+  it("an authorisation without a birth date: neither useful nor useless", async () => {
+    show({ identity: { ...identity, birthDate: "" } }, { attachments: [authorisation] });
+    await click(/^Ton profil/);
+    expect(screen.queryByText(/ne sert qu'avant 18 ans/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Indique ta date de naissance pour savoir si elle est demandée."),
+    ).toBeInTheDocument();
+  });
+
+  it("birth date corrected to a minor: the fifth step appears and the sending is refused", async () => {
+    const actions = show({ identity, contact, emergency, consent: { rgpd: true } });
+    await click(/^Ton identité/);
+    expect(title()).toHaveAccessibleDescription("Étape 1 sur 4");
+    const birth = screen.getByLabelText(/Date de naissance/);
+    await userEvent.clear(birth);
+    await userEvent.type(birth, "2011-01-01");
+    expect(title()).toHaveAccessibleDescription("Étape 1 sur 5");
+    await click("Continuer");
+    await click("Continuer");
+    await click("Continuer");
+    expect(title()).toHaveTextContent("Ton parent ou tuteur");
+    await click("Continuer");
+    await click("Continuer quand même");
+    await click("Relire");
+    expect(screen.getByRole("region", { name: "À compléter avant l'envoi (6)" })).toHaveTextContent(
+      "Ton parent ou tuteur",
+    );
+    await click("Envoyer mon dossier");
+    expect(actions.submit).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
   it("files off: the message is in the two attachment fields only", async () => {
     show(at("2011-01-01"), { attachmentsEnabled: false });
     const off = /n'est pas disponible/;
@@ -292,5 +329,76 @@ describe("under 18", () => {
     await click("Continuer quand même");
     expect(title()).toHaveTextContent("Ton profil");
     expect(screen.getAllByText(off)).toHaveLength(1);
+  });
+});
+
+describe("a file being sent", () => {
+  const ready: DossierDraft = { identity, contact, emergency, consent: { rgpd: true } };
+  const file = new File(["x"], "adhesion.pdf", { type: "application/pdf" });
+  type Added = Awaited<ReturnType<DossierFormActions["addAttachment"]>>;
+
+  /** Chooses a file in « Ton profil », then goes to the review before the answer. */
+  async function leaveWhileSending() {
+    const actions = show(ready);
+    let answer: (result: Added) => void = () => undefined;
+    actions.addAttachment.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await click(/^Ton profil/);
+    await userEvent.upload(screen.getByLabelText("Fichier : Demande d'adhésion"), file);
+    await click("Relire");
+    return {
+      actions,
+      answer: (result: Added) =>
+        act(async () => {
+          answer(result);
+          await Promise.resolve();
+        }),
+    };
+  }
+
+  it("the dossier waits for it, then can be sent", async () => {
+    const { actions, answer } = await leaveWhileSending();
+    expect(screen.getByText("« adhesion.pdf » est en cours d'envoi.")).toBeInTheDocument();
+    await click("Envoyer mon dossier");
+    expect(actions.submit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Un fichier est encore en cours d'envoi. Attends quelques secondes, puis réessaie.",
+    );
+    await answer({
+      ok: true,
+      data: { id: "b1", kind: "ADHESION", fileName: "adhesion.pdf", sizeBytes: 10 },
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("adhesion.pdf")).toBeInTheDocument();
+    await click("Envoyer mon dossier");
+    expect(actions.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failure is told on the review and in the step, until another file succeeds", async () => {
+    const { actions, answer } = await leaveWhileSending();
+    await answer({ ok: false, code: "INVALID_DATA", error: "Fichier trop lourd." });
+    const text = "« adhesion.pdf » n'a pas été envoyé. Fichier trop lourd.";
+    expect(screen.getByText(text)).toBeInTheDocument();
+    await click("Revoir le fichier : Ton profil");
+    expect(screen.getByText(text)).toBeInTheDocument();
+    actions.addAttachment.mockResolvedValue({
+      ok: true,
+      data: { id: "b1", kind: "ADHESION", fileName: "adhesion.pdf", sizeBytes: 10 },
+    });
+    await userEvent.upload(screen.getByLabelText("Fichier : Demande d'adhésion"), file);
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
+  it("a lost connection is a failure too", async () => {
+    const actions = show(ready);
+    actions.addAttachment.mockRejectedValue(new Error("network"));
+    await click(/^Ton profil/);
+    await userEvent.upload(screen.getByLabelText("Fichier : Demande d'adhésion"), file);
+    expect(
+      await screen.findByText(/n'a pas été envoyé\. Vérifie ta connexion/),
+    ).toBeInTheDocument();
   });
 });

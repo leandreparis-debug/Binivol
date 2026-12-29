@@ -56,7 +56,9 @@ export function ChoiceGroup({
   const hintId = hint ? `${base}-hint` : undefined;
   return (
     <fieldset
+      role="radiogroup"
       className="flex flex-col gap-1.5"
+      aria-required={required || undefined}
       aria-describedby={[errorId, hintId].filter(Boolean).join(" ") || undefined}
       aria-invalid={error ? true : undefined}
     >
@@ -88,7 +90,7 @@ export function ChoiceGroup({
         </p>
       )}
       {error && (
-        <p id={errorId} className={fieldErrorClasses} role="alert">
+        <p id={errorId} className={fieldErrorClasses}>
           {error}
         </p>
       )}
@@ -220,7 +222,14 @@ export function DeclaredField({
   }
   if (def.assist && suggest && onPick) {
     return (
-      <Field label={def.label} htmlFor={id} required={required} error={error} hint={def.hint}>
+      <Field
+        label={def.label}
+        htmlFor={id}
+        required={required}
+        error={error}
+        quietError
+        hint={def.hint}
+      >
         <AddressCombobox
           id={id}
           kind={def.assist}
@@ -236,7 +245,14 @@ export function DeclaredField({
     );
   }
   return (
-    <Field label={def.label} htmlFor={id} required={required} error={error} hint={def.hint}>
+    <Field
+      label={def.label}
+      htmlFor={id}
+      required={required}
+      error={error}
+      quietError
+      hint={def.hint}
+    >
       <Input
         type={INPUT_TYPE[def.kind]}
         value={value}
@@ -260,6 +276,15 @@ export interface AttachmentView {
   sizeBytes: number;
 }
 
+/** The last file chosen of a kind, until it is stored. Kept by the form, whatever the step. */
+export type UploadState =
+  { status: "sending"; fileName: string } | { status: "failed"; fileName: string; message: string };
+
+export const uploadText = (upload: UploadState) =>
+  upload.status === "sending"
+    ? `« ${upload.fileName} » est en cours d'envoi.`
+    : `« ${upload.fileName} » n'a pas été envoyé. ${upload.message}`;
+
 /** What the candidate reads: she holds a request, not yet a membership. */
 const ATTACHMENT_TITLES: Record<DossierAttachmentKind, string> = {
   PARENTAL_AUTH: "Autorisation parentale",
@@ -278,6 +303,7 @@ export function AttachmentField({
   hint,
   enabled,
   files,
+  upload,
   error,
   onAdd,
   onRemove,
@@ -289,26 +315,23 @@ export function AttachmentField({
   /** False when files cannot be stored: the field says so. */
   enabled: boolean;
   files: AttachmentView[];
+  upload?: UploadState;
+  /** What the rules of the dossier ask. */
   error?: string;
-  onAdd: (kind: DossierAttachmentKind, file: File) => Promise<string | null>;
+  onAdd: (kind: DossierAttachmentKind, file: File) => void;
   onRemove: (id: string) => Promise<string | null>;
   /** A file that is no longer asked: it can only be removed. */
   removeOnly?: boolean;
 }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeFailure, setRemoveFailure] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = `dossier-file-${kind}`;
   const title = ATTACHMENT_TITLES[kind];
+  const sending = upload?.status === "sending";
+  const failure = removeFailure ?? (upload?.status === "failed" ? uploadText(upload) : null);
   const message = failure ?? error;
-  const run = (what: string, work: Promise<string | null>) => {
-    setBusy(what);
-    setFailure(null);
-    void work.then((result) => {
-      setBusy(null);
-      setFailure(result);
-    });
-  };
+  const describedBy = message ? `${id}-error` : undefined;
   return (
     <section
       className="flex flex-col gap-3 rounded-card bg-band p-4"
@@ -335,9 +358,14 @@ export function AttachmentField({
               <IconButton
                 type="button"
                 aria-label={`Retirer ${file.fileName}`}
-                disabled={busy !== null}
+                disabled={removing || sending}
                 onClick={() => {
-                  run(file.id, onRemove(file.id));
+                  setRemoving(true);
+                  setRemoveFailure(null);
+                  void onRemove(file.id).then((result) => {
+                    setRemoving(false);
+                    setRemoveFailure(result);
+                  });
                 }}
               >
                 <Trash2 className="size-5" />
@@ -356,11 +384,13 @@ export function AttachmentField({
             className="sr-only"
             tabIndex={-1}
             disabled={!enabled}
-            aria-describedby={message ? `${id}-error` : undefined}
+            aria-describedby={describedBy}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) run(kind, onAdd(kind, file));
+              if (!file) return;
+              setRemoveFailure(null);
+              onAdd(kind, file);
             }}
           />
           <label htmlFor={id} className="sr-only">
@@ -380,8 +410,9 @@ export function AttachmentField({
             type="button"
             variant="outline"
             leftIcon={<FileUp className="size-4" />}
-            loading={busy === kind}
-            disabled={!enabled || busy !== null}
+            loading={sending}
+            disabled={!enabled || removing || sending}
+            aria-describedby={describedBy}
             onClick={() => input.current?.click()}
           >
             {files.length > 0 ? "Ajouter un autre fichier" : "Ajouter une photo ou un PDF"}
@@ -389,7 +420,7 @@ export function AttachmentField({
         </>
       )}
       {message && (
-        <p id={`${id}-error`} role="alert" className={fieldErrorClasses}>
+        <p id={`${id}-error`} role={failure ? "alert" : undefined} className={fieldErrorClasses}>
           {message}
         </p>
       )}

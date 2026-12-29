@@ -168,7 +168,7 @@ describe("submission rules", () => {
     expect(fields(complete({ crf: { crfEmail: "a@gmail.com" } }))).toEqual(["crf.crfEmail"]);
     const blankNumber = complete({ crf: { hasNivol: true, nivol: " ", hasCrfEmail: true } });
     expect(fields(blankNumber)).toEqual([]);
-    const crf = normalizeSubmission(blankNumber).crf;
+    const crf = normalizeSubmission(blankNumber, day).crf;
     expect(crf?.hasNivol).toBeUndefined();
     expect(crf?.nivol).toBeUndefined();
     expect(crf?.hasCrfEmail).toBeUndefined();
@@ -273,8 +273,7 @@ describe("age and steps", () => {
     expect(born("2011-11-04")).toEqual([
       expect.objectContaining({
         step: "representant",
-        message:
-          "L'autorisation parentale est obligatoire avant 16 ans. Ajoute-la dans l'étape « Ton parent ou tuteur ».",
+        message: "L'autorisation parentale est obligatoire avant 16 ans.",
       }),
     ]);
     expect(born("2010-11-05")).toEqual([]);
@@ -297,6 +296,24 @@ describe("age and steps", () => {
     });
     expect(at("profil", { crf: { alreadyVolunteer: false } }).state).toBe("done");
     expect(at("profil", { crf: { nivol: "123" } })).toEqual({ state: "missing", missing: 1 });
+  });
+});
+
+describe("the parent of a dossier sent", () => {
+  const parent = { lastName: "Exemple", firstName: "Dominique", email: "D@Exemple.test" };
+  const sent = (birthDate: string) =>
+    normalizeSubmission({ identity: { birthDate }, guardian: parent }, day);
+
+  it("is left out for an adult, from the day of the 18th birthday", () => {
+    expect(sent("1995-04-12")).not.toHaveProperty("guardian");
+    expect(sent("2008-11-05")).not.toHaveProperty("guardian");
+  });
+
+  it("is kept for a minor", () => {
+    expect(sent("2008-11-06").guardian).toMatchObject({
+      firstName: "Dominique",
+      email: "d@exemple.test",
+    });
   });
 });
 
@@ -592,8 +609,18 @@ describe("version 4 is readable by version 3", () => {
   });
 
   it.each([
-    ["a sent dossier", { ...normalizeSubmission(full), structure: "UL" }],
-    ["a sent dossier without the optional answers", normalizeSubmission(complete({ crf: {} }))],
+    [
+      "a sent dossier of a minor",
+      normalizeSubmission(
+        { ...full, identity: { ...full.identity, birthDate: "2011-01-01" } },
+        day,
+      ),
+    ],
+    ["a sent dossier", { ...normalizeSubmission(full, day), structure: "UL" }],
+    [
+      "a sent dossier without the optional answers",
+      normalizeSubmission(complete({ crf: {} }), day),
+    ],
     ["a draft", modernizeDraft(full)],
     ["a draft just started", modernizeDraft({ identity: { firstName: "Camille" } })],
   ])("%s", (_name, draft) => {
@@ -615,6 +642,7 @@ describe("normalisation at submission", () => {
           ],
         },
       }),
+      day,
     );
     expect(profile?.skills).toEqual([{ label: "Informatique" }]);
     expect(profile?.languages).toEqual([{ label: "Anglais" }]);
@@ -622,7 +650,8 @@ describe("normalisation at submission", () => {
   });
 
   it("answers « Oui » only with a declared NIVOL or e-mail, and keeps « Non »", () => {
-    const crf = (value: DossierDraft["crf"]) => normalizeSubmission(complete({ crf: value })).crf;
+    const crf = (value: DossierDraft["crf"]) =>
+      normalizeSubmission(complete({ crf: value }), day).crf;
     expect(crf({ nivol: "000 1234 5678 a", crfEmail: "A@Croix-Rouge.fr" })).toMatchObject({
       hasNivol: true,
       nivol: "00012345678A",
@@ -652,6 +681,7 @@ describe("normalisation at submission", () => {
         crf: { hasNivol: true, nivol: "000 1234 5678 a" },
         profile: { licenses: ["b"] },
       }),
+      day,
     );
     expect(n.contact?.phone).toBe("0639980001");
     expect(n.contact?.email).toBe("camille.exemple@exemple.test");

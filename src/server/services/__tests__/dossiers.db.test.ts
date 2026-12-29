@@ -345,6 +345,31 @@ describe("draft, submission and review", () => {
     expect(row.data).toMatchObject({ crf: { activities: ["Secourisme"] } });
   });
 
+  it.each([
+    ["an adult", "1995-04-12", false],
+    ["a candidate who turns 18 on the day", "2008-11-06", false],
+    ["a minor", "2008-11-07", true],
+  ])("%s: the parent's details stay in the draft, sent only for a minor", async (_, born, kept) => {
+    const c = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId: c.personId });
+    const draft = await loadDraft(db, c.personId);
+    if (!draft) throw new Error("draft");
+    const guardian = {
+      lastName: "Fictif",
+      firstName: "Dominique",
+      quality: "Mère",
+      phone: "0639980003",
+      email: "dominique.fictif@exemple.test",
+    };
+    await saveDraft(db, draft.submissionId, { ...completeDossier(born), guardian });
+    expect((await loadDraft(db, c.personId))?.data.guardian).toEqual(guardian);
+    const sent = await submitDraft(db, { submissionId: draft.submissionId, day, structure: "UL" });
+    expect(sent.ok).toBe(true);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
+    expect("guardian" in (row.data as object)).toBe(kept);
+    expect(JSON.stringify(row.data).includes("dominique.fictif")).toBe(kept);
+  });
+
   it("requires a parental authorisation before 16, and a legal guardian before 18", async () => {
     const c = await confirmedCandidate();
     await createDossierLink(db, who("diamant"), { personId: c.personId });

@@ -26,7 +26,7 @@ import type { SuggestAddress } from "./AddressCombobox";
 import type { DossierFormView, DossierSubmitResult } from "@/server/services/dossierForm";
 import { STEP_FIELDS, STEP_INTRO, type TextSection } from "./config";
 import { AttachmentField, type AttachmentView } from "./fields";
-import { FieldsStep, HomeStep, ProfileStep, ReviewStep } from "./steps";
+import { FieldsStep, HomeStep, ProfileStep, ReviewStep, type Uploads } from "./steps";
 
 /** The Server Actions behind the form: public (`/dossier`) or on-site. */
 export interface DossierFormActions {
@@ -101,6 +101,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const scope = useMemo(() => (personId ? { personId } : {}), [personId]);
   const [draft, setDraft] = useState<DossierDraft>(view.data);
   const [attachments, setAttachments] = useState<AttachmentView[]>(view.attachments);
+  const [uploads, setUploads] = useState<Uploads>({});
   const [step, setStep] = useState<DossierStep>("accueil");
   const [attempted, setAttempted] = useState<ReadonlySet<DossierStep>>(new Set());
   const [save, setSave] = useState<SaveState>({ status: "saved", at: view.savedAt });
@@ -277,19 +278,30 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   };
 
   // --- Attachments --------------------------------------------------------
+  // Kept here, not in the field: the candidate may leave the step meanwhile.
   const addAttachment = async (kind: DossierAttachmentKind, file: File) => {
     const form = new FormData();
     if (personId) form.set("personId", personId);
     form.set("kind", kind);
     form.set("file", file);
+    const fileName = file.name;
+    const failed = (message: string) => {
+      setUploads((all) => ({ ...all, [kind]: { status: "failed", fileName, message } }));
+    };
+    setUploads((all) => ({ ...all, [kind]: { status: "sending", fileName } }));
     try {
       const result = await actions.addAttachment(form);
-      if (!result.ok) return result.error;
+      if (!result.ok) {
+        failed(result.error);
+        return;
+      }
       setAttachments((list) => [...list, result.data]);
+      setUploads(({ [kind]: _stored, ...others }) => others);
       setServerIssues(null);
-      return null;
     } catch {
-      return "L'envoi du fichier a échoué. Vérifie ta connexion et réessaie.";
+      failed("Vérifie ta connexion et réessaie.");
+    } finally {
+      setSubmitError(null);
     }
   };
   const removeAttachment = async (attachmentId: string) => {
@@ -310,6 +322,12 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
     setSubmitError(null);
     if (clientIssues.length > 0) {
       setSubmitError("Le dossier est incomplet : complète les points ci-dessus.");
+      return;
+    }
+    if (Object.values(uploads).some((u) => u.status === "sending")) {
+      setSubmitError(
+        "Un fichier est encore en cours d'envoi. Attends quelques secondes, puis réessaie.",
+      );
       return;
     }
     setSubmitting(true);
@@ -348,6 +366,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   }
 
   const fields = STEP_FIELDS[current];
+  const stepNumber = `Étape ${String(number)} sur ${String(numbered.length)}`;
   const intro = STEP_INTRO[current];
   const firstName = draft.identity?.firstName?.trim();
   const title =
@@ -370,7 +389,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const filesOf = (kind: DossierAttachmentKind) => attachments.filter((a) => a.kind === kind);
   const attachmentProps = {
     enabled: view.attachmentsEnabled,
-    onAdd: addAttachment,
+    onAdd: (kind: DossierAttachmentKind, file: File) => void addAttachment(kind, file),
     onRemove: removeAttachment,
   };
 
@@ -381,7 +400,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           value={number}
           max={numbered.length}
           label="Avancement du dossier"
-          valueText={`Étape ${String(number)} sur ${String(numbered.length)}`}
+          valueText={stepNumber}
           showValue
         />
       )}
@@ -403,11 +422,17 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
         <h2
           ref={headingRef}
           tabIndex={-1}
+          aria-describedby={number > 0 ? "dossier-step-number" : undefined}
           className="text-title text-ink outline-none"
           data-testid="dossier-step-title"
         >
           {title}
         </h2>
+        {number > 0 && (
+          <span id="dossier-step-number" hidden>
+            {stepNumber}
+          </span>
+        )}
         {intro && <p className="text-body text-ink-2">{intro}</p>}
       </div>
 
@@ -446,6 +471,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           required={age !== null && age < 16}
           hint="Obligatoire avant 16 ans. Une photo du papier signé suffit."
           files={filesOf("PARENTAL_AUTH")}
+          upload={uploads.PARENTAL_AUTH}
           error={errorOf("PARENTAL_AUTH")}
         />
       )}
@@ -468,14 +494,20 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
             required={false}
             hint="Seulement si l'unité locale te l'a remise."
             files={filesOf("ADHESION")}
+            upload={uploads.ADHESION}
           />
-          {!minor && filesOf("PARENTAL_AUTH").length > 0 && (
+          {!minor && (filesOf("PARENTAL_AUTH").length > 0 || uploads.PARENTAL_AUTH) && (
             <AttachmentField
               {...attachmentProps}
               kind="PARENTAL_AUTH"
               required={false}
-              hint="Elle ne sert qu'avant 18 ans. Tu peux la retirer."
+              hint={
+                age === null
+                  ? "Indique ta date de naissance pour savoir si elle est demandée."
+                  : "Elle ne sert qu'avant 18 ans. Tu peux la retirer."
+              }
               files={filesOf("PARENTAL_AUTH")}
+              upload={uploads.PARENTAL_AUTH}
               removeOnly
             />
           )}
@@ -486,6 +518,7 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
           steps={numbered}
           draft={draft}
           attachments={attachments}
+          uploads={uploads}
           issues={issues}
           rgpdNotice={view.rgpdNotice}
           onGoTo={(target) => {

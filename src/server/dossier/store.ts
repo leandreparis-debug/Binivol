@@ -287,7 +287,7 @@ export async function submitDraft(
     });
     if (issues.length > 0) return { ok: false as const, issues };
 
-    const normalized = { ...normalizeSubmission(data), structure: input.structure };
+    const normalized = { ...normalizeSubmission(data, input.day), structure: input.structure };
     const submittedAt = new Date();
     const after = await tx.dossierSubmission.update({
       where: { id: before.id },

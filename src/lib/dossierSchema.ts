@@ -356,11 +356,7 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
     }
   }
   if (age !== null && age < 16 && !ctx.attachmentKinds.includes("PARENTAL_AUTH")) {
-    add(
-      "attachments",
-      "PARENTAL_AUTH",
-      `L'autorisation parentale est obligatoire avant 16 ans. Ajoute-la dans l'étape « ${DOSSIER_STEP_LABELS.representant} ».`,
-    );
+    add("attachments", "PARENTAL_AUTH", "L'autorisation parentale est obligatoire avant 16 ans.");
   }
 
   if (draft.consent?.rgpd !== true) {
@@ -498,9 +494,11 @@ export function modernizeDraft(draft: DossierDraft): DossierDraft {
 /**
  * Normalises a submitted draft (trimmed texts, phones, e-mails, NIVOL), ready
  * to store. Levels, years and issuers of an older draft are left out: no
- * screen shows them any more, so the candidate would sign them unseen.
+ * screen shows them any more, so the candidate would sign them unseen. Same
+ * for the parent's details once the candidate is an adult on `day`, the day of
+ * submission.
  */
-export function normalizeSubmission(draft: DossierDraft): DossierDraft {
+export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraft {
   const t = (v: string | undefined) => {
     const s = (v ?? "").trim();
     return s === "" ? undefined : s;
@@ -525,6 +523,7 @@ export function normalizeSubmission(draft: DossierDraft): DossierDraft {
   const e = draft.emergency ?? {};
   const pr = draft.profile ?? {};
   const g = draft.guardian ?? {};
+  const age = dossierAge(draft, day);
   return {
     identity: {
       civility: id.civility,
@@ -588,13 +587,17 @@ export function normalizeSubmission(draft: DossierDraft): DossierDraft {
         })),
       licenses: list(pr.licenses).map((l) => l.toUpperCase()),
     },
-    guardian: {
-      lastName: t(g.lastName),
-      firstName: t(g.firstName),
-      quality: t(g.quality),
-      phone: p(g.phone),
-      email: m(g.email),
-    },
+    ...(age !== null && age >= 18
+      ? {}
+      : {
+          guardian: {
+            lastName: t(g.lastName),
+            firstName: t(g.firstName),
+            quality: t(g.quality),
+            phone: p(g.phone),
+            email: m(g.email),
+          },
+        }),
     consent: { rgpd: draft.consent?.rgpd === true },
   };
 }
