@@ -3,7 +3,7 @@
 **Pegass fait foi** pour les diplômes et l'aptitude : Binivol reflète ce qui y figure, il ne
 délivre rien. Le code est dans `src/server/qualification.ts` (états), `src/server/warnings.ts`
 (avertissements), `src/server/services/trainings.ts` (écritures et lectures) et les écrans
-`/formations` et onglets Formations et Fonctions de la fiche.
+`/formations` et l'onglet Formations de la fiche, fonctions comprises.
 
 ## État unique par compétence
 

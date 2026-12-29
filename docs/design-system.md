@@ -172,6 +172,17 @@ Pas de petites capitales décoratives.
 | `BarChart`, `HatchedBarChart`, `FlowChart`       | séries distinguées par le noir et les hachures, avec un résumé ou un tableau lisible                                    |
 | `DotMatrix`, `CopyField`, `Toast`, `Avatar`      | matrice de points, « Copier », confirmation avec « Annuler », initiales sur vert                                        |
 
+### Fiche d'une personne
+
+- **Bloc** : `Section` (`[ref]/parts.tsx`), une carte avec son titre, nommée pour les lecteurs d'écran.
+- **Bloc replié** : titre, une phrase, un lien. Il s'ouvre par l'adresse (`voir=`) et ne charge rien avant.
+- **Donnée à la demande** (« Personne à prévenir ») : une phrase dit que la consultation est enregistrée.
+  Un seul bouton `soft` devient « Afficher » puis « Masquer », et garde le focus.
+- **Journal** : « Sofia Lambert, 14 janvier 2026 » en gras, puis le texte avec ses retours à la ligne.
+  « Retirer » demande confirmation, puis le focus revient au titre du journal.
+- **Joindre quelqu'un** : `ContactButtons` et `ContactValue`. Le téléphone appelle, l'ordinateur montre la
+  valeur en grand. Le pointeur décide, en CSS, jamais la largeur.
+
 La taille `sm` des boutons fait 44 px avec un texte plus petit. Tout ce qui se clique mesure au
 moins 44 × 44 px.
 

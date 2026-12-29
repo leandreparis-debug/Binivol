@@ -1020,17 +1020,6 @@ export interface CandidacyView {
   transitions: AllowedTransition[];
 }
 
-export interface MentorshipView {
-  id: string;
-  mentorId: string;
-  mentorName: string;
-  mentorRef: string;
-  startDate: Date;
-  endDate: Date | null;
-  note: string | null;
-  current: boolean;
-}
-
 export interface IntegrationTab {
   /** The open candidacy, or the abandoned one that can be resumed, or null. */
   current: CandidacyView | null;
@@ -1039,15 +1028,12 @@ export interface IntegrationTab {
   sources: string[];
   followUpDays: number;
   defaultNextActions: Record<string, string>;
-  mentorships: MentorshipView[] | null;
-  mentorSuggestions: MentorSuggestion[];
-  canManageMentorship: boolean;
   /** Left or inactive with no open candidacy: « Réengager » is offered. */
   canReengage: boolean;
   personStatus: PersonStatus;
 }
 
-/** Data of the « Intégration » tab (`candidacy.manage`). */
+/** Data of the application in « Arrivée » (`candidacy.manage`). */
 export async function integrationTab(
   db: DbOrTx,
   actor: Actor,
@@ -1056,8 +1042,7 @@ export async function integrationTab(
   day: Date = toParisDay(),
 ): Promise<IntegrationTab> {
   authorize(actor, "candidacy.manage", { person: facts });
-  const canManageMentorship = can(actor, "mentorship.manage", { person: facts }).allowed;
-  const [candidacies, owners, sources, settings, mentorships, person] = await Promise.all([
+  const [candidacies, owners, sources, settings, person] = await Promise.all([
     db.candidacy.findMany({
       where: { personId },
       orderBy: { createdAt: "desc" },
@@ -1069,13 +1054,6 @@ export async function integrationTab(
     ownerOptions(db),
     sourceSuggestions(db),
     numericSettings(db),
-    canManageMentorship
-      ? db.mentorship.findMany({
-          where: { menteeId: personId },
-          orderBy: { startDate: "desc" },
-          include: { mentor: { select: { id: true, ref: true, firstName: true, lastName: true } } },
-        })
-      : Promise.resolve(null),
     db.person.findUniqueOrThrow({ where: { id: personId }, select: { status: true } }),
   ]);
   const views = candidacies.map((c): CandidacyView => {
@@ -1121,21 +1099,6 @@ export async function integrationTab(
     sources,
     followUpDays: settings.candidacyFollowUpDays,
     defaultNextActions: DEFAULT_NEXT_ACTIONS,
-    mentorships:
-      mentorships?.map((m) => ({
-        id: m.id,
-        mentorId: m.mentor.id,
-        mentorName: `${m.mentor.firstName} ${m.mentor.lastName}`,
-        mentorRef: m.mentor.ref,
-        startDate: m.startDate,
-        endDate: m.endDate,
-        note: m.note,
-        current:
-          m.startDate.getTime() <= day.getTime() &&
-          (m.endDate === null || m.endDate.getTime() >= day.getTime()),
-      })) ?? null,
-    mentorSuggestions: canManageMentorship ? await mentorSuggestions(db, personId, day) : [],
-    canManageMentorship,
     canReengage:
       (person.status === "LEFT" || person.status === "INACTIVE") &&
       open === null &&

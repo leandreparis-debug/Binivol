@@ -251,7 +251,7 @@ function Step({ done, label, date }: { done: boolean; label: string; date: Date 
       <span className="text-ink">
         {label}
         <span className="text-muted">
-          {done && date ? ` · ${formatDateTime(date)}` : done ? "" : " · en attente"}
+          {done && date ? `, ${formatDateTime(date)}` : done ? "" : ", en attente"}
         </span>
       </span>
     </li>
@@ -470,9 +470,9 @@ export function DossierBlock({
                     </span>
                     <span className="text-small text-muted">
                       Créé le {formatDate(link.createdAt)}
-                      {link.state === "active" && ` · expire le ${formatDate(link.expiresAt)}`}
-                      {link.usedAt && ` · utilisé le ${formatDate(link.usedAt)}`}
-                      {link.revokedAt && ` · révoqué le ${formatDate(link.revokedAt)}`}
+                      {link.state === "active" && `, expire le ${formatDate(link.expiresAt)}`}
+                      {link.usedAt && `, utilisé le ${formatDate(link.usedAt)}`}
+                      {link.revokedAt && `, révoqué le ${formatDate(link.revokedAt)}`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">

@@ -20,3 +20,12 @@ it("TimelineView outlines the types shown, not the hidden ones", async () => {
   expect(filter).not.toHaveClass("inset-ring-ink");
   expect(screen.queryByText("Entrée fictive")).toBeNull();
 });
+
+it("the type and the date of an event, without a sign between them", () => {
+  const { container } = render(
+    <TimelineView
+      events={[{ id: "1", type: "entry", title: "Entrée fictive", date: new Date("2024-03-01") }]}
+    />,
+  );
+  expect(container).toHaveTextContent(`${TIMELINE_TYPE_LABELS.entry}, 01/03/2024`);
+});

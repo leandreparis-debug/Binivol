@@ -15,7 +15,7 @@ import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { PolicyResource } from "@/server/policy/types";
-import { documentOwner, readPersonSensitive } from "@/server/sensitive";
+import { documentOwner, readEmergencyContacts, readPersonSensitive } from "@/server/sensitive";
 import { openDeclaredQualification } from "@/server/services/declaredDiplomas";
 import { archiveDocument, uploadDocument } from "@/server/services/documents";
 import {
@@ -58,6 +58,15 @@ export const revealSensitiveAction = defineAction({
       parentalAuthorizationDate: day(view.parentalAuthorizationDate),
     };
   },
+});
+
+/** Shows the people to notify alone. `readEmergencyContacts` checks the right again and writes the access log. */
+export const revealEmergencyContactsAction = defineAction({
+  action: "person.sensitive.read",
+  input: z.object({ personId: z.string().min(1).max(40) }),
+  resource: (input) => personResource(input.personId),
+  handler: ({ input, actor }) =>
+    readEmergencyContacts(getDb(), actor, input.personId, "personne à prévenir"),
 });
 
 export const changeStatusAction = defineAction({

@@ -165,7 +165,7 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Parti(e)").first()).toBeVisible();
     await page.goto(`${inactive ?? ""}?onglet=historique`);
-    await expect(page.getByText("Statut : Inactif → Parti(e)")).toBeVisible();
+    await expect(page.getByText("Statut : de « Inactif » à « Parti(e) »")).toBeVisible();
     await expect(page.getByText("Départ", { exact: true })).toBeVisible();
   });
 

@@ -1336,3 +1336,33 @@ effet.
 l'ADR-037. Les sauvegardes, les mises à jour et la tâche quotidienne sont à notre charge
 (`docs/sauvegarde.md`, `docs/taches.md`). Un déploiement n'a plus de prévisualisation : on revient en
 arrière avec l'image précédente, sans défaire les migrations.
+
+## ADR-079 — Fiche en quatre onglets, journal à part
+
+**Contexte.** La fiche avait sept onglets. Ce qu'une personne sait faire, ce qui lui manque et ce qui
+la concerne étaient dispersés. Les responsables n'avaient aucun endroit pour écrire une remarque datée
+et signée.
+
+**Décision.**
+
+- **Quatre onglets** : Aperçu, Formations, Activité, Dossier. L'en-tête et « Toutes les actions »
+  restent sur tous. Seul l'onglet ouvert est chargé.
+- **Dossier** contient, dans l'ordre : journal, coordonnées, personne à prévenir, données sensibles,
+  engagement, documents, « Arrivée », « Historique complet ». Les deux derniers sont repliés et ne
+  chargent rien avant d'être ouverts. Pour un candidat, « Arrivée » est en premier, et ouverte.
+- **Le journal est une table à part** (`person_comments`). Les notes de la fiche n'ont ni auteur ni date :
+  elles restent où elles sont, affichées au-dessus sous « Note de la fiche », et n'y sont jamais copiées.
+  Les comptes rendus restent avec leur point de suivi, dans Activité.
+- **Un commentaire ne se corrige pas.** On le retire, puis on le réécrit. Le texte retiré reste dans
+  l'export RGPD et part avec la purge.
+- **« Personne à prévenir » a son propre bouton.** En cas d'urgence, on lit ces contacts sans afficher la
+  naissance, l'adresse ni le B3. `readEmergencyContacts` écrit la même ligne `SENSITIVE_VIEW`, avec son
+  contexte. « Masquer » oublie les valeurs : les afficher de nouveau est une nouvelle consultation.
+- **Les parrainages quittent la fiche** et son historique. Les données restent, et un départ les clôt
+  toujours.
+- **Les anciennes adresses redirigent**, après la vérification des droits. Toutes les adresses de la
+  fiche sont construites par `src/lib/personTabs.ts`.
+
+**Conséquences.** Une migration, qui ajoute une table seulement. Attribuer un parrain n'a plus d'écran ;
+terminer un parrainage reste possible sur `/candidats/suivi`. Le retour en arrière est décrit dans
+`docs/deploy.md`.

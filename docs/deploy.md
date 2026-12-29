@@ -134,13 +134,35 @@ déploiement repart de cette branche.
 
 Lis aussi la partie du lot concerné dans `docs/mise-en-service.md` : après le lot 2, un retour en
 arrière rend leurs anciens droits aux fonctions ; après le lot 4, il interdit les purges et les exports
-RGPD tant qu'il dure ; après le lot 10, il interdit « Reporter dans la fiche ».
+RGPD tant qu'il dure ; après le lot 10, il interdit « Reporter dans la fiche ». Pour le lot 5, lis la
+partie suivante.
 
 Restaurer la base est un autre geste, bien plus lourd : tout ce qui a été saisi depuis la sauvegarde
 est perdu (`docs/sauvegarde.md`). Ne le fais que si les données sont abîmées.
 
 **Ne compte pas sur une vieille image** : le nettoyage du serveur peut l'avoir retirée. Vérifie avec
 `docker image ls binivol-app`.
+
+## Lot 5 : journal et suivi
+
+Une seule migration, qui ajoute la table du journal. Elle fonctionne avec la version précédente.
+
+**Rappels des points de suivi.** Un point déplacé après son rappel en donne maintenant un nouveau, à sa
+nouvelle date. Le premier passage de la tâche quotidienne peut donc rappeler des points qui avaient été
+déplacés avant. C'est voulu. Un point rappelé et jamais déplacé n'est pas rappelé deux fois.
+
+**Pendant un retour en arrière** :
+
+- **Aucune purge et aucun export RGPD.** La version précédente ne connaît pas le journal. Sa purge
+  supprime les commentaires de la personne, mais laisse leurs lignes d'audit reliées à elle (sans le
+  texte, toujours masqué). Son export oublie le journal.
+- Un point de suivi déjà rappelé peut l'être une deuxième fois. Un point déplacé après un ancien rappel
+  peut ne plus l'être : regarde aussi **Bénévoles**, onglet **Suivi**.
+- Les adresses reçues entre-temps ouvrent la fiche sur son premier onglet.
+- Les commentaires restent dans la base et reviennent avec la nouvelle version.
+
+**Après la mise en ligne**, ouvre une ancienne adresse de chaque sorte (`?onglet=integration`,
+`fonctions`, `suivi`, `documents`, `historique`) : chacune mène au bon bloc.
 
 ## Variables de production
 

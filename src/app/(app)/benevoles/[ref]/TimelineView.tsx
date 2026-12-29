@@ -7,7 +7,6 @@ import {
   CalendarCheck,
   DoorOpen,
   FileText,
-  Handshake,
   History,
   Upload,
   UserPlus,
@@ -28,7 +27,6 @@ const ICONS: Record<TimelineType, typeof History> = {
   training: Award,
   appointment: CalendarCheck,
   followUp: History,
-  mentorship: Handshake,
   document: FileText,
   import: Upload,
 };
@@ -93,7 +91,7 @@ export function TimelineView({ events }: { events: TimelineEvent[] }) {
                       {TIMELINE_TYPE_LABELS[event.type]}
                       {event.date && (
                         <>
-                          {" · "}
+                          {", "}
                           <span className="font-mono text-mono">{formatDate(event.date)}</span>
                         </>
                       )}

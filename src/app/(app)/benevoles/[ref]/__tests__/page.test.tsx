@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Dates from "@/lib/dates";
 import Page from "../page";
@@ -440,6 +441,78 @@ describe("nothing of the seven tabs is lost", () => {
     expect(button("Afficher les données sensibles")).toBeInTheDocument();
     const documents = within(block("documents"));
     expect(documents.getByRole("button", { name: "Déposer" })).toBeInTheDocument();
+  });
+
+  it("Dossier: the order of the blocks", async () => {
+    await show({ onglet: "dossier" });
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent.trim());
+    expect(titles).toEqual([
+      "Journal",
+      "Coordonnées",
+      "Personne à prévenir",
+      "Données sensibles",
+      "Engagement",
+      "Déposer un document",
+      "Documents",
+      "Arrivée",
+      "Historique complet",
+    ]);
+    expect(screen.getByText("Du premier contact à l'engagement.")).toBeInTheDocument();
+  });
+
+  it("Dossier: the NIVOL to copy, and « Modifier la fiche », which gives the focus back", async () => {
+    await show({ onglet: "dossier" });
+    const contacts = within(screen.getByRole("region", { name: "Coordonnées" }));
+    expect(contacts.getByText("00001234567A")).toBeInTheDocument();
+    expect(contacts.getByRole("button", { name: "Copier NIVOL" })).toBeInTheDocument();
+    const edit = contacts.getByRole("button", { name: "Modifier la fiche" });
+    await userEvent.click(edit);
+    const form = within(
+      screen.getByRole("dialog", { name: "Modifier l'identité et les coordonnées" }),
+    );
+    expect(form.getByLabelText("Téléphone")).toHaveValue("06 39 98 00 11");
+    await userEvent.click(form.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => {
+      expect(edit).toHaveFocus();
+    });
+  });
+
+  it("Dossier: without a NIVOL or the right to change, no button for them", async () => {
+    m.person.nivol = null;
+    m.header.permissions = { ...permissions, update: false };
+    await show({ onglet: "dossier" });
+    const contacts = within(screen.getByRole("region", { name: "Coordonnées" }));
+    expect(contacts.queryByRole("button", { name: "Copier NIVOL" })).toBeNull();
+    expect(contacts.queryByRole("button", { name: "Modifier la fiche" })).toBeNull();
+  });
+
+  it("Dossier: the whole journal on its address, twenty comments otherwise", async () => {
+    const entry = { id: "c1", author: "Sofia", at: new Date("2026-01-14"), body: "Fictif" };
+    m.personJournal.mockResolvedValue({ entries: [entry], total: 3 });
+    await show({ onglet: "dossier" });
+    expect(m.personJournal.mock.lastCall?.[4]).toBeUndefined();
+    expect(screen.getByRole("link", { name: "Voir plus" })).toHaveAttribute(
+      "href",
+      "/benevoles/P-00001?onglet=dossier&journal=tout",
+    );
+    expect(screen.getByRole("link", { name: "Voir les points de suivi" })).toHaveAttribute(
+      "href",
+      "/benevoles/P-00001?onglet=activite#suivi",
+    );
+    await show({ onglet: "dossier", journal: "tout" });
+    expect(m.personJournal.mock.lastCall?.[4]).toBeGreaterThan(20);
+  });
+
+  it("Dossier: no value of the emergency contacts, and nothing read, before the button", async () => {
+    await show({ onglet: "dossier" });
+    const block = within(screen.getByRole("region", { name: "Personne à prévenir" }));
+    expect(block.getByRole("button", { name: "Afficher la personne à prévenir" })).toBeVisible();
+    expect(block.getByText(/Chaque consultation est enregistrée\./)).toBeInTheDocument();
+    m.header.permissions = { ...permissions, readSensitive: false };
+    cleanup();
+    await show({ onglet: "dossier" });
+    expect(screen.queryByRole("region", { name: "Personne à prévenir" })).toBeNull();
+    expect(screen.queryByText("Données sensibles")).toBeNull();
   });
 
   it("Dossier: a folded block shows its link and loads nothing", async () => {

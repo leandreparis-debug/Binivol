@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { JournalCard } from "../JournalCard";
@@ -47,6 +47,47 @@ it("nothing yet, and what must not be written", () => {
 it("says when older comments are not shown", () => {
   render(<JournalCard personId="p1" note={null} entries={[entry]} total={3} />);
   expect(screen.getByText("Le dernier sur 3 commentaires.")).toBeInTheDocument();
+});
+
+it("« Voir plus » only when some are missing; the focus goes to the first one added", () => {
+  const card = (entries: (typeof entry)[]) => (
+    <JournalCard personId="p1" note={null} entries={entries} total={2} moreHref="/tout" />
+  );
+  const { rerender } = render(card([entry]));
+  const more = screen.getByRole("link", { name: "Voir plus" });
+  expect(more).toHaveAttribute("href", "/tout");
+  more.addEventListener("click", (event) => {
+    event.preventDefault();
+  });
+  fireEvent.click(more);
+  rerender(card([entry, { ...entry, id: "c0", body: "Le plus ancien" }]));
+  expect(screen.queryByRole("link", { name: "Voir plus" })).toBeNull();
+  expect(screen.getAllByRole("listitem")[1]).toHaveFocus();
+});
+
+it("the reports of the follow-up points are elsewhere", () => {
+  render(<JournalCard personId="p1" note={null} entries={[]} total={0} followUpHref="/suivi" />);
+  expect(screen.getByRole("link", { name: "Voir les points de suivi" })).toHaveAttribute(
+    "href",
+    "/suivi",
+  );
+});
+
+it("a double click sends the comment once", async () => {
+  let answer: (value: unknown) => void = () => undefined;
+  addCommentAction.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  render(<JournalCard personId="p1" note={null} entries={[]} total={0} />);
+  await userEvent.type(field(), "Une fois");
+  await userEvent.dblClick(add());
+  expect(addCommentAction).toHaveBeenCalledOnce();
+  answer({ ok: true, data: { id: "c2" } });
+  await waitFor(() => {
+    expect(field()).toHaveValue("");
+  });
 });
 
 it("adds a comment, then empties the field", async () => {

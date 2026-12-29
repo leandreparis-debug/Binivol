@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { forbidden, notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/layout/BackLink";
-import { personDisplayName } from "@/components/person/PersonName";
 import { TabNav } from "@/components/person/TabNav";
 import { toParisDay } from "@/lib/dates";
 import { canJoinMission } from "@/lib/missions";
@@ -21,6 +20,7 @@ import {
 import { appointableFunctions, referenceOptions } from "@/server/services/trainings";
 import { ActionsMenu } from "./ActionsMenu";
 import { PersonHeader, ReducedPersonHeader } from "./PersonHeader";
+import { personForActions } from "./personForActions";
 import { canPlanFollowUp, canRecordB3, openPoint } from "./personRights";
 import { ActivityTab } from "./tabs/ActivityTab";
 import { DossierTab } from "./tabs/DossierTab";
@@ -77,30 +77,7 @@ async function Actions({
   });
   return (
     <ActionsMenu
-      person={{
-        id: person.id,
-        ref: person.ref,
-        name: personDisplayName(person),
-        status: person.status,
-        nivol: person.nivol,
-        legacyImport: header.legacyImport,
-        identity: {
-          civility: person.civility,
-          firstName: person.firstName,
-          lastName: person.lastName,
-          birthName: person.birthName,
-          usageName: person.usageName,
-          email: person.email,
-          phone: person.phone,
-          proEmail: person.proEmail,
-          proPhone: person.proPhone,
-          profession: person.profession,
-          sector: person.sector,
-          company: person.company,
-          notes: person.notes,
-          greetingOptOut: person.greetingOptOut,
-        },
-      }}
+      person={personForActions(header)}
       today={isoDay(day)}
       trainings={trainings.map(option)}
       functions={functions.map(option)}
@@ -175,7 +152,7 @@ export default async function Page({
   }
   const header = await personHeader(getDb(), actor, lookup.personId, facts, day);
   const { person } = header;
-  const { onglet, voir } = await searchParams;
+  const { onglet, voir, journal } = await searchParams;
   const old = typeof onglet === "string" ? oldTabPlace(onglet) : null;
   if (old) redirect(personHref(person.ref, old));
 
@@ -215,7 +192,11 @@ export default async function Page({
           )}
           {active === "activite" && <ActivityTab {...props} />}
           {active === "dossier" && (
-            <DossierTab {...props} voir={typeof voir === "string" ? voir : undefined} />
+            <DossierTab
+              {...props}
+              voir={typeof voir === "string" ? voir : undefined}
+              wholeJournal={journal === "tout"}
+            />
           )}
         </div>
       </div>

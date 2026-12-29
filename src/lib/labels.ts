@@ -151,6 +151,12 @@ export const CANDIDACY_STAGE_LABELS: Record<CandidacyStage, string> = {
   ABANDONED: "Abandon",
 };
 
+/** One change of stage, in words, for the histories. */
+export const stageChange = (from: CandidacyStage | null, to: CandidacyStage) =>
+  from
+    ? `De « ${CANDIDACY_STAGE_LABELS[from]} » à « ${CANDIDACY_STAGE_LABELS[to]} »`
+    : CANDIDACY_STAGE_LABELS[to];
+
 export const ABANDON_REASON_LABELS: Record<AbandonReason, string> = {
   NO_RESPONSE: "Ne répond plus",
   NOT_INTERESTED: "N'est plus intéressé(e)",

@@ -4,7 +4,7 @@ import { withAudit } from "./audit";
 import type { DbOrTx } from "./db";
 import { inTransaction } from "./db";
 import { DomainError } from "./errors";
-import type { DocumentCopy, DocumentKind } from "@/generated/prisma/enums";
+import type { Civility, DocumentCopy, DocumentKind } from "@/generated/prisma/enums";
 import { authorize, can, canSome, ForbiddenError } from "./policy/can";
 import { b3Due } from "./statusRules";
 import { loadPersonFacts } from "./policy/facts";
@@ -39,7 +39,7 @@ export interface SensitiveView {
   emergencyContacts: {
     id: string;
     position: number;
-    civility: string | null;
+    civility: Civility | null;
     lastName: string;
     firstName: string | null;
     relationship: string | null;
@@ -116,6 +116,54 @@ export async function readPersonSensitive(
         email: c.email,
       })),
     };
+  });
+}
+
+/** Somebody to notify, as « Personne à prévenir » shows her: no address. */
+export interface EmergencyContactView {
+  id: string;
+  civility: Civility | null;
+  firstName: string | null;
+  lastName: string;
+  relationship: string | null;
+  phone1: string | null;
+  phone2: string | null;
+  email: string | null;
+}
+
+/**
+ * Reads only the people to notify, without the rest of the sensitive data.
+ * Journaled like `readPersonSensitive` (`SENSITIVE_VIEW`, its own `context`).
+ *
+ * @throws {ForbiddenError} when `person.sensitive.read` is refused.
+ */
+export async function readEmergencyContacts(
+  db: DbOrTx,
+  actor: Actor,
+  personId: string,
+  context: string,
+): Promise<EmergencyContactView[]> {
+  const facts = await personFactsOrThrow(db, personId);
+  authorize(actor, "person.sensitive.read", { person: facts });
+  return inTransaction(db, async (tx) => {
+    const contacts = await tx.emergencyContact.findMany({
+      where: { personId },
+      orderBy: { position: "asc" },
+      select: {
+        id: true,
+        civility: true,
+        firstName: true,
+        lastName: true,
+        relationship: true,
+        phone1: true,
+        phone2: true,
+        email: true,
+      },
+    });
+    await tx.accessLog.create({
+      data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context },
+    });
+    return contacts;
   });
 }
 

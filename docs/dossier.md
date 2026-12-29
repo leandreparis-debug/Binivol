@@ -6,7 +6,7 @@ ne sont pas traitées ici.
 
 ## Parcours
 
-1. **Lien.** Depuis l'onglet Intégration de la fiche (bloc « Dossier »), un responsable crée un lien
+1. **Lien.** Depuis « Arrivée », dans l'onglet Dossier de la fiche (bloc « Dossier »), un responsable crée un lien
    (7 jours par défaut, paramètre `DOSSIER_LINK_DAYS`, de 1 à 30). Le lien s'affiche **une
    seule fois** : « Copier le lien », ou « Envoyer par e-mail » avec `MAIL_DRIVER=smtp` seulement
    (`docs/mail.md`). Avec `log`, rien ne part : le lien se copie et se transmet.
@@ -152,7 +152,7 @@ et à la relecture ; il n'empêche d'envoyer le dossier que si la pièce est obl
 
 **Aucune copie de diplôme** n'est demandée ni acceptée (ADR-049). Le type `DIPLOMA_COPY` reste dans l'énumération (des
 lignes anciennes peuvent exister et restent consultables), mais tout nouveau dépôt de ce type est
-refusé, dans le dossier comme dans l'onglet Documents.
+refusé, dans le dossier en ligne comme dans les documents de la fiche.
 
 Mêmes règles que les documents (`docs/storage.md`) : signature binaire PDF, JPEG ou PNG,
 10 Mo au plus, clé aléatoire `dossiers/…`, pas d'URL publique. Avant l'envoi, elles sont dans
@@ -381,18 +381,18 @@ au hasard et jetés : aucun n'est connu. Les tests créent leurs liens par le se
 
 ## Captures
 
-| Écran                                    | Fichier                                                         |
-| ---------------------------------------- | --------------------------------------------------------------- |
-| Accueil du formulaire (390)              | `docs/captures/dossier-accueil-390.png`                         |
-| Ton identité (390)                       | `docs/captures/dossier-identite-390.png`                        |
-| Ton identité, réponses manquantes (390)  | `docs/captures/dossier-identite-erreurs-390.png`                |
-| Ton profil (390)                         | `docs/captures/dossier-profil-390.png`                          |
-| Relis ton dossier (390)                  | `docs/captures/dossier-relecture-390.png`                       |
-| Page neutre (390)                        | `docs/captures/dossier-lien-invalide-390.png`                   |
-| Lien créé, affiché une fois (1440)       | `docs/captures/dossier-lien-1440.png`                           |
-| Bloc « Dossier » de l'onglet Intégration | `docs/captures/dossier-bloc-1440.png`                           |
-| Revue du dossier (1440, 390)             | `docs/captures/dossier-revue-1440.png`, `dossier-revue-390.png` |
-| Mode sur place, non ouvert (390)         | `docs/captures/dossier-sur-place-390.png`                       |
+| Écran                                      | Fichier                                                         |
+| ------------------------------------------ | --------------------------------------------------------------- |
+| Accueil du formulaire (390)                | `docs/captures/dossier-accueil-390.png`                         |
+| Ton identité (390)                         | `docs/captures/dossier-identite-390.png`                        |
+| Ton identité, réponses manquantes (390)    | `docs/captures/dossier-identite-erreurs-390.png`                |
+| Ton profil (390)                           | `docs/captures/dossier-profil-390.png`                          |
+| Relis ton dossier (390)                    | `docs/captures/dossier-relecture-390.png`                       |
+| Page neutre (390)                          | `docs/captures/dossier-lien-invalide-390.png`                   |
+| Lien créé, affiché une fois (1440)         | `docs/captures/dossier-lien-1440.png`                           |
+| Bloc du dossier en ligne, dans « Arrivée » | `docs/captures/dossier-bloc-1440.png`                           |
+| Revue du dossier (1440, 390)               | `docs/captures/dossier-revue-1440.png`, `dossier-revue-390.png` |
+| Mode sur place, non ouvert (390)           | `docs/captures/dossier-sur-place-390.png`                       |
 
 ## Points ouverts
 

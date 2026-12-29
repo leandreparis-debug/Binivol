@@ -15,6 +15,7 @@ describe("addresses of a person page", () => {
     ["suivi", "?onglet=activite#suivi"],
     ["documents", "?onglet=dossier#documents"],
     ["journal", "?onglet=dossier#commentaire"],
+    ["journalEntier", "?onglet=dossier&journal=tout"],
     ["arrivee", "?onglet=dossier&voir=arrivee#arrivee"],
     ["historique", "?onglet=dossier&voir=historique#historique"],
   ] as const)("%s", (place, end) => {

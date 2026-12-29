@@ -52,7 +52,9 @@ const state = () => screen.getByTestId("dossier-signature-state");
 it("nothing leaves: « E-mail non envoyé », and no button that would send nothing", () => {
   show("log");
   expect(state()).toHaveTextContent("E-mail non envoyé");
-  expect(screen.getByText("Documents envoyés par e-mail")).toHaveTextContent("en attente");
+  expect(screen.getByText("Documents envoyés par e-mail")).toHaveTextContent(
+    "Documents envoyés par e-mail, en attente",
+  );
   expect(resend()).toBeNull();
   expect(screen.getByText(/Télécharge les documents et remets-les au bénévole/)).toBeVisible();
   expect(screen.getByText(/page E-mails\./)).toBeVisible();

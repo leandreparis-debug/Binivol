@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ContactValue } from "@/components/person/ContactButtons";
+import { CopyField } from "@/components/ui/CopyField";
 import { defaultFollowUp } from "@/server/candidacy/rules";
 import { formatDate } from "@/lib/dates";
 import { classifyDeadline } from "@/lib/deadlines";
@@ -17,10 +18,13 @@ import { personOverview, type PersonHeader } from "@/server/services/personProfi
 import { timelineOf } from "@/server/timeline";
 import { DocumentsPanel } from "../DocumentsPanel";
 import { DossierBlock } from "../DossierBlock";
+import { EditIdentity } from "../EditIdentity";
+import { EmergencyContacts } from "../EmergencyContacts";
 import { GaiaBlock } from "../GaiaBlock";
 import { IntegrationPanel } from "../IntegrationPanel";
 import { JournalCard } from "../JournalCard";
 import { Info, Mono, Section, UNKNOWN } from "../parts";
+import { personForActions } from "../personForActions";
 import { SensitivePanel } from "../SensitivePanel";
 import { TimelineView } from "../TimelineView";
 
@@ -36,8 +40,12 @@ function yesNo(value: boolean | null) {
   return value ? "Oui" : "Non";
 }
 
-/** The five ways to reach her. */
-function Contacts({ person }: { person: PersonHeader["person"] }) {
+/** « Voir plus » shows the whole journal; the card says it if there are even more. */
+const WHOLE_JOURNAL = 1000;
+
+/** The five ways to reach her, her NIVOL to copy, and the form that changes them. */
+function Contacts({ header }: { header: PersonHeader }) {
+  const { person, permissions } = header;
   const lines = [
     ["phone", "Téléphone", person.phone],
     ["email", "E-mail", person.email],
@@ -57,7 +65,20 @@ function Contacts({ person }: { person: PersonHeader["person"] }) {
             </Info>
           ),
         )}
+        <Info label="NIVOL">
+          {person.nivol && (
+            <span className="flex flex-wrap items-center gap-x-2">
+              <Mono>{person.nivol}</Mono>
+              <CopyField label="NIVOL" text={person.nivol} />
+            </span>
+          )}
+        </Info>
       </dl>
+      {permissions.update && (
+        <div className="mt-5 flex flex-col">
+          <EditIdentity person={personForActions(header)} />
+        </div>
+      )}
     </Section>
   );
 }
@@ -183,16 +204,20 @@ async function History({ actor, header, facts }: BlockProps) {
 }
 
 /**
- * « Dossier »: journal, contacts, sensitive data (never in the first
- * rendering), commitment, documents, then two folded blocks opened by `voir`
+ * « Dossier »: journal, contacts, people to notify and sensitive data (never
+ * in the first rendering), commitment, documents, then two folded blocks opened by `voir`
  * and loaded only then. For a candidate, « Arrivée » is first and open.
  */
-export async function DossierTab({ voir, ...props }: BlockProps & { voir: string | undefined }) {
+export async function DossierTab({
+  voir,
+  wholeJournal,
+  ...props
+}: BlockProps & { voir: string | undefined; wholeJournal: boolean }) {
   const { actor, header, facts, day } = props;
   const { person, permissions } = header;
   const candidate = person.status === "CANDIDATE";
   const [journal, overview] = await Promise.all([
-    personJournal(getDb(), actor, person.id, facts),
+    personJournal(getDb(), actor, person.id, facts, wholeJournal ? WHOLE_JOURNAL : undefined),
     personOverview(getDb(), actor, person.id, facts, header.alertDays, day),
   ]);
   // Keyed and always a child of the same list: the message of the end of the
@@ -217,8 +242,11 @@ export async function DossierTab({ voir, ...props }: BlockProps & { voir: string
       note={person.notes}
       entries={journal.entries}
       total={journal.total}
+      moreHref={wholeJournal ? undefined : personHref(person.ref, "journalEntier")}
+      followUpHref={permissions.readFollowUp ? personHref(person.ref, "suivi") : undefined}
     />,
-    <Contacts key="contacts" person={person} />,
+    <Contacts key="contacts" header={header} />,
+    permissions.readSensitive && <EmergencyContacts key="emergency" personId={person.id} />,
     permissions.readSensitive && <SensitivePanel key="sensitive" personId={person.id} />,
     <Commitment key="commitment" person={person} wishedActivities={overview.wishedActivities} />,
     permissions.readDocuments && <Documents key="documents" {...props} />,

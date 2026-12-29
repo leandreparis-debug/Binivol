@@ -297,8 +297,8 @@ describe("status change", () => {
     ).toEqual(
       [
         "Retour d'un ancien bénévole",
-        "Statut : Actif → Parti(e)",
-        "Statut : Parti(e) → Actif",
+        "Statut : de « Actif » à « Parti(e) »",
+        "Statut : de « Parti(e) » à « Actif »",
       ].sort(),
     );
   });
@@ -544,6 +544,16 @@ describe("timelineOf", () => {
         expect(types.has("document")).toBe(false);
       if (!can(actor, "candidacy.manage", { person: f }).allowed)
         expect(types.has("candidacy")).toBe(false);
+    }
+  });
+
+  it("says nothing of the mentorships, whose data stays", async () => {
+    const mentorship = await db.mentorship.findFirstOrThrow();
+    for (const id of [mentorship.menteeId, mentorship.mentorId]) {
+      const events = await timelineOf(db, who("topaze"), id, await facts(id));
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.filter((e) => /parrain/i.test(e.title))).toEqual([]);
+      expect(events.filter((e) => /[·→]/.test(e.title))).toEqual([]);
     }
   });
 

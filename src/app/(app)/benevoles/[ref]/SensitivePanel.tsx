@@ -5,9 +5,10 @@ import { Eye, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate } from "@/lib/dates";
-import { B3_STATUS_LABELS, CIVILITY_LABELS } from "@/lib/labels";
+import { B3_STATUS_LABELS } from "@/lib/labels";
 import { formatPhone } from "@/lib/phone";
 import { revealSensitiveAction } from "./actions";
+import { contactName } from "./EmergencyContacts";
 
 type Revealed = Extract<Awaited<ReturnType<typeof revealSensitiveAction>>, { ok: true }>["data"];
 
@@ -123,23 +124,13 @@ export function SensitivePanel({ personId }: { personId: string }) {
                   <ul className="flex flex-col gap-2">
                     {data.emergencyContacts.map((c) => (
                       <li key={c.id}>
-                        <span className="font-medium">
-                          {[
-                            c.civility
-                              ? CIVILITY_LABELS[c.civility as keyof typeof CIVILITY_LABELS]
-                              : null,
-                            c.firstName,
-                            c.lastName,
-                          ]
-                            .filter(Boolean)
-                            .join(" ")}
-                        </span>
+                        <span className="font-medium">{contactName(c)}</span>
                         {c.relationship && <span className="text-muted"> ({c.relationship})</span>}
                         <span className="block font-mono text-mono text-ink-2">
                           {[c.phone1, c.phone2]
                             .filter(Boolean)
                             .map((p) => formatPhone(p))
-                            .join(" · ")}
+                            .join(", ")}
                         </span>
                         {c.email && <span className="block text-small text-ink-2">{c.email}</span>}
                       </li>

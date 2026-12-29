@@ -12,7 +12,6 @@ export const TIMELINE_TYPES = [
   "training",
   "appointment",
   "followUp",
-  "mentorship",
   "document",
   "import",
 ] as const;
@@ -26,7 +25,6 @@ export const TIMELINE_TYPE_LABELS: Record<TimelineType, string> = {
   training: "Formations",
   appointment: "Fonctions",
   followUp: "Points de suivi",
-  mentorship: "Parrainages",
   document: "Documents",
   import: "Import",
 };

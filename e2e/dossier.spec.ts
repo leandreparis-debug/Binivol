@@ -195,6 +195,17 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await page.locator("#signature-typed").fill("Maé Démo");
     await page.getByTestId("signature-validate").click();
     await expect(page.getByTestId("countersign-done")).toBeVisible({ timeout: 60_000 });
+
+    // Back on the page: « Arrivée » is open, the documents are one tap away.
+    await page.getByRole("link", { name: "Retour à la fiche" }).last().click();
+    await expect(page).toHaveURL(`/benevoles/${ref}?onglet=dossier&voir=arrivee#arrivee`);
+    await expect(page.getByRole("button", { name: "Finaliser l'intégration" })).toBeVisible();
+    await expect(
+      page
+        .locator("#documents")
+        .getByText(/Charte/)
+        .first(),
+    ).toBeVisible();
   });
 
   test("un brouillon commencé dans l'ancien formulaire s'ouvre, se complète et s'envoie", async ({

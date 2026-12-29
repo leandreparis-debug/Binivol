@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Handshake, Pencil, RotateCcw } from "lucide-react";
+import { CheckCircle2, Pencil, RotateCcw } from "lucide-react";
 import type { CandidacyStage } from "@/generated/prisma/enums";
 import { FollowUpDot } from "@/components/person/FollowUpDot";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
@@ -12,12 +12,11 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { ABANDON_REASONS } from "@/lib/candidacyForms";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { ABANDON_REASON_LABELS, CANDIDACY_STAGE_LABELS } from "@/lib/labels";
+import { ABANDON_REASON_LABELS, CANDIDACY_STAGE_LABELS, stageChange } from "@/lib/labels";
 import { NIVOL_EXAMPLE } from "@/lib/nivol";
 import type { AllowedTransition } from "@/server/candidacy/machine";
-import type { CandidacyView, IntegrationTab, MentorshipView } from "@/server/services/candidacies";
+import type { CandidacyView, IntegrationTab } from "@/server/services/candidacies";
 import {
-  assignMentorAction,
   changeStageAction,
   endMentorshipAction,
   finalizeAction,
@@ -169,7 +168,7 @@ function TransitionDialog({
   );
 }
 
-/** Finalisation (GAIA → DONE), then the offer to assign a mentor. */
+/** Finalisation: from GAIA to DONE. */
 function FinalizeDialog({
   candidacy,
   today,
@@ -376,14 +375,11 @@ function Events({ candidacy }: { candidacy: CandidacyView }) {
     <ol className="flex flex-col divide-y divide-line">
       {candidacy.events.map((e) => (
         <li key={e.id} className="flex flex-col gap-0.5 py-2">
-          <span className="text-body text-ink">
-            {e.fromStage ? `${CANDIDACY_STAGE_LABELS[e.fromStage]} → ` : ""}
-            {CANDIDACY_STAGE_LABELS[e.toStage]}
-          </span>
+          <span className="text-body text-ink">{stageChange(e.fromStage, e.toStage)}</span>
           {e.note && <span className="text-small text-ink-2">{e.note}</span>}
           <span className="text-small text-muted">
             <span className="font-mono text-mono">{formatDateTime(e.at)}</span>
-            {e.author ? ` · ${e.author}` : ""}
+            {e.author ? `, par ${e.author}` : ""}
           </span>
         </li>
       ))}
@@ -441,97 +437,12 @@ function Summary({ candidacy }: { candidacy: CandidacyView }) {
   );
 }
 
-/** « Attribuer un parrain »: ranked suggestions (fewest mentees first). */
-function MentorDialog({
-  menteeId,
-  tab,
-  today,
-  open,
-  onOpenChange,
-}: {
-  menteeId: string;
-  tab: IntegrationTab;
-  today: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="outline" leftIcon={<Handshake aria-hidden="true" />}>
-          Attribuer un parrain
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        title="Attribuer un parrain"
-        description="Bénévoles actifs et majeurs, ceux qui ont le moins de filleuls en premier."
-      >
-        {tab.mentorSuggestions.length === 0 ? (
-          <p className="text-body text-muted">Aucun parrain disponible.</p>
-        ) : (
-          <form
-            noValidate
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              run(
-                () =>
-                  assignMentorAction({
-                    menteeId,
-                    mentorId: get(form, "mentorId"),
-                    startDate: get(form, "startDate"),
-                    note: get(form, "note"),
-                  }),
-                {
-                  onSuccess: () => {
-                    onOpenChange(false);
-                  },
-                },
-              );
-            }}
-          >
-            <Field label="Parrain" htmlFor="mt-mentor" error={errorOf("mentorId")} required>
-              <Select
-                id="mt-mentor"
-                name="mentorId"
-                defaultValue={tab.mentorSuggestions[0]?.id ?? ""}
-              >
-                {tab.mentorSuggestions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.firstName} {m.lastName} ({m.ref}) — {m.activeMentees} filleul
-                    {m.activeMentees > 1 ? "s" : ""}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Début" htmlFor="mt-start" error={errorOf("startDate")} required>
-              <Input id="mt-start" name="startDate" type="date" defaultValue={today} />
-            </Field>
-            <Field label="Note" htmlFor="mt-note" error={errorOf("note")}>
-              <Textarea id="mt-note" name="note" rows={2} />
-            </Field>
-            <FormMessage feedback={feedback} />
-            <Buttons pending={pending} label="Attribuer" />
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
+/** Used by `/candidats/suivi` only: the person page no longer shows mentorships. */
 export function EndMentorship({
   mentorship,
   today,
 }: {
-  mentorship: Pick<MentorshipView, "id" | "mentorName">;
+  mentorship: { id: string; mentorName: string };
   today: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -604,9 +515,8 @@ function ReengageButton({ personId }: { personId: string }) {
 }
 
 /**
- * « Intégration » tab: the open (or resumable) candidacy with its hatched
- * progress, the buttons the machine allows, its history, past candidacies,
- * and the mentorship block.
+ * Application, in « Arrivée »: the open (or resumable) candidacy with its hatched
+ * progress, the buttons the machine allows, its history, and past candidacies.
  */
 export function IntegrationPanel({
   personId,
@@ -620,7 +530,6 @@ export function IntegrationPanel({
   defaultFollowUpAt: string;
 }) {
   const [finalized, setFinalized] = useState(false);
-  const [mentorOpen, setMentorOpen] = useState(false);
   const c = tab.current;
   const stageIndex = (stage: CandidacyStage) =>
     ["FIRST_CONTACT", "MEETING", "CONFIRMED", "FILE", "GAIA", "DONE"].indexOf(stage) + 1;
@@ -633,18 +542,6 @@ export function IntegrationPanel({
               Intégration finalisée : la personne est bénévole active, et un point de suivi à 3 mois
               est planifié.
             </p>
-            {tab.canManageMentorship && (
-              <div>
-                <Button
-                  leftIcon={<Handshake aria-hidden="true" />}
-                  onClick={() => {
-                    setMentorOpen(true);
-                  }}
-                >
-                  Attribuer un parrain
-                </Button>
-              </div>
-            )}
           </CardContent>
         </Card>
       )}
@@ -722,8 +619,7 @@ export function IntegrationPanel({
                   {CANDIDACY_STAGE_LABELS[p.stage]}
                   {p.closedAt && (
                     <span className="text-small font-normal text-muted">
-                      {" "}
-                      · close le{" "}
+                      , close le{" "}
                       <span className="font-mono text-mono">{formatDate(p.closedAt)}</span>
                     </span>
                   )}
@@ -734,57 +630,6 @@ export function IntegrationPanel({
             ))}
           </div>
         </details>
-      )}
-
-      {tab.mentorships && (
-        <Card>
-          <CardHeader>
-            <CardTitle as="h2">Parrainage</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {tab.mentorships.length === 0 ? (
-              <p className="text-body text-muted">Aucun parrain.</p>
-            ) : (
-              <ul className="flex flex-col divide-y divide-line">
-                {tab.mentorships.map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span className="flex flex-col">
-                      <span className="text-body text-ink">
-                        {m.mentorName}{" "}
-                        <span className="font-mono text-mono text-muted">{m.mentorRef}</span>
-                      </span>
-                      <span className="text-small text-ink-2">
-                        {m.current ? "En cours" : "Terminé"} · depuis le{" "}
-                        <span className="font-mono text-mono">{formatDate(m.startDate)}</span>
-                        {m.endDate && (
-                          <>
-                            {" "}
-                            · fin le{" "}
-                            <span className="font-mono text-mono">{formatDate(m.endDate)}</span>
-                          </>
-                        )}
-                      </span>
-                    </span>
-                    {m.current && m.endDate === null && (
-                      <EndMentorship mentorship={m} today={today} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {tab.canManageMentorship && (
-              <div>
-                <MentorDialog
-                  menteeId={personId}
-                  tab={tab}
-                  today={today}
-                  open={mentorOpen}
-                  onOpenChange={setMentorOpen}
-                />
-              </div>
-            )}
-          </CardContent>
-        </Card>
       )}
     </div>
   );

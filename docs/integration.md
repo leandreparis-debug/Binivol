@@ -2,7 +2,7 @@
 
 Guide du parcours d'intégration (fonction **DIAMANT** en premier ; tout responsable peut agir) : de premier contact à bénévole
 actif. Le code est dans `src/server/candidacy/` (règles pures), `src/server/services/candidacies.ts`
-(écritures et lectures) et les écrans `/candidats` et l'onglet « Intégration » de la fiche.
+(écritures et lectures) et les écrans `/candidats` et le bloc « Arrivée » de la fiche (onglet Dossier).
 
 ## Le parcours en 6 étapes
 
@@ -115,7 +115,7 @@ recherche ne montre que les champs de l'annuaire.
 
 Une personne partie ou inactive reçoit une **nouvelle** candidature sur sa fiche existante, à
 « Premier contact ». Son statut ne change pas avant la finalisation ; la candidature la fait
-entrer dans le périmètre DIAMANT. L'onglet « Intégration » de sa fiche propose aussi
+entrer dans le périmètre DIAMANT. Le bloc « Arrivée » de sa fiche propose aussi
 « Réengager cette personne ».
 
 ## Finalisation
@@ -130,12 +130,12 @@ Ouverte à tout compte actif (`candidacy.manage`), depuis « Création Gaia » :
 En **une seule transaction** : la personne passe en Actif (départ effacé pour une personne
 réengagée), la candidature est close en « Intégré », un point de suivi « Point à 3 mois » est
 planifié à la date d'entrée + 3 mois, l'audit et l'événement sont écrits. Un échec au milieu
-n'écrit rien. L'écran propose ensuite d'attribuer un parrain.
+n'écrit rien.
 
 ## Assistant Gaia (étape 9)
 
 Binivole **n'appelle jamais Gaia**, l'outil national (ADR-050) : il aide à la saisie, puis
-enregistre le résultat. Le bloc « Gaia » de l'onglet Intégration (`candidacy.manage`) apparaît
+enregistre le résultat. La partie « Gaia » du bloc « Arrivée » (`candidacy.manage`) apparaît
 quand la candidature est à « Création Gaia », et dans les 7 jours qui suivent la clôture.
 
 - **Fiche Gaia** : « Afficher la fiche Gaia » lit les valeurs à la demande (lecture journalisée
@@ -169,6 +169,9 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
 
 ## Parrainage
 
+La fiche n'en parle plus (ADR-079) : aucun écran n'attribue de parrain. Les règles ci-dessous restent
+dans le code, et un parrainage en cours se termine sur `/candidats/suivi`.
+
 `mentorship.manage` sur le filleul. Le parrain est un bénévole
 **actif**, **majeur** (date de naissance connue), différent du filleul, sans parrainage en cours
 avec lui. Les parrains proposés sont classés par nombre de filleuls actuels (croissant), puis par
@@ -177,8 +180,8 @@ commencer. Le suivi détaillé est dans `docs/suivi.md`.
 
 ## Droits
 
-Tout compte actif ouvre `/candidats`, crée ou réengage un candidat, et voit l'onglet
-« Intégration » de chaque fiche (`candidacy.manage`, `candidacy.create`, ADR-074). Sans session, ou
+Tout compte actif ouvre `/candidats`, crée ou réengage un candidat, et voit
+« Arrivée » sur chaque fiche (`candidacy.manage`, `candidacy.create`, ADR-074). Sans session, ou
 avec un compte désactivé, on arrive à la connexion. Une fiche inconnue est introuvable (404).
 
 `/candidats` applique `visibleSql(actor, "candidacy.manage")` en SQL, dans les cartes comme dans les

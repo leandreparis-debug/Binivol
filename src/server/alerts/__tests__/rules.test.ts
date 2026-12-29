@@ -292,6 +292,7 @@ describe("alert rules", () => {
       arrivee: true,
       historique: true,
       journal: true,
+      journalEntier: true,
     };
     for (const code of ALERT_CODES) expect(places, code).toHaveProperty(ALERT_RULES[code].place);
     const [late] = personAlerts(

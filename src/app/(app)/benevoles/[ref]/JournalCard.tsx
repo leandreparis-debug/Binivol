@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
@@ -110,6 +111,9 @@ function TakeOff({ id, day, onDone }: { id: string; day: string; onDone: () => v
   );
 }
 
+const linkClasses =
+  "inline-flex min-h-11 items-center rounded-inner font-semibold underline underline-offset-4 focus-ring";
+
 /**
  * Journal of a person: a field to add a dated and signed comment, then the
  * latest ones. Above, the undated note of her page, which is another text.
@@ -119,14 +123,29 @@ export function JournalCard({
   note,
   entries,
   total,
+  moreHref,
+  followUpHref,
 }: {
   personId: string;
   note: string | null;
   entries: JournalEntry[];
   /** Live comments in all, shown or not. */
   total: number;
+  /** Address showing them all, for « Voir plus ». */
+  moreHref?: string | undefined;
+  /** Where the reports of the follow-up points are. */
+  followUpHref?: string | undefined;
 }) {
   const title = useRef<HTMLSpanElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  /** Comments shown when « Voir plus » was pressed: the link goes away, the focus goes to the next one. */
+  const shownBefore = useRef<number | null>(null);
+  useEffect(() => {
+    if (shownBefore.current === null || entries.length <= shownBefore.current) return;
+    const first = list.current?.children[shownBefore.current];
+    shownBefore.current = null;
+    if (first instanceof HTMLElement) first.focus();
+  }, [entries.length]);
   return (
     <Card>
       <CardHeader>
@@ -147,11 +166,15 @@ export function JournalCard({
         {entries.length === 0 ? (
           <p>Aucun commentaire pour l&apos;instant.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line border-t border-line">
+          <ul ref={list} className="flex flex-col divide-y divide-line border-t border-line">
             {entries.map((entry) => {
               const day = formatLongDate(entry.at);
               return (
-                <li key={entry.id} className="flex flex-col gap-1 py-3">
+                <li
+                  key={entry.id}
+                  tabIndex={-1}
+                  className="flex flex-col gap-1 rounded-inner py-3 focus-ring"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-x-3">
                     <p className="text-small font-semibold">
                       {entry.author}, {day}
@@ -168,6 +191,27 @@ export function JournalCard({
           <p className="text-small">
             {entries.length === 1 ? "Le dernier" : `Les ${String(entries.length)} derniers`} sur{" "}
             {total} commentaires.
+          </p>
+        )}
+        {(followUpHref ?? (moreHref && total > entries.length)) && (
+          <p className="flex flex-wrap gap-x-5">
+            {moreHref && total > entries.length && (
+              <Link
+                href={moreHref}
+                scroll={false}
+                className={linkClasses}
+                onClick={() => {
+                  shownBefore.current = entries.length;
+                }}
+              >
+                Voir plus
+              </Link>
+            )}
+            {followUpHref && (
+              <Link href={followUpHref} className={linkClasses}>
+                Voir les points de suivi
+              </Link>
+            )}
           </p>
         )}
       </CardContent>

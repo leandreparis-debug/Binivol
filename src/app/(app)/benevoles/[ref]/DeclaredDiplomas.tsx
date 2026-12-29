@@ -48,7 +48,7 @@ export function DeclaredDiplomas({
                     `Référentiel : ${p.reference.label}`,
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               </span>
               {p.alreadyRecorded ? (

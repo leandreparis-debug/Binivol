@@ -49,7 +49,7 @@ test.describe("Candidats (mobile 390 px)", () => {
     test.skip(!isMobileProject(testInfo), "Parcours de saisie sur téléphone : projet mobile.");
   });
 
-  test("DIAMANT crée un candidat, le mène jusqu'à Gaia, le finalise et lui attribue un parrain", async ({
+  test("DIAMANT crée un candidat, le mène jusqu'à Gaia, le finalise et retrouve son point à 3 mois", async ({
     page,
   }) => {
     const who = fictitious("Mobile");
@@ -73,11 +73,8 @@ test.describe("Candidats (mobile 390 px)", () => {
     ).toBeVisible();
     await expect(page.getByText("Actif", { exact: true }).first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Attribuer un parrain" }).first().click();
-    const mentor = page.getByRole("dialog", { name: "Attribuer un parrain" });
-    await mentor.getByRole("button", { name: "Attribuer" }).click();
-    await expect(mentor).toBeHidden();
-    await expect(page.getByText("En cours ·")).toBeVisible();
+    // Mentorships left the page (decision 6).
+    await expect(page.getByText(/parrain/i)).toHaveCount(0);
 
     await page.goto(`${page.url().split("?")[0] ?? ""}?onglet=suivi`);
     await expect(page.getByText("Point à 3 mois")).toBeVisible();
@@ -242,7 +239,7 @@ test.describe("Candidats (bureau)", () => {
       .getByRole("button", { name: "Enregistrer" })
       .click();
     await expect(page.getByText("Étape 2 sur 6")).toBeVisible();
-    await expect(page.getByText("Abandon → Rencontre")).toBeVisible();
+    await expect(page.getByText("De « Abandon » à « Rencontre »")).toBeVisible();
   });
 
   test("axe : /candidats, « Arrivée » et ses boîtes de dialogue", async ({ page }) => {
@@ -260,9 +257,6 @@ test.describe("Candidats (bureau)", () => {
     await expectNoSeriousViolation(page);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Modifier le suivi" }).click();
-    await expectNoSeriousViolation(page);
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Attribuer un parrain" }).click();
     await expectNoSeriousViolation(page);
   });
 });

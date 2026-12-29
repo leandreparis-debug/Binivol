@@ -34,6 +34,28 @@ beforeAll(async () => {
 }, 180_000);
 
 describe("departure, pause and return", () => {
+  it("a departure closes the mentorships although the form no longer speaks of them", async () => {
+    const mentorship = await db.mentorship.findFirstOrThrow({
+      where: { endDate: null, mentee: { status: "ACTIVE" }, startDate: { lt: day } },
+    });
+    // Exactly what the form sends: no `endMentorships`.
+    const result = await changePersonStatus(
+      db,
+      who("topaze"),
+      statusChangeSchema.parse({
+        personId: mentorship.menteeId,
+        status: "LEFT",
+        leftAt: "2026-11-05",
+        leftReason: "MOVED",
+        endAppointments: false,
+      }),
+      day,
+    );
+    expect(result.endedMentorships).toBeGreaterThanOrEqual(1);
+    const closed = await db.mentorship.findUniqueOrThrow({ where: { id: mentorship.id } });
+    expect(closed.endDate?.toISOString().slice(0, 10)).toBe("2026-11-05");
+  });
+
   it("departure ends the appointments and the mentorships in one transaction, computes the purge date", async () => {
     const appointment = await db.appointment.findFirstOrThrow({
       where: { endDate: null, cancelledAt: null, person: { status: "ACTIVE" } },

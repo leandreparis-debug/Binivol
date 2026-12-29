@@ -175,7 +175,7 @@ export function DocumentsPanel({
                       <span className="text-small text-muted">
                         Déposé le{" "}
                         <span className="font-mono text-mono">{formatDate(doc.createdAt)}</span>
-                        {doc.uploadedBy ? ` par ${doc.uploadedBy}` : ""} · {size(doc.sizeBytes)}
+                        {doc.uploadedBy ? ` par ${doc.uploadedBy}` : ""}, {size(doc.sizeBytes)}
                       </span>
                       {doc.deadline.value !== "none" && (
                         <DeadlineDot deadline={doc.deadline.value} date={doc.deadline.date} />

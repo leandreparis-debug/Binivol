@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Profile } from "@/generated/prisma/enums";
 import { ALL_PROFILES } from "@/server/policy/matrix";
-import { readDocument, readPersonSensitive } from "@/server/sensitive";
+import { readDocument, readEmergencyContacts, readPersonSensitive } from "@/server/sensitive";
 import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
@@ -95,6 +95,60 @@ describe("readPersonSensitive", () => {
 
   it("refuses an unknown person, without writing any access log", async () => {
     await expect(readPersonSensitive(db, actor("TOPAZE"), "absent", "test")).rejects.toThrow(
+      "Personne introuvable.",
+    );
+    expect(await db.accessLog.count()).toBe(0);
+  });
+});
+
+describe("readEmergencyContacts", () => {
+  it("reads the contacts alone, in their order, and writes one SENSITIVE_VIEW line", async () => {
+    const { person } = await personWithSensitiveData();
+    await db.emergencyContact.create({
+      data: {
+        personId: person.id,
+        position: 2,
+        firstName: "Paul",
+        lastName: "Second",
+        relationship: "frère",
+        phone2: "06 39 98 00 01",
+        email: "paul@exemple.test",
+        street: "1 rue des Exemples",
+      },
+    });
+    const contacts = await readEmergencyContacts(db, actor(), person.id, "personne à prévenir");
+    expect(contacts.map((c) => c.lastName)).toEqual(["Contact", "Second"]);
+    // What the block shows, nothing more: no address.
+    expect(contacts[1]).toEqual({
+      id: expect.any(String) as string,
+      civility: null,
+      firstName: "Paul",
+      lastName: "Second",
+      relationship: "frère",
+      phone1: null,
+      phone2: "06 39 98 00 01",
+      email: "paul@exemple.test",
+    });
+    expect(await db.accessLog.findMany()).toEqual([
+      expect.objectContaining({
+        userId: "user_x",
+        personId: person.id,
+        scope: "SENSITIVE_VIEW",
+        context: "personne à prévenir",
+      }),
+    ]);
+  });
+
+  it("is journaled even when nobody is noted, once per read", async () => {
+    const person = await makePerson(db, { status: "CANDIDATE" });
+    for (let read = 1; read <= 2; read += 1) {
+      expect(await readEmergencyContacts(db, actor("LASER"), person.id, "test")).toEqual([]);
+      expect(await db.accessLog.count({ where: { personId: person.id } })).toBe(read);
+    }
+  });
+
+  it("refuses an unknown person, without writing any access log", async () => {
+    await expect(readEmergencyContacts(db, actor("TOPAZE"), "absent", "test")).rejects.toThrow(
       "Personne introuvable.",
     );
     expect(await db.accessLog.count()).toBe(0);

@@ -1,9 +1,9 @@
 import {
-  CANDIDACY_STAGE_LABELS,
   DOCUMENT_KIND_LABELS,
   FOLLOW_UP_KIND_LABELS,
   LEFT_REASON_LABELS,
   PERSON_STATUS_LABELS,
+  stageChange,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
 import { sortTimeline, type TimelineEvent } from "@/lib/timeline";
@@ -27,7 +27,6 @@ import { listPersonDocuments } from "./sensitive";
  * | trainings                                | `training.read`     |
  * | appointments (start, end, cancellation)  | `appointment.read`  |
  * | follow-ups                               | `followUp.manage`   |
- * | mentorships                              | `mentorship.manage` |
  * | documents                                | `document.read`     |
  *
  * Status changes come from the audit trail (`audit_logs`, field `status`).
@@ -44,7 +43,7 @@ export async function timelineOf(
   const allowed = (action: PolicyAction) => can(actor, action, { person: facts }).allowed;
   const none = Promise.resolve([]);
 
-  const [person, audit, candidacies, trainings, appointments, followUps, mentorships, documents] =
+  const [person, audit, candidacies, trainings, appointments, followUps, documents] =
     await Promise.all([
       db.person.findUniqueOrThrow({
         where: { id: personId },
@@ -102,19 +101,6 @@ export async function timelineOf(
             select: { id: true, kind: true, scheduledAt: true, doneAt: true },
           })
         : none,
-      allowed("mentorship.manage")
-        ? db.mentorship.findMany({
-            where: { OR: [{ menteeId: personId }, { mentorId: personId }] },
-            select: {
-              id: true,
-              menteeId: true,
-              startDate: true,
-              endDate: true,
-              mentee: { select: { firstName: true, lastName: true } },
-              mentor: { select: { firstName: true, lastName: true } },
-            },
-          })
-        : none,
       allowed("document.read") ? listPersonDocuments(db, actor, personId, facts) : none,
     ]);
 
@@ -143,7 +129,7 @@ export async function timelineOf(
         id: `status-${entry.id}`,
         type: "status",
         date: entry.at,
-        title: `Statut : ${label(entry.oldValue)} → ${label(entry.newValue)}`,
+        title: `Statut : de « ${label(entry.oldValue)} » à « ${label(entry.newValue)} »`,
         detail: entry.action === "IMPORT" ? "Mis à jour par l'import de l'ancien classeur" : null,
       });
     } else if (entry.field === "statusReason") {
@@ -181,9 +167,7 @@ export async function timelineOf(
       id: `candidacy-${c.id}`,
       type: "candidacy",
       date: c.at,
-      title: c.fromStage
-        ? `Candidature : ${CANDIDACY_STAGE_LABELS[c.fromStage]} → ${CANDIDACY_STAGE_LABELS[c.toStage]}`
-        : `Candidature : ${CANDIDACY_STAGE_LABELS[c.toStage]}`,
+      title: stageChange(c.fromStage, c.toStage),
       detail: c.note,
     });
   }
@@ -230,25 +214,6 @@ export async function timelineOf(
       date: f.doneAt ?? f.scheduledAt,
       title: `${FOLLOW_UP_KIND_LABELS[f.kind]} — ${f.doneAt ? "fait" : "prévu"}`,
     });
-  }
-  for (const m of mentorships) {
-    const mentee = m.menteeId === personId;
-    const other = mentee ? m.mentor : m.mentee;
-    const name = `${other.firstName} ${other.lastName}`;
-    push({
-      id: `mentorship-${m.id}`,
-      type: "mentorship",
-      date: m.startDate,
-      title: mentee ? `Parrainage par ${name}` : `Parraine ${name}`,
-    });
-    if (m.endDate) {
-      push({
-        id: `mentorship-end-${m.id}`,
-        type: "mentorship",
-        date: m.endDate,
-        title: `Fin du parrainage (${name})`,
-      });
-    }
   }
   for (const d of documents) {
     push({
