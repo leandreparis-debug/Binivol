@@ -14,6 +14,7 @@ import {
   PROJECT_NAME_MAX,
   type ProjectColor,
 } from "@/lib/todos";
+import { projectHref } from "@/lib/todayAddresses";
 import { createProjectAction } from "../actions";
 import { PeopleList } from "../PeopleList";
 import type { TodoOption } from "../types";
@@ -53,7 +54,7 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
                 return;
               }
               setOpen(false);
-              router.push(`/a-faire/projets/${result.data.id}`);
+              router.push(projectHref(result.data.id));
             });
           }}
         >

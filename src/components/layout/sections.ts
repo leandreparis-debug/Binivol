@@ -40,12 +40,9 @@ export const SECTIONS: readonly Section[] = [
     key: "aujourdhui",
     label: "Aujourd'hui",
     pages: [
-      { href: "/", label: "En bref", access: null, exact: true },
-      { href: "/a-faire", label: "Ma liste", access: "todo.read", exact: true },
-      { href: "/a-faire/confiees", label: "Confiées", access: "todo.read" },
-      { href: "/a-faire/projets", label: "Projets", access: "todo.read" },
-      { href: "/rappels", label: "Rappels", access: "notification.readOwn" },
-      { href: "/alertes", label: "Alertes", access: "alerts" },
+      { href: "/", label: "Ma liste", access: "todo.read", exact: true },
+      { href: "/confiees", label: "Confiées", access: "todo.read" },
+      { href: "/projets", label: "Projets", access: "todo.read" },
     ],
   },
   {
@@ -120,10 +117,10 @@ export function sectionOf(pathname: string): SectionKey | null {
   return match?.key ?? null;
 }
 
-/** Spoken meaning of a menu badge (Aujourd'hui: tasks; Parcours: late follow-ups). */
+/** Spoken meaning of a menu badge (Aujourd'hui: what is late; Parcours: late follow-ups). */
 export function badgeLabel(key: SectionKey, count: number): string {
   const s = count > 1 ? "s" : "";
   return key === "aujourdhui"
-    ? `${String(count)} tâche${s} en retard ou du jour`
+    ? `${String(count)} chose${s} en retard`
     : `${String(count)} relance${s} en retard`;
 }

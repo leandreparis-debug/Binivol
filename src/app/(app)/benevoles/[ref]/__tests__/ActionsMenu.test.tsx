@@ -224,7 +224,7 @@ describe("rows that lead elsewhere", () => {
     );
     expect(list.getByRole("link", { name: "Créer une tâche" })).toHaveAttribute(
       "href",
-      "/a-faire?personne=P-00001",
+      "/?personne=P-00001",
     );
     const file = list.getByRole("link", { name: "Exporter les données (RGPD)" });
     expect(file).toHaveAttribute("href", "/api/rgpd/P-00001");

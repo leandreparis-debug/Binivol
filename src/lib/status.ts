@@ -43,8 +43,8 @@ export type QualificationStatusKey =
 export type AlertStatusKey =
   "alert-high" | "alert-medium" | "alert-low" | "alert-info" | "notif-unread" | "notif-read";
 
-/** « À faire » (step 16): an open task due before today, or today. */
-export type TodoStatusKey = "todo-late" | "todo-today";
+/** A task: late or due today, and its state in « Confiées ». */
+export type TodoStatusKey = "todo-late" | "todo-today" | "todo-open" | "todo-done";
 
 /** DLUS dashboard (step 16): an enrolment in a training. */
 export type EnrolmentStatusKey = "enrol-registered" | "enrol-confirmed";
@@ -135,6 +135,8 @@ export function alertKey(priority: string): AlertStatusKey {
 export const TODO_STATUSES: Record<TodoStatusKey, StatusMeta> = {
   "todo-late": { label: "En retard", tone: "danger" },
   "todo-today": { label: "Aujourd'hui", tone: "warn" },
+  "todo-open": { label: "En cours", tone: "neutral" },
+  "todo-done": { label: "Terminé", tone: "ok" },
 };
 
 export const ENROLMENT_STATUSES: Record<EnrolmentStatusKey, StatusMeta> = {

@@ -14,7 +14,7 @@ import { formatDateTime } from "@/lib/dates";
 import { PROFILE_LABELS } from "@/lib/labels";
 import { USERNAME_HINT } from "@/lib/username";
 import type { ActionResult } from "@/server/actions/defineAction";
-import { ConfirmButton, ConfirmDialog } from "../../a-faire/ConfirmButton";
+import { ConfirmButton, ConfirmDialog } from "../../(aujourdhui)/ConfirmButton";
 import {
   inviteAccountAction,
   issueAccessLinkAction,

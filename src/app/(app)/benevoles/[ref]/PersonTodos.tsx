@@ -3,6 +3,7 @@ import { ListPlus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { toParisDay } from "@/lib/dates";
+import { addTodoHref, todoHref } from "@/lib/todayAddresses";
 import { isoDay, shortDay } from "@/lib/todos";
 import { getDb } from "@/server/db";
 import type { Actor } from "@/server/policy/types";
@@ -29,7 +30,7 @@ export async function PersonTodos({
       <CardHeader>
         <CardTitle as="h2">Tâches liées</CardTitle>
         <Link
-          href={`/a-faire?personne=${encodeURIComponent(personRef)}`}
+          href={addTodoHref(personRef)}
           className="inline-flex min-h-11 press items-center gap-2 rounded-control border border-ink bg-surface px-5 text-body font-medium text-ink focus-ring hover:bg-veil"
         >
           <ListPlus aria-hidden="true" className="size-4" />
@@ -47,7 +48,7 @@ export async function PersonTodos({
                 className="flex flex-wrap items-center justify-between gap-3 rounded-inner bg-veil/60 px-4 py-1"
               >
                 <Link
-                  href={`/a-faire?tache=${t.id}`}
+                  href={todoHref(t.id)}
                   className={
                     t.completedAt
                       ? "inline-flex min-h-11 items-center text-body text-muted line-through focus-ring"

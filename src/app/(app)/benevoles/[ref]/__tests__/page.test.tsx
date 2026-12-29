@@ -431,7 +431,7 @@ describe("nothing of the seven tabs is lost", () => {
     expect(screen.getByRole("heading", { name: "Tâches liées" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ajouter une tâche" })).toHaveAttribute(
       "href",
-      "/a-faire?personne=P-00001",
+      "/?personne=P-00001",
     );
   });
 

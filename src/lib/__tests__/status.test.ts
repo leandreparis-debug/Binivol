@@ -42,6 +42,8 @@ describe("status registry", () => {
       "notif-read",
       "todo-late",
       "todo-today",
+      "todo-open",
+      "todo-done",
       "enrol-registered",
       "enrol-confirmed",
     ]);

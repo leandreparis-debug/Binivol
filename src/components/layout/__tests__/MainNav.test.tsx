@@ -16,7 +16,7 @@ it.each([
   ["/benevoles/suivi", "Bénévoles"],
   ["/candidats", "Parcours"],
   ["/benevoles/competences", "Bénévoles"],
-  ["/alertes", "Aujourd'hui"],
+  ["/projets/42", "Aujourd'hui"],
 ])("on %s, only « %s » is current", (path, label) => {
   pathname.current = path;
   render(<MainNav sections={sections} />);
@@ -41,11 +41,9 @@ it("opens the first allowed page of a section, not its usual address", () => {
 });
 
 it("shows a badge with its meaning, and none at zero", () => {
-  render(<MainNav sections={sections} badges={{ aujourdhui: 1, parcours: 0 }} />);
+  render(<MainNav sections={sections} badges={{ aujourdhui: 3, parcours: 0 }} />);
   const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
-  expect(
-    nav.getByRole("link", { name: "Aujourd'hui, 1 tâche en retard ou du jour" }),
-  ).toBeInTheDocument();
+  expect(nav.getByRole("link", { name: "Aujourd'hui, 3 choses en retard" })).toBeInTheDocument();
   expect(nav.getByRole("link", { name: "Parcours" })).toBeInTheDocument();
 });
 

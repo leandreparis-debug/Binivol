@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TodoPanel } from "../TodoPanel";
 
 const actions = vi.hoisted(() => ({
@@ -15,7 +15,7 @@ vi.mock("../actions", () => actions);
 vi.mock("next/navigation", () => {
   const params = new URLSearchParams("tache=t1");
   const router = { refresh: vi.fn(), replace };
-  return { useRouter: () => router, usePathname: () => "/a-faire", useSearchParams: () => params };
+  return { useRouter: () => router, usePathname: () => "/confiees", useSearchParams: () => params };
 });
 
 const people = [
@@ -141,7 +141,7 @@ describe("a task of somebody else", () => {
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(/Camille Démo, la verra/);
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => {
-      expect(replace).toHaveBeenCalledWith("/a-faire", { scroll: false });
+      expect(replace).toHaveBeenCalledWith("/confiees", { scroll: false });
     });
     expect(actions.todoDetailAction).toHaveBeenCalledTimes(1);
   });
@@ -244,5 +244,104 @@ describe("assignees out of the choices", () => {
     );
     await userEvent.selectOptions(screen.getByLabelText("Projet"), "Aucun projet");
     expect(screen.getByRole("status")).toHaveTextContent(COMES);
+  });
+});
+
+describe("the quick buttons", () => {
+  const TODAY = "2026-12-29";
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T10:00:00Z`) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const mineToo = { id: "u1", name: "Alex Démo" };
+  const received = (over: Record<string, unknown> = {}) =>
+    task({
+      dueDate: TODAY,
+      assignees: [mineToo, { id: "u3", name: "Noa Démo" }],
+      mine: { assignedByName: "Camille Démo", position: 0 },
+      ...over,
+    });
+  const colleagues = () =>
+    within(screen.getByRole("group", { name: "Confier à" }))
+      .queryAllByRole("button")
+      .map((b) => b.textContent);
+
+  it("« Reporter à demain » changes the day only, and keeps what is being typed", async () => {
+    await open(received());
+    await userEvent.type(screen.getByLabelText("Note"), "Appeler avant");
+    actions.todoDetailAction.mockResolvedValue({
+      ok: true,
+      data: received({ dueDate: "2026-12-30" }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Reporter à demain" }));
+    expect(actions.updateTodoAction).toHaveBeenCalledWith({ todoId: "t1", dueDate: "2026-12-30" });
+    expect(await screen.findByText("Tâche reportée à demain.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Échéance")).toHaveValue("2026-12-30");
+    expect(screen.getByLabelText("Note")).toHaveValue("Appeler avant");
+  });
+
+  it("« Confier » asks who, then the task goes from me to her; the others keep it", async () => {
+    await open(received());
+    const button = screen.getByRole("button", { name: "Confier" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(button);
+    // Whoever has it already is not offered, nor am I.
+    expect(colleagues()).toEqual(["Camille Démo"]);
+    actions.todoDetailAction.mockResolvedValue({
+      ok: true,
+      data: received({ assignees: [people[2], people[1]], mine: null }),
+    });
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Confier à" })).getByRole("button", {
+        name: "Camille Démo",
+      }),
+    );
+    expect(actions.updateTodoAction).toHaveBeenCalledWith({
+      todoId: "t1",
+      assigneeIds: ["u3", "u2"],
+    });
+    expect(await screen.findByText("Tâche confiée à Camille Démo.")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Confier à" })).toBeNull();
+    expect(button).toHaveFocus();
+    expect(screen.getByLabelText("Camille Démo")).toBeChecked();
+    expect(screen.getByLabelText("Alex Démo (toi)")).not.toBeChecked();
+  });
+
+  it("before a private task is given, says that everybody will see it", async () => {
+    await open(mineAlone());
+    await userEvent.click(screen.getByRole("button", { name: "Confier" }));
+    expect(screen.getByRole("group", { name: "Confier à" })).toHaveAccessibleDescription(
+      "Tous les responsables verront cette tâche, sa note et ses commentaires.",
+    );
+  });
+
+  it("a task of a project is only given to its members", async () => {
+    await open(mineAlone({ project: { id: "p1", name: "Forum", color: "INK" } }));
+    await userEvent.click(screen.getByRole("button", { name: "Confier" }));
+    expect(colleagues()).toEqual(["Camille Démo"]);
+  });
+
+  it("nobody left to give it to: says so", async () => {
+    await open(received({ assignees: people }));
+    await userEvent.click(screen.getByRole("button", { name: "Confier" }));
+    expect(colleagues()).toEqual([]);
+    expect(screen.getByText("Personne d'autre à qui la confier ici.")).toBeInTheDocument();
+  });
+
+  it("a refusal is shown and nothing changes", async () => {
+    await open(received());
+    actions.updateTodoAction.mockResolvedValue({ ok: false, error: "Cette tâche est archivée." });
+    await userEvent.click(screen.getByRole("button", { name: "Reporter à demain" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cette tâche est archivée.");
+    expect(screen.queryByText("Tâche reportée à demain.")).toBeNull();
+    expect(screen.getByLabelText("Échéance")).toHaveValue(TODAY);
+  });
+
+  it("a finished task has none of them", async () => {
+    await open(received({ completedAt: new Date() }));
+    expect(screen.queryByRole("button", { name: "Reporter à demain" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confier" })).toBeNull();
   });
 });

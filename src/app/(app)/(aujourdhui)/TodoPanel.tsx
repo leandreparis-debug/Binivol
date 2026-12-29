@@ -2,14 +2,21 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useState, useTransition } from "react";
-import { Archive, LogOut, Send } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import { Archive, CalendarClock, LogOut, Send, UserRoundPlus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogContent } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
-import { formatDateTime } from "@/lib/dates";
-import { longDay, TODO_COMMENT_MAX, TODO_NOTE_MAX, TODO_TITLE_MAX } from "@/lib/todos";
+import { formatDateTime, toParisDay } from "@/lib/dates";
+import {
+  addDaysIso,
+  isoDay,
+  longDay,
+  TODO_COMMENT_MAX,
+  TODO_NOTE_MAX,
+  TODO_TITLE_MAX,
+} from "@/lib/todos";
 import type { TodoDetail } from "@/server/services/todos";
 import { personHref } from "@/lib/personTabs";
 import {
@@ -32,7 +39,8 @@ export interface TodoPanelProps {
 
 /**
  * The task's panel, opened by `?tache=<id>` (a row, a notification): side
- * panel on a computer, full screen on a phone. Note (with the warning about
+ * panel on a computer, full screen on a phone. « Reporter à demain » and
+ * « Confier » act at once. Note (with the warning about
  * sensitive data), due day, linked person, assignees, comments; « Ce n'est
  * pas pour moi » for an assignee; edit and « Supprimer » (archive, 30 days,
  * asked twice when the task belongs to somebody else) as the policy allows.
@@ -138,6 +146,9 @@ function PanelBody({
   const [projectId, setProjectId] = useState(todo.project?.id ?? "");
   const [assignees, setAssignees] = useState(todo.assignees.map((a) => a.id));
   const [comment, setComment] = useState("");
+  const [giving, setGiving] = useState(false);
+  const [quickDone, setQuickDone] = useState("");
+  const giveButton = useRef<HTMLButtonElement>(null);
   const mine = todo.mine !== null;
   // An archived project is no longer offered, but the task keeps it.
   const projectChoices =
@@ -186,6 +197,15 @@ function PanelBody({
   };
   const notice = visibility();
 
+  // Who can receive it: the members of its project, or everybody, except who has it.
+  const receivers = (
+    todo.project
+      ? responsibles.filter((r) =>
+          projects.find((p) => p.id === todo.project?.id)?.memberIds?.includes(r.id),
+        )
+      : responsibles
+  ).filter((r) => r.id !== actorId && !todo.assignees.some((a) => a.id === r.id));
+
   const reload = async () => {
     setSaved("Enregistré.");
     return onChanged();
@@ -215,6 +235,44 @@ function PanelBody({
     setDueDate((now) => (now === dueDate ? (fresh.dueDate ?? "") : now));
     setProjectId((now) => (now === projectId ? (fresh.project?.id ?? "") : now));
     setAssignees((now) => (now === assignees ? fresh.assignees.map((a) => a.id) : now));
+  };
+
+  /** One change sent at once: the rest of the form, saved or not, stays as it is. */
+  const quick = (
+    change: { dueDate: string } | { assigneeIds: string[] },
+    message: string,
+    after?: () => void,
+  ) => {
+    if (pending) return;
+    setQuickDone("");
+    run(
+      () => updateTodoAction({ todoId: todo.id, ...change }),
+      async () => {
+        const fresh = await onChanged();
+        if (!fresh) return;
+        if ("dueDate" in change) setDueDate(fresh.dueDate ?? "");
+        else setAssignees(fresh.assignees.map((a) => a.id));
+        setQuickDone(message);
+        after?.();
+      },
+    );
+  };
+
+  /** The task leaves my list for hers; whoever else has it keeps it. */
+  const give = (to: TodoOption) => {
+    quick(
+      {
+        assigneeIds: [
+          ...todo.assignees.filter((a) => a.id !== actorId && isActive(a.id)).map((a) => a.id),
+          to.id,
+        ],
+      },
+      `Tâche confiée à ${to.name}.`,
+      () => {
+        setGiving(false);
+        giveButton.current?.focus();
+      },
+    );
   };
 
   /** Sends only what changed here: an old panel never undoes the change of a colleague. */
@@ -280,6 +338,69 @@ function PanelBody({
           </>
         )}
       </dl>
+
+      {todo.canManage && !todo.completedAt && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="soft"
+              leftIcon={<CalendarClock aria-hidden="true" className="size-5" />}
+              onClick={() => {
+                quick({ dueDate: addDaysIso(isoDay(toParisDay()), 1) }, "Tâche reportée à demain.");
+              }}
+            >
+              Reporter à demain
+            </Button>
+            <Button
+              ref={giveButton}
+              variant="soft"
+              leftIcon={<UserRoundPlus aria-hidden="true" className="size-5" />}
+              aria-expanded={giving}
+              onClick={() => {
+                setGiving((now) => !now);
+              }}
+            >
+              Confier
+            </Button>
+          </div>
+          {giving && (
+            <div
+              role="group"
+              aria-label="Confier à"
+              {...(wasPrivate && { "aria-describedby": `${ids}-seen` })}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="text-small font-semibold text-ink">
+                {receivers.length > 0 ? "À qui ?" : "Personne d'autre à qui la confier ici."}
+              </span>
+              {receivers.map((r) => (
+                <Button
+                  key={r.id}
+                  size="sm"
+                  onClick={() => {
+                    give(r);
+                  }}
+                >
+                  {r.name}
+                </Button>
+              ))}
+              {wasPrivate && receivers.length > 0 && (
+                <p id={`${ids}-seen`} className="w-full text-small text-ink-2">
+                  Tous les responsables verront cette tâche, sa note et ses commentaires.
+                </p>
+              )}
+            </div>
+          )}
+          <p
+            aria-live="polite"
+            className={
+              quickDone ? "rounded-inner bg-veil px-4 py-3 text-small text-ink" : "sr-only"
+            }
+          >
+            {quickDone}
+          </p>
+        </div>
+      )}
 
       {todo.canManage ? (
         <form

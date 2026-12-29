@@ -17,7 +17,7 @@ import {
 } from "@/lib/labels";
 import { formatDuration, parseDuration, RELOAD_REFUSALS } from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
-import { ConfirmButton } from "../../../a-faire/ConfirmButton";
+import { ConfirmButton } from "../../../(aujourdhui)/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
 import {
   useAttendanceDrafts,

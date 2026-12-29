@@ -54,7 +54,6 @@ const color = z.enum(PROJECT_COLORS);
 const role = z.enum(["OWNER", "MEMBER"]);
 
 function refresh(): void {
-  revalidatePath("/a-faire", "layout");
   revalidatePath("/", "layout");
 }
 

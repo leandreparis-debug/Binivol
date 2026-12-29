@@ -20,16 +20,16 @@ it.each(["/candidats", "/moi", "/admin/comptes"])("shows nothing on %s", (path) 
   expect(show(path).container).toBeEmptyDOMElement();
 });
 
-it("shows the six pages of Aujourd'hui, the open one current", () => {
-  show("/rappels");
+it("shows the three pages of Aujourd'hui, the open one current", () => {
+  show("/projets/42");
   expect(screen.getByRole("navigation", { name: "Dans cette rubrique" })).toBeInTheDocument();
-  expect(screen.getAllByRole("link")).toHaveLength(6);
-  expect(currentLabels()).toEqual(["Rappels"]);
+  expect(screen.getAllByRole("link")).toHaveLength(3);
+  expect(currentLabels()).toEqual(["Projets"]);
 });
 
 it.each([
-  ["/", "En bref"],
-  ["/a-faire/confiees", "Confiées"],
+  ["/", "Ma liste"],
+  ["/confiees", "Confiées"],
   ["/benevoles", "Annuaire"],
   ["/benevoles/P-00001", "Annuaire"],
   ["/benevoles/P-00001/dossier", "Annuaire"],

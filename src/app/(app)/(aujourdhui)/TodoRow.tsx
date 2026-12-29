@@ -20,8 +20,10 @@ import {
 import { IconButton } from "@/components/ui/IconButton";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { cn } from "@/lib/cn";
+import { formatDate, formatDayInWords } from "@/lib/dates";
 import { PROJECT_COLOR_DOT, shortDay } from "@/lib/todos";
 import type { TodoView } from "@/server/services/todos";
+import { listNames } from "./names";
 
 export interface TodoRowProps {
   todo: TodoView;
@@ -36,7 +38,7 @@ export interface TodoRowProps {
   draggable?: boolean;
   onDragStart?: (todo: TodoView) => void;
   onDropOn?: (todo: TodoView) => void;
-  /** « Confiées »: show who has it and its state instead of « confiée par ». */
+  /** « Confiées »: says who has it, for when, and its state in one word. */
   confidedView?: boolean;
   /** Just checked: a short tick animation (none under reduced motion). */
   justDone?: boolean;
@@ -45,6 +47,21 @@ export interface TodoRowProps {
 function splitName(name: string): [string, string] {
   const [first = "", ...rest] = name.trim().split(/\s+/);
   return [first, rest.join(" ")];
+}
+
+/** « Camille Démo, pour mardi 5 janvier », or who finished it and when. */
+function whoAndWhen(todo: TodoView, today: string): string {
+  if (todo.completedAt) {
+    const by = todo.completedBy ? ` par ${todo.completedBy.name}` : "";
+    return `Terminée${by} le ${formatDate(todo.completedAt)}`;
+  }
+  const date = (day: string) => new Date(`${day}T00:00:00Z`);
+  const when = !todo.dueDate
+    ? "sans date"
+    : todo.dueDate === today
+      ? "pour aujourd'hui"
+      : `pour ${formatDayInWords(date(todo.dueDate), date(today), { weekday: true })}`;
+  return `${listNames(todo.assignees.map((a) => a.name))}, ${when}`;
 }
 
 /**
@@ -72,7 +89,7 @@ export function TodoRow({
   const late = !done && todo.dueDate !== null && todo.dueDate < today;
   const dueToday = !done && todo.dueDate === today;
   const others = todo.assignees.filter((a) => a.id !== actorId);
-  const showAvatars = confidedView || others.length > 0;
+  const showAvatars = !confidedView && others.length > 0;
   const panel = new URLSearchParams(params.toString());
   panel.set("tache", todo.id);
 
@@ -137,7 +154,13 @@ export function TodoRow({
           {todo.title}
         </Link>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-2">
-          {todo.dueDate && (
+          {confidedView && (
+            <>
+              <span>{whoAndWhen(todo, today)}</span>
+              <StatusDot status={done ? "todo-done" : late ? "todo-late" : "todo-open"} />
+            </>
+          )}
+          {!confidedView && todo.dueDate && (
             <span
               className="font-mono tabular-nums"
               aria-label={`Échéance ${shortDay(todo.dueDate)}`}
@@ -145,8 +168,8 @@ export function TodoRow({
               {shortDay(todo.dueDate)}
             </span>
           )}
-          {late && <StatusDot status="todo-late" />}
-          {dueToday && <StatusDot status="todo-today" />}
+          {!confidedView && late && <StatusDot status="todo-late" />}
+          {!confidedView && dueToday && <StatusDot status="todo-today" />}
           {todo.project && (
             <span className="inline-flex items-center gap-1.5">
               <span
@@ -164,9 +187,6 @@ export function TodoRow({
             ))}
           {!confidedView && todo.mine?.assignedByName && (
             <span className="text-muted">Confiée par {todo.mine.assignedByName}</span>
-          )}
-          {confidedView && done && todo.completedBy && (
-            <span className="text-muted">Faite par {todo.completedBy.name}</span>
           )}
           {todo.commentCount > 0 && (
             <span

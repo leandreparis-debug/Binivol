@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/layout/AppShell";
 import { allowedSections } from "@/components/layout/sections";
+import { toParisDay } from "@/lib/dates";
 import { getEnv } from "@/lib/env";
 import { requireActor } from "@/server/auth/actor";
 import { getDb } from "@/server/db";
@@ -11,16 +12,19 @@ import { countUrgentTodos } from "@/server/services/todos";
 import { AttendanceDraftsProvider } from "./benevoles/missions/AttendanceDrafts";
 import { adminGroups } from "./admin/adminGroups";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Every page of the app requires a signed-in responsible (profiles re-read). */
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const actor = await requireActor();
   const sections = allowedSections((access) =>
     access === "alerts" ? canSeeAlerts(actor) : canSome(actor, access),
   );
-  const [unreadNotifications, overdue, urgentTodos] = await Promise.all([
+  const [unreadNotifications, overdue, lateTodos] = await Promise.all([
     countUnreadNotifications(getDb(), actor.userId),
     canSome(actor, "candidacy.manage") ? overdueCandidacies(getDb(), actor) : Promise.resolve(0),
-    countUrgentTodos(getDb(), actor.userId),
+    // Late only, as the badge says: due yesterday or before.
+    countUrgentTodos(getDb(), actor.userId, new Date(toParisDay().getTime() - DAY_MS)),
   ]);
   return (
     <AppShell
@@ -30,7 +34,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       }}
       sections={sections}
       unreadNotifications={unreadNotifications}
-      badges={{ aujourdhui: urgentTodos, parcours: overdue }}
+      badges={{ aujourdhui: lateTodos, parcours: overdue }}
       canSearch={canSome(actor, "person.directory.read")}
     >
       {/* By account: signed in as somebody else in a second tab, nothing is inherited. */}

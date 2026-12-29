@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { JOURNAL_FIELD_ID, personHref } from "@/lib/personTabs";
+import { addTodoHref } from "@/lib/todayAddresses";
 import type { TrainingOption } from "../../formations/TrainingForms";
 import type { DialogControl } from "./dialogControl";
 import { B3Dialog, type OpenFollowUp, PlanFollowUpDialog } from "./FollowUpTools";
@@ -174,7 +175,7 @@ export function ActionsMenu({
               )}
             {functions.length > 0 && formRow("appoint", BadgePlus, "Nommer à une fonction")}
             {can.planFollowUp && formRow("followUp", CalendarPlus, "Planifier un suivi")}
-            {linkRow(`/a-faire?personne=${person.ref}`, ListPlus, "Créer une tâche")}
+            {linkRow(addTodoHref(person.ref), ListPlus, "Créer une tâche")}
             {can.writeJournal && (
               <li>
                 <button

@@ -200,7 +200,7 @@ export function ProjectAdmin({
                 run(
                   () => archiveProjectAction({ projectId: project.id }),
                   () => {
-                    router.push("/a-faire/projets");
+                    router.push("/projets");
                   },
                 );
               }}

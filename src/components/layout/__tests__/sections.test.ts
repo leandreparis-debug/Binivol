@@ -11,8 +11,8 @@ const only =
 
 it.each([
   ["/", "aujourdhui"],
-  ["/a-faire/projets/42", "aujourdhui"],
-  ["/alertes", "aujourdhui"],
+  ["/confiees", "aujourdhui"],
+  ["/projets/42", "aujourdhui"],
   ["/benevoles/AB12", "benevoles"],
   ["/benevoles/missions/AB12", "benevoles"],
   ["/benevoles/suivi", "benevoles"],
@@ -75,6 +75,16 @@ it("files three pages under Formations", () => {
   expect(formations?.href).toBe("/formations");
 });
 
+it("files three pages under Aujourd'hui, « Ma liste » on its own address only", () => {
+  const today = allowedSections(() => true).find((s) => s.key === "aujourdhui");
+
+  expect(today?.pages).toEqual([
+    { href: "/", label: "Ma liste", exact: true },
+    { href: "/confiees", label: "Confiées" },
+    { href: "/projets", label: "Projets" },
+  ]);
+});
+
 it("files four pages under Bénévoles", () => {
   const benevoles = allowedSections(() => true).find((s) => s.key === "benevoles");
 
@@ -99,12 +109,9 @@ it("asks for each page the access that the page itself checks", () => {
   );
 
   expect(access).toEqual({
-    "/": null,
-    "/a-faire": "todo.read",
-    "/a-faire/confiees": "todo.read",
-    "/a-faire/projets": "todo.read",
-    "/rappels": "notification.readOwn",
-    "/alertes": "alerts",
+    "/": "todo.read",
+    "/confiees": "todo.read",
+    "/projets": "todo.read",
     "/benevoles": "person.directory.read",
     "/benevoles/suivi": "followUp.manage",
     "/benevoles/competences": "training.read",
@@ -132,8 +139,8 @@ it.each(["trainingSession.manage", "reference.manage"] as const)(
 );
 
 it("says what a badge counts", () => {
-  expect(badgeLabel("aujourdhui", 1)).toBe("1 tâche en retard ou du jour");
-  expect(badgeLabel("aujourdhui", 4)).toBe("4 tâches en retard ou du jour");
+  expect(badgeLabel("aujourdhui", 1)).toBe("1 chose en retard");
+  expect(badgeLabel("aujourdhui", 3)).toBe("3 choses en retard");
   expect(badgeLabel("parcours", 1)).toBe("1 relance en retard");
   expect(badgeLabel("parcours", 3)).toBe("3 relances en retard");
 });

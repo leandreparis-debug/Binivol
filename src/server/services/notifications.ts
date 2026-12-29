@@ -14,7 +14,7 @@ export interface NotificationView {
   read: boolean;
 }
 
-/** The user's own notifications, unread first, newest first (the bell, /rappels). */
+/** The user's own notifications, unread first, newest first (the bell). */
 export async function listNotifications(
   db: DbOrTx,
   userId: string,

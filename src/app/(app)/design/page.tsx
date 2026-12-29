@@ -311,7 +311,7 @@ export default function DesignPage() {
               label="Exemple d'onglets de rubrique"
               items={[
                 { href: "/design", label: "Design system" },
-                { href: "/rappels", label: "Rappels" },
+                { href: "/confiees", label: "Confiées" },
                 { href: "/benevoles", label: "Bénévoles" },
               ]}
             />

@@ -4,10 +4,10 @@ import { HeaderTools } from "../HeaderTools";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/app/(app)/actions", () => ({ signOutAction: vi.fn() }));
-vi.mock("@/app/(app)/rappels/actions", () => ({
+vi.mock("../notificationActions", () => ({
   markAllReadAction: vi.fn(),
   markReadAction: vi.fn(),
-  recentNotificationsAction: vi.fn(),
+  notificationsAction: vi.fn(),
 }));
 
 const user = { name: "Alex Dupont", canAdmin: false };

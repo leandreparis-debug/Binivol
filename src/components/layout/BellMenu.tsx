@@ -2,13 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Bell, CheckCheck, ListChecks } from "lucide-react";
-import {
-  markAllReadAction,
-  markReadAction,
-  recentNotificationsAction,
-} from "@/app/(app)/rappels/actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Bell, CheckCheck, History } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -17,31 +12,52 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
 import { IconButton } from "@/components/ui/IconButton";
-import { formatRelative } from "@/lib/dates";
+import { StatusDot } from "@/components/ui/StatusDot";
+import { formatDateTime } from "@/lib/dates";
 import type { NotificationView } from "@/server/services/notifications";
 import { HeaderMenuContent, HeaderMenuScrim } from "./HeaderMenu";
+import { markAllReadAction, markReadAction, notificationsAction } from "./notificationActions";
 
 /**
- * The bell of the header (step 12): unread count, a panel with the latest
- * reminders (loaded when opened), « Tout marquer comme lu » and a link to
- * /rappels.
+ * The bell of the header: unread count, and a panel with the latest reminders
+ * (loaded when opened), their text and date, the older ones on demand, and
+ * « Tout marquer comme lu ».
  */
 export function BellMenu({ unread }: { unread: number }) {
   const router = useRouter();
   const [items, setItems] = useState<NotificationView[] | null>(null);
+  const [more, setMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const list = useRef<HTMLDivElement>(null);
+  // Where to go on once the older ones are there: their button is gone.
+  const [resumeAt, setResumeAt] = useState<number | null>(null);
   const badge = unread > 9 ? "9+" : String(unread);
 
-  const load = () => {
+  const load = (all: boolean) => {
+    const known = items?.length ?? 0;
     startTransition(async () => {
-      const result = await recentNotificationsAction({});
-      if (result.ok) {
-        setItems(result.data);
+      const result = await notificationsAction({ all }).catch(() => null);
+      if (result?.ok) {
+        setItems(result.data.items);
+        setMore(result.data.more);
         setFailed(false);
+        if (all) setResumeAt(Math.min(known, result.data.items.length - 1));
       } else setFailed(true);
     });
+  };
+
+  useEffect(() => {
+    if (resumeAt === null) return;
+    list.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[resumeAt]?.focus();
+    setResumeAt(null);
+  }, [resumeAt]);
+
+  const markRead = (n: NotificationView) => {
+    if (n.read) return;
+    setItems((now) => now?.map((i) => (i.id === n.id ? { ...i, read: true } : i)) ?? null);
+    void markReadAction({ id: n.id });
   };
 
   return (
@@ -51,7 +67,7 @@ export function BellMenu({ unread }: { unread: number }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) load();
+        if (next) load(false);
       }}
     >
       <HeaderMenuScrim open={open} />
@@ -91,29 +107,24 @@ export function BellMenu({ unread }: { unread: number }) {
           <p className="px-3 py-2 text-small text-muted">{pending ? "Chargement…" : ""}</p>
         )}
         {items?.length === 0 && <p className="px-3 py-2 text-small text-muted">Aucun rappel.</p>}
-        {items?.map((n) => (
+        <div ref={list}>
+          {items?.map((n) => (
+            <Reminder key={n.id} reminder={n} onChosen={markRead} />
+          ))}
+        </div>
+        {(more || unread > 0) && <DropdownMenuSeparator />}
+        {more && (
           <DropdownMenuItem
-            key={n.id}
-            asChild
-            className="flex-col items-start gap-0.5 rounded-inner py-2"
+            disabled={pending}
+            onSelect={(event) => {
+              event.preventDefault();
+              load(true);
+            }}
           >
-            <Link
-              href={n.href ?? "/rappels"}
-              onClick={() => {
-                if (!n.read) void markReadAction({ id: n.id });
-              }}
-            >
-              <span
-                className={n.read ? "text-small text-ink-2" : "text-small font-semibold text-ink"}
-              >
-                {n.read ? "" : <span className="sr-only">Non lu : </span>}
-                {n.title}
-              </span>
-              <span className="text-[12px] text-muted">{formatRelative(n.createdAt)}</span>
-            </Link>
+            <History />
+            Voir les plus anciens
           </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
+        )}
         {unread > 0 && (
           <DropdownMenuItem
             disabled={pending}
@@ -130,13 +141,52 @@ export function BellMenu({ unread }: { unread: number }) {
             Tout marquer comme lu
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem asChild>
-          <Link href="/rappels">
-            <ListChecks />
-            Voir tous les rappels
-          </Link>
-        </DropdownMenuItem>
       </HeaderMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** One reminder: a link when it has an address, otherwise only something to read. */
+function Reminder({
+  reminder,
+  onChosen,
+}: {
+  reminder: NotificationView;
+  onChosen: (reminder: NotificationView) => void;
+}) {
+  const content = (
+    <>
+      <span className={reminder.read ? "text-small" : "text-small font-semibold"}>
+        {reminder.title}
+      </span>
+      {reminder.body && <span className="text-small">{reminder.body}</span>}
+      <span className="flex flex-wrap items-center gap-x-3 text-small">
+        {formatDateTime(reminder.createdAt)}
+        {!reminder.read && <StatusDot status="notif-unread" />}
+      </span>
+    </>
+  );
+  const className = "flex-col items-start gap-0.5 rounded-inner py-2 text-ink";
+  return reminder.href ? (
+    <DropdownMenuItem asChild className={className}>
+      <Link
+        href={reminder.href}
+        onClick={() => {
+          onChosen(reminder);
+        }}
+      >
+        {content}
+      </Link>
+    </DropdownMenuItem>
+  ) : (
+    <DropdownMenuItem
+      className={className}
+      onSelect={(event) => {
+        event.preventDefault();
+        onChosen(reminder);
+      }}
+    >
+      {content}
+    </DropdownMenuItem>
   );
 }
