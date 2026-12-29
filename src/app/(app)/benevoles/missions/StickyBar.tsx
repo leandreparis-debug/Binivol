@@ -26,5 +26,9 @@ export function StickyBar({
   );
 }
 
-/** For the form around: the focused control is never behind the bar. */
-export const aboveStickyBar = "[&_:is(a,button,input)]:scroll-mb-24";
+/**
+ * For the form around: the focused control is never behind the bar. `tall`:
+ * the bar also holds a message, and possibly a second button.
+ */
+export const aboveStickyBar = (tall: boolean) =>
+  tall ? "[&_:is(a,button,input)]:scroll-mb-56" : "[&_:is(a,button,input)]:scroll-mb-24";

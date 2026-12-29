@@ -32,7 +32,7 @@ export function AddPeopleForm({
   return (
     <form
       noValidate
-      className={cn("flex flex-col gap-6", aboveStickyBar)}
+      className={cn("flex flex-col gap-6", aboveStickyBar(feedback !== null))}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || count === 0) return;

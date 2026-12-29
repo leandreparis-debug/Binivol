@@ -188,7 +188,7 @@ export function AttendanceForm({
         save();
       }}
     >
-      <fieldset disabled={busy} className={cn("mb-4 min-w-0", aboveStickyBar)}>
+      <fieldset disabled={busy} className={cn("mb-4 min-w-0", aboveStickyBar(feedback !== null))}>
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
           {rows.map((row) => (

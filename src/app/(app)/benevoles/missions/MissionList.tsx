@@ -206,7 +206,9 @@ export function MissionList({
             {morePast && (
               <div className="mt-3 flex justify-center">
                 <Button asChild variant="outline">
-                  <Link href={listHref(type, pastLimit + PAST_STEP)}>Voir plus</Link>
+                  <Link href={listHref(type, pastLimit + PAST_STEP)} scroll={false}>
+                    Voir plus
+                  </Link>
                 </Button>
               </div>
             )}

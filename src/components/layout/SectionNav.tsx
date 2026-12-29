@@ -15,13 +15,21 @@ export function SectionNav({ sections }: { sections: AllowedSection[] }) {
   const key = sectionOf(pathname);
   const pages = sections.find((section) => section.key === key)?.pages ?? [];
 
-  // On a phone the row scrolls sideways: bring the current tab into view.
+  // On a phone the row scrolls sideways: bring the current tab into view, on
+  // load and when the screen turns. Only the row moves, never the page.
   useEffect(() => {
-    const row = root.current?.querySelector("nav");
-    const tab = row?.querySelector<HTMLElement>("[aria-current=page]");
-    if (!row || !tab) return;
-    const offset = tab.getBoundingClientRect().left - row.getBoundingClientRect().left;
-    row.scrollLeft += offset - (row.clientWidth - tab.clientWidth) / 2;
+    const show = () => {
+      const row = root.current?.querySelector("nav");
+      const tab = row?.querySelector<HTMLElement>("[aria-current=page]");
+      if (!row || !tab) return;
+      const offset = tab.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      row.scrollLeft += offset - (row.clientWidth - tab.clientWidth) / 2;
+    };
+    show();
+    window.addEventListener("resize", show);
+    return () => {
+      window.removeEventListener("resize", show);
+    };
   }, [pathname]);
 
   if (pages.length < 2) return null;
