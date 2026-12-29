@@ -20,7 +20,7 @@ demande un nouveau lien à un autre responsable.
 - **Échéances** : **Chiffres**, partie ACTION, montre les 5 premiers PSE qui expirent bientôt (60 jours par défaut,
   réglable). « Tout voir » ouvre toutes les formations qui expirent bientôt chez les personnes
   qu'ACTION suit. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.
-- **Nommer à une fonction** (chef de poste…) : ouvre la fiche, onglet Fonctions, « Nommer ». Un
+- **Nommer à une fonction** (chef de poste…) : ouvre la fiche, onglet Formations, partie « Fonctions », « Nommer ». Un
   mineur ne peut pas être nommé à une fonction interdite aux mineurs.
 - **Alertes** : **Aujourd'hui**, onglet **Alertes**. « Pour moi » montre les formations qu'ACTION suit,
   « Toutes » celles de toute l'unité.

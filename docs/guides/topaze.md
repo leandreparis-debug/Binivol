@@ -40,9 +40,9 @@ Les pages d'administration sont dans le menu du compte, **Administration**.
   montre celles de tout le monde. Clique une
   alerte : la fiche s'ouvre au bon onglet. Une alerte disparaît dès que la donnée est corrigée.
 - **Vérifier un B3 (bulletin n° 3 du casier judiciaire)** : **Bénévoles**, onglet **Suivi**, partie « B3 à vérifier ». Ouvre la fiche,
-  onglet Suivi, « Enregistrer la vérification du B3 » (date et issue, jamais de copie du casier).
+  « Toutes les actions », « Enregistrer la vérification du B3 » (date et issue, jamais de copie du casier).
 - **Changer un statut** (pause, départ, retour) : sur la fiche, « Changer le statut ». Au départ,
-  les nominations et parrainages se terminent (cases cochées par défaut).
+  les nominations se terminent (case cochée par défaut).
 - **Purger** : **Purge RGPD**, coche les fiches, tape **PURGER**.
 - **Exporter** : **Exporter vers Excel** (préfecture : à vérifier dans Pegass avant envoi). Pour une
   demande d'accès, sur la fiche, « Exporter les données (RGPD) ».
