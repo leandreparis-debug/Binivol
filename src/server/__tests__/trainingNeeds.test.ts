@@ -244,6 +244,35 @@ describe("trainingNeeds, the table of the rule", () => {
       { records: [dateCancelled("2026-11-20"), passed(null)] },
       ["DATE_CANCELLED 2026-11-20"],
     ],
+    ["a date exactly 12 months ago, cancelled", { records: [dateCancelled("2025-11-06")] }, []],
+    [
+      "a date one day less than 12 months ago, cancelled",
+      { records: [dateCancelled("2025-11-07")] },
+      ["DATE_CANCELLED 2025-11-07"],
+    ],
+    [
+      "a date one day more than 12 months ago, cancelled",
+      { records: [dateCancelled("2025-11-05")] },
+      [],
+    ],
+    ["an old date cancelled by the old version", { records: [leftBehind("2025-06-01")] }, []],
+    [
+      "an old date cancelled by the old version, request still planned",
+      { records: [leftBehind("2025-06-01")], wishes: [wish({ status: "SCHEDULED" })] },
+      [WISH],
+    ],
+    [
+      "an old date cancelled by the old version, expired and registered without a date",
+      {
+        records: [leftBehind("2025-06-01"), passed("2024-01-10", "2025-12-31"), registered(null)],
+      },
+      ["EXPIRED 2025-12-31", "NO_DATE"],
+    ],
+    [
+      "a date to come, cancelled more than 12 months ago",
+      { records: [dateCancelled("2026-11-20", new Date("2025-10-01T09:00:00.000Z"))] },
+      ["DATE_CANCELLED 2026-11-20"],
+    ],
     [
       "failed, then the next date was cancelled",
       { records: [failed("2026-06-01"), dateCancelled("2026-11-20")] },
@@ -293,6 +322,21 @@ describe("trainingNeeds, the table of the rule", () => {
       { records: [passed("2024-01-10", "2025-12-31"), toConfirm("2026-10-01")] },
       [],
     ],
+    [
+      "expired, a result to confirm older than the pass",
+      { records: [passed("2024-01-10", "2025-12-31"), toConfirm("2023-10-01")] },
+      ["EXPIRED 2025-12-31"],
+    ],
+    [
+      "expired, a result to confirm without date",
+      { records: [passed("2024-01-10", "2025-12-31"), toConfirm(null)] },
+      ["EXPIRED 2025-12-31"],
+    ],
+    [
+      "expiring, a result to confirm without date",
+      { records: [passed("2024-01-10", "2026-12-31"), toConfirm(null)] },
+      ["EXPIRING 2026-12-31"],
+    ],
 
     // Registered without a date
     ["registered without a date", { records: [registered(null)] }, ["NO_DATE"]],
@@ -305,6 +349,39 @@ describe("trainingNeeds, the table of the rule", () => {
       "expired, registered without a date",
       { records: [registered(null), passed("2024-01-10", "2025-12-31")] },
       ["EXPIRED 2025-12-31", "NO_DATE"],
+    ],
+    [
+      "registered without a date, passed since",
+      { records: [registered(null), passed("2026-06-01", "2027-12-31")] },
+      [],
+    ],
+    [
+      "registered without a date, passed since without expiry",
+      { records: [registered(null), passed("2026-06-01")] },
+      [],
+    ],
+    [
+      "registered without a date the day of the pass",
+      { records: [registered(null), passed("2026-01-01", "2027-12-31")] },
+      ["NO_DATE"],
+    ],
+    [
+      "registered without a date for a renewal, passed before",
+      { records: [registered(null), passed("2025-06-01", "2027-12-31")] },
+      ["NO_DATE"],
+    ],
+    [
+      "registered without a date, passed since, expired since",
+      { records: [registered(null), passed("2026-02-01", "2026-06-30")] },
+      ["EXPIRED 2026-06-30", "NO_DATE"],
+    ],
+    [
+      "registered without a date, passed since, request still planned",
+      {
+        records: [registered(null), passed("2026-06-01", "2027-12-31")],
+        wishes: [wish({ status: "SCHEDULED" })],
+      },
+      [WISH],
     ],
     ["undated registration cancelled", { records: [registered(null, { own: OTHER })] }, []],
   ])("%s", (_name, training, expected) => {
@@ -342,6 +419,11 @@ describe("trainingNeeds, who and what", () => {
   it("an inactive item of the reference list keeps its requests only", () => {
     expect(reasons(person({ ...everything, referenceActive: false }))).toEqual([WISH]);
     expect(reasons(person({ ...everything, referenceActive: false, wishes: [] }))).toEqual([]);
+  });
+
+  it("an inactive item: an undated registration does not hide a planned request", () => {
+    const training = { records: [registered(null)], wishes: [wish({ status: "SCHEDULED" })] };
+    expect(reasons(person({ ...training, referenceActive: false }))).toEqual([WISH]);
   });
 
   it("one line per person and training, with every reason and the request to act on", () => {

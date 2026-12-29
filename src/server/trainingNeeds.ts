@@ -1,7 +1,7 @@
 import type { PersonStatus, TrainingResult, TrainingWishStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { trainingState } from "./qualification";
-import { addMonthsUtc } from "./reference";
+import { addMonthsUtc, isValidOn } from "./reference";
 
 /**
  * Who still has to be registered for a training (« À inscrire »). Pure, and
@@ -13,7 +13,7 @@ import { addMonthsUtc } from "./reference";
  * result. Days are calendar days at 00:00 UTC (Prisma `@db.Date`).
  */
 
-/** A failure or an absence older than this no longer sends the person back. */
+/** A failure, an absence or a cancelled date this old no longer sends the person back. */
 export const RETRY_MONTHS = 12;
 
 export type NeedReason =
@@ -75,14 +75,20 @@ const registrationDay = (r: NeedRecord) => r.session?.startDate ?? r.date;
 /**
  * The latest cancelled date the person was registered on, unless something
  * newer replaced it. The line has the same `cancelledAt` as its session; the
- * old version left the line live. A line cancelled on its own is not one.
+ * old version left the line live. A line cancelled on its own is not one, nor
+ * is a day on or before `cutoff`.
  */
-function cancelledDate(records: readonly NeedRecord[], outcomes: readonly NeedRecord[]) {
+function cancelledDate(
+  records: readonly NeedRecord[],
+  outcomes: readonly NeedRecord[],
+  cutoff: Date,
+) {
   const days = records.flatMap((r) => {
     const at = r.session?.cancelledAt;
     if (!r.session || !at || r.result !== "REGISTERED") return [];
     if (r.cancelledAt !== null && r.cancelledAt.getTime() !== at.getTime()) return [];
     const day = r.session.startDate;
+    if (day.getTime() <= cutoff.getTime()) return [];
     // Another date may come before the cancelled one: count from the cancellation.
     const since = Math.min(day.getTime(), toParisDay(at).getTime());
     const replaced = outcomes.some((o) =>
@@ -95,6 +101,31 @@ function cancelledDate(records: readonly NeedRecord[], outcomes: readonly NeedRe
   return days.sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
 }
 
+/**
+ * Results that decide on the expiry. A result to confirm hides it only when it
+ * is dated after the pass that counts: undated and older ones are left out.
+ */
+function expiryRecords(outcomes: readonly NeedRecord[]): NeedRecord[] {
+  const lastPass = Math.max(
+    ...outcomes.flatMap((r) => (r.result === "PASSED" && r.date ? [r.date.getTime()] : [])),
+  );
+  return outcomes.filter(
+    (r) => r.result !== "TO_CONFIRM" || (r.date !== null && r.date.getTime() > lastPass),
+  );
+}
+
+/** The undated registration was followed by a pass that is still valid. */
+function passedSince(registration: NeedRecord, outcomes: readonly NeedRecord[], day: Date) {
+  const created = toParisDay(registration.createdAt).getTime();
+  return outcomes.some(
+    (r) =>
+      r.result === "PASSED" &&
+      r.date !== null &&
+      r.date.getTime() > created &&
+      isValidOn(r.expiresAt, day),
+  );
+}
+
 function needOf(
   person: NeedPerson,
   training: NeedTraining,
@@ -105,12 +136,14 @@ function needOf(
   const registrations = live.filter((r) => r.result === "REGISTERED" && !r.session?.cancelledAt);
   if (registrations.some((r) => registrationDay(r) !== null)) return null;
 
+  const outcomes = live.filter((r) => r.result !== "REGISTERED");
+  const undated =
+    training.referenceActive && registrations.some((r) => !passedSince(r, outcomes, config.day));
+
   const reasons: NeedReason[] = [];
   const wish = training.wishes.find(
     (w) =>
-      w.status === "OPEN" ||
-      w.status === "WAITLISTED" ||
-      (w.status === "SCHEDULED" && registrations.length === 0),
+      w.status === "OPEN" || w.status === "WAITLISTED" || (w.status === "SCHEDULED" && !undated),
   );
   if (wish) {
     reasons.push({
@@ -122,7 +155,7 @@ function needOf(
   }
 
   if (training.referenceActive) {
-    const outcomes = live.filter((r) => r.result !== "REGISTERED");
+    const cutoff = addMonthsUtc(config.day, -RETRY_MONTHS);
     const latest = outcomes
       .flatMap((r) => (r.date ? [{ result: r.result, date: r.date }] : []))
       .sort(
@@ -133,24 +166,24 @@ function needOf(
     if (
       latest &&
       (latest.result === "FAILED" || latest.result === "ABSENT") &&
-      latest.date.getTime() > addMonthsUtc(config.day, -RETRY_MONTHS).getTime() &&
+      latest.date.getTime() > cutoff.getTime() &&
       !outcomes.some((r) => r.result === "PASSED" && r.date === null)
     ) {
       reasons.push({ kind: latest.result, at: latest.date });
     }
 
-    const cancelled = cancelledDate(training.records, outcomes);
+    const cancelled = cancelledDate(training.records, outcomes, cutoff);
     if (cancelled) reasons.push({ kind: "DATE_CANCELLED", at: cancelled });
 
     if (person.status !== "CANDIDATE") {
       // Without the registrations: an undated one must not hide the expiry.
-      const state = trainingState(outcomes, config.day, config.alertDays);
+      const state = trainingState(expiryRecords(outcomes), config.day, config.alertDays);
       if (state.status === "EXPIRED" || state.status === "EXPIRING") {
         reasons.push({ kind: state.status, at: state.expiresAt });
       }
     }
 
-    if (registrations.length > 0) reasons.push({ kind: "NO_DATE" });
+    if (undated) reasons.push({ kind: "NO_DATE" });
   }
 
   if (reasons.length === 0) return null;
