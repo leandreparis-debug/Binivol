@@ -61,6 +61,7 @@ changent rien.
 | Donnée                                                                        | Qui y accède                                            | Trace                                                        |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
 | Annuaire, fiches, formations, missions et présences, suivi, candidatures      | tout compte actif                                       | chaque modification, dans l'audit                            |
+| Activité par bénévole (missions, heures, dernière mission)                    | tout compte actif, les responsables seulement           | aucune, comme l'annuaire                                     |
 | Naissance, adresse, personnes à prévenir, autorisation parentale, issue du B3 | tout compte actif, à la demande (jamais dans une liste) | chaque lecture, avec son auteur (`access_logs`)              |
 | Documents, documents archivés compris                                         | tout compte actif                                       | chaque téléchargement, avec son auteur                       |
 | Exports, export d'une personne, journaux, purge, comptes                      | tout compte actif                                       | chaque export et chaque purge, avec son auteur               |

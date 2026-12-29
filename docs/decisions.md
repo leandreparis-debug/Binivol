@@ -1201,7 +1201,7 @@ responsable avec un compte actif voit tout et peut tout modifier (voir la spec,
   dans un projet, elle est visible et modifiable par tous, commentaires compris, y compris les
   tâches d'avant ce changement.
 - **Les profils deviennent des fonctions.** Une fonction ne donne aucun droit dans Binivole. Elle
-  décide quelles alertes, quels rappels et quels blocs de « Chiffres » arrivent chez qui
+  décide quelles alertes, quels rappels et quels blocs de « Chiffres » (retirés par l'ADR-081) arrivent chez qui
   (`src/server/policy/concern.ts`). Un compte peut n'en avoir aucune. L'énumération `Profile` et la
   table `user_profiles` gardent leur nom.
 - **Ce qui protège à la place.** Un compte s'ouvre seulement par invitation, et se désactive avec
@@ -1336,3 +1336,34 @@ effet.
 l'ADR-037. Les sauvegardes, les mises à jour et la tâche quotidienne sont à notre charge
 (`docs/sauvegarde.md`, `docs/taches.md`). Un déploiement n'a plus de prévisualisation : on revient en
 arrière avec l'image précédente, sans défaire les migrations.
+
+## ADR-081 — Chiffres : une définition par chiffre et par liste, aucun bloc par fonction
+
+Remplace en partie l'ADR-069 (mise en page et variation du tableau de bord) et la partie « blocs de
+Chiffres » de l'ADR-074.
+
+**Contexte.** `/chiffres` montrait l'effectif, puis un bloc par fonction. Chaque bloc comptait à sa façon,
+pour les seules personnes que la fonction suivait, et plusieurs chiffres n'ouvraient aucune liste. Rien
+ne montrait les missions.
+
+**Décision.**
+
+- **Une définition par chiffre, partagée avec sa liste.** Pour les effectifs, une condition SQL sur
+  `persons` sert au compte et à la liste ; pour les missions, les deux partent des mêmes présences. Un
+  test ouvre chaque liste et compare. Tout chiffre a une liste, sauf une différence ou un calcul
+  impossible.
+- **Les périodes commencent le 1er du mois.** « 12 mois » est le mois en cours et les 11 précédents : la
+  somme des barres est le chiffre.
+- **Qui compte.** Dans le volume des missions, toutes les personnes venues, même parties depuis : sinon le
+  passé changerait à chaque départ. Dans « Sans mission » et les moyennes, les personnes actives
+  seulement. Dans l'évolution, les personnes en pause, suspendues ou inactives aujourd'hui ne comptent
+  dans aucun point passé, puisque les statuts ne sont pas historisés.
+- **Plus de bloc par fonction.** Les mêmes chiffres pour tous. Les fonctions répartissent les alertes et
+  les rappels, rien d'autre. Chaque ancienne liste a une place, dans `docs/tableaux-de-bord.md` ; avant
+  de retirer le code, un test a comparé les personnes, une à une, sur les données de démonstration.
+- **Aucune donnée sensible** : ni âge, ni mineurs, ni commentaire. Une exclusion ou un décès est compté
+  dans « Autre ou non renseigné », jamais nommé.
+
+**Conséquences.** Une purge fait baisser des totaux passés. Un responsable voit toute l'unité et non plus
+« ses » personnes : l'annuaire garde le filtre `?perimetre=`. Aucune migration, aucun droit nouveau,
+aucun export CSV des chiffres.

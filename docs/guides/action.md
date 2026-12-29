@@ -1,6 +1,6 @@
 # Guide ACTION (missions de secours)
 
-Tu suis les bénévoles PSC et PSE. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
+Tu suis les bénévoles PSC et PSE. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
 
 ![Aujourd'hui, fonction ACTION](../captures/accueil-action-1440.png)
 
@@ -17,9 +17,10 @@ demande un nouveau lien à un autre responsable.
   personnes inscrites. Dans le nom et le lieu, ne mets aucun nom de personne.
 - **Confirmer les présences** : à partir du jour de la mission, ouvre-la, choisis « Présent » ou
   « Absent » pour chaque personne, puis confirme en bas. Rien n'est enregistré avant.
-- **Échéances** : **Chiffres**, partie ACTION, montre les 5 premiers PSE qui expirent bientôt (60 jours par défaut,
-  réglable). « Tout voir » ouvre toutes les formations qui expirent bientôt chez les personnes
-  qu'ACTION suit. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.
+- **Qui fait quoi** : **Chiffres**, onglet **Activité** : missions, heures, et qui n'est pas venu depuis
+  6 mois. Touche un chiffre pour voir la liste.
+- **Échéances** : **Chiffres**, onglet **Effectifs**. Sous « Secouristes », touche « expirent sous 60 jours »
+  (délai réglable). Pour les inscrire : **Formations**, onglet **À inscrire**. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.
 - **Nommer à une fonction** (chef de poste…) : ouvre la fiche, onglet Fonctions, « Nommer ». Un
   mineur ne peut pas être nommé à une fonction interdite aux mineurs.
 - **Alertes** : **Aujourd'hui**, onglet **Alertes**. « Pour moi » montre les formations qu'ACTION suit,

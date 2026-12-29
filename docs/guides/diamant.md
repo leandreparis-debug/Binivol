@@ -1,6 +1,6 @@
 # Guide DIAMANT (animation des équipes)
 
-Tu accueilles les candidats et suis les nouveaux bénévoles (moins de 12 mois) et les filleuls. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes, les rappels et les chiffres qui t'arrivent.
+Tu accueilles les candidats et suis les nouveaux bénévoles (moins de 12 mois) et les filleuls. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
 
 ![Aujourd'hui, fonction DIAMANT](../captures/accueil-diamant-1440.png)
 
