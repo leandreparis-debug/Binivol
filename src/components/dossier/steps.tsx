@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -141,6 +141,15 @@ export function FieldsStep({
   const [open, setOpen] = useState(() =>
     secondary.some((def) => fieldValue(draft, def).trim() !== ""),
   );
+  const first = secondary[0];
+  const firstId = first && fieldId(first.section, first.name);
+  // With the fields on screen, not a frame later: the person may already be typing.
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    if (wasOpen.current === open) return;
+    wasOpen.current = open;
+    if (firstId) document.getElementById(firstId)?.focus();
+  }, [open, firstId]);
   const more = STEP_MORE[step];
   return (
     <div className="flex flex-col gap-5">
@@ -160,14 +169,10 @@ export function FieldsStep({
           }}
         />
       ))}
-      {!open && more && secondary[0] && (
+      {!open && more && first && (
         <AddButton
           onClick={() => {
-            const first = secondary[0];
             setOpen(true);
-            window.requestAnimationFrame(() => {
-              if (first) document.getElementById(fieldId(first.section, first.name))?.focus();
-            });
           }}
         >
           {more}

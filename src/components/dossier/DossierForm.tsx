@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CircleCheck, RotateCw, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -362,11 +362,15 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
   const goTo = (target: DossierStep) => {
     void flush();
     setStep(target);
-    window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0 });
-      headingRef.current?.focus();
-    });
   };
+  // With the new step on screen, not a frame later: the person may already be typing.
+  const shown = useRef(step);
+  useLayoutEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    window.scrollTo({ top: 0 });
+    headingRef.current?.focus();
+  }, [step]);
   const next = () => {
     const target = current === "accueil" && started ? resumeStep : steps[index + 1];
     if (!target) return;

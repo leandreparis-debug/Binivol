@@ -204,11 +204,13 @@ export function AttendanceForm({
 
   // The button or the row that had the focus may be gone: the focus goes to the message.
   useEffect(() => {
+    // Noted here, not on the click: an effect still waiting from before would use it up.
+    if (stale === "reloading") reloading.current = true;
     if (busy) return;
     if (feedback?.tone === "ok" || reloading.current)
       messageRef.current?.focus({ preventScroll: true });
     reloading.current = false;
-  }, [feedback, busy]);
+  }, [feedback, busy, stale]);
 
   const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
   const changed = rows.filter(toSave);
@@ -237,7 +239,6 @@ export function AttendanceForm({
     reset();
     setErrors({});
     setStale("reloading");
-    reloading.current = true;
     router.refresh();
   };
 
