@@ -190,7 +190,9 @@ function ValidTrainings({ data }: { data: PersonTrainings }) {
               {q.expiresAt ? (
                 <DeadlineDot deadline={q.deadline} date={q.expiresAt} />
               ) : (
-                <span className="text-small">Sans échéance</span>
+                <span className="text-small">
+                  {q.obtainedAt ? "Sans échéance" : "Échéance inconnue"}
+                </span>
               )}
             </li>
           ))}

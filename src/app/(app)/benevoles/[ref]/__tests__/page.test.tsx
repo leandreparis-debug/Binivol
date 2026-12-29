@@ -54,7 +54,8 @@ vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/services/personProfile", () => ({
   lookupPerson: () => Promise.resolve(m.lookup),
   personHeader: () => Promise.resolve({ ...m.header, person: m.person }),
-  personReducedHeader: () => Promise.resolve({ person: m.person, perimeters: [], alertDays: 60 }),
+  personReducedHeader: () =>
+    Promise.resolve({ person: m.person, perimeters: ["ACTION"], alertDays: 60 }),
   personOverview: () =>
     Promise.resolve({
       skills: [{ id: "s1", label: "Cuisine", level: null }],
@@ -259,6 +260,22 @@ beforeEach(() => {
         obtainedAt: new Date("2024-03-10T00:00:00.000Z"),
         expiresAt: new Date("2027-01-31T00:00:00.000Z"),
         deadline: "soon",
+      },
+      {
+        referenceId: "r4",
+        code: "PSE",
+        label: "Équipe",
+        obtainedAt: null,
+        expiresAt: null,
+        deadline: "none",
+      },
+      {
+        referenceId: "r5",
+        code: "CRB",
+        label: "Module",
+        obtainedAt: new Date("2024-05-10T00:00:00.000Z"),
+        expiresAt: null,
+        deadline: "ok",
       },
       { referenceId: "r3", code: "ECG", label: "ECG", expiresAt: null, deadline: "expired" },
     ],
@@ -500,6 +517,11 @@ describe("nothing of the seven tabs is lost", () => {
     expect(valid.getByText("Obtenue en mars 2024")).toBeInTheDocument();
     expect(valid.getByText("31/01/2027")).toBeInTheDocument();
     expect(valid.queryByText("ECG")).toBeNull();
+    // Without the day it was obtained, nothing says it never expires.
+    expect(valid.getByText("PSE").closest("li")).toHaveTextContent(
+      "Date d'obtention inconnueÉchéance inconnue",
+    );
+    expect(valid.getByText("CRB").closest("li")).toHaveTextContent("Sans échéance");
     expect(screen.getByText("Secours (1)").closest("details")).not.toHaveAttribute("open");
   });
 
@@ -717,6 +739,8 @@ describe("nothing of the seven tabs is lost", () => {
     await show({ onglet: "suivi" });
     expect(currentTab()).toBe("Formations");
     expect(screen.getByText("Fiche réduite aux formations.")).toBeInTheDocument();
+    // No green panel here: a white chip would have no shape.
+    expect(screen.getByText("Postes de secours (ACTION)").className).not.toContain("bg-white");
     expect(screen.queryByText("Autres compétences")).toBeNull();
     expect(document.getElementById("fonctions")).toBeNull();
     expect(screen.getByText("Secours (1)").closest("details")).toHaveAttribute("open");

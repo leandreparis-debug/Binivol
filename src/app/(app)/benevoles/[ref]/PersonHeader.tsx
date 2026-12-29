@@ -136,9 +136,7 @@ export function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
           <StatusDot status={toVolunteerStatus(person.status)} />
           {person.isTrainer === true && <Chip tone="ink">Formateur</Chip>}
           {header.perimeters.map((p) => (
-            <Chip key={p} className={ON_PANEL}>
-              {PERIMETER_LABELS[p]}
-            </Chip>
+            <Chip key={p}>{PERIMETER_LABELS[p]}</Chip>
           ))}
         </div>
         <p className="text-small text-muted">Fiche réduite aux formations.</p>
