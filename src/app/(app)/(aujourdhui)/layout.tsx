@@ -15,8 +15,9 @@ export default async function TodayLayout({ children }: { children: React.ReactN
   return (
     <>
       <QuickAddDraftProvider>
-        {children}
+        {/* Before the page: its message stays under a list's own, which holds « Annuler ». */}
         <AddTodoDialog {...options} />
+        {children}
       </QuickAddDraftProvider>
       <TodoPanel {...options} />
     </>

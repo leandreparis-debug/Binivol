@@ -32,7 +32,9 @@ export function NewProjectDialog({ responsibles }: { responsibles: TodoOption[] 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button leftIcon={<Plus />}>Nouveau projet</Button>
+        <Button variant="soft" leftIcon={<Plus />}>
+          Nouveau projet
+        </Button>
       </DialogTrigger>
       <DialogContent
         title="Nouveau projet"

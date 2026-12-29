@@ -142,12 +142,12 @@ export function TodoRow({
         </span>
       </button>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1 py-2">
+      <div className="flex min-w-0 flex-1 flex-col pb-2">
         <Link
           href={`${pathname}?${panel.toString()}`}
           scroll={false}
           className={cn(
-            "rounded-mark text-body font-medium underline-offset-4 focus-ring hover:underline",
+            "inline-flex min-h-11 max-w-full items-center self-start rounded-mark text-body font-medium underline-offset-4 focus-ring hover:underline",
             done ? "text-muted line-through" : "text-ink",
           )}
         >
