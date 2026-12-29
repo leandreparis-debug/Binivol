@@ -21,7 +21,7 @@ export function CopyEmails({
     <div className="flex flex-wrap items-center gap-3">
       <Button
         variant={variant}
-        leftIcon={<ClipboardCopy aria-hidden="true" />}
+        leftIcon={<ClipboardCopy aria-hidden="true" className="size-4" />}
         disabled={emails.length === 0}
         onClick={() => {
           void copyToClipboard(text).then((ok) => {

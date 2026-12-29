@@ -1,181 +1,311 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
-import { Info, Mail, Phone } from "lucide-react";
+import { Phone } from "lucide-react";
 import type { PersonStatus } from "@/generated/prisma/enums";
-import { DeadlineDot } from "@/components/person/DeadlineDot";
+import { ContactButtons } from "@/components/person/ContactButtons";
 import { QualificationPills } from "@/components/person/QualificationPills";
-import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
+import { Avatar } from "@/components/ui/Avatar";
+import { CheckboxBox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
+import { IconButton } from "@/components/ui/IconButton";
 import { StatusDot } from "@/components/ui/StatusDot";
-import type { DeadlineClass } from "@/lib/deadlines";
-import { formatPhone, phoneHref } from "@/lib/phone";
+import { cn } from "@/lib/cn";
+import { formatDate, TIME_ZONE } from "@/lib/dates";
+import type { DirectoryQuery } from "@/lib/directoryFilters";
+import { personHref } from "@/lib/personTabs";
+import { phoneHref } from "@/lib/phone";
 import { toVolunteerStatus } from "@/lib/status";
+import type { SettleItem } from "@/server/services/directory";
+import { SelectionBar, selectionText } from "./SelectionBar";
 
 /** A directory line as sent to the client (only what the actor may see). */
-export interface DirectoryItem extends Record<string, unknown> {
+export interface DirectoryItem {
   id: string;
   ref: string;
-  nivol: string | null;
+  firstName: string;
+  lastName: string;
+  /** The name shown. */
   name: string;
   status: PersonStatus;
   email: string | null;
   phone: string | null;
   archived: boolean;
   canOpen: boolean;
-  /** Number of alerts the viewer may see on this person (step 12). */
-  alerts: number;
-  training: {
-    qualifications: string[];
-    extra: number;
-    next: { code: string; expiresAt: Date; deadline: DeadlineClass } | null;
-  } | null;
+  skills: string[];
+  lastMission: Date | null;
+  /** Missions done over the last 12 months. */
+  missions12: number;
+  /** The most urgent first. */
+  toSettle: SettleItem[];
 }
 
-const NO_ACCESS = "Tu n'as pas accès à cette fiche.";
+const CAPTION = "Annuaire des bénévoles";
+/** Skills shown on a row, then « +N ». */
+const MAX_SKILLS = 6;
 
-function AlertCount({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <Chip tone="danger" data-testid="alert-count">
-      {count} alerte{count > 1 ? "s" : ""}
-    </Chip>
-  );
+const PROBLEM_LABELS: Record<Exclude<SettleItem["kind"], "EXPIRED" | "EXPIRING">, string> = {
+  NIVOL_MISSING: "NIVOL manquant",
+  NIVOL_INVALID: "NIVOL à vérifier",
+  NO_PARENTAL_AUTH: "Autorisation parentale manquante",
+  NO_EMAIL: "E-mail manquant",
+  UNDATED_PASS: "Date de formation manquante",
+  NO_BIRTH_DATE: "Date de naissance manquante",
+};
+
+function settleLabel({ kind, code }: SettleItem): string {
+  if (kind === "EXPIRED") return `Formation ${code ?? ""} expirée`;
+  if (kind === "EXPIRING") return `${code ?? ""} à recycler`;
+  return PROBLEM_LABELS[kind];
 }
 
-function NameCell({ item }: { item: DirectoryItem }) {
-  if (item.canOpen) {
-    return (
-      <span className="inline-flex flex-wrap items-center gap-2">
-        <Link
-          href={`/benevoles/${item.ref}`}
-          className="inline-flex min-h-11 items-center rounded-inner font-medium text-ink underline-offset-4 focus-ring hover:underline"
-        >
-          {item.name}
-        </Link>
-        <AlertCount count={item.alerts} />
-      </span>
-    );
-  }
-  const tipId = `tip-${item.id}`;
+/** The item to name: the one the shortcut is about, otherwise the most urgent. */
+function firstToSettle(items: readonly SettleItem[], shortcut: DirectoryQuery["raccourci"]) {
+  const wanted =
+    shortcut === "recycler"
+      ? items.find((i) => i.code !== null)
+      : shortcut === "corriger"
+        ? items.find((i) => i.code === null)
+        : undefined;
+  return wanted ?? items[0];
+}
+
+function ToSettle({
+  items,
+  shortcut,
+}: {
+  items: readonly SettleItem[];
+  shortcut: DirectoryQuery["raccourci"];
+}) {
+  const first = firstToSettle(items, shortcut);
+  if (!first) return null;
+  const others = items.length - 1;
   return (
-    <span className="group relative inline-flex min-h-11 items-center gap-1.5">
-      <span>{item.name}</span>
-      <span
-        tabIndex={0}
-        aria-describedby={tipId}
-        className="inline-flex size-11 items-center justify-center rounded-control text-muted focus-ring"
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink">
+      <Chip
+        tone={first.kind === "EXPIRED" ? "danger" : "warn"}
+        className="h-auto min-h-7 py-0.5 font-medium whitespace-normal"
       >
-        <Info aria-hidden="true" className="size-4" />
-        <span className="sr-only">Pourquoi pas de fiche ?</span>
-      </span>
-      <span
-        id={tipId}
-        role="tooltip"
-        className="pointer-events-none absolute top-full left-0 z-10 hidden w-64 rounded-inner bg-surface px-3 py-2 text-small text-ink shadow-pop card-edge group-focus-within:block group-hover:block"
-      >
-        {NO_ACCESS}
-      </span>
-    </span>
+        {settleLabel(first)}
+      </Chip>
+      {first.plannedOn && <span>date prise le {formatDate(first.plannedOn)}</span>}
+      {others > 0 && <span>{`et ${String(others)} autre${others > 1 ? "s" : ""}`}</span>}
+    </div>
   );
 }
 
-function ContactCell({ item }: { item: DirectoryItem }) {
+const dayMonth = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: TIME_ZONE,
+  day: "numeric",
+  month: "long",
+});
+
+/** « 5 novembre », with its year when it is not this one. */
+function shortDay(date: Date, today: Date): string {
+  const day = dayMonth.format(date).replace(/^1 /, "1er ");
+  const year = date.getUTCFullYear();
+  return year === today.getUTCFullYear() ? day : `${day} ${String(year)}`;
+}
+
+function Name({ item, className }: { item: DirectoryItem; className?: string }) {
+  const classes = "text-body font-semibold wrap-anywhere text-ink";
+  if (!item.canOpen) return <span className={classes}>{item.name}</span>;
   return (
-    <span className="flex flex-col gap-0.5">
-      {item.email && (
-        <a
-          href={`mailto:${item.email}`}
-          className="inline-flex min-h-6 items-center gap-1.5 text-small text-ink-2 hover:underline"
-        >
-          <Mail aria-hidden="true" className="size-3.5" />
-          {item.email}
-        </a>
+    <Link
+      href={personHref(item.ref)}
+      className={cn(
+        "inline-flex min-h-11 items-center rounded-inner underline-offset-4 focus-ring hover:underline",
+        classes,
+        className,
       )}
-      {item.phone && (
-        <a
-          href={phoneHref(item.phone)}
-          className="inline-flex min-h-6 items-center gap-1.5 font-mono text-mono text-ink-2 hover:underline"
-        >
-          <Phone aria-hidden="true" className="size-3.5" />
-          {formatPhone(item.phone)}
-        </a>
-      )}
-      {!item.email && !item.phone && <span className="text-small text-muted">—</span>}
-    </span>
+    >
+      {item.name}
+    </Link>
   );
 }
 
+function Status({ item, always }: { item: DirectoryItem; always: boolean }) {
+  const usual = item.status === "ACTIVE" && !always;
+  if (usual && !item.archived) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3">
+      {!usual && <StatusDot status={toVolunteerStatus(item.status)} />}
+      {item.archived && <span className="text-small text-ink">Archivée</span>}
+    </div>
+  );
+}
+
+function Tick({
+  label,
+  checked,
+  onChange,
+  inputRef,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
+}) {
+  return (
+    <label className="relative inline-flex size-11 cursor-pointer items-center justify-center">
+      <input
+        ref={inputRef}
+        type="checkbox"
+        className="peer sr-only"
+        aria-label={label}
+        checked={checked}
+        onChange={onChange}
+      />
+      <CheckboxBox />
+    </label>
+  );
+}
+
+const HEADERS = ["Nom", "Peut faire", "Activité sur 12 mois", "À régler", "Contact"];
+
+/**
+ * One page of people: a table from 1024 px, with a selection; under it, short
+ * rows. Mounted again when the address changes, which empties the selection.
+ */
 export function DirectoryList({
   items,
-  showTraining,
+  query,
+  today,
 }: {
   items: DirectoryItem[];
-  showTraining: boolean;
+  query: DirectoryQuery;
+  today: Date;
 }) {
-  const columns: DataTableColumn<DirectoryItem>[] = [
-    { key: "name", header: "Nom", cell: (item) => <NameCell item={item} /> },
-    {
-      key: "nivol",
-      header: "NIVOL",
-      mono: true,
-      cell: (item) => item.nivol ?? <span className="text-muted">Sans NIVOL</span>,
-    },
-    {
-      key: "status",
-      header: "Statut",
-      cell: (item) => (
-        <span className="flex flex-col gap-0.5">
-          <StatusDot status={toVolunteerStatus(item.status)} />
-          {item.archived && <span className="text-small text-muted">Archivée</span>}
-        </span>
-      ),
-    },
-    ...(showTraining
-      ? [
-          {
-            key: "training",
-            header: "Qualifications",
-            cell: (item: DirectoryItem) =>
-              item.training ? (
-                <QualificationPills
-                  codes={item.training.qualifications}
-                  extra={item.training.extra}
-                />
-              ) : (
-                <span className="text-small text-muted">Non visible</span>
-              ),
-          },
-          {
-            key: "deadline",
-            header: "Prochaine échéance",
-            cell: (item: DirectoryItem) =>
-              item.training ? (
-                item.training.next ? (
-                  <DeadlineDot
-                    deadline={item.training.next.deadline}
-                    date={item.training.next.expiresAt}
-                    code={item.training.next.code}
-                  />
-                ) : (
-                  <span className="text-small text-muted">Aucune</span>
-                )
-              ) : (
-                <span className="text-small text-muted">Non visible</span>
-              ),
-          },
-        ]
-      : []),
-    { key: "contact", header: "Contact", cell: (item) => <ContactCell item={item} /> },
-  ];
+  const [selected, setSelected] = useState<readonly string[]>([]);
+  const tickAll = useRef<HTMLInputElement>(null);
+  const chosen = items.filter((i) => selected.includes(i.ref));
+  const allChosen = chosen.length === items.length;
   return (
-    <DataTable
-      caption="Annuaire des bénévoles"
-      columns={columns}
-      rows={items}
-      rowKey={(item) => item.id}
-      primaryKey="name"
-      emptyMessage="Aucune personne"
-    />
+    <div className={cn(chosen.length > 0 && "lg:pb-20")}>
+      <div className="hidden rounded-card px-2 py-1 card-edge lg:block">
+        <table className="w-full border-collapse text-left text-small text-ink">
+          <caption className="sr-only">{CAPTION}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="w-11">
+                <Tick
+                  inputRef={tickAll}
+                  label="Choisir toute la page"
+                  checked={allChosen}
+                  onChange={() => {
+                    setSelected(allChosen ? [] : items.map((i) => i.ref));
+                  }}
+                />
+              </th>
+              {HEADERS.map((header) => (
+                <th key={header} scope="col" className="px-2 py-3 font-semibold">
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => {
+              const ticked = selected.includes(item.ref);
+              return (
+                <tr key={item.id} className={cn("border-t border-line", ticked && "bg-band/50")}>
+                  <td>
+                    <Tick
+                      label={`Choisir ${item.name}`}
+                      checked={ticked}
+                      onChange={() => {
+                        setSelected(
+                          ticked
+                            ? selected.filter((ref) => ref !== item.ref)
+                            : [...selected, item.ref],
+                        );
+                      }}
+                    />
+                  </td>
+                  <td className="min-w-36 px-2 py-2">
+                    <Name item={item} />
+                    <Status item={item} always />
+                  </td>
+                  <td className="px-2 py-2">
+                    <QualificationPills
+                      codes={item.skills.slice(0, MAX_SKILLS)}
+                      extra={Math.max(0, item.skills.length - MAX_SKILLS)}
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <p className="text-body font-semibold">
+                      {item.missions12 > 0
+                        ? `${String(item.missions12)} mission${item.missions12 > 1 ? "s" : ""}`
+                        : "Aucune mission"}
+                    </p>
+                    {item.lastMission && <p>Dernière le {shortDay(item.lastMission, today)}</p>}
+                  </td>
+                  <td className="px-2 py-2">
+                    <ToSettle items={item.toSettle} shortcut={query.raccourci} />
+                  </td>
+                  <td className="w-70 min-w-70 px-2 py-2">
+                    <ContactButtons name={item.name} phone={item.phone} email={item.email} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <ul aria-label={CAPTION} className="flex flex-col divide-y divide-line lg:hidden">
+        {items.map((item) => (
+          <li key={item.id} className="relative flex items-center gap-3 py-3">
+            <Avatar
+              aria-hidden="true"
+              firstName={item.firstName}
+              lastName={item.lastName}
+              className="size-11"
+            />
+            <div className="min-w-0 flex-1">
+              {/* The whole row opens the person; the buttons stay above. */}
+              <Name item={item} className="min-h-6 after:absolute after:inset-0" />
+              <p className="text-small wrap-anywhere text-ink">
+                {item.skills.length > 0 ? item.skills.join(", ") : "Aucune compétence"}
+              </p>
+              <Status item={item} always={false} />
+              <div className="mt-1 empty:hidden">
+                <ToSettle items={item.toSettle} shortcut={query.raccourci} />
+              </div>
+            </div>
+            <div className="relative max-sm:hidden">
+              <ContactButtons name={item.name} phone={item.phone} email={item.email} />
+            </div>
+            {item.phone && (
+              <IconButton
+                asChild
+                aria-label={`Appeler ${item.name}`}
+                className="border-0 bg-band sm:hidden"
+              >
+                <a href={phoneHref(item.phone)}>
+                  <Phone aria-hidden="true" className="size-5" />
+                </a>
+              </IconButton>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {/* Always there, so that a screen reader hears it from the first person chosen. */}
+      <p role="status" className="sr-only">
+        {chosen.length > 0 && selectionText(chosen)}
+      </p>
+      {chosen.length > 0 && (
+        <SelectionBar
+          people={chosen}
+          query={query}
+          onCancel={() => {
+            setSelected([]);
+            tickAll.current?.focus();
+          }}
+        />
+      )}
+    </div>
   );
 }
