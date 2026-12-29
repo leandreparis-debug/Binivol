@@ -8,6 +8,7 @@ import {
   type CheckedState,
   type GaiaRow,
 } from "@/lib/gaia";
+import { toParisDay } from "@/lib/dates";
 import { withAudit } from "../audit";
 import type { Db, DbOrTx } from "../db";
 import {
@@ -21,6 +22,7 @@ import type { Actor, PersonFacts } from "../policy/types";
 import { hasDocumentOfKind, readPersonSensitive } from "../sensitive";
 import { STALE_MESSAGE } from "./candidacies";
 import { lockFollowUps } from "./followUps";
+import { settleTrack } from "./trainees";
 
 /**
  * Gaia assistant (step 9, docs/integration.md). Binivol never calls Gaia: it
@@ -298,5 +300,6 @@ export async function undoFinalize(
       candidacy.closedAt,
       now,
     );
+    await settleTrack(tx, audit, actor, person.id, toParisDay(now), "NIVOL_UNDONE");
   });
 }

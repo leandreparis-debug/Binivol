@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate, toParisDay } from "@/lib/dates";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
+import { PSE_CODES, pseGate } from "@/server/services/trainees";
 import { entryCandidates, sessionDetail } from "@/server/services/trainings";
 import { personHref } from "@/lib/personTabs";
 import { CancelDateDialog, EditDateDialog } from "../../../DateForms";
@@ -16,7 +17,9 @@ import {
   periodText,
   registeredText,
   resultText,
+  withPseMissing,
 } from "../../../dateText";
+import { RegisterBoard } from "../../../RegisterForm";
 import { CancelDialog, GroupEntryForm, ResultsForm } from "../../../TrainingForms";
 import { ValidateTraining } from "../../../ValidateTraining";
 import { UrgenceSummary } from "../../UrgenceSummary";
@@ -52,8 +55,18 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
   const dayCame = date.startDate.getTime() <= today.getTime();
   const label = `${date.code} du ${formatDate(date.startDate)}`;
   const present = new Set(live.map((l) => l.ref));
+  const free = candidates.people.filter((p) => !present.has(p.ref));
+  const pse = PSE_CODES.includes(date.code);
+  const blocks =
+    pse && !date.cancelledAt
+      ? await pseGate(
+          db,
+          free.map((p) => p.id),
+          today,
+        )
+      : [];
   return (
-    <>
+    <RegisterBoard>
       <BackLink href="/formations">Inscriptions</BackLink>
       <div
         role="group"
@@ -206,7 +219,8 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
             <GroupEntryForm
               referenceId={date.referenceId}
               limitReached={candidates.limitReached}
-              people={candidates.people.filter((p) => !present.has(p.ref))}
+              people={withPseMissing(free, blocks)}
+              pse={pse}
               sessionId={date.id}
               date={{
                 start: isoDay(date.startDate),
@@ -218,6 +232,6 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
           </CardContent>
         </Card>
       )}
-    </>
+    </RegisterBoard>
   );
 }

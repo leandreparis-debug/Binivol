@@ -2,6 +2,7 @@ import type { TrainingResult } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import { addMonthsUtc } from "@/server/reference";
+import { missingNames, type PseBlock } from "@/server/trainees";
 import { RETRY_MONTHS, type NeedReason } from "@/server/trainingNeeds";
 
 /** Words and rules shared by the screens that show training dates. Client-safe. */
@@ -58,9 +59,33 @@ export const knownDates = (
       started: d.startDate < today,
     }));
 
+/** In place of « Inscrire »: why somebody cannot be registered for the PSE yet. */
+export function pseMissingText(missing: PseBlock["missing"]): string {
+  const has = (...kinds: PseBlock["missing"][number]["kind"][]) =>
+    missing.some((m) => kinds.includes(m.kind));
+  if (has("ARRIVAL")) return "Arrivée à finir.";
+  const names = `Il manque : ${missingNames(missing).join(", ")}.`;
+  if (has("NIVOL")) return names;
+  return `${has("GEAR", "POST") ? "Terrain" : "Tronc commun"} à finir. ${names}`;
+}
+
+/** The people offered by a form, with what each one misses before the PSE. */
+export function withPseMissing<P extends { id: string }>(
+  people: readonly P[],
+  blocks: readonly PseBlock[],
+): (P & { pseMissing?: PseBlock["missing"] })[] {
+  const missing = new Map(blocks.map((b) => [b.personId, b.missing]));
+  return people.map((p) => {
+    const pseMissing = missing.get(p.id);
+    return pseMissing ? { ...p, pseMissing } : p;
+  });
+}
+
 /** Why somebody is in « À inscrire », in plain words. */
 export function needReasonText(reason: NeedReason): string {
   if (reason.kind === "NO_DATE") return "Inscription sans date";
+  if (reason.kind === "CORE_MODULE") return "Module du tronc commun";
+  if (reason.kind === "PSE_READY") return "Parcours terminé";
   if (reason.at === null && reason.kind === "FAILED") return "Pas obtenue, date inconnue";
   if (reason.at === null && reason.kind === "ABSENT") return "Absence, date inconnue";
   const day = formatDate(reason.at);
@@ -68,7 +93,8 @@ export function needReasonText(reason: NeedReason): string {
     case "WISH": {
       const priority = reason.priority > 0 ? `, priorité ${String(reason.priority)}` : "";
       const comment = reason.comment ? ` : ${reason.comment}` : "";
-      return `Demande du ${day}${priority}${comment}`;
+      const valid = reason.stillValid ? ", formation encore valide" : "";
+      return `Demande du ${day}${valid}${priority}${comment}`;
     }
     case "FAILED":
       return `Pas obtenue le ${day}`;

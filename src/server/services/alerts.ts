@@ -52,10 +52,10 @@ export async function alertsPage(
   if (filters.personRef) {
     const person = await db.person.findUnique({
       where: { ref: filters.personRef },
-      select: { id: true, firstName: true, lastName: true },
+      select: { id: true, firstName: true, lastName: true, usageName: true },
     });
     personIds = person ? [person.id] : [];
-    personName = person ? `${person.firstName} ${person.lastName}` : null;
+    personName = person ? `${person.firstName} ${person.usageName ?? person.lastName}` : null;
   }
   const all = await alertsFor(db, actor, {
     day,

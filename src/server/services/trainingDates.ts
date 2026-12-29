@@ -10,6 +10,8 @@ import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { computeExpiresAt } from "../reference";
 import { awaitsConfirmation, type Returns } from "../trainingNeeds";
+import { pseRefusal } from "../trainees";
+import { PSE_CODES, pseGate, settleTrack } from "./trainees";
 import { loadReturns } from "./trainingNeeds";
 import { notifyUrgence } from "./urgence";
 
@@ -28,7 +30,8 @@ import { notifyUrgence } from "./urgence";
  * first, and we never hold a line she needs before that. A change of status
  * waits at step 3 too. « À faire » locks its tasks, then at most a person.
  * So neither these writes, nor the purge, nor « À faire » can wait for each
- * other in a circle.
+ * other in a circle. A PSE result then takes the lock of the track, always last
+ * (`trainees.ts`).
  *
  * Exception, the import of the workbook: it does not take steps 1 and 2, and
  * holds many persons, then many lines, in the order of the file. It can meet
@@ -48,6 +51,8 @@ export const DATE_REQUIRED = "Indique la date de la formation.";
 
 /** Results still to be entered. */
 const PENDING: TrainingResult[] = ["REGISTERED", "TO_CONFIRM"];
+
+export const isPending = (result: TrainingResult) => PENDING.includes(result);
 
 const sameDay = (a: Date | null | undefined, b: Date | null | undefined) =>
   (a?.getTime() ?? null) === (b?.getTime() ?? null);
@@ -87,6 +92,46 @@ export function assertCanRegister(
   if (persons.length < new Set(personIds).size)
     throw invalid("Personne introuvable. Recharge la page.");
   if (persons.some((p) => p.archived)) throw invalid("Une fiche est archivée. Recharge la page.");
+}
+
+// ---------------------------------------------------------------------------
+// The PSE: who may be registered, and the end of a track
+// ---------------------------------------------------------------------------
+
+/**
+ * Refuses the whole group when one of these people cannot be registered for
+ * the PSE yet; any other training passes. Call it after the locks, on **every**
+ * path that registers somebody on a new date. It is not a warning.
+ */
+export async function assertPseAllowed(
+  tx: Tx,
+  code: string,
+  personIds: readonly string[],
+  today: Date,
+): Promise<void> {
+  if (!PSE_CODES.includes(code)) return;
+  const blocks = await pseGate(tx, personIds, today);
+  if (blocks.length > 0) throw invalid(pseRefusal(blocks));
+}
+
+/**
+ * A result to confirm on a day to come has no result yet: it is a registration
+ * under another name.
+ */
+export const awaitsItsDay = (result: TrainingResult, day: Date | null, today: Date) =>
+  result === "TO_CONFIRM" && day !== null && day.getTime() > today.getTime();
+
+/** After PSE results: the track of each person ends, or opens again. Last of the transaction. */
+export async function settlePseTracks(
+  tx: Tx,
+  audit: AuditRecorder,
+  actor: Actor,
+  lines: readonly { personId: string; code: string }[],
+  today: Date,
+): Promise<void> {
+  const ids = lines.filter((l) => PSE_CODES.includes(l.code)).map((l) => l.personId);
+  for (const personId of [...new Set(ids)].sort())
+    await settleTrack(tx, audit, actor, personId, today, "PSE_RESULT");
 }
 
 // ---------------------------------------------------------------------------
@@ -340,17 +385,46 @@ export async function editTrainingDate(
   });
 }
 
+/** Trainees among them who are registered for the PSE and miss this module. */
+async function countPseToCheck(
+  tx: Tx,
+  personIds: readonly string[],
+  referenceId: string,
+  today: Date,
+): Promise<number> {
+  const missing = (await pseGate(tx, personIds, today)).filter((b) =>
+    b.missing.some((m) => m.kind === "MODULE" && m.referenceId === referenceId),
+  );
+  if (missing.length === 0) return 0;
+  const registered = await tx.trainingRecord.findMany({
+    where: {
+      personId: { in: missing.map((b) => b.personId) },
+      reference: { code: { in: [...PSE_CODES] } },
+      result: "REGISTERED",
+      cancelledAt: null,
+      OR: [{ session: { cancelledAt: null } }, { sessionId: null, date: { not: null } }],
+    },
+    distinct: ["personId"],
+    select: { personId: true },
+  });
+  return registered.length;
+}
+
 /**
  * « Annuler cette date »: the date and its registrations are cancelled at
  * the same instant (`loadTrainingNeeds` recognises it), the requests reopen.
  * A date cancelled by the old version, with registrations still live, passes
  * again: only its lines and requests change.
+ *
+ * `pseToCheck`: among these people, the trainees registered for the PSE who no
+ * longer have a date for this module. Their registration stays.
  */
 export async function cancelTrainingDate(
   db: Db,
   actor: Actor,
   input: { sessionId: string; reason: string },
-): Promise<{ people: number }> {
+  today: Date = toParisDay(),
+): Promise<{ people: number; pseToCheck: number }> {
   authorize(actor, "trainingSession.manage");
   return withAudit(db, auditActor(actor), async (tx, audit) => {
     const session = await openSession(tx, input.sessionId);
@@ -394,7 +468,8 @@ export async function cancelTrainingDate(
     const people = new Set(lines.map((r) => r.personId));
     for (const personId of new Set([...people, ...wishes.map((w) => w.personId)]))
       await settleWish(tx, audit, actor, personId, session.referenceId);
-    return { people: people.size };
+    const pseToCheck = await countPseToCheck(tx, [...people], session.referenceId, today);
+    return { people: people.size, pseToCheck };
   });
 }
 
@@ -563,11 +638,45 @@ export async function writeResult(
   return date;
 }
 
+/** Where a line goes for this day: the date it is on already, or another one. */
+async function placement(tx: Tx, row: TrainingLineRow, day: Date) {
+  const own = row.session && !row.session.cancelledAt ? row.session : null;
+  const starting = sameDay(own?.startDate, day)
+    ? (own?.id ?? null)
+    : await liveSessionId(tx, row.referenceId, day);
+  const stays = own !== null && (starting === own.id || (starting === null && covers(own, day)));
+  return stays ? { stays, own, starting } : { stays, own: null, starting };
+}
+
+/**
+ * The gate of `placeOnDate`, for all its lines at once: call it before. Somebody
+ * already registered on this very day keeps her registration, so is not asked.
+ */
+export async function assertPlacesAllowed(
+  tx: Tx,
+  places: readonly { row: TrainingLineRow; day: Date | null }[],
+  today: Date,
+): Promise<void> {
+  const byCode = new Map<string, string[]>();
+  for (const { row, day } of places) {
+    const { code } = row.reference;
+    if (!PSE_CODES.includes(code)) continue;
+    const kept =
+      row.result === "REGISTERED" &&
+      (day === null ||
+        (!row.session && sameDay(row.date, day)) ||
+        (await placement(tx, row, day)).stays);
+    if (!kept) byCode.set(code, [...(byCode.get(code) ?? []), row.personId]);
+  }
+  for (const [code, personIds] of byCode) await assertPseAllowed(tx, code, personIds, today);
+}
+
 /**
  * Puts an existing line on a day, as a registration; its request follows. The
  * live date that starts on this day comes first. Another day of the date she
  * is already on moves nobody: refused. With `mustMove`, so is her own day,
- * which is otherwise a line saved without a change.
+ * which is otherwise a line saved without a change. The PSE rule is checked
+ * before, by `assertPlacesAllowed`.
  */
 export async function placeOnDate(
   tx: Tx,
@@ -578,12 +687,8 @@ export async function placeOnDate(
   { mustMove = false }: { mustMove?: boolean } = {},
 ): Promise<void> {
   const { reference: _reference, session: current, ...before } = row;
-  const own = current && !current.cancelledAt ? current : null;
   const registered = row.result === "REGISTERED";
-  const starting = sameDay(own?.startDate, day)
-    ? (own?.id ?? null)
-    : await liveSessionId(tx, row.referenceId, day);
-  const stays = own !== null && (starting === own.id || (starting === null && covers(own, day)));
+  const { stays, own, starting } = await placement(tx, row, day);
   if (stays) {
     const unchanged = starting === own.id || sameDay(row.date, day);
     if ((mustMove && registered) || (PENDING.includes(row.result) && !unchanged))
@@ -661,6 +766,7 @@ export async function moveRegistration(
   const seen = await writableLine(db, actor, input.recordId, today);
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
+    await assertPlacesAllowed(tx, [{ row, day: input.day }], today);
     await placeOnDate(tx, audit, actor, row, input.day, { mustMove: true });
   });
 }
@@ -704,6 +810,8 @@ export async function validateTraining(
       { result: input.outcome, date: input.date ?? null },
       today,
     );
+    const line = { personId: row.personId, code: row.reference.code };
+    await settlePseTracks(tx, audit, actor, [line], today);
     return { reference: row.reference, date };
   });
   // After the transaction: the result is kept whatever happens to the e-mail.

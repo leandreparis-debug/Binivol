@@ -13,6 +13,7 @@ import type { Actor } from "../policy/types";
 import { toParisDay } from "@/lib/dates";
 import { numericSettings } from "../settings";
 import { decideStatusChange, purgeEligibleAt } from "../statusRules";
+import { settleTrack } from "./trainees";
 
 /**
  * Write side of the person page. The caller (a `defineAction`) has already
@@ -39,7 +40,9 @@ export type StatusChange = z.output<typeof statusChangeSchema>;
  * - ACTIVE: a valid NIVOL is required, unless the person was imported;
  *   LEFT → ACTIVE (« retour d'un ancien ») needs a reason;
  * - leaving LEFT clears `leftAt`, `leftReason`, `leftComment` and
- *   `purgeEligibleAt`.
+ *   `purgeEligibleAt`;
+ * - her track as a trainee closes with the departure, and a return takes it up
+ *   again (`settleTrack`).
  * The audit keeps the history (shown in the timeline).
  */
 export async function changePersonStatus(
@@ -52,6 +55,8 @@ export async function changePersonStatus(
   const { retentionYears } = await numericSettings(db);
   try {
     return await withAudit(db, auditActor(actor), async (tx, audit) => {
+      // Locked before the status is read: a departure and a return never cross.
+      await tx.$queryRaw`SELECT id FROM persons WHERE id = ${input.personId} FOR UPDATE`;
       const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
       const decision = decideStatusChange(before.status, input.status);
       if (!decision.allowed) throw new DomainError("INVALID_DATA", decision.reason);
@@ -139,6 +144,9 @@ export async function changePersonStatus(
           }
         }
       }
+      if (leaving) await settleTrack(tx, audit, actor, input.personId, today, "LEFT");
+      else if (before.status === "LEFT")
+        await settleTrack(tx, audit, actor, input.personId, today, "RETURNED");
       return { endedAppointments, endedMentorships };
     });
   } catch (error) {

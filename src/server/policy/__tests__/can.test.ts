@@ -107,6 +107,7 @@ describe("a missing resource still refuses", () => {
     "mentorship.manage",
     "followUp.manage",
     "journal.write",
+    "trainee.manage",
     "document.read",
     "document.upload",
     "document.archived.read",

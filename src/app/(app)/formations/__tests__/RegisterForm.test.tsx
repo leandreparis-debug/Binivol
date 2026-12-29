@@ -86,6 +86,8 @@ describe("why somebody is in « À inscrire »", () => {
       EXPIRED: [{ kind: "EXPIRED", at }, "Expirée, valable jusqu'au 12/11/2026"],
       EXPIRING: [{ kind: "EXPIRING", at }, "Expire le 12/11/2026"],
       NO_DATE: [{ kind: "NO_DATE" }, "Inscription sans date"],
+      CORE_MODULE: [{ kind: "CORE_MODULE" }, "Module du tronc commun"],
+      PSE_READY: [{ kind: "PSE_READY" }, "Parcours terminé"],
     };
     for (const [reason, text] of Object.values(texts)) expect(needReasonText(reason)).toBe(text);
   });
@@ -93,6 +95,19 @@ describe("why somebody is in « À inscrire »", () => {
   it("says when the date of a failure or an absence is unknown", () => {
     expect(needReasonText({ kind: "FAILED", at: null })).toBe("Pas obtenue, date inconnue");
     expect(needReasonText({ kind: "ABSENT", at: null })).toBe("Absence, date inconnue");
+  });
+
+  it("a request for a training still valid says so", () => {
+    const asked = {
+      kind: "WISH",
+      at,
+      priority: 2,
+      comment: "Le samedi",
+      stillValid: true,
+    } as const;
+    expect(needReasonText(asked)).toBe(
+      "Demande du 12/11/2026, formation encore valide, priorité 2 : Le samedi",
+    );
   });
 
   it("keeps the priority and the comment of a request", () => {
@@ -106,6 +121,53 @@ describe("why somebody is in « À inscrire »", () => {
     expect(row("Alice")).toHaveTextContent("Demande du 12/11/2026");
     expect(row("Alice")).toHaveTextContent("Expirée, valable jusqu'au 12/11/2026");
     expect(document.body.textContent).not.toMatch(/\bplaces?\b|stagiaire|·|→/i);
+  });
+});
+
+describe("somebody who cannot be registered for the PSE yet", () => {
+  const [alice, noa, sam] = group.people;
+  if (!alice || !noa || !sam) throw new Error("group");
+  const blocked: NeedGroup = {
+    ...group,
+    people: [
+      { ...alice, blocked: [{ kind: "GEAR" }, { kind: "POST" }] },
+      { ...noa, blocked: [{ kind: "NIVOL" }] },
+      sam,
+    ],
+  };
+  const line = (name: string) => screen.getByText(name).closest("li") as HTMLElement;
+
+  it("not-ready PSE wish has no box, says what is missing, keeps its other actions", () => {
+    render(<RegisterForm group={blocked} dates={dates} />);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(line("Alice Fictive")).toHaveTextContent("Demande du 12/11/2026");
+    expect(line("Alice Fictive")).toHaveTextContent(
+      "Terrain à finir. Il manque : matériel, poste de secours.",
+    );
+    expect(line("Noa Fictive")).toHaveTextContent("Il manque : NIVOL.");
+    expect(line("Noa Fictive")).not.toHaveTextContent("Terrain");
+    expect(
+      screen.getByRole("button", { name: "Retirer la demande de Alice Fictive" }),
+    ).toBeInTheDocument();
+  });
+
+  it("nobody to register: neither date nor « Inscrire »", () => {
+    render(
+      <RegisterForm group={{ ...blocked, people: blocked.people.slice(0, 2) }} dates={dates} />,
+    );
+    expect(screen.queryByLabelText("Date")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Inscrire/ })).toBeNull();
+  });
+
+  it("somebody ticked, blocked since, is not sent", async () => {
+    const { rerender } = render(<RegisterForm group={group} dates={dates} />);
+    await userEvent.click(box("Alice"));
+    await userEvent.click(box("Sam"));
+    rerender(<RegisterForm group={blocked} dates={dates} />);
+    await submit();
+    expect(actions.recordGroupAction).toHaveBeenCalledWith(
+      expect.objectContaining({ personIds: ["p3"] }),
+    );
   });
 });
 

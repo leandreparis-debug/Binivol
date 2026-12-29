@@ -1,8 +1,8 @@
 import type { PersonStatus, TrainingResult, TrainingWishStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import { classifyDeadline } from "@/lib/deadlines";
 import { isValidState, trainingState } from "./qualification";
 import { addMonthsUtc, isValidOn } from "./reference";
+import type { PseBlock } from "./trainees";
 
 /**
  * Who still has to be registered for a training (« À inscrire »). Pure, and
@@ -13,28 +13,42 @@ import { addMonthsUtc, isValidOn } from "./reference";
  * on a date that stands is out, even when the date is past and waits for its
  * result. Days are calendar days at 00:00 UTC (Prisma `@db.Date`).
  *
- * A request alone does not list somebody whose training is valid for longer than
- * the alert delay: there is nothing to register. It stays on her page, where it
- * can be withdrawn, and counts again when the training is to renew.
+ * A request is entered by a manager on purpose: it is never hidden, even when
+ * the training is still valid. It then says so (`stillValid`).
  *
  * A failure or an absence **without a date** (old workbook: the app now asks
  * for it) has no age, so `RETRY_MONTHS` cannot drop it. Permanent rule: it
  * keeps the person here, with `at: null`, until something valid or planned
  * covers it: a pass still valid (dated or not), a registration on a date, a
  * result about to be confirmed, or a later dated result of its own.
+ *
+ * Trainees (`./trainees.ts`): a module of theirs that is neither valid nor on a
+ * date is to register, like the PSE once every step is done. Same answer as the
+ * PSE rule: a date past, then a failure or an absence later, is not a date.
  */
 
 /** A failure, an absence or a cancelled date this old no longer sends the person back. */
 export const RETRY_MONTHS = 12;
 
 export type NeedReason =
-  | { kind: "WISH"; at: Date; priority: number; comment: string | null }
+  | {
+      kind: "WISH";
+      at: Date;
+      priority: number;
+      comment: string | null;
+      /** She has the training, and it does not expire soon. */
+      stillValid?: true;
+    }
   | {
       kind: "FAILED" | "ABSENT" | "DATE_CANCELLED" | "EXPIRED" | "EXPIRING";
       /** Day of the result (null: unknown), of the cancelled date, or last day of validity. */
       at: Date | null;
     }
-  | { kind: "NO_DATE" };
+  | { kind: "NO_DATE" }
+  /** A module a trainee still has to do. */
+  | { kind: "CORE_MODULE" }
+  /** A trainee whose steps are all done, not registered for the PSE. */
+  | { kind: "PSE_READY" };
 
 export interface NeedRecord {
   result: TrainingResult;
@@ -59,6 +73,10 @@ export interface NeedTraining {
   referenceActive: boolean;
   records: readonly NeedRecord[];
   wishes: readonly NeedWish[];
+  /** A module asked of her, a trainee. */
+  core?: boolean;
+  /** She is a trainee, may be registered for the PSE and is not. */
+  pseReady?: boolean;
 }
 
 export interface NeedPerson {
@@ -73,6 +91,8 @@ export interface TrainingNeed {
   /** The open request behind the `WISH` reason, or null. */
   wishId: string | null;
   reasons: NeedReason[];
+  /** What is missing before the PSE: she cannot be registered yet. */
+  blocked?: PseBlock["missing"];
 }
 
 /** Statuses that may be registered. */
@@ -168,6 +188,25 @@ function passedSince(registration: NeedRecord, outcomes: readonly NeedRecord[], 
   );
 }
 
+const passes = (records: readonly NeedRecord[]) => records.filter((r) => r.result === "PASSED");
+
+/** Waits for a date that stands, or its result; a later failure or absence ends the wait. */
+function waitsForDate(r: NeedRecord, live: readonly NeedRecord[], today: Date): boolean {
+  const on = registrationDay(r);
+  if (on === null || r.session?.cancelledAt) return false;
+  if (r.result !== "REGISTERED" && !(r.result === "TO_CONFIRM" && r.session)) return false;
+  const past = (r.session?.endDate ?? on).getTime() < today.getTime();
+  return !(
+    past &&
+    live.some(
+      (o) =>
+        (o.result === "FAILED" || o.result === "ABSENT") &&
+        !o.session?.cancelledAt &&
+        (registrationDay(o)?.getTime() ?? 0) > on.getTime(),
+    )
+  );
+}
+
 function needOf(
   person: NeedPerson,
   training: NeedTraining,
@@ -176,7 +215,9 @@ function needOf(
   const live = training.records.filter((r) => r.cancelledAt === null);
   // A registration on a cancelled date no longer counts as one.
   const registrations = live.filter((r) => r.result === "REGISTERED" && !r.session?.cancelledAt);
-  if (registrations.some((r) => registrationDay(r) !== null)) return null;
+  const waits = live.some((r) => waitsForDate(r, live, config.day));
+  if (registrations.some((r) => registrationDay(r) !== null) && (waits || !training.core))
+    return null;
 
   const cutoff = retryCutoff(config.day);
   // Only what may replace a need: a result that counts by itself or is shown elsewhere.
@@ -189,7 +230,8 @@ function needOf(
     return r.date !== null && r.date.getTime() > cutoff.getTime();
   });
   const undated =
-    training.referenceActive && registrations.some((r) => !passedSince(r, outcomes, config.day));
+    training.referenceActive &&
+    registrations.some((r) => registrationDay(r) === null && !passedSince(r, outcomes, config.day));
 
   const reasons: NeedReason[] = [];
   const wish = training.wishes.find(
@@ -197,11 +239,13 @@ function needOf(
       w.status === "OPEN" || w.status === "WAITLISTED" || (w.status === "SCHEDULED" && !undated),
   );
   if (wish) {
+    const { status } = trainingState(outcomes, config.day, config.alertDays);
     reasons.push({
       kind: "WISH",
       at: wish.createdAt,
       priority: wish.priority,
       comment: wish.comment,
+      ...(isValidState(status) && status !== "EXPIRING" && { stillValid: true }),
     });
   }
 
@@ -243,13 +287,9 @@ function needOf(
     }
 
     if (undated) reasons.push({ kind: "NO_DATE" });
-  }
-
-  // Asked, but she has it already: a request alone is listed again once it expires.
-  if (reasons.every((r) => r.kind === "WISH")) {
-    const { status, expiresAt } = trainingState(outcomes, config.day, config.alertDays);
-    const toRenew = classifyDeadline(expiresAt, config.day, config.alertDays) === "soon";
-    if (isValidState(status) && !toRenew) return null;
+    if (training.core && !waits && !isValidState(trainingState(passes(live), config.day, 0).status))
+      reasons.push({ kind: "CORE_MODULE" });
+    if (training.pseReady) reasons.push({ kind: "PSE_READY" });
   }
 
   if (reasons.length === 0) return null;

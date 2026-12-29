@@ -37,6 +37,7 @@ import type {
   SignatureMethod,
   SkillLevel,
   SubmissionStatus,
+  TraineeEndReason,
   TrainingResult,
   TrainingWishStatus,
   TodoProjectColor,
@@ -189,6 +190,13 @@ export const MISSION_ROLE_LABELS: Record<MissionRole, string> = {
   TRAINEE: "Stagiaire",
 };
 
+export const TRAINEE_END_REASON_LABELS: Record<TraineeEndReason, string> = {
+  PSE_OBTAINED: "PSE obtenu",
+  NOT_AIMING: "Ne vise pas le PSE",
+  LEFT: "Départ",
+  INTEGRATION_UNDONE: "Arrivée annulée",
+};
+
 export const DOSSIER_LINK_MODE_LABELS: Record<DossierLinkMode, string> = {
   REMOTE: "À distance",
   ON_SITE: "Sur place",
@@ -329,6 +337,7 @@ export const ENUM_LABELS = {
   MissionType: MISSION_TYPE_LABELS,
   MissionAttendanceState: MISSION_ATTENDANCE_STATE_LABELS,
   MissionRole: MISSION_ROLE_LABELS,
+  TraineeEndReason: TRAINEE_END_REASON_LABELS,
   AbandonReason: ABANDON_REASON_LABELS,
   DossierLinkMode: DOSSIER_LINK_MODE_LABELS,
   SubmissionStatus: SUBMISSION_STATUS_LABELS,
@@ -384,6 +393,7 @@ export const POLICY_ACTION_LABELS: Record<PolicyAction, string> = {
   "mentorship.manage": "Gérer les parrainages",
   "followUp.manage": "Gérer les points de suivi",
   "journal.write": "Écrire dans le journal",
+  "trainee.manage": "Suivre un stagiaire jusqu'au PSE",
   "document.read": "Consulter les documents",
   "document.upload": "Déposer et archiver des documents",
   "document.archived.read": "Consulter les documents archivés",

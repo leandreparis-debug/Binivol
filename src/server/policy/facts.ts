@@ -20,7 +20,8 @@ export async function newVolunteerMonths(db: DbOrTx): Promise<number> {
  * Returns null when the person does not exist.
  *
  * DIAMANT scope: status CANDIDATE, or an open candidacy, or an entry date less
- * than NEW_VOLUNTEER_MONTHS months ago, or a current mentorship as mentee.
+ * than NEW_VOLUNTEER_MONTHS months ago, or a current mentorship as mentee that
+ * started less than that ago (no screen ends a mentorship any more).
  */
 export async function loadPersonFacts(
   db: DbOrTx,
@@ -33,27 +34,28 @@ export async function loadPersonFacts(
   });
   if (!person) return null;
 
-  const [perimeters, months, openCandidacy, currentMentorship] = await Promise.all([
+  const [perimeters, months, openCandidacy, mentorships] = await Promise.all([
     perimetersOf(db, personId, day),
     newVolunteerMonths(db),
     db.candidacy.count({ where: { personId, closedAt: null } }),
-    db.mentorship.count({
+    db.mentorship.findMany({
       where: {
         menteeId: personId,
         startDate: { lte: day },
         OR: [{ endDate: null }, { endDate: { gte: day } }],
       },
+      select: { startDate: true },
     }),
   ]);
-  const newcomer =
-    person.entryDate !== null && person.entryDate.getTime() > addMonthsUtc(day, -months).getTime();
+  const since = addMonthsUtc(day, -months).getTime();
+  const newcomer = person.entryDate !== null && person.entryDate.getTime() > since;
+  const mentee = mentorships.some((m) => m.startDate.getTime() > since);
 
   return {
     personId: person.id,
     status: person.status,
     perimeters,
-    inDiamantScope:
-      person.status === "CANDIDATE" || openCandidacy > 0 || newcomer || currentMentorship > 0,
+    inDiamantScope: person.status === "CANDIDATE" || openCandidacy > 0 || newcomer || mentee,
     archived: person.archivedAt !== null,
   };
 }
@@ -113,13 +115,15 @@ export async function loadPersonFactsMany(
           startDate: { lte: day },
           OR: [{ endDate: null }, { endDate: { gte: day } }],
         },
-        select: { menteeId: true },
+        select: { menteeId: true, startDate: true },
       }),
       months === undefined ? newVolunteerMonths(db) : Promise.resolve(months),
     ]);
   const openCandidacy = new Set(candidacies.map((c) => c.personId));
-  const mentee = new Set(mentorships.map((m) => m.menteeId));
   const since = addMonthsUtc(day, -windowMonths).getTime();
+  const mentee = new Set(
+    mentorships.filter((m) => m.startDate.getTime() > since).map((m) => m.menteeId),
+  );
   for (const person of persons) {
     const perimeters = computePerimeters(
       {

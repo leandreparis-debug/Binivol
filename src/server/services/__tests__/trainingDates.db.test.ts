@@ -1023,7 +1023,10 @@ describe("cancelling a date", () => {
     const { recordId, person: p } = await registered();
     const sessionId = (await line(recordId)).sessionId ?? "";
     const reason = "Formateur absent (fictif)";
-    expect(await cancelTrainingDate(db, actor, { sessionId, reason })).toEqual({ people: 1 });
+    expect(await cancelTrainingDate(db, actor, { sessionId, reason })).toEqual({
+      people: 1,
+      pseToCheck: 0,
+    });
     const row = await line(recordId);
     // One instant for both: `trainingNeeds` recognises a cancelled date by this equality.
     expect(row.cancelledAt).toBeInstanceOf(Date);
@@ -1086,7 +1089,7 @@ describe("cancelling a date", () => {
     const sessionId = (await line(recordId)).sessionId ?? "";
     const old = await cancelTrainingDateRow(sessionId);
     const again = { sessionId, reason: "Remise à inscrire (fictif)" };
-    expect(await cancelTrainingDate(db, actor, again)).toEqual({ people: 1 });
+    expect(await cancelTrainingDate(db, actor, again)).toEqual({ people: 1, pseToCheck: 0 });
     const row = await line(recordId);
     expect(row.cancelledAt).toEqual(old.cancelledAt);
     expect(row.session?.cancelReason).toBe("Ancienne version (fictif)");
@@ -1287,7 +1290,7 @@ describe("the lists", () => {
     // Cancelling the date leaves nobody behind.
     expect(
       await cancelTrainingDate(db, actor, { sessionId: id, reason: "Essai (fictif)" }),
-    ).toEqual({ people: 3 });
+    ).toEqual({ people: 3, pseToCheck: 0 });
     expect((await line(late.id)).cancelledAt).not.toBeNull();
   });
 

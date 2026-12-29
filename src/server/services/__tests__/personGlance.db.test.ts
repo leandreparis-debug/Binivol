@@ -209,7 +209,9 @@ describe("personGlance", () => {
           });
         }
         expect(await count(busyId, tab)).toBe(most);
-        expect(most).toBeLessThanOrEqual(34);
+        // 34, plus the trainees, read once for the alerts and once for the page; 2 to know
+        // her modules in « À inscrire », and 9 for the PSE rule, when she is a trainee.
+        expect(most).toBeLessThanOrEqual(47);
         expect(queries.join("\n")).not.toMatch(/emergency_contacts|"notes"/);
       }
     } finally {

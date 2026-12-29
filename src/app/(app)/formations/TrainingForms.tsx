@@ -20,6 +20,7 @@ import type { Warning } from "@/server/warnings";
 import { cancelRecordAction, recordGroupAction, setResultsAction } from "./actions";
 import { isPending, resultText } from "./dateText";
 import {
+  chosenIds,
   type EntryPerson,
   get,
   ignoreEnter,
@@ -37,6 +38,8 @@ export interface TrainingOption {
   id: string;
   code: string;
   label: string;
+  /** A PSE: people not ready for it cannot be registered. */
+  pse?: boolean;
 }
 
 /** Warnings shown before saving, with « Enregistrer quand même ». */
@@ -220,6 +223,7 @@ export function GroupEntryForm({
   sessionId,
   date,
   limitReached = false,
+  pse = false,
 }: {
   referenceId: string;
   people: EntryPerson[];
@@ -228,6 +232,8 @@ export function GroupEntryForm({
   sessionId: string;
   /** First and last day of the date, and Paris day (`AAAA-MM-JJ`). */
   date: { start: string; last: string; today: string; dayCame: boolean };
+  /** A date of the PSE. */
+  pse?: boolean;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   /** Null: the day proposed, which follows the page. */
@@ -256,7 +262,7 @@ export function GroupEntryForm({
   // The server takes the day of the date: only an obtention may have another one.
   const showDate = result === "PASSED";
   // Somebody else may have registered them meanwhile: only the people offered count.
-  const chosen = people.filter((p) => selected.has(p.id)).map((p) => p.id);
+  const chosen = chosenIds(people, selected, pse && registering);
   const input = () => ({
     referenceId,
     date: showDate ? obtained : "",
@@ -335,6 +341,7 @@ export function GroupEntryForm({
       <PeopleChoice
         legend="Personnes"
         limitReached={limitReached}
+        pse={pse && registering}
         people={people}
         selected={new Set(chosen)}
         onChange={(next) => {

@@ -8,6 +8,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { fieldErrorClasses, SearchInput } from "@/components/ui/Field";
 import { PERSON_STATUS_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
+import type { PseBlock } from "@/server/trainees";
+import { pseMissingText } from "./dateText";
 
 /** Most people registered at once (`groupEntrySchema`). */
 const GROUP_MAX = 60;
@@ -126,7 +128,16 @@ export interface EntryPerson {
   firstName: string;
   lastName: string;
   status: string;
+  /** What she misses before the PSE: she cannot be registered for it yet. */
+  pseMissing?: PseBlock["missing"];
 }
+
+/** The people ticked, among those offered now; `pse`: registering for the PSE. */
+export const chosenIds = (
+  people: readonly EntryPerson[],
+  selected: ReadonlySet<string>,
+  pse: boolean,
+) => people.filter((p) => selected.has(p.id) && !(pse && p.pseMissing)).map((p) => p.id);
 
 const fold = (text: string) =>
   text
@@ -150,6 +161,7 @@ export function PeopleChoice({
   onChange,
   error,
   limitReached = false,
+  pse = false,
 }: {
   legend: string;
   people: readonly EntryPerson[];
@@ -158,6 +170,8 @@ export function PeopleChoice({
   error?: string | undefined;
   /** The server cut the list: some people are not offered. */
   limitReached?: boolean;
+  /** Registering for the PSE: who is not ready cannot be ticked. */
+  pse?: boolean;
 }) {
   const errorId = useId();
   const [query, setQuery] = useState("");
@@ -173,6 +187,7 @@ export function PeopleChoice({
     [
       homonyms.has(nameOf(p)) && p.ref,
       p.status !== "ACTIVE" && PERSON_STATUS_LABELS[p.status as keyof typeof PERSON_STATUS_LABELS],
+      pse && p.pseMissing && pseMissingText(p.pseMissing),
     ]
       .filter(Boolean)
       .join(", ");
@@ -216,6 +231,7 @@ export function PeopleChoice({
                 checked={selected.has(p.id)}
                 label={nameOf(p)}
                 hint={hintOf(p)}
+                disabled={pse && p.pseMissing !== undefined}
                 onKeyDown={ignoreEnter}
                 onChange={(e) => {
                   const next = new Set(selected);

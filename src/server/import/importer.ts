@@ -5,6 +5,7 @@ import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import { diffRecords, withAudit, type AuditRecorder } from "../audit";
 import type { Tx } from "../db";
 import { computeExpiresAt } from "../reference";
+import { settleImportedTracks } from "../services/trainees";
 import { numericSettings } from "../settings";
 import { purgeEligibleAt } from "../statusRules";
 import {
@@ -49,6 +50,7 @@ import type { ParsedWorkbook, SheetRow } from "./workbook";
  *   trainings and appointments, the code for the reference list, the key for
  *   settings, a SHA-256 for journal rows (`legacyHash`);
  * - it never deletes anything;
+ * - at the end, a departure or a PSE passed closes the track of a trainee; no track opens;
  * - conflict: a row whose Binivol entity has a non-IMPORT audit entry since
  *   its last import is not overwritten.
  */
@@ -198,9 +200,10 @@ export async function importWorkbook(
   };
 
   if (ctx.apply) {
-    await withAudit(tx, { userId: ctx.actorUserId, label: "Import" }, (db, audit) =>
-      run(db, audit),
-    );
+    await withAudit(tx, { userId: ctx.actorUserId, label: "Import" }, async (db, audit) => {
+      await run(db, audit);
+      await settleImportedTracks(db, audit, { userId: ctx.actorUserId }, ctx.today);
+    });
   } else {
     await run(tx, NO_AUDIT);
   }

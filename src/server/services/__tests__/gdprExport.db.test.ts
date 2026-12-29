@@ -4,7 +4,14 @@ import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { gdprExport } from "@/server/services/gdprExport";
-import { makeComment, makeMission, makePerson, makeUser, testNivol } from "@/test/db/factories";
+import {
+  makeComment,
+  makeMission,
+  makePerson,
+  makeTrack,
+  makeUser,
+  testNivol,
+} from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 import { pdfText } from "@/test/pdfText";
 
@@ -348,6 +355,53 @@ describe("GDPR export of a person", () => {
     const result = await exportedJournal((await makePerson(db)).id);
     expect(result.journal).toEqual([]);
     expect(result.section).toBe("Aucune donnée.");
+  });
+
+  it("holds her tracks as a trainee, ended ones included", async () => {
+    const topaze = actors.topaze;
+    if (!topaze) throw new Error("topaze");
+    const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    const exported = async (personId: string) => {
+      const files = names((await gdprExport(db, null, topaze, personId)).zip);
+      const pdf = await pdfText(files.get("resume.pdf") ?? Buffer.alloc(0));
+      const json = JSON.parse(files.get("donnees.json")?.toString("utf8") ?? "") as {
+        parcours_stagiaire: unknown;
+      };
+      return {
+        tracks: json.parcours_stagiaire,
+        section: /\sParcours de stagiaire\s+(.*?)\s+Journal/s.exec(pdf)?.[1],
+      };
+    };
+    const person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    await makeTrack(db, { personId: person.id, startedOn: at("2026-05-02") });
+    await makeTrack(db, {
+      personId: person.id,
+      startedOn: at("2025-01-10"),
+      gearPlannedOn: at("2025-01-20"),
+      gearDoneOn: at("2025-01-21"),
+      endedOn: at("2025-03-01"),
+      endReason: "NOT_AIMING",
+    });
+    const result = await exported(person.id);
+    expect(result.tracks).toEqual([
+      {
+        debut: "2025-01-10",
+        materiel_prevu: "2025-01-20",
+        materiel_fait: "2025-01-21",
+        fin: "2025-03-01",
+        motif: "Ne vise pas le PSE",
+      },
+      { debut: "2026-05-02", materiel_prevu: null, materiel_fait: null, fin: null, motif: null },
+    ]);
+    expect(result.section).toContain(
+      "Du 10/01/2025 au 01/03/2025 (Ne vise pas le PSE), matériel prévu le 20/01/2025, matériel fait le 21/01/2025",
+    );
+    expect(result.section).toContain("Depuis le 02/05/2026");
+
+    expect(await exported((await makePerson(db)).id)).toEqual({
+      tracks: [],
+      section: "Aucune donnée.",
+    });
   });
 
   it("exports a person whose texts hold control characters", async () => {

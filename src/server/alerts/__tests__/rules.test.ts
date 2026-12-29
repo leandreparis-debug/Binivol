@@ -69,6 +69,7 @@ function clean(extra: Partial<AlertPerson> = {}): AlertPerson {
     ref: "P-00001",
     firstName: "Alix",
     lastName: "Exemple",
+    usageName: null,
     status: "ACTIVE",
     nivol: "00012345678A",
     email: "alix@exemple.test",
@@ -100,6 +101,23 @@ const codes = (person: AlertPerson, cfg = config()) =>
   personAlerts(person, REFS, cfg).map((a) => a.code);
 
 describe("alert rules", () => {
+  it("names the person and the skill as the other screens do", () => {
+    const refs = new Map(REFS).set(
+      "r_F_CI",
+      ref("F_CI", { label: "Formation chef d'intervention" }),
+    );
+    const [alert] = personAlerts(
+      clean({
+        usageName: "Usage",
+        records: [...CORE_OK, passed("F_CI", "2020-01-01", "2025-12-31")],
+      }),
+      refs,
+      config(),
+    );
+    expect(alert?.subject).toBe("Alix Usage");
+    expect(alert?.message).toBe("Formation chef d'intervention : expirée depuis le 31/12/2025.");
+  });
+
   it("a complete, up-to-date volunteer has no alert", () => {
     expect(codes(clean())).toEqual([]);
   });

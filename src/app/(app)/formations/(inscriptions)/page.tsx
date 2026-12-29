@@ -6,11 +6,13 @@ import { formatDate, toParisDay } from "@/lib/dates";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { listRecentEnrolments, type RecentEnrolment } from "@/server/services/dlusDashboard";
+import { PSE_CODES, pseGate } from "@/server/services/trainees";
 import { trainingDates } from "@/server/services/trainingDates";
 import { entryCandidates, referenceOptions } from "@/server/services/trainings";
 import { personHref } from "@/lib/personTabs";
 import { AddDateDialog } from "../DateForms";
 import { DateList } from "../DateList";
+import { withPseMissing } from "../dateText";
 import { FormationsHeader } from "./FormationsHeader";
 
 export const metadata: Metadata = { title: "Inscriptions" };
@@ -78,13 +80,23 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
     entryCandidates(db, actor, today),
     recent ? listRecentEnrolments(db, actor) : null,
   ]);
+  const blocks = await pseGate(
+    db,
+    candidates.people.map((p) => p.id),
+    today,
+  );
   return (
     <>
       <FormationsHeader />
       {enrolments && <RecentEnrolments rows={enrolments} />}
       <AddDateDialog
-        trainings={trainings.map((t) => ({ id: t.id, code: t.code, label: t.label }))}
-        people={candidates.people}
+        trainings={trainings.map((t) => ({
+          id: t.id,
+          code: t.code,
+          label: t.label,
+          pse: PSE_CODES.includes(t.code),
+        }))}
+        people={withPseMissing(candidates.people, blocks)}
         limitReached={candidates.limitReached}
       />
       <DateList

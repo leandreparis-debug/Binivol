@@ -6,7 +6,6 @@ import type { DbOrTx } from "../db";
 import { coreModules, handleItems, type CoreModule, type HandleItem } from "../personGlance";
 import type { Actor, PersonFacts } from "../policy/types";
 import { numericSettings } from "../settings";
-import { openTraineeIds } from "../trainees";
 import { alertsFor } from "./alerts";
 import {
   openFollowUp,
@@ -14,6 +13,7 @@ import {
   personTrainings,
   type PersonTrainings,
 } from "./personProfile";
+import { openTraineeIds } from "./trainees";
 import { loadTrainingNeeds } from "./trainingNeeds";
 import { referenceOptions } from "./trainings";
 
@@ -44,7 +44,7 @@ export async function personGlance(
   const [{ alertDays }, { coreTrainingCodes }, trainees] = await Promise.all([
     numericSettings(db),
     automationSettings(db),
-    openTraineeIds(db, [personId]),
+    openTraineeIds(db, [personId], today),
   ]);
   const [trainings, groups, alerts, references, appointments, open] = await Promise.all([
     personTrainings(db, actor, personId, facts, alertDays, today),

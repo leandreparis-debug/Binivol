@@ -9,6 +9,7 @@ import {
   MISSION_ROLE_LABELS,
   MISSION_TYPE_LABELS,
   PERSON_STATUS_LABELS,
+  TRAINEE_END_REASON_LABELS,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
 import { declaredLevel } from "./personProfile";
@@ -119,6 +120,8 @@ export async function gdprExport(
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { createdAt: true, body: true, archivedAt: true },
       },
+      // Ended tracks included.
+      traineeTracks: { orderBy: [{ startedOn: "asc" }, { createdAt: "asc" }] },
       menteeships: {
         include: { mentor: { select: { firstName: true, lastName: true } } },
       },
@@ -243,6 +246,13 @@ export async function gdprExport(
       notes: c.notes,
       historique: c.events.map((e) => ({ le: e.at.toISOString(), vers: e.toStage, note: e.note })),
     })),
+    parcours_stagiaire: person.traineeTracks.map((t) => ({
+      debut: iso(t.startedOn),
+      materiel_prevu: iso(t.gearPlannedOn),
+      materiel_fait: iso(t.gearDoneOn),
+      fin: iso(t.endedOn),
+      motif: t.endReason && TRAINEE_END_REASON_LABELS[t.endReason],
+    })),
     points_de_suivi: person.followUps.map((f) => ({
       type: FOLLOW_UP_KIND_LABELS[f.kind],
       prevu_le: iso(f.scheduledAt),
@@ -349,6 +359,18 @@ export async function gdprExport(
             `${FOLLOW_UP_KIND_LABELS[f.kind]} : ${f.doneAt ? `fait le ${formatDate(f.doneAt)}` : "prévu"}`,
         ),
       ],
+    },
+    {
+      heading: "Parcours de stagiaire",
+      lines: person.traineeTracks.map((t) =>
+        [
+          t.endedOn && t.endReason
+            ? `Du ${formatDate(t.startedOn)} au ${formatDate(t.endedOn)} (${TRAINEE_END_REASON_LABELS[t.endReason]})`
+            : `Depuis le ${formatDate(t.startedOn)}`,
+          ...(t.gearPlannedOn ? [`matériel prévu le ${formatDate(t.gearPlannedOn)}`] : []),
+          ...(t.gearDoneOn ? [`matériel fait le ${formatDate(t.gearDoneOn)}`] : []),
+        ].join(", "),
+      ),
     },
     {
       heading: "Journal",

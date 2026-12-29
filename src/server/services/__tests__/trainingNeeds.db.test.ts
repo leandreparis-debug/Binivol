@@ -1,12 +1,19 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
+import { seedBase, seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
-import { openTraineeIds } from "@/server/trainees";
-import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
+import { openTraineeIds, traineeBoard } from "@/server/services/trainees";
+import {
+  makeMission,
+  makePerson,
+  makeReference,
+  makeTrack,
+  makeUser,
+  testNivol,
+} from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -38,7 +45,8 @@ describe("loadTrainingNeeds", () => {
       status: "ACTIVE",
       nivol: testNivol(),
       firstName: "Alix",
-      lastName: "Exemple",
+      lastName: "Naissance",
+      usageName: "Exemple",
       email: "alix@exemple.test",
       phone: "0600000000",
     });
@@ -173,6 +181,79 @@ describe("loadTrainingNeeds", () => {
   });
 });
 
+describe("the trainees in « À inscrire »", () => {
+  let actor: Actor;
+  const ref = (code: string) => `seed_ref_${code.toLowerCase()}`;
+
+  beforeEach(async () => {
+    await resetDatabase(db);
+    await seedBase(db);
+    actor = await actorOf((await makeUser(db)).id);
+  });
+
+  const record = (personId: string, code: string, extra: object = {}) =>
+    db.trainingRecord.create({
+      data: { personId, referenceId: ref(code), result: "PASSED", date: d("2026-05-04"), ...extra },
+    });
+  const wish = (personId: string, code: string) =>
+    db.trainingWish.create({ data: { personId, referenceId: ref(code) } });
+  /** Holds these modules. */
+  async function trainee(modules: string[], track: object = {}) {
+    const { id } = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    for (const code of modules) await record(id, code);
+    await makeTrack(db, { personId: id, startedOn: d("2026-05-01"), ...track });
+    return id;
+  }
+  const ALL = ["CRB", "GQS", "TCAU", "TCAS"];
+  async function ready() {
+    const id = await trainee(ALL, { gearDoneOn: d("2026-06-01") });
+    const mission = await makeMission(db);
+    await db.missionAttendance.create({
+      data: { missionId: mission.id, personId: id, state: "PRESENT", role: "TRAINEE" },
+    });
+    return id;
+  }
+  /** « TCAS: WISH CORE_MODULE ». */
+  const told = async () =>
+    (await loadTrainingNeeds(db, actor, day)).flatMap((g) =>
+      g.people.map((p) => `${g.code}: ${p.reasons.map((r) => r.kind).join(" ")}`),
+    );
+
+  it("a wish and a missing module give one line, the GQS included", async () => {
+    const id = await trainee(["CRB", "TCAU"]);
+    await wish(id, "TCAS");
+    expect((await told()).sort()).toEqual(["GQS: CORE_MODULE", "TCAS: WISH CORE_MODULE"]);
+  });
+
+  it("nobody else waits for a module", async () => {
+    await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    await trainee([], { endedOn: d("2026-07-01"), endReason: "NOT_AIMING" });
+    expect(await told()).toEqual([]);
+  });
+
+  it("a ready trainee waits for the PSE, a registered one leaves the list", async () => {
+    const id = await ready();
+    expect(await told()).toEqual(["PSE: PSE_READY"]);
+    await wish(id, "PSE");
+    expect(await told()).toEqual(["PSE: WISH PSE_READY"]);
+    await record(id, "PSE", { result: "REGISTERED", date: d("2026-12-01") });
+    expect(await told()).toEqual([]);
+  });
+
+  it("a request for the PSE says what is missing, for a trainee and for a candidate", async () => {
+    const id = await trainee(ALL);
+    const candidate = await makePerson(db);
+    const other = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+    for (const personId of [id, candidate.id, other.id, await ready()]) await wish(personId, "PSE");
+    const [group] = await loadTrainingNeeds(db, actor, day);
+    const blocked = new Map(group?.people.map((p) => [p.personId, p.blocked?.map((m) => m.kind)]));
+    expect(blocked.get(id)).toEqual(["GEAR", "POST"]);
+    expect(blocked.get(candidate.id)).toEqual(["NIVOL"]);
+    expect(blocked.get(other.id)).toBeUndefined();
+    expect([...blocked.values()].filter(Boolean)).toHaveLength(2);
+  });
+});
+
 describe("on the demo data", () => {
   const actors: Actor[] = [];
 
@@ -203,22 +284,58 @@ describe("on the demo data", () => {
     expect([await wishes(), await records(), await db.auditLog.count()]).toEqual(before);
   });
 
+  it("the same people as the list of the trainees, module by module", async () => {
+    const { rows } = await traineeBoard(db, who(0), {}, day);
+    const groups = await loadTrainingNeeds(db, who(0), day);
+    const listed = (kind: string) =>
+      groups
+        .flatMap((g) =>
+          g.people.flatMap((p) =>
+            p.reasons.some((r) => r.kind === kind) ? [`${g.code} ${p.ref}`] : [],
+          ),
+        )
+        .sort();
+    expect(listed("CORE_MODULE").length).toBeGreaterThan(0);
+    expect(listed("CORE_MODULE")).toEqual(
+      rows
+        .flatMap((r) =>
+          r.steps.modules.flatMap((m) =>
+            m.state !== "DONE" && m.state !== "PLANNED" ? [`${m.code} ${r.ref}`] : [],
+          ),
+        )
+        .sort(),
+    );
+    expect(listed("PSE_READY")).toEqual(
+      rows.filter((r) => r.steps.next === "PSE").map((r) => `PSE ${r.ref}`),
+    );
+    expect(listed("PSE_READY")).toHaveLength(1);
+  });
+
   it("the module TCAS keeps its name", async () => {
     const item = await db.referenceItem.findUniqueOrThrow({ where: { code: "TCAS" } });
     expect(item.label).toBe("Module du tronc commun");
   });
 
-  it("the GQS in the setting moves no alert and no figure: nobody is a trainee yet", async () => {
-    expect(await openTraineeIds(db)).toEqual(new Set());
+  it("the GQS in the setting moves the alerts of the trainees only, and no figure", async () => {
+    const trainees = await openTraineeIds(db, undefined, day);
+    expect(trainees.size).toBe(6);
     const key = "CORE_TRAINING_CODES";
-    const read = async () => ({
-      alerts: await alertsFor(db, who(0), { day, scope: "all" }),
-      figures: await dlusDashboard(db, who(1), { day }),
-    });
+    const read = async () => {
+      const alerts = await alertsFor(db, who(0), { day, scope: "all" });
+      const isTrainee = (a: (typeof alerts)[number]) => trainees.has(a.personId ?? "");
+      return {
+        others: alerts.filter((a) => !isTrainee(a)),
+        gqs: alerts.filter((a) => isTrainee(a) && a.message.includes("GQS")).length,
+        core: alerts.filter((a) => a.code === "CORE_INCOMPLETE").length,
+        figures: await dlusDashboard(db, who(1), { day }),
+      };
+    };
     expect((await db.setting.findUniqueOrThrow({ where: { key } })).value).toContain("GQS");
     const withGqs = await read();
     await db.setting.update({ where: { key }, data: { value: ["CRB", "TCAU", "TCAS"] } });
-    expect(await read()).toEqual(withGqs);
-    expect(withGqs.alerts.filter((a) => a.code === "CORE_INCOMPLETE")).toHaveLength(46);
+    // One has none, another is registered for it: both already lack another module.
+    expect(await read()).toEqual({ ...withGqs, gqs: 0 });
+    expect(withGqs.gqs).toBe(2);
+    expect(withGqs.core).toBe(44);
   });
 });

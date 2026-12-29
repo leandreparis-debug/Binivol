@@ -191,6 +191,21 @@ describe("« À traiter »", () => {
   });
 });
 
+describe("a trainee whose tracks are not in order", () => {
+  it("the PSE line has a text instead of « Inscrire »", async () => {
+    const reasons = [{ kind: "WISH", at: day("2026-11-12"), priority: 0, comment: null }];
+    await show([
+      { ...register("PSE", reasons), blocked: [{ kind: "GEAR" }] } as HandleItem,
+      register("TCAS", [{ kind: "CORE_MODULE" }]),
+    ]);
+    expect(row("PSE")).toHaveTextContent("Demande du 12/11/2026");
+    expect(row("PSE")).toHaveTextContent("Terrain à finir. Il manque : matériel.");
+    expect(within(row("PSE")).queryByRole("button")).toBeNull();
+    expect(row("TCAS")).toHaveTextContent("Module du tronc commun");
+    expect(within(row("TCAS")).getByRole("button", { name: "Inscrire en TCAS" })).toBeVisible();
+  });
+});
+
 describe("« Inscrire en … »", () => {
   const open = async () => {
     await show([register("PSE")]);
