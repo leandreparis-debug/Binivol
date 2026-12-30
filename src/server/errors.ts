@@ -194,26 +194,39 @@ export function translateDbError(error: unknown): unknown {
 
 /** Prisma's write conflict, and Postgres's deadlock when a raw query meets it. */
 const WRITE_CONFLICT_CODES: ReadonlySet<unknown> = new Set(["P2034", "40P01"]);
+/** Prisma: no transaction in time, or it lasted too long. An import holds its locks to the end. */
+const TRANSACTION_TIMEOUT_CODES: ReadonlySet<unknown> = new Set(["P2028"]);
 
 /** Looks at the codes of an error, its `meta` and its causes, never at its text. */
-function hasWriteConflictCode(value: unknown, depth = 0): boolean {
+function hasCode(value: unknown, codes: ReadonlySet<unknown>, depth = 0): boolean {
   if (depth > 6 || typeof value !== "object" || value === null) return false;
   const { code, originalCode, cause } = value as Record<string, unknown>;
   return (
-    WRITE_CONFLICT_CODES.has(code) ||
-    WRITE_CONFLICT_CODES.has(originalCode) ||
-    hasWriteConflictCode(cause, depth + 1) ||
-    Object.values(value).some((v) => hasWriteConflictCode(v, depth + 1))
+    codes.has(code) ||
+    codes.has(originalCode) ||
+    hasCode(cause, codes, depth + 1) ||
+    Object.values(value).some((v) => hasCode(v, codes, depth + 1))
   );
 }
 
 /**
  * Two people were changing the same page and the database stopped one of them:
- * a `DomainError` that says to start again. The original error otherwise.
+ * a `DomainError` that says to start again; or to wait, when no transaction could
+ * be had in time. The original error otherwise.
  */
 export function translateWriteConflict(error: unknown): unknown {
-  if (error instanceof DomainError || !hasWriteConflictCode(error)) return error;
-  return new DomainError("WRITE_CONFLICT", "Quelqu'un modifiait la même fiche. Recommence.", {
-    cause: error,
-  });
+  if (error instanceof DomainError) return error;
+  if (hasCode(error, WRITE_CONFLICT_CODES)) {
+    return new DomainError("WRITE_CONFLICT", "Quelqu'un modifiait la même fiche. Recommence.", {
+      cause: error,
+    });
+  }
+  if (hasCode(error, TRANSACTION_TIMEOUT_CODES)) {
+    return new DomainError(
+      "IMPORT_BUSY",
+      "Un import est peut-être en cours. Réessaie dans un instant.",
+      { cause: error },
+    );
+  }
+  return error;
 }

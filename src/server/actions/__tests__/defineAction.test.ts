@@ -37,6 +37,17 @@ describe("an action stopped by another change of the same page", () => {
     }
   });
 
+  it("P2028, no transaction in time: an import may be running", async () => {
+    const error = Object.assign(new Error("Transaction API error"), { code: "P2028" });
+    for (const action of actionsThrowing(error)) {
+      expect(await action({})).toEqual({
+        ok: false,
+        code: "IMPORT_BUSY",
+        error: "Un import est peut-être en cours. Réessaie dans un instant.",
+      });
+    }
+  });
+
   it("any other error is thrown again", async () => {
     const error = new Error("Deadlock of 40P01 people");
     for (const action of actionsThrowing(error)) await expect(action({})).rejects.toBe(error);

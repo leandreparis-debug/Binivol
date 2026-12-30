@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { seedBase } from "../../../../prisma/seed/index";
 import { withAudit } from "@/server/audit";
 import { personRepository } from "@/server/repositories/personRepository";
@@ -567,6 +567,34 @@ describe("blocking errors and failures", () => {
     expect(run).toMatchObject({ status: "FAILED", error: outcome.error });
     expect(outcome.error).toContain("(code : Error)");
     expect(outcome.error).not.toContain("panne provoquée");
+  });
+
+  it("an unexpected failure is logged: class, code and stack frames, never its message", async () => {
+    await simulate();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await runImport(db, {
+        actor: topaze,
+        fileName: "classeur.xlsx",
+        buffer: FIXTURE,
+        dryRun: false,
+        now: NOW,
+        afterSheet: (sheet) => {
+          if (sheet !== "Sessions") return;
+          const message =
+            "Invalid value Lina Fictif\n    at 12 allée des Essais\n    at Lina (a:1:2)";
+          throw Object.assign(new TypeError(message), { code: "P2010" });
+        },
+      });
+      expect(log).toHaveBeenCalledTimes(1);
+      const [text] = log.mock.calls[0] as [string];
+      expect(text).toContain("TypeError");
+      expect(text).toContain("P2010");
+      expect(text).toMatch(/\n {4}at .*import\.db\.test\.ts/);
+      expect(text).not.toMatch(/Invalid|Lina|allée/);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("stopped by somebody who was changing the same page: said so, nothing written", async () => {

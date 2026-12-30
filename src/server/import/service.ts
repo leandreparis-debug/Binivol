@@ -221,8 +221,35 @@ export async function runImport(db: Db, input: ImportInput): Promise<ImportOutco
     return { runId: run.id, ok: true, dryRun: input.dryRun, report, error: null, blocking: false };
   } catch (raw) {
     const error = translateWriteConflict(raw);
+    const expected =
+      raw instanceof DomainError ||
+      (error instanceof DomainError && error.code === "WRITE_CONFLICT");
+    if (!expected) logFailure(raw);
     return fail(error instanceof DomainError ? error.message : technicalFailure(error));
   }
+}
+
+/**
+ * For the diagnosis, in the server's log: class, code and stack frames. Never the
+ * message, which may quote a value of the workbook; it also opens the stack.
+ */
+function logFailure(error: unknown): void {
+  if (!(error instanceof Error)) {
+    console.error("[binivol] Import en échec : erreur inconnue");
+    return;
+  }
+  const { name, message, stack = "" } = error;
+  const { code } = error as { code?: unknown };
+  const start = stack.indexOf(message);
+  const frames =
+    start < 0
+      ? []
+      : stack
+          .slice(start + message.length)
+          .split("\n")
+          .filter((line) => /^\s+at /.test(line));
+  const label = typeof code === "string" ? `${name} ${code}` : name;
+  console.error([`[binivol] Import en échec : ${label}`, ...frames].join("\n"));
 }
 
 /** In French, with a code for the diagnosis: the raw text may be in English, or quote values. */
