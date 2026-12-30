@@ -9,7 +9,7 @@ import { can, canSome } from "../policy/can";
 import { concernsActor, concernsSql, staffedProfiles, type PersonTopic } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
-import { alertSensitiveFacts, erasureOverdue, markedPeople } from "../sensitive";
+import { alertSensitiveFacts, overdueErasures } from "../sensitive";
 import { numericSettings } from "../settings";
 import { openTraineeIds } from "../services/trainees";
 import {
@@ -154,12 +154,9 @@ export async function loadAlertPeople(
     alertSensitiveFacts(db, list, day),
   ]);
   const trainees = await openTraineeIds(db, list, day);
-  const overdue = new Map<string, OverdueErasure | null>();
-  if (options.erasureOn) {
-    for (const id of await markedPeople(db, list)) {
-      overdue.set(id, await erasureOverdue(db, id, day));
-    }
-  }
+  const overdue = options.erasureOn
+    ? await overdueErasures(db, list, day)
+    : new Map<string, OverdueErasure>();
 
   const group = <T extends { personId: string }>(rows: T[]) => {
     const map = new Map<string, T[]>();
