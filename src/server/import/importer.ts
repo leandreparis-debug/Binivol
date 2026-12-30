@@ -841,9 +841,13 @@ async function importProspects(
       out.done(S, "unchanged");
       continue;
     }
+    const page = sensitive.get(existing.personId);
     const conflict =
       (candidacyDiff.length > 0 && (await locallyModified(db, "Candidacy", existing.id))) ||
-      (personDiff.length > 0 && (await locallyModified(db, "Person", existing.personId)));
+      (personDiff.length > 0 && (await locallyModified(db, "Person", existing.personId))) ||
+      (sensitiveDiff.length > 0 &&
+        page !== undefined &&
+        (await locallyModified(db, "PersonSensitive", page.id)));
     if (conflict) {
       out.conflict(S, row, id, [...candidacyDiff, ...personDiff, ...sensitiveDiff]);
       continue;
