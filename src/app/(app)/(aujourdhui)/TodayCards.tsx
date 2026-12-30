@@ -15,7 +15,7 @@ const weekdayAndDay = new Intl.DateTimeFormat("fr-FR", {
 export interface TodayCardsProps {
   /** Lines of each group, always without any filter. */
   counts: Record<LineGroup, number>;
-  /** Records to correct; null for an account that sees none. */
+  /** Things to correct; null for an account that sees none. */
   corrections: number | null;
   /** The card chosen, null for the whole list. */
   view: ListView | null;
@@ -68,7 +68,8 @@ export function TodayCards({ counts, corrections, view, today }: TodayCardsProps
       view: "corrections",
       label: "À corriger",
       value: corrections,
-      footer: "fiches bénévoles",
+      // The words of the list: one person can have several.
+      footer: `chose${corrections > 1 ? "s" : ""} à corriger`,
       icon: <TriangleAlert />,
       tone: "sky",
     });

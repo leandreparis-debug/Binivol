@@ -289,8 +289,16 @@ describe("the quick buttons", () => {
     expect(screen.getByRole("button", { name: "Confier" })).toHaveFocus();
   });
 
-  it("« Reporter à demain » is not offered on a task already due tomorrow", async () => {
-    await open(received({ dueDate: "2026-12-30" }));
+  it("« Reporter à demain » is offered without a date too", async () => {
+    await open(received({ dueDate: null }));
+    expect(screen.getByRole("button", { name: "Reporter à demain" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["tomorrow", "2026-12-30"],
+    ["later: it would be brought forward", "2027-01-04"],
+  ])("« Reporter à demain » is not offered on a task due %s", async (_, dueDate) => {
+    await open(received({ dueDate }));
     expect(screen.queryByRole("button", { name: "Reporter à demain" })).toBeNull();
     expect(screen.getByRole("button", { name: "Confier" })).toBeInTheDocument();
   });

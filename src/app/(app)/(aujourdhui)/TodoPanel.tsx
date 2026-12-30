@@ -343,7 +343,8 @@ function PanelBody({
       {todo.canManage && !todo.completedAt && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            {todo.dueDate !== tomorrow && (
+            {/* Never brings a task forward. */}
+            {(!todo.dueDate || todo.dueDate < tomorrow) && (
               <Button
                 variant="soft"
                 leftIcon={<CalendarClock aria-hidden="true" className="size-5" />}

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TodoView } from "@/server/services/todos";
 import HomePage from "../page";
@@ -248,4 +248,14 @@ describe("/ with the period of the former dashboard", () => {
   ])("sends %j to %s", async (periode, url) => {
     await expect(show({ periode })).rejects.toThrow(`redirect ${url}`);
   });
+});
+
+it("the card « À corriger » speaks as its list: things, not records", async () => {
+  await show();
+  expect(card(/^À corriger/)).toHaveTextContent(/3\s*choses à corriger/);
+  expect(screen.getByText("3 choses à corriger")).toBeInTheDocument();
+  m.todayCorrections.mockResolvedValue(corrections(1));
+  cleanup();
+  await show();
+  expect(card(/^À corriger/)).toHaveTextContent(/1\s*chose à corriger/);
 });
