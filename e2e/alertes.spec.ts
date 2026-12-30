@@ -182,7 +182,9 @@ test.describe("Alertes, rappels et réglages", () => {
   test("TOPAZE règle le récapitulatif et une règle de rappel", async ({ page }) => {
     await loginAs(page, "topaze");
     await page.goto("/admin/reglages");
-    await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Alertes, rappels et e-mails" }),
+    ).toBeVisible();
     await expectNoSeriousViolation(page);
     await page.getByLabel("Récapitulatif des alertes").selectOption("WEEKLY");
     await page

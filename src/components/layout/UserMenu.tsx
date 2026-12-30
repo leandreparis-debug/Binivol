@@ -30,7 +30,8 @@ export function UserMenu({ user }: { user: ShellUser }) {
   const [first, last] = splitName(user.name);
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    // Non-modal, as the bell: the page is not hidden from assistive technologies.
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <HeaderMenuScrim open={open} />
       <DropdownMenuTrigger asChild>
         <button
@@ -54,7 +55,7 @@ export function UserMenu({ user }: { user: ShellUser }) {
             className="size-[42px] border-0 bg-action text-small font-bold text-ink"
           />
           <span className="min-w-0">
-            <span className="block truncate text-section text-ink">{user.name}</span>
+            <span className="block text-section wrap-anywhere text-ink">{user.name}</span>
             <span className="block text-small">Responsable</span>
           </span>
         </DropdownMenuLabel>

@@ -54,7 +54,7 @@ export default async function LogsPage({ searchParams }: { searchParams: SearchP
   };
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
         title="Journaux"
         subtitle="Qui a fait quoi, qui a consulté quoi. Les valeurs sensibles restent masquées."

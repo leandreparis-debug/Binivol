@@ -13,6 +13,7 @@ export function EditIdentity({ person }: { person: PersonForActions }) {
     <>
       <Button
         ref={button}
+        aria-haspopup="dialog"
         variant="soft"
         leftIcon={<Pencil aria-hidden="true" className="size-4" />}
         className="sm:self-start"

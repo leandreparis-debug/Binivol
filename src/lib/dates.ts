@@ -48,14 +48,14 @@ export function formatDate(input: DateInput): string {
 const weekdayFormatter = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, weekday: "long" });
 
 /**
- * Formats a date as « Vendredi 06/11/2026 » (weekday, then `JJ/MM/AAAA`) in
- * the Paris time zone. Returns « — » for a missing or invalid date.
+ * Formats a date as « Vendredi 6 novembre 2026 », always with its year, in the
+ * Paris time zone. Returns « — » for a missing or invalid date.
  */
 export function formatDayWithWeekday(input: DateInput): string {
   const date = toDate(input);
   if (!date) return EMPTY_VALUE;
   const weekday = weekdayFormatter.format(date);
-  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${dateFormatter.format(date)}`;
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${formatLongDate(date)}`;
 }
 
 const longDateFormatter = new Intl.DateTimeFormat(LOCALE, {

@@ -46,7 +46,7 @@ export function SectionTabs({ items, label, className, ...rest }: SectionTabsPro
       )}
       {...rest}
     >
-      <ul className="flex w-max items-center gap-1 rounded-[26px] bg-band p-1 max-sm:min-w-full">
+      <ul className="flex w-max items-center gap-1 rounded-[26px] bg-band p-1 max-sm:min-w-full max-sm:gap-0.5">
         {items.map((item) => {
           const active = item === current;
           return (

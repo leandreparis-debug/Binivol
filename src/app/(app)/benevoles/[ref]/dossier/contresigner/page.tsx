@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { getEnv } from "@/lib/env";
@@ -34,12 +33,7 @@ export default async function CountersignPage({ params }: { params: Promise<{ re
           : "Aucun dossier envoyé pour cette personne.";
   return (
     <div className="flex flex-col gap-6">
-      <Link
-        href={personHref(person.ref, "arrivee")}
-        className="inline-flex min-h-11 w-max items-center gap-2 rounded-control text-small text-ink-2 focus-ring hover:text-ink"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" /> Retour à la fiche
-      </Link>
+      <BackLink href={personHref(person.ref, "arrivee")}>Fiche</BackLink>
       <PageHeader
         title={`Contresigner la charte de ${person.firstName} ${person.lastName}`}
         subtitle="Signature du représentant de la Croix-Rouge française"

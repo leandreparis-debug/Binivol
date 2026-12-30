@@ -15,7 +15,8 @@ export const chosenMark = "inset-ring inset-ring-ink font-bold";
 export function tabClasses(chosen: boolean): string {
   return cn(
     base,
-    "w-full justify-center whitespace-nowrap",
+    // Four tabs fit on a phone of 390 px, as on the mockups.
+    "w-full justify-center whitespace-nowrap max-sm:px-2.5",
     chosen ? [chosenMark, "bg-surface"] : "font-medium hover:bg-action/45",
   );
 }

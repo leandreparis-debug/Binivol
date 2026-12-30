@@ -42,7 +42,7 @@ export default async function OutboundMailsPage() {
   const mails = env.MAIL_DRIVER === "log" ? await listOutboundMails(getDb(), actor) : [];
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
         title="E-mails"
         subtitle="Les e-mails que Binivole aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."
@@ -57,14 +57,14 @@ export default async function OutboundMailsPage() {
         <EmptyState
           icon={<Mail />}
           title="Aucun e-mail"
-          description="Rien n'est consigné pour le moment."
+          description="Rien n'est consigné pour l'instant."
         />
       ) : (
         <ul className="flex flex-col gap-4">
           {mails.map((mail) => (
             <li key={mail.id}>
               <Card>
-                <CardContent className="flex flex-col gap-2">
+                <CardContent className="flex flex-col gap-2 wrap-anywhere">
                   <p className="text-small text-muted">
                     {formatDateTime(mail.createdAt)}
                     {mail.createdBy ? ` · par ${mail.createdBy}` : ""} · à {mail.to}

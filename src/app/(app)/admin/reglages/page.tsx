@@ -18,7 +18,7 @@ import {
   UrgenceForm,
 } from "./SettingsForms";
 
-export const metadata: Metadata = { title: "Réglages" };
+export const metadata: Metadata = { title: "Alertes, rappels et e-mails" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -31,10 +31,10 @@ export default async function SettingsPage() {
   const profiles = PROFILE_ORDER.map((p) => ({ value: p, label: PROFILE_LABELS[p] }));
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
-        title="Réglages"
-        subtitle="Alertes, rappels et e-mails automatiques. Chaque modification est tracée."
+        title="Alertes, rappels et e-mails"
+        subtitle="Ce qui part tout seul. Chaque modification est tracée."
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card className="xl:col-span-2">

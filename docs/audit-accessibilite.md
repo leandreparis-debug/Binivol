@@ -42,6 +42,27 @@ Contrôle fait sur la version finale du lot, avec les données fictives :
 
 Pas encore fait : lecteur d'écran, vrais téléphones (encoche, clavier Android).
 
+## Refonte, contrôle de tous les écrans (30/12/2026)
+
+Contrôle fait sur les données fictives, tous les lots réunis.
+
+- **Chaque page à 320, 390, 768 et 1440 px, et avec un zoom de 200 %** (`e2e/screens.spec.ts`) :
+  noms et titres très longs, puis unité locale vide. Aucun défilement horizontal, aucun texte
+  coupé, un seul titre principal, cibles de 44 px, rien de caché sous le menu du téléphone. La
+  liste vient de `src/app` : une page oubliée fait échouer le test.
+- **Chaque fenêtre à 1440 et 390 px**, ouverte au clavier : aucune faute axe, fermée par Échap,
+  focus rendu au bouton. Le bouton qui enregistre reste atteignable dans une hauteur de 420 px,
+  à peu près celle qui reste quand le clavier est ouvert.
+- **Dossier du candidat** : chaque étape aux mêmes largeurs.
+
+Corrigé : focus perdu après la fenêtre du tableau des compétences et après « Annuler » une
+nomination ; page cachée aux technologies d'assistance derrière le menu du compte ; noms trop
+petits à toucher dans les listes de formation ; repère principal absent des pages d'erreur ;
+étiquette qui débordait à 320 px dans les stagiaires.
+
+**À vérifier par une personne** : lecteur d'écran (VoiceOver, NVDA), vrais téléphones (clavier
+ouvert, encoche), signature au doigt.
+
 ## Limites connues
 
 - Pas d'audit manuel avec un lecteur d'écran (NVDA, VoiceOver) : à faire avec un

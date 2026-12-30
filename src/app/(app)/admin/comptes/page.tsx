@@ -16,7 +16,7 @@ export default async function AccountsPage() {
   const [accounts, unheld] = await Promise.all([listAccounts(db), listUnheldFunctions(db)]);
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
         title="Comptes"
         subtitle="Les responsables qui peuvent se connecter à Binivole, et leurs fonctions."

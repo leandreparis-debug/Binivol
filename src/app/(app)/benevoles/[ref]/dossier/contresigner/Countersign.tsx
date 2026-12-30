@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, FileText } from "lucide-react";
 import { SignaturePad, type SignatureValue } from "@/components/signature/SignaturePad";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -11,8 +11,9 @@ import { personHref } from "@/lib/personTabs";
 import { countersignAction } from "../../dossierActions";
 
 /**
- * Countersignature of the charte by the responsible: preview, quality
- * (prefilled with her profile, editable), signature. Her session stands as
+ * Countersignature of the charte by the responsible: the document to read, in
+ * its own tab (no page shows a frame, see next.config.ts), quality (prefilled
+ * with her profile, editable), signature. Her session stands as
  * verification: no code.
  */
 export function Countersign({
@@ -56,22 +57,20 @@ export function Countersign({
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle as="h2">Aperçu de la charte</CardTitle>
+          <CardTitle as="h2">La charte du bénévolat</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <iframe
-            title="Aperçu de la charte du bénévolat"
-            src={`/benevoles/${personRef}/dossier/apercu/charte`}
-            className="h-[70vh] w-full rounded-inner border border-line bg-surface"
-          />
-          <a
-            href={`/benevoles/${personRef}/dossier/apercu/charte`}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex min-h-11 w-max items-center rounded-control text-small text-ink underline focus-ring"
-          >
-            Ouvrir l&apos;aperçu dans un nouvel onglet
-          </a>
+          <p className="text-body text-ink">Relis la charte avant de la contresigner.</p>
+          <Button asChild variant="soft" className="w-fit">
+            <a
+              href={`/benevoles/${personRef}/dossier/apercu/charte`}
+              target="_blank"
+              rel="noopener"
+            >
+              <FileText className="size-5" aria-hidden="true" />
+              Lire la charte (PDF)<span className="sr-only"> (nouvel onglet)</span>
+            </a>
+          </Button>
         </CardContent>
       </Card>
       <Card>

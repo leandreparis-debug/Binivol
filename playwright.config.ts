@@ -33,7 +33,7 @@ export default defineConfig({
     {
       name: "chromium-desktop",
       testIgnore:
-        /(aujourdhui|effacement|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
+        /(aujourdhui|effacement|screens|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
@@ -66,9 +66,16 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
+      // Rewrites every name, then empties the database: alone, the very last. It sets its own widths.
+      name: "chromium-screens",
+      testMatch: /screens\.spec\.ts/,
+      dependencies: ["chromium-erasure"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    {
       name: "chromium-mobile",
       testIgnore:
-        /(aujourdhui|effacement|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
+        /(aujourdhui|effacement|screens|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 390, height: 844 },

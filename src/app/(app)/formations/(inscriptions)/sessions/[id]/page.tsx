@@ -159,7 +159,7 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
                   <span className="flex flex-col">
                     <Link
                       href={personHref(l.ref, "formations")}
-                      className="rounded-inner text-ink underline-offset-4 focus-ring hover:underline"
+                      className="relative w-fit rounded-inner text-ink underline-offset-4 focus-ring after:absolute after:inset-x-0 after:-inset-y-[11px] hover:underline"
                     >
                       {l.name}
                     </Link>

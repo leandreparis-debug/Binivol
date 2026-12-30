@@ -8,6 +8,7 @@ describe("error.tsx", () => {
     render(<GlobalError error={error} reset={vi.fn()} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Une erreur est survenue");
     expect(screen.getByText(/abc123/)).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
     expect(screen.queryByText(/Boom interne/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/at \w+ \(/);
   });

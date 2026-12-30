@@ -44,7 +44,7 @@ export function DetailLink({ href, label }: { href: string; label: string }) {
     <Link
       href={href}
       aria-label={label}
-      className="-my-2 inline-flex min-h-11 items-center rounded-inner text-small font-semibold underline underline-offset-4 focus-ring"
+      className="-my-2 inline-flex min-h-11 min-w-11 items-center justify-end rounded-inner text-small font-semibold underline underline-offset-4 focus-ring"
     >
       Détail
     </Link>

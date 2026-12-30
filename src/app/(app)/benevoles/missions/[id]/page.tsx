@@ -129,7 +129,7 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
         </CardContent>
       </Card>
       {!cancelled && (
-        <div className="mt-4 -ml-5">
+        <div className="mt-4 -ml-4 sm:-ml-5">
           <CancelMission missionId={mission.id} />
         </div>
       )}

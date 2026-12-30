@@ -111,7 +111,7 @@ describe("Compétences, by skill", () => {
   it("says when nobody has any skill", async () => {
     skillsView.mockResolvedValue({ skills: [], people: [] });
     await open();
-    expect(screen.getByText("Aucune compétence pour le moment")).toBeInTheDocument();
+    expect(screen.getByText("Aucune compétence pour l'instant.")).toBeInTheDocument();
   });
 });
 

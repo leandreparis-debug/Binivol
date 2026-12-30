@@ -174,7 +174,10 @@ export function TodoRow({
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className={cn("size-2 rounded-pill", PROJECT_COLOR_DOT[todo.project.color])}
+                className={cn(
+                  "size-2 shrink-0 rounded-pill",
+                  PROJECT_COLOR_DOT[todo.project.color],
+                )}
               />
               {todo.project.name}
             </span>

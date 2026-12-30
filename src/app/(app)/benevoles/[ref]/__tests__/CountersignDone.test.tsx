@@ -18,6 +18,16 @@ it("the button promises no e-mail", () => {
   expect(screen.getByTestId("signature-validate")).toHaveTextContent(/^Contresigner$/);
 });
 
+it("opens the document to read in its own tab: no frame, which the browser refuses here", () => {
+  const { container } = render(
+    <Countersign personId="p_1" personRef="P-00001" actorName="Maé Démo" defaultQuality="DLUS" />,
+  );
+  const link = screen.getByRole("link", { name: /^Lire la charte \(PDF\)/ });
+  expect(link).toHaveAttribute("href", "/benevoles/P-00001/dossier/apercu/charte");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(container.querySelector("iframe")).toBeNull();
+});
+
 it("nothing left: says so, and gives every document", () => {
   render(<CountersignDone personRef="P-00001" mailSent={false} mailError={MAIL_NOT_SENT} />);
   expect(screen.getByRole("alert")).toHaveTextContent(MAIL_NOT_SENT);

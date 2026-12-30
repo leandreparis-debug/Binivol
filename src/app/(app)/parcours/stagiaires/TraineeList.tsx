@@ -144,7 +144,19 @@ function Row({
         <span>{fieldText(steps, day)}</span>
       </Cell>
       <Cell label="PSE">
-        <span>{chip.tone ? <Chip tone={chip.tone}>{chip.text}</Chip> : chip.text}</span>
+        <span>
+          {chip.tone ? (
+            // Beside its label, a narrow phone has no room for one line.
+            <Chip
+              tone={chip.tone}
+              className="max-lg:h-auto max-lg:min-h-7 max-lg:whitespace-normal"
+            >
+              {chip.text}
+            </Chip>
+          ) : (
+            chip.text
+          )}
+        </span>
       </Cell>
       <td className="lg:pr-6">
         <Link

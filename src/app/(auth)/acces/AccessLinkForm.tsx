@@ -84,7 +84,10 @@ export function AccessLinkForm() {
         >
           {INVALID_TEXT}
         </p>
-        <Link href="/connexion" className="text-center text-body text-ink underline">
+        <Link
+          href="/connexion"
+          className="inline-flex min-h-11 items-center justify-center rounded-inner text-body text-ink underline focus-ring"
+        >
           Aller à la page de connexion
         </Link>
       </div>

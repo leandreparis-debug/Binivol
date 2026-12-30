@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BadgePlus, CalendarCheck, GraduationCap, Heart, XCircle } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
@@ -367,6 +367,8 @@ export function AppointmentLineTools({
   today: string;
 }) {
   const [mode, setMode] = useState<"end" | "cancel" | null>(null);
+  /** The button of the open window: it gets the focus back. */
+  const opener = useRef<HTMLButtonElement>(null);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
     <Dialog
@@ -384,7 +386,8 @@ export function AppointmentLineTools({
             variant="ghost"
             aria-label={`Terminer ${label}`}
             leftIcon={<CalendarCheck aria-hidden="true" />}
-            onClick={() => {
+            onClick={(event) => {
+              opener.current = event.currentTarget;
               setMode("end");
             }}
           >
@@ -395,7 +398,9 @@ export function AppointmentLineTools({
           variant="ghost"
           aria-label={`Annuler ${label}`}
           leftIcon={<XCircle aria-hidden="true" />}
-          onClick={() => {
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            opener.current = event.currentTarget;
             setMode("cancel");
           }}
         >
@@ -405,6 +410,10 @@ export function AppointmentLineTools({
       <DialogContent
         title={mode === "cancel" ? "Annuler la nomination" : "Terminer la nomination"}
         description={label}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          opener.current?.focus();
+        }}
       >
         <form
           noValidate

@@ -27,7 +27,7 @@ export default async function RegisterPage({ params }: { params: Promise<{ id: s
   if (mission.status === "CANCELLED") redirect(`/benevoles/missions/${id}`);
   return (
     <>
-      <BackLink href={`/benevoles/missions/${id}`}>Retour à la mission</BackLink>
+      <BackLink href={`/benevoles/missions/${id}`}>Mission</BackLink>
       <PageHeader
         title="Ajouter des personnes"
         subtitle={`${mission.name}, ${formatDayWithWeekday(mission.date).toLowerCase()}`}
