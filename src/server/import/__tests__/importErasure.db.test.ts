@@ -244,6 +244,49 @@ describe("import, setting ON", () => {
       expect(await page()).toEqual(before);
     });
 
+    const REPLACED =
+      "Naissance d'une personne mineure remplacée par celle d'une personne majeure : à vérifier.";
+    const replaced = (report: { issues: { message: string }[] }) =>
+      report.issues.filter((i) => i.message === REPLACED);
+
+    it("a minor's replaced by an adult's: a warning on the line, without any value", async () => {
+      await mistaken(MINOR);
+      // `importBook` checks that the simulation says the same.
+      const report = await importBook(await workbook(RIGHT));
+      expect(replaced(report)).toEqual([
+        { sheet: "Benevoles", row: 2, key: NIVOL, level: "warning", message: REPLACED },
+      ]);
+      expect(JSON.stringify(report)).not.toMatch(/1980|2010/);
+      // Once done, nothing more to say.
+      expect(replaced(await importBook(await workbook(RIGHT)))).toEqual([]);
+    });
+
+    it("the same warning for a prospect", async () => {
+      const { personId } = await db.candidacy.findUniqueOrThrow({
+        where: { legacyRef: "P-00001" },
+      });
+      await db.personSensitive.update({ where: { personId }, data: { birthDate: MINOR } });
+      const report = await importBook(await workbook(RIGHT, "Prospects"));
+      expect(replaced(report)).toEqual([
+        { sheet: "Prospects", row: 2, key: "P-00001", level: "warning", message: REPLACED },
+      ]);
+    });
+
+    it("no such warning for a doubtful birth, a conflict, another minor's, or when OFF", async () => {
+      await mistaken(new Date("0201-05-04T00:00:00.000Z"));
+      expect(replaced(await importBook(await workbook(RIGHT)))).toEqual([]);
+      await mistaken(MINOR);
+      const moved = await workbook({ "Date de naissance": "05/05/2010" });
+      expect(replaced(await importBook(moved))).toEqual([]);
+      await setting("OFF");
+      expect(replaced(await importBook(await workbook(RIGHT)))).toEqual([]);
+      await setting("ON");
+      await type((await volunteer()).id, { birthDate: MINOR });
+      const report = await importBook(await workbook(RIGHT));
+      expect(report.counts.Benevoles).toMatchObject({ conflicts: 1 });
+      expect(replaced(report)).toEqual([]);
+    });
+
     it("an empty, unreadable or doubtful cell corrects nothing", async () => {
       await mistaken(MINOR);
       const before = await page();

@@ -542,6 +542,32 @@ const sensitiveChanges = (stored: StoredSensitive | undefined, desired: Imported
   changes("PersonSensitive", stored ? { ...stored } : NO_SENSITIVE, desired);
 
 /**
+ * Setting ON, an adult's birth is about to replace a minor's: her birth would then
+ * be erased. Somebody has to look, so the report says it, without any value.
+ */
+function warnMinorReplaced(
+  out: Collector,
+  sheet: SheetName,
+  row: number,
+  key: string,
+  diff: string[],
+  desired: ImportedSensitive,
+  { stored }: BirthHolder,
+  ctx: RunContext,
+): void {
+  if (!ctx.erasureOn || !diff.includes("birthDate") || !desired.birthDate) return;
+  if (!isMinorsBirth(stored?.birthDate, ctx.today)) return;
+  if (isMinorsBirth(desired.birthDate, ctx.today)) return;
+  if (isDoubtfulBirth(desired.birthDate, ctx.today)) return;
+  out.warn(
+    sheet,
+    row,
+    key,
+    "Naissance d'une personne mineure remplacée par celle d'une personne majeure : à vérifier.",
+  );
+}
+
+/**
  * Writes the sensitive values of a row (`desired`: as in the workbook). Setting
  * ON, the person is locked and everything is decided again: an erasure may have
  * been committed since the comparison. The birth of a minor who has a NIVOL is
@@ -774,6 +800,7 @@ async function upsertPerson(
     out.conflict(sheet, row, key, [...personDiff, ...sensitiveDiff]);
     return null;
   }
+  warnMinorReplaced(out, sheet, row, key, sensitiveDiff, desiredSensitive, holder, ctx);
   if (ctx.apply) {
     if (personDiff.length > 0) {
       const data = Object.fromEntries(personDiff.map((f) => [f, desired[f]]));
@@ -963,6 +990,7 @@ async function importProspects(
       out.conflict(S, row, id, [...candidacyDiff, ...personDiff, ...sensitiveDiff]);
       continue;
     }
+    warnMinorReplaced(out, S, row, id, sensitiveDiff, desiredSensitive, holder, ctx);
     if (ctx.apply) {
       if (candidacyDiff.length > 0) {
         const data = Object.fromEntries(
