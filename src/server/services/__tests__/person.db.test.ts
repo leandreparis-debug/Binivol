@@ -392,6 +392,28 @@ describe("status change", () => {
       });
     });
 
+    it("the life of the person says it once, with or without a reason", async () => {
+      const { id } = await paused("00055500009A");
+      const told = async () =>
+        (await timelineOf(db, who("topaze"), id, await facts(id)))
+          .filter((e) => e.type === "status")
+          .map((e) => [e.title, e.detail]);
+      await extend(id, { pauseUntil: "2026-12-01" });
+      expect(await told()).toEqual([["Pause prolongée", "Reprise prévue le 01/12/2026"]]);
+      await extend(id, { pauseUntil: "2026-11-20", reason: "Rentre plus tôt (fictif)" });
+      expect((await told()).sort()).toEqual([
+        ["Pause prolongée", "Reprise prévue le 01/12/2026"],
+        ["Pause raccourcie", "Reprise prévue le 20/11/2026. Rentre plus tôt (fictif)"],
+      ]);
+      // A pause that starts, or ends, is a change of status only.
+      const other = await makePerson(db, { status: "ACTIVE", nivol: "00055500010A" });
+      await extend(other.id, { pausedAt: "2026-11-06", pauseUntil: "2026-12-01" });
+      const events = await timelineOf(db, who("topaze"), other.id, await facts(other.id));
+      expect(events.filter((e) => e.type === "status").map((e) => e.title)).toEqual([
+        "Statut : de « Actif » à « En pause »",
+      ]);
+    });
+
     it("refuses without a new date, and before tomorrow", async () => {
       const before = await paused("00055500002B");
       await db.person.update({

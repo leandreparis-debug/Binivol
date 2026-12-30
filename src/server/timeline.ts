@@ -6,6 +6,7 @@ import {
   stageChange,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
+import { formatDate } from "@/lib/dates";
 import { sortTimeline, type TimelineEvent } from "@/lib/timeline";
 import type { PersonStatus } from "@/generated/prisma/enums";
 import type { DbOrTx } from "./db";
@@ -58,6 +59,8 @@ export async function timelineOf(
             { action: "IMPORT", field: null },
             // Step 11: the reason of a return or a pause, and the B3 check (date only).
             { field: "statusReason" },
+            // A pause whose end moved: with a status change, that one says it.
+            { field: "pauseUntil" },
             { field: "b3Check" },
           ],
         },
@@ -119,6 +122,9 @@ export async function timelineOf(
       detail: person.leftReason ? LEFT_REASON_LABELS[person.leftReason] : null,
     });
   }
+  /** Entries of one save share their time. */
+  const sameSave = (entry: (typeof audit)[number], field: string) =>
+    audit.find((e) => e.field === field && e.at.getTime() === entry.at.getTime());
   for (const entry of audit) {
     if (entry.field === "status") {
       const label = (value: unknown) =>
@@ -132,8 +138,23 @@ export async function timelineOf(
         title: `Statut : de « ${label(entry.oldValue)} » à « ${label(entry.newValue)} »`,
         detail: entry.action === "IMPORT" ? "Mis à jour par l'import de l'ancien classeur" : null,
       });
+    } else if (entry.field === "pauseUntil") {
+      if (typeof entry.newValue !== "string" || sameSave(entry, "status")) continue;
+      const sooner = typeof entry.oldValue === "string" && entry.newValue < entry.oldValue;
+      const why = sameSave(entry, "statusReason")?.newValue as { reason?: string } | undefined;
+      push({
+        id: `pause-${entry.id}`,
+        type: "status",
+        date: entry.at,
+        title: sooner ? "Pause raccourcie" : "Pause prolongée",
+        detail: [`Reprise prévue le ${formatDate(entry.newValue)}`, why?.reason]
+          .filter(Boolean)
+          .join(". "),
+      });
     } else if (entry.field === "statusReason") {
       const value = entry.newValue as { kind?: string; reason?: string } | null;
+      // Said with the new end of the pause.
+      if (value?.kind === "extend") continue;
       push({
         id: `reason-${entry.id}`,
         type: "status",
