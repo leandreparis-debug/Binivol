@@ -6,7 +6,6 @@ import {
   formatDayWithWeekday,
   formatLongDate,
   formatMonthYear,
-  formatRelative,
   toParisDay,
   formatDayInWords,
 } from "@/lib/dates";
@@ -55,43 +54,18 @@ describe("formatDateTime", () => {
   });
 });
 
-describe("formatRelative", () => {
-  const now = new Date("2026-03-01T12:00:00Z");
-
-  it("handles today, tomorrow and yesterday", () => {
-    expect(formatRelative(now, now)).toBe("aujourd'hui");
-    expect(formatRelative(new Date("2026-03-02T08:00:00Z"), now)).toBe("demain");
-    expect(formatRelative(new Date("2026-02-28T20:00:00Z"), now)).toBe("hier");
-  });
-
-  it("counts days in the future and in the past", () => {
-    expect(formatRelative(new Date("2026-04-28T12:00:00Z"), now)).toBe("dans 58 jours");
-    expect(formatRelative(new Date("2026-02-24T12:00:00Z"), now)).toBe("il y a 5 jours");
-  });
-
+describe("daysBetween", () => {
   it("is not shifted by the switch to summer time (29 March 2026)", () => {
-    const before = new Date("2026-03-28T12:00:00Z");
-    const after = new Date("2026-03-30T12:00:00Z");
-    expect(daysBetween(before, after)).toBe(2);
-    expect(formatRelative(after, before)).toBe("dans 2 jours");
+    expect(daysBetween(new Date("2026-03-28T12:00:00Z"), new Date("2026-03-30T12:00:00Z"))).toBe(2);
   });
 
   it("is not shifted by the switch to winter time (25 October 2026)", () => {
-    const before = new Date("2026-10-24T12:00:00Z");
-    const after = new Date("2026-10-26T12:00:00Z");
-    expect(daysBetween(before, after)).toBe(2);
-    expect(formatRelative(before, after)).toBe("il y a 2 jours");
+    expect(daysBetween(new Date("2026-10-24T12:00:00Z"), new Date("2026-10-26T12:00:00Z"))).toBe(2);
   });
 
   it("uses the Paris calendar day, not the UTC one", () => {
-    // 23:30 UTC = 00:30 the next day in Paris → « demain ».
-    expect(formatRelative(new Date("2026-03-01T23:30:00Z"), now)).toBe("demain");
-  });
-
-  it("returns — for missing or invalid values", () => {
-    expect(formatRelative(null, now)).toBe("—");
-    expect(formatRelative(undefined, now)).toBe("—");
-    expect(formatRelative("invalide", now)).toBe("—");
+    // 23:30 UTC = 00:30 the next day in Paris.
+    expect(daysBetween(new Date("2026-03-01T12:00:00Z"), new Date("2026-03-01T23:30:00Z"))).toBe(1);
   });
 });
 

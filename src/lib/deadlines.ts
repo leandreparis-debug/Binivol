@@ -36,11 +36,3 @@ export const DEADLINE_CLASS_LABELS: Record<DeadlineClass, string> = {
   expired: "Expirée",
   none: "Sans date",
 };
-
-/** Ranks classes from the most to the least urgent (sorting). */
-export const DEADLINE_URGENCY: Record<DeadlineClass, number> = {
-  expired: 0,
-  soon: 1,
-  ok: 2,
-  none: 3,
-};

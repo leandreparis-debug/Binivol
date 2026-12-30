@@ -89,8 +89,6 @@ export const stageChangeSchema = z.object({
   nextAction: text(200),
   followUpAt: optionalDay,
 });
-export type StageChangeInput = z.input<typeof stageChangeSchema>;
-
 /** `AAAA-MM-JJTHH:MM` (datetime-local), Paris wall clock; empty → null. */
 const optionalLocalDateTime = z
   .string()
@@ -116,8 +114,6 @@ export const candidacyUpdateSchema = z.object({
   interest: text(200),
   notes: text(4000),
 });
-export type CandidacyUpdateInput = z.input<typeof candidacyUpdateSchema>;
-
 /** « Prochaine étape » and « Prochaine relance » of « Aujourd'hui ». */
 export const candidacyReminderSchema = z.object({
   candidacyId: id,
@@ -154,4 +150,3 @@ export const finalizeSchema = z.object({
   ),
   entryDate: isoDay,
 });
-export type FinalizeInput = z.input<typeof finalizeSchema>;

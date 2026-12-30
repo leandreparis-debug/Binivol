@@ -53,7 +53,3 @@ export const POLICY_ACTIONS = [
 ] as const;
 
 export type PolicyAction = (typeof POLICY_ACTIONS)[number];
-
-export function isPolicyAction(value: string): value is PolicyAction {
-  return (POLICY_ACTIONS as readonly string[]).includes(value);
-}

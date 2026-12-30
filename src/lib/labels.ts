@@ -359,8 +359,6 @@ export const ENUM_LABELS = {
   DeclaredDiplomaIssuer: DECLARED_DIPLOMA_ISSUER_LABELS,
 } as const;
 
-export type EnumName = keyof typeof ENUM_LABELS;
-
 /** French label of every action of the access policy (`src/lib/actions.ts`). */
 export const POLICY_ACTION_LABELS: Record<PolicyAction, string> = {
   "person.directory.read": "Consulter l'annuaire (nom, NIVOL, statut, e-mail, téléphone)",

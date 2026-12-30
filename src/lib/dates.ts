@@ -157,20 +157,3 @@ function splitKey(key: string): [number, number, number] {
   const [y = 0, m = 1, d = 1] = key.split("-").map(Number);
   return [y, m - 1, d];
 }
-
-/**
- * Formats a date relative to `now` in French: « aujourd'hui », « demain »,
- * « hier », « dans 58 jours », « il y a 5 jours ».
- * Returns « — » for `null`, `undefined` or an invalid date.
- */
-export function formatRelative(input: DateInput, now: Date = new Date()): string {
-  const date = toDate(input);
-  if (!date) return EMPTY_VALUE;
-  const diff = daysBetween(now, date);
-  if (diff === 0) return "aujourd'hui";
-  if (diff === 1) return "demain";
-  if (diff === -1) return "hier";
-  const abs = Math.abs(diff);
-  const unit = abs === 1 ? "jour" : "jours";
-  return diff > 0 ? `dans ${abs} ${unit}` : `il y a ${abs} ${unit}`;
-}

@@ -113,11 +113,6 @@ export const QUALIFICATION_STATUSES: Record<QualificationStatusKey, StatusMeta> 
   "qual-none": { label: "Aucune", tone: "neutral" },
 };
 
-/** `VALID` → `qual-valid` (the server state as a status of `StatusDot`). */
-export function qualificationKey(status: string): QualificationStatusKey {
-  return `qual-${status.toLowerCase()}` as QualificationStatusKey;
-}
-
 export const ALERT_STATUSES: Record<AlertStatusKey, StatusMeta> = {
   "alert-high": { label: "Haute", tone: "danger" },
   "alert-medium": { label: "Moyenne", tone: "warn" },
