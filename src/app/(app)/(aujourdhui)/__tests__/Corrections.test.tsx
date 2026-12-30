@@ -100,10 +100,26 @@ describe("the groups of « À corriger »", () => {
       "/benevoles/p1",
     );
     expect(list.getByText("Message p1")).toBeInTheDocument();
-    expect(list.getByRole("link", { name: "Inscrire, Noé Fictif" })).toHaveAttribute(
+    expect(list.getByRole("link", { name: "Inscrire, Noé Fictif, Message p2" })).toHaveAttribute(
       "href",
       "/benevoles/P-2?onglet=formations",
     );
+  });
+
+  it("two rows about the same person have buttons with different names", () => {
+    const go = link("Inscrire", "/x");
+    const rows = [
+      row("p1", "Alix Exemple", go, { message: "PSE expiré le 02/03/2026." }),
+      row("p1b", "Alix Exemple", go, { message: "PSC expiré le 04/05/2026." }),
+    ];
+    render(ui([{ ...expired, rows }], true));
+    const names = screen
+      .getAllByRole("link", { name: /^Inscrire/ })
+      .map((l) => l.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Inscrire, Alix Exemple, PSE expiré le 02/03/2026",
+      "Inscrire, Alix Exemple, PSC expiré le 04/05/2026",
+    ]);
   });
 
   it("opens at once when a rule or a person was asked for", () => {
@@ -142,8 +158,11 @@ describe("the groups of « À corriger »", () => {
 describe("the forms opened from a row", () => {
   it("NIVOL: starts from the wrong one, says it is saved, and keeps the focus in the list", async () => {
     const { rerender } = render(ui([nivol], true));
-    await userEvent.click(screen.getByRole("button", { name: "Corriger, Lina Inventée" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Corriger, Lina Inventée, Message p3" }),
+    );
     const dialog = within(screen.getByRole("dialog", { name: "Corriger le NIVOL" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Lina Inventée\. /);
     const field = dialog.getByLabelText(/NIVOL corrigé/);
     expect(field).toHaveValue("123");
     await userEvent.clear(field);
@@ -169,8 +188,13 @@ describe("the forms opened from a row", () => {
     render(ui([b3], true));
     expect(screen.getByText("Dernière vérification le 02/03/2025.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/mention/i);
-    await userEvent.click(screen.getByRole("button", { name: "Vérifier, Karim Fictif" }));
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
+      }),
+    );
     const dialog = within(screen.getByRole("dialog", { name: "Vérification du B3" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Karim Fictif\. /);
     expect(dialog.getByLabelText(/Date de vérification/)).toHaveValue("2026-12-30");
     await userEvent.click(dialog.getByRole("button", { name: "Enregistrer" }));
     expect(recordB3Action).toHaveBeenCalledWith({
@@ -185,10 +209,18 @@ describe("the forms opened from a row", () => {
 
   it("closed without saving: the focus goes back to the button, nothing is said", async () => {
     render(ui([b3], true));
-    await userEvent.click(screen.getByRole("button", { name: "Vérifier, Karim Fictif" }));
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
+      }),
+    );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Vérifier, Karim Fictif" })).toHaveFocus();
+      expect(
+        screen.getByRole("button", {
+          name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
+        }),
+      ).toHaveFocus();
     });
     expect(screen.queryByRole("status")).toBeNull();
     cleanup();
@@ -197,7 +229,11 @@ describe("the forms opened from a row", () => {
   it("a refusal stays in the form", async () => {
     recordB3Action.mockResolvedValue({ ok: false, error: "Déjà vérifié cette année." });
     render(ui([b3], true));
-    await userEvent.click(screen.getByRole("button", { name: "Vérifier, Karim Fictif" }));
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
+      }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Déjà vérifié cette année.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();

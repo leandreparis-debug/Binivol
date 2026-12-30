@@ -223,11 +223,14 @@ export function PlanFollowUpDialog({
 /** B3: date and outcome of the check only, never a copy of the record. */
 export function B3Dialog({
   personId,
+  name,
   today,
   short = false,
   control,
 }: {
   personId: string;
+  /** Whose B3, when the page around does not say it. */
+  name?: string;
   today: string;
   /** On a line of « Aperçu »: a small green button, « Vérifier ». */
   short?: boolean;
@@ -264,7 +267,7 @@ export function B3Dialog({
       <DialogContent
         onCloseAutoFocus={control?.onCloseAutoFocus ?? onCloseAutoFocus}
         title="Vérification du B3"
-        description="Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile."
+        description={`${name ? `${name}. ` : ""}Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile.`}
       >
         <form
           noValidate

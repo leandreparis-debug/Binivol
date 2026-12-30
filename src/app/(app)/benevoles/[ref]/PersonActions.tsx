@@ -436,9 +436,12 @@ export function IdentityDialog({ person, control }: FormProps) {
 
 export function NivolDialog({
   person,
+  name,
   control,
 }: {
   person: Pick<PersonForActions, "id" | "nivol">;
+  /** Whose NIVOL, when the page around does not say it. */
+  name?: string;
   control: DialogControl;
 }) {
   const { id: personId, nivol } = person;
@@ -454,7 +457,7 @@ export function NivolDialog({
       <DialogContent
         onCloseAutoFocus={control.onCloseAutoFocus}
         title="Corriger le NIVOL"
-        description="Réservé aux erreurs de saisie. Le motif est enregistré dans le journal d'audit."
+        description={`${name ? `${name}. ` : ""}Réservé aux erreurs de saisie. Le motif est enregistré dans le journal d'audit.`}
       >
         <form
           noValidate

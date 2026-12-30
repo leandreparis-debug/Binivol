@@ -85,11 +85,18 @@ export function Corrections({
         <NivolDialog
           key={row.id}
           person={{ id: row.personId, nivol: row.action.nivol }}
+          name={row.subject}
           control={control}
         />
       )}
       {row?.personId && control && row.action.type === "b3" && (
-        <B3Dialog key={row.id} personId={row.personId} today={today} control={control} />
+        <B3Dialog
+          key={row.id}
+          personId={row.personId}
+          name={row.subject}
+          today={today}
+          control={control}
+        />
       )}
       {message && <Toast key={message} message={message} onClose={closeMessage} />}
     </div>
@@ -169,7 +176,8 @@ function RowButton({
   onOpenRow: (row: CorrectionRow, button: HTMLButtonElement) => void;
 }) {
   const { action, subject } = row;
-  const name = `${action.label}, ${subject}`;
+  // With what is wrong: the same person can have several rows.
+  const name = `${action.label}, ${subject}, ${row.message.replace(/\.$/, "")}`;
   if (action.type === "link") {
     return (
       <Button asChild variant="soft" size="sm">

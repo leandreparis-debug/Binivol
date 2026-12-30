@@ -47,7 +47,8 @@ function When({ line, today }: Pick<TodayRowProps, "line" | "today">) {
 /** One thing to do: who or what, why, when, and the one button that settles it. */
 export function TodayRow({ line, today, href, busy, error, onAct, onReload }: TodayRowProps) {
   const { action, title } = line;
-  const name = `${action.label} : ${title}`;
+  // With the reason: the same person can have several lines.
+  const name = `${action.label} : ${title}${line.reason && `, ${line.reason}`}`;
   const variant = line.group === "week" ? "soft" : "primary";
   // Above the floating menu when the focus comes to it.
   const className = "scroll-mb-28";

@@ -108,10 +108,10 @@ it("a filtered group without a line says so", () => {
 it("one button per row, named with its line", () => {
   show(mixed);
   for (const [i, name] of [
-    "Noter : Louise Martel",
-    "Appeler : Ascelin Roche",
-    "Changer le statut : Lina Morel",
-    "Confirmer : Réseau, garde de jour",
+    "Noter : Louise Martel, Point annuel, avec toi",
+    "Appeler : Ascelin Roche, Rappeler pour la rencontre",
+    "Changer le statut : Lina Morel, Retour de pause prévu mardi 3 novembre",
+    "Confirmer : Réseau, garde de jour, 3 présences à confirmer",
     "Terminer : Commander les gants",
     "Terminer : Ranger le local",
   ].entries()) {
