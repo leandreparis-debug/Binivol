@@ -113,6 +113,43 @@ describe("import, setting ON", () => {
     }
   });
 
+  describe("no birth known, something held: the workbook may bring it, to decide the erasure", () => {
+    const unknown = async (data: Prisma.PersonSensitiveUncheckedUpdateInput = {}) => {
+      const { id } = await volunteer();
+      await db.personSensitive.update({
+        where: { personId: id },
+        data: { birthDate: null, street: "12 allée des Essais", ...data },
+      });
+      return id;
+    };
+    const birthIn = async (cell: string) => {
+      const report = await importBook(await workbook({ "Date de naissance": cell }));
+      return { report, birth: (await page()).birthDate };
+    };
+
+    it("an adult's enters, nobody is marked, and the erasure then takes it", async () => {
+      const id = await unknown({ parentalAuthorization: true });
+      const { report, birth } = await birthIn("12/03/1977");
+      expect(report.counts.Benevoles).toMatchObject({ updated: 1, conflicts: 0 });
+      expect(birth).toEqual(day("1977-03-12"));
+      expect((await page()).erasureDueAt).toBeNull();
+      expect(await erase(id)).toMatchObject({ address: true, birth: true });
+      expect((await birthIn("12/03/1977")).birth).toBeNull();
+    });
+
+    it("not when a dossier holds one, when nothing is held, nor a doubtful date", async () => {
+      const id = await unknown();
+      expect((await birthIn("04/05/0201")).birth).toBeNull();
+      await db.personSensitive.update({ where: { personId: id }, data: { street: null } });
+      expect((await birthIn("12/03/1977")).birth).toBeNull();
+      await unknown();
+      await db.dossierSubmission.create({
+        data: { personId: id, status: "VOID", data: { identity: { birthDate: "1990-05-04" } } },
+      });
+      expect((await birthIn("12/03/1977")).birth).toBeNull();
+    });
+  });
+
   it("the rest of the line is still imported beside an erased birth, without a conflict", async () => {
     await erase((await volunteer()).id);
     const report = await importBook(await workbook({ "Date vérif. B3": "03/04/2026" }));

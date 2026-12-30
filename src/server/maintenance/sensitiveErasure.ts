@@ -30,7 +30,8 @@ import type { StorageService } from "../storage/types";
  * erases one person per transaction, through `markForErasure` and `eraseIfReady`
  * only. It stops at the first error; run again, it does what is left.
  *
- * Minors are never touched, nor anybody with something missing or unreadable.
+ * Minors are never touched, nor anybody without a birth date or with something
+ * missing or unreadable.
  * Prints numbers and reasons: never a name, a reference, a date or a value.
  */
 
@@ -187,6 +188,8 @@ function printPeople(
     `  Déjà sans adresse ni naissance : ${count((f) => f.status === "EMPTY")}`,
     "Laissées telles quelles :",
     `  Mineurs, rien n'est touché : ${count((f) => f.status === "MINOR")}`,
+    `  Naissance inconnue : ${count((f) => f.status === "BIRTH_UNKNOWN")}`,
+    "    Saisis-la, ou décide à part avec le responsable du projet.",
     ...WAIT_LABELS.map(
       ([reason, label]) =>
         `  ${label} : ${count((f) => f.status === "WAITING" && f.reason === reason)}`,
@@ -195,7 +198,6 @@ function printPeople(
     `  Adresses : ${count((f) => f.status === "READY" && f.address)}`,
     `  Naissances : ${count((f) => f.status === "READY" && f.birth)}`,
     `  Sans dossier en ligne, donc sans attestation à ranger : ${count((f) => f.status === "READY" && f.onPaper)}`,
-    `  Sans date de naissance connue : ${count((f) => f.status === "READY" && f.noDate)}`,
     `Rapports d'import qui citent une naissance : ${String(reports)}`,
     ready === 1 ? "1 fiche serait modifiée." : `${String(ready)} fiches seraient modifiées.`,
   ])

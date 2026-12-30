@@ -15,6 +15,7 @@ import {
   lockSensitiveForImport,
   markImported,
   sensitiveChangedSince,
+  unknownBirths,
   writeSensitiveForImport,
   type ImportedSensitive,
   type StoredSensitive,
@@ -481,7 +482,14 @@ async function importSettings(
 interface BirthHolder {
   hasNivol: boolean;
   stored: StoredSensitive | undefined;
+  /** Setting ON, something is held but no birth is known anywhere (`unknownBirths`). */
+  birthUnknown: boolean;
 }
+
+const isRealBirth = (birth: Date | null | undefined, today: Date) =>
+  !!birth && !isDoubtfulBirth(birth, today);
+
+const NOBODY: ReadonlySet<string> = new Set();
 
 const isErased = (stored: StoredSensitive | undefined) =>
   Boolean(stored?.addressErasedAt ?? stored?.birthErasedAt);
@@ -517,7 +525,8 @@ function takeBirth(
 
 /**
  * The values of a row without the birth, when it must not enter: absent, never
- * null. A minor's enters, and with the setting ON a date that corrects the page.
+ * null. A minor's enters, and with the setting ON a date that corrects the page
+ * or that nobody knew.
  */
 function acceptedSensitive(
   desired: ImportedSensitive,
@@ -527,6 +536,7 @@ function acceptedSensitive(
   const next = desired.birthDate;
   if (!birthClosed(holder, ctx) || isMinorsBirth(next, ctx.today)) return desired;
   if (ctx.erasureOn && correctsBirth(holder.stored?.birthDate, next, ctx.today)) return desired;
+  if (holder.birthUnknown && isRealBirth(desired.birthDate, ctx.today)) return desired;
   const { birthDate: _, ...others } = desired;
   return others;
 }
@@ -629,6 +639,7 @@ async function importVolunteers(
     db,
     [...current.values()].map((p) => p.id),
   );
+  const unknown = ctx.erasureOn ? await unknownBirths(db, [...sensitive.keys()]) : NOBODY;
 
   for (const { row, cells } of rows) {
     const rawNivol = txt(cells, "NIVOL");
@@ -712,6 +723,7 @@ async function importVolunteers(
     const holder: BirthHolder = {
       hasNivol: true,
       stored: person ? sensitive.get(person.id) : undefined,
+      birthUnknown: person ? unknown.has(person.id) : false,
     };
     const birthCell = cell(cells, "Date de naissance");
     const desiredSensitive: ImportedSensitive = {
@@ -857,6 +869,7 @@ async function importProspects(
     db,
     [...candidacies.values()].map((c) => c.personId),
   );
+  const unknown = ctx.erasureOn ? await unknownBirths(db, [...sensitive.keys()]) : NOBODY;
   const seen = new Map<string, number>();
 
   for (const { row, cells } of rows) {
@@ -921,6 +934,7 @@ async function importProspects(
     const holder: BirthHolder = {
       hasNivol: existing ? existing.person.nivol !== null : linked !== undefined,
       stored: existing ? sensitive.get(existing.personId) : undefined,
+      birthUnknown: existing ? unknown.has(existing.personId) : false,
     };
     const birthCell = cell(cells, "Date de naissance");
     const desiredSensitive: ImportedSensitive = {

@@ -42,6 +42,13 @@ describe("before the NIVOL is added", () => {
     });
   });
 
+  it("unknown, and a parent was needed: nothing goes, and why", () => {
+    const text =
+      "Sa date de naissance est inconnue, et un parent a signé ou donné son autorisation. Rien ne sera effacé tant qu'elle n'est pas saisie.";
+    expect(notice("BIRTH_UNKNOWN")).toEqual({ erases: false, lines: [text] });
+    expect(beforeErasure({ announced: "BIRTH_UNKNOWN", keepsBirth: false })).toBe(text);
+  });
+
   it("unreadable: nothing goes, and why", () => {
     expect(notice("UNREADABLE")).toEqual({
       erases: false,
@@ -136,6 +143,8 @@ describe("waiting: why, and the way out", () => {
     ["ATTESTATION_BIRTH", {}, { attestation: "done" }, /^Archive .* dépose/],
     ["DOSSIER_IN_PROGRESS", {}, {}, /« Classer ce dossier »/],
     ["OPEN_CANDIDACY", {}, {}, /candidature/],
+    ["BIRTH_UNKNOWN", {}, {}, /classeur/],
+    ["BIRTH_UNKNOWN", {}, { canUndo: true }, /annule la clôture/],
     ["UNREADABLE", { unreadableDraft: true }, {}, /« Remplir sur place »/],
     ["UNREADABLE", {}, {}, /classeur/],
     ["UNREADABLE", {}, { canUndo: true }, /annule la clôture/],
@@ -145,7 +154,7 @@ describe("waiting: why, and the way out", () => {
   });
 
   it("no way out through an undo that is not offered", () => {
-    for (const reason of ["ATTESTATION_BIRTH", "UNREADABLE"] as const)
+    for (const reason of ["ATTESTATION_BIRTH", "UNREADABLE", "BIRTH_UNKNOWN"] as const)
       expect(wait(reason)?.wayOut).not.toMatch(/annule/);
   });
 

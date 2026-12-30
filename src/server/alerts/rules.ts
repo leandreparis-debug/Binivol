@@ -284,6 +284,10 @@ const OVERDUE_REASONS: Record<
     text: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
     place: "arrivee",
   },
+  BIRTH_UNKNOWN: {
+    text: "sa date de naissance est inconnue, et un parent a signé ou donné son autorisation. Saisis-la.",
+    place: "arrivee",
+  },
   LATE: { text: "l'effacement n'a pas encore eu lieu.", place: "dossier" },
 };
 const UNREADABLE_DRAFT =

@@ -1437,11 +1437,20 @@ export async function attestationFile(
   return null;
 }
 
+/** Did a parent sign one of her dossiers, whatever became of it? */
+export async function parentSigned(db: DbOrTx, personId: string): Promise<boolean> {
+  return (
+    (await db.signature.count({ where: { submission: { personId }, signerRole: "PARENT" } })) > 0
+  );
+}
+
 /** What the dossiers of one person say about an erasure: the rules above, without a query. */
 export interface DossierFacts {
   inProgress: boolean;
   /** See `latestComplete`. */
   complete: { id: string } | null;
+  /** See `parentSigned`. */
+  parentSigned: boolean;
   /** See `completeWithoutBirth`. */
   withoutBirth: boolean;
   /** See `dossierHoldings`. */
@@ -1482,8 +1491,13 @@ export async function dossierFacts(
     select: { personId: true },
   });
   const signatures = await db.signature.findMany({
-    where: { submission: { ...among, status: "COMPLETE" }, signerRole: "VOLUNTEER" },
-    select: { submissionId: true, documentHashes: true },
+    where: {
+      OR: [
+        { submission: { ...among, status: "COMPLETE" }, signerRole: "VOLUNTEER" },
+        { submission: among, signerRole: "PARENT" },
+      ],
+    },
+    select: { submissionId: true, signerRole: true, documentHashes: true },
   });
   const documents = await db.document.findMany({
     where: { ...among, kind: "APTITUDE", copy: "UL", archivedAt: null, fileMissing: false },
@@ -1493,6 +1507,9 @@ export async function dossierFacts(
   const dossiersOf = Map.groupBy(dossiers, (d) => d.personId);
   const documentsOf = Map.groupBy(documents, (d) => d.personId);
   const linked = new Set(links.map((l) => l.personId));
+  const byParent = new Set(
+    signatures.filter((s) => s.signerRole === "PARENT").map((s) => s.submissionId),
+  );
   return (personId) => {
     const rows = dossiersOf.get(personId) ?? [];
     const complete = rows.find((r) => r.status === "COMPLETE") ?? null;
@@ -1501,6 +1518,7 @@ export async function dossierFacts(
         rows.some((r) => IN_PROGRESS.includes(r.status)) ||
         (rows.some((r) => r.status === "DRAFT") && linked.has(personId)),
       complete,
+      parentSigned: rows.some((r) => byParent.has(r.id)),
       withoutBirth: complete !== null && printsNoBirth(complete),
       holdings: (ids) => holdingsOf(rows, ids),
       broughtBy: ({ from, to }) => {
@@ -1518,7 +1536,9 @@ export async function dossierFacts(
               {
                 nivol,
                 added,
-                hashes: signatures.find((s) => s.submissionId === complete.id)?.documentHashes,
+                hashes: signatures.find(
+                  (s) => s.signerRole === "VOLUNTEER" && s.submissionId === complete.id,
+                )?.documentHashes,
                 completedAt: complete.completedAt,
               },
             )

@@ -489,6 +489,12 @@ describe("erasure of the address and birth (ADR-084)", () => {
       "arrivee",
     ],
     [
+      "BIRTH_UNKNOWN",
+      owed,
+      "Adresse et naissance à effacer : sa date de naissance est inconnue, et un parent a signé ou donné son autorisation. Saisis-la.",
+      "arrivee",
+    ],
+    [
       "LATE",
       { ...owed, address: false },
       "Naissance à effacer : l'effacement n'a pas encore eu lieu.",
