@@ -10,7 +10,7 @@ import type { FollowUpKind } from "@/generated/prisma/enums";
 import { formatDayInWords } from "@/lib/dates";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 import { personHref } from "@/lib/personTabs";
-import { PointDialog } from "./PointDialog";
+import { PointDialog, type PointDraft } from "./PointDialog";
 import { useRowDialog } from "./useRowDialog";
 
 export interface PointRow {
@@ -66,9 +66,9 @@ export function PointList({
   }, []);
   // Both outside the lines: a line may go away while its dialog is open.
   const { block, row, ...dialog } = useRowDialog(points);
-  const [reports, setReports] = useState<Record<string, string>>({});
-  const write = (id: string, text: string) => {
-    setReports((now) => ({ ...now, [id]: text }));
+  const [drafts, setDrafts] = useState<Record<string, PointDraft | undefined>>({});
+  const keep = (id: string, draft: PointDraft | undefined) => {
+    setDrafts((now) => ({ ...now, [id]: draft }));
   };
   return (
     <Card ref={block} role="region" aria-labelledby={titleId} tabIndex={-1} className="focus-ring">
@@ -113,12 +113,12 @@ export function PointList({
           open={dialog.open}
           onOpenChange={dialog.setOpen}
           onCloseAutoFocus={dialog.onCloseAutoFocus}
-          report={reports[row.id] ?? ""}
-          onReport={(text) => {
-            write(row.id, text);
+          draft={drafts[row.id]}
+          onDraft={(draft) => {
+            keep(row.id, draft);
           }}
           onSaved={(text) => {
-            write(row.id, "");
+            keep(row.id, undefined);
             dialog.closeSaved(row.id);
             setMessage(text);
           }}

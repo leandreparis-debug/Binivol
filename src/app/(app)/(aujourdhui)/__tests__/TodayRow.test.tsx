@@ -55,20 +55,22 @@ const closed = () =>
 
 beforeEach(() => {
   for (const mock of Object.values(m)) mock.mockReset().mockResolvedValue({ ok: true, data: null });
+  m.setTodoCompletedAction.mockResolvedValue({ ok: true, data: { id: "t", already: false } });
 });
 
 describe("the button of each kind", () => {
   it("a link leads to its page", () => {
     show([link("m1", "Réseau, garde de jour")]);
-    expect(screen.getByRole("link", { name: "Confirmer : Réseau, garde de jour" })).toHaveAttribute(
-      "href",
-      "/benevoles/missions/m1",
-    );
+    expect(
+      screen.getByRole("link", {
+        name: "Confirmer : Réseau, garde de jour, 3 présences à confirmer",
+      }),
+    ).toHaveAttribute("href", "/benevoles/missions/m1");
   });
 
   it("« Noter » records the point", async () => {
     show([point(), todo("t1", "Ranger")]);
-    await click("Noter : Louise Martel");
+    await click("Noter : Louise Martel, Point annuel, avec toi");
     const d = await dialog();
     await userEvent.type(d.getByLabelText("Ce qui s'est dit"), "Entretien fictif.");
     await userEvent.click(d.getByRole("button", { name: "Enregistrer le point" }));
@@ -84,7 +86,7 @@ describe("the button of each kind", () => {
 
   it("« Appeler » plans the next reminder", async () => {
     show([arrival(), todo("t1", "Ranger")]);
-    await click("Appeler : Ascelin Roche");
+    await click("Appeler : Ascelin Roche, Rappeler pour la rencontre");
     const d = await dialog();
     await userEvent.click(d.getByRole("button", { name: "Enregistrer" }));
     expect(m.planCandidacyReminderAction).toHaveBeenCalledExactlyOnceWith({
@@ -104,7 +106,7 @@ describe("the button of each kind", () => {
 
   it("« Valider » enters the result of one person", async () => {
     show([result(), todo("t1", "Ranger")]);
-    await click("Valider : Hugo Lambert");
+    await click("Valider : Hugo Lambert, PSE, résultat à saisir");
     const d = await dialog();
     await userEvent.click(d.getByRole("radio", { name: "Absence" }));
     await userEvent.click(d.getByRole("button", { name: "Enregistrer" }));
@@ -119,7 +121,7 @@ describe("the button of each kind", () => {
 
   it("« Changer le statut » extends a pause with what the line showed", async () => {
     show([pause()]);
-    await click("Changer le statut : Lina Morel");
+    await click("Changer le statut : Lina Morel, Retour de pause prévu mardi 3 novembre");
     const d = await dialog();
     await userEvent.type(d.getByLabelText(/Nouvelle date de reprise/), "2026-12-01");
     await userEvent.click(d.getByRole("button", { name: "Enregistrer le statut" }));
@@ -140,7 +142,7 @@ describe("the button of each kind", () => {
 
   it("« Valider » the discovery of the gear", async () => {
     show([gear()]);
-    await click("Valider : Noé Garnier");
+    await click("Valider : Noé Garnier, Découverte du matériel");
     await userEvent.click((await dialog()).getByRole("button", { name: "Enregistrer" }));
     expect(m.setGearAction).toHaveBeenCalledExactlyOnceWith({
       personId: "p5",
@@ -150,6 +152,21 @@ describe("the button of each kind", () => {
     });
     await closed();
     expect(said()).toContain("Découverte du matériel faite, Noé Garnier.");
+  });
+});
+
+describe("two lines about the same person", () => {
+  it("their buttons do not have the same name", () => {
+    const pse = result();
+    const psc = { ...pse, key: "result:s2", reason: "PSC, résultat à saisir" };
+    show([pse, psc]);
+    const names = screen
+      .getAllByRole("button", { name: /^Valider/ })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Valider : Hugo Lambert, PSE, résultat à saisir",
+      "Valider : Hugo Lambert, PSC, résultat à saisir",
+    ]);
   });
 });
 
@@ -184,6 +201,15 @@ describe("« Terminer »", () => {
     show([a, b]);
     await click("Terminer : Ranger le local");
     expect(button("Terminer : Commander les gants")).toHaveFocus();
+  });
+
+  it("finished meanwhile by somebody else: says so, nothing to undo", async () => {
+    m.setTodoCompletedAction.mockResolvedValue({ ok: true, data: { id: "b", already: true } });
+    show([a, b, c]);
+    await click("Terminer : Ranger le local");
+    expect(said()).toContain("Tâche déjà terminée.");
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+    expect(m.refresh).toHaveBeenCalled();
   });
 
   it("two clicks send once, even before the page is up to date", async () => {
@@ -230,11 +256,11 @@ describe("« Terminer »", () => {
 describe("a line that changed meanwhile", () => {
   it("closed without saving, the dialog gives the focus back to its button", async () => {
     show([gear(), result()]);
-    await click("Valider : Noé Garnier");
+    await click("Valider : Noé Garnier, Découverte du matériel");
     await dialog();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
-      expect(button("Valider : Noé Garnier")).toHaveFocus();
+      expect(button("Valider : Noé Garnier, Découverte du matériel")).toHaveFocus();
     });
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -245,7 +271,7 @@ describe("a line that changed meanwhile", () => {
     m.refresh.mockImplementation(() => {
       update([todo("t1", "Ranger")]);
     });
-    await click("Valider : Noé Garnier");
+    await click("Valider : Noé Garnier, Découverte du matériel");
     const d = await dialog();
     await userEvent.click(d.getByRole("button", { name: "Enregistrer" }));
     await userEvent.click(await d.findByRole("button", { name: "Recharger" }));
@@ -258,7 +284,7 @@ describe("a line that changed meanwhile", () => {
 
   it("another point of the same person is not the one that was opened: the text stays, nothing is saved", async () => {
     const update = show([point()]);
-    await click("Noter : Louise Martel");
+    await click("Noter : Louise Martel, Point annuel, avec toi");
     const d = await dialog();
     await userEvent.type(d.getByLabelText("Ce qui s'est dit"), "Entretien fictif.");
     update([point({ id: "f2" })]);
@@ -269,21 +295,21 @@ describe("a line that changed meanwhile", () => {
 
   it("closed by mistake, what was typed is kept", async () => {
     show([point(), arrival()]);
-    await click("Noter : Louise Martel");
+    await click("Noter : Louise Martel, Point annuel, avec toi");
     await userEvent.type((await dialog()).getByLabelText("Ce qui s'est dit"), "Bien.");
     await userEvent.keyboard("{Escape}");
     await closed();
-    await click("Appeler : Ascelin Roche");
+    await click("Appeler : Ascelin Roche, Rappeler pour la rencontre");
     const step = (await dialog()).getByLabelText("Prochaine étape");
     await userEvent.clear(step);
     await userEvent.type(step, "Écrire jeudi");
     await userEvent.keyboard("{Escape}");
     await closed();
-    await click("Noter : Louise Martel");
+    await click("Noter : Louise Martel, Point annuel, avec toi");
     expect((await dialog()).getByLabelText("Ce qui s'est dit")).toHaveValue("Bien.");
     await userEvent.keyboard("{Escape}");
     await closed();
-    await click("Appeler : Ascelin Roche");
+    await click("Appeler : Ascelin Roche, Rappeler pour la rencontre");
     expect((await dialog()).getByLabelText("Prochaine étape")).toHaveValue("Écrire jeudi");
   });
 
@@ -295,11 +321,11 @@ describe("a line that changed meanwhile", () => {
       }),
     );
     show([gear(), result()]);
-    await click("Valider : Noé Garnier");
+    await click("Valider : Noé Garnier, Découverte du matériel");
     await userEvent.click((await dialog()).getByRole("button", { name: "Enregistrer" }));
     await userEvent.keyboard("{Escape}");
     await closed();
-    await click("Valider : Hugo Lambert");
+    await click("Valider : Hugo Lambert, PSE, résultat à saisir");
     await dialog();
     await act(async () => {
       answer({ ok: true, data: null });
@@ -307,5 +333,74 @@ describe("a line that changed meanwhile", () => {
     });
     expect(screen.getByRole("dialog", { name: "Valider la formation" })).toBeInTheDocument();
     expect(document.body).toHaveTextContent("Découverte du matériel faite, Noé Garnier.");
+  });
+});
+
+describe("typed, closed, then changed by a colleague", () => {
+  it("a candidate: what was seen when typing started is sent, then « Recharger »", async () => {
+    const update = show([arrival()]);
+    const name = "Appeler : Ascelin Roche, Rappeler pour la rencontre";
+    await click(name);
+    const first = await dialog();
+    await userEvent.type(first.getByLabelText("Prochaine étape"), " demain");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    const hers = arrival({ nextAction: "Envoyer le dossier", followUpAt: "2026-11-05" });
+    update([hers]);
+    m.planCandidacyReminderAction.mockResolvedValue({
+      ok: false,
+      error: "La candidature a changé entre-temps : recharge la page.",
+    });
+    await click(name);
+    const again = await dialog();
+    expect(again.getByLabelText("Prochaine étape")).toHaveValue(
+      "Rappeler pour la rencontre demain",
+    );
+    await userEvent.click(again.getByRole("button", { name: "Enregistrer" }));
+    expect(m.planCandidacyReminderAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        seenNextAction: "Rappeler pour la rencontre",
+        seenFollowUpAt: "2026-11-03",
+      }),
+    );
+    await userEvent.click(await again.findByRole("button", { name: "Recharger" }));
+    expect(await again.findByText(/La page est à jour/)).toHaveTextContent("Envoyer le dossier");
+    await userEvent.click(again.getByRole("button", { name: "Enregistrer" }));
+    expect(m.planCandidacyReminderAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        nextAction: "Rappeler pour la rencontre demain",
+        seenNextAction: "Envoyer le dossier",
+        seenFollowUpAt: "2026-11-05",
+      }),
+    );
+  });
+
+  it("a point: the same", async () => {
+    const update = show([point()]);
+    const name = "Noter : Louise Martel, Point annuel, avec toi";
+    await click(name);
+    await userEvent.type((await dialog()).getByLabelText("Ce qui s'est dit"), "Texte fictif");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    const moved = point();
+    if (moved.action.type === "point")
+      moved.action.point.scheduledAt = new Date("2026-11-05T00:00:00.000Z");
+    update([moved]);
+    m.completeFollowUpAction.mockResolvedValue({
+      ok: false,
+      error: "Le point a changé. Recharge la page.",
+    });
+    await click(name);
+    const again = await dialog();
+    await userEvent.click(again.getByRole("button", { name: "Enregistrer le point" }));
+    expect(m.completeFollowUpAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ summary: "Texte fictif", seenDate: "2026-11-03" }),
+    );
+    await userEvent.click(await again.findByRole("button", { name: "Recharger" }));
+    await again.findByText(/La page est à jour/);
+    await userEvent.click(again.getByRole("button", { name: "Enregistrer le point" }));
+    expect(m.completeFollowUpAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ summary: "Texte fictif", seenDate: "2026-11-05" }),
+    );
   });
 });

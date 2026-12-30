@@ -805,7 +805,10 @@ export async function updateTodo(db: DbOrTx, actor: Actor, input: UpdateTodoInpu
   });
 }
 
-/** Checks or unchecks a task (any participant). A shared task is done once one assignee checks it. */
+/**
+ * Checks or unchecks a task (any participant). A shared task is done once one
+ * assignee checks it. `already`: it was in that state, nothing was written.
+ */
 export async function setTodoCompleted(
   db: DbOrTx,
   actor: Actor,
@@ -816,7 +819,7 @@ export async function setTodoCompleted(
     await loadParticipating(tx, actor, input.todoId);
     const before = await tx.todo.findUniqueOrThrow({ where: { id: input.todoId } });
     if (before.archivedAt) throw new DomainError("INVALID_DATA", "Cette tâche est archivée.");
-    if ((before.completedAt !== null) === input.completed) return { id: before.id };
+    if ((before.completedAt !== null) === input.completed) return { id: before.id, already: true };
     const data = input.completed
       ? { completedAt: new Date(), completedById: actor.userId }
       : { completedAt: null, completedById: null };
@@ -833,7 +836,7 @@ export async function setTodoCompleted(
         },
       ]);
     }
-    return { id: after.id };
+    return { id: after.id, already: false };
   });
 }
 

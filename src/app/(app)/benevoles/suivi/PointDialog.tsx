@@ -32,14 +32,20 @@ const GONE: FormFeedback = {
   text: "Ce point n'est plus dans la liste, copie ton texte avant de fermer.",
 };
 
+/** What was typed, held by the list: closed by mistake, it is kept. */
+export interface PointDraft {
+  report: string;
+  /** Day of the point when typing started: the server refuses if it changed since. */
+  seenDate: string;
+}
+
 interface PointFormProps {
   point: PointRow;
   /** The point left the list since the dialog opened: nothing can be saved. */
   gone: boolean;
   today: Date;
-  /** Held by the list: closed by mistake, the text is kept. */
-  report: string;
-  onReport: (text: string) => void;
+  draft: PointDraft | undefined;
+  onDraft: (draft: PointDraft) => void;
   /** What was recorded, to say on the page: the line may be gone. */
   onSaved: (message: string) => void;
 }
@@ -72,9 +78,11 @@ export function PointDialog({
   );
 }
 
-function PointForm({ point, gone, today, report, onReport, onSaved }: PointFormProps) {
+function PointForm({ point, gone, today, draft, onDraft, onSaved }: PointFormProps) {
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
   const [note, setNote] = useState<FormFeedback | null>(null);
+  const { otherOpenAt: other, scheduledAt } = point;
+  const { report, seenDate } = draft ?? { report: "", seenDate: isoDay(scheduledAt) };
   const [asked, setAsked] = useState<"save" | "postpone">("save");
   const [months, setMonths] = useState<(typeof NEXT)[number]["months"]>(12);
   // While sending, the line may go away just before the answer.
@@ -83,10 +91,11 @@ function PointForm({ point, gone, today, report, onReport, onSaved }: PointFormP
   const form = useRefusalFocus(message, !pending);
   const { reload, reloading } = useReload(() => {
     reset();
+    // The text stays, for the point as it is now.
+    if (draft) onDraft({ report, seenDate: isoDay(scheduledAt) });
     setNote({ tone: "ok", text: "La page est à jour. Vérifie avant d'enregistrer." });
   });
 
-  const { otherOpenAt: other, scheduledAt } = point;
   const words = (day: Date) => formatDayInWords(day, today, { weekday: true });
   const nextDay = addMonthsUtc(today, months);
   const inAWeek = new Date(`${addDaysIso(isoDay(today), 7)}T00:00:00.000Z`);
@@ -106,7 +115,7 @@ function PointForm({ point, gone, today, report, onReport, onSaved }: PointFormP
           ...(other
             ? { nextDate: other > today ? isoDay(other) : "", nextKind: undefined }
             : { nextDate: isoDay(nextDay), nextKind: NEXT.find((n) => n.months === months)?.kind }),
-          seenDate: isoDay(scheduledAt),
+          seenDate,
         }),
       {
         onSuccess: () => {
@@ -123,7 +132,7 @@ function PointForm({ point, gone, today, report, onReport, onSaved }: PointFormP
         planFollowUpAction({
           personId: point.personId,
           date: isoDay(inAWeek),
-          seenDate: isoDay(scheduledAt),
+          seenDate,
         }),
       {
         onSuccess: () => {
@@ -153,7 +162,7 @@ function PointForm({ point, gone, today, report, onReport, onSaved }: PointFormP
           maxLength={REPORT_MAX}
           value={report}
           onChange={(event) => {
-            onReport(event.target.value);
+            onDraft({ report: event.target.value, seenDate });
           }}
         />
       </Field>

@@ -3,7 +3,7 @@
 import type { TodayLine } from "@/server/today";
 import type { DialogControl } from "../benevoles/[ref]/dialogControl";
 import { StatusDialog } from "../benevoles/[ref]/PersonActions";
-import { PointDialog } from "../benevoles/suivi/PointDialog";
+import { PointDialog, type PointDraft } from "../benevoles/suivi/PointDialog";
 import { ValidateTraining } from "../formations/ValidateTraining";
 import { GearDialog } from "../parcours/stagiaires/GearDialog";
 import { ArrivalDialog, type ArrivalDraft } from "./ArrivalDialog";
@@ -17,10 +17,10 @@ export interface LineDialogProps {
   today: string;
   control: DialogControl;
   /** Typed texts, held by the list: closed by mistake, they are kept. */
-  report: string;
-  onReport: (text: string) => void;
-  draft: ArrivalDraft | undefined;
-  onDraft: (draft: ArrivalDraft) => void;
+  pointDraft: PointDraft | undefined;
+  onPointDraft: (draft: PointDraft) => void;
+  arrivalDraft: ArrivalDraft | undefined;
+  onArrivalDraft: (draft: ArrivalDraft) => void;
   /** What was saved, to say on the page. */
   onSaved: (message: string) => void;
   /** The page is up to date after « Recharger ». */
@@ -33,10 +33,10 @@ export function LineDialog({
   gone,
   today,
   control,
-  report,
-  onReport,
-  draft,
-  onDraft,
+  pointDraft,
+  onPointDraft,
+  arrivalDraft,
+  onArrivalDraft,
   onSaved,
   onReloaded,
 }: LineDialogProps) {
@@ -50,8 +50,8 @@ export function LineDialog({
           point={action.point}
           gone={gone}
           today={new Date(`${today}T00:00:00.000Z`)}
-          report={report}
-          onReport={onReport}
+          draft={pointDraft}
+          onDraft={onPointDraft}
           onSaved={onSaved}
         />
       );
@@ -60,7 +60,9 @@ export function LineDialog({
         <ArrivalDialog
           arrival={action}
           reason={line.reason}
-          {...{ gone, today, control, draft, onDraft, onSaved }}
+          draft={arrivalDraft}
+          onDraft={onArrivalDraft}
+          {...{ gone, today, control, onSaved }}
         />
       );
     case "result": {

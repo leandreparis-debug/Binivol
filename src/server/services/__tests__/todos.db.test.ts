@@ -627,6 +627,24 @@ describe("a task is never lost", () => {
     expect((await loadTodoFacts(db, id))?.assigneeIds).toEqual([who("action").userId]);
   });
 
+  it("finished twice: the second is told it was already done, and changes nothing", async () => {
+    const { id } = await createTodo(db, who("topaze"), {
+      title: "Compter les lots",
+      assigneeIds: [who("topaze").userId, who("laser").userId],
+    });
+    expect(await setTodoCompleted(db, who("laser"), { todoId: id, completed: true })).toEqual({
+      id,
+      already: false,
+    });
+    expect(await setTodoCompleted(db, who("topaze"), { todoId: id, completed: true })).toEqual({
+      id,
+      already: true,
+    });
+    expect(await db.todo.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      completedById: who("laser").userId,
+    });
+  });
+
   it("the private task of somebody else answers like an unknown one, for every change", async () => {
     const { id } = await createTodo(db, who("topaze"), { title: "Secrète" });
     const refusal = (run: Promise<unknown>) =>

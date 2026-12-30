@@ -10,6 +10,7 @@ import { Toast } from "@/components/ui/Toast";
 import { listHref } from "@/lib/todayAddresses";
 import { TODO_GROUP_LABELS } from "@/lib/todos";
 import type { LineAction, LineGroup, TodayLine } from "@/server/today";
+import type { PointDraft } from "../benevoles/suivi/PointDialog";
 import { setTodoCompletedAction } from "./actions";
 import type { ArrivalDraft } from "./ArrivalDialog";
 import { LineDialog } from "./LineDialog";
@@ -158,9 +159,12 @@ export function TodayList({ lines, view, all, today, withoutFunction }: TodayLis
     // Not when the user has gone elsewhere meanwhile.
     if ([button, document.body].includes(document.activeElement as HTMLElement))
       focusAfter(block, key, order);
-    say("Tâche terminée.", () => {
-      void reopen(key, todoId);
-    });
+    // Finished by somebody else meanwhile: not mine to undo.
+    if (result.data.already) say("Tâche déjà terminée.");
+    else
+      say("Tâche terminée.", () => {
+        void reopen(key, todoId);
+      });
     router.refresh();
   };
 
@@ -175,8 +179,8 @@ export function TodayList({ lines, view, all, today, withoutFunction }: TodayLis
   /** Saved, or gone: the focus does not go back to the button. */
   const settled = useRef(false);
   const place = useRef<{ key: string; order: string[] }>({ key: "", order: [] });
-  const [reports, setReports] = useState<Record<string, string>>({});
-  const [drafts, setDrafts] = useState<Record<string, ArrivalDraft>>({});
+  const [points, setPoints] = useState<Record<string, PointDraft>>({});
+  const [arrivals, setArrivals] = useState<Record<string, ArrivalDraft>>({});
 
   const identity = opened && identityOf(opened);
   const fresh = lines.find((line) => identityOf(line) === identity);
@@ -299,17 +303,17 @@ export function TodayList({ lines, view, all, today, withoutFunction }: TodayLis
               else focusAfter(block, key, order);
             },
           }}
-          report={reports[identity] ?? ""}
-          onReport={(text) => {
-            setReports((now) => ({ ...now, [identity]: text }));
+          pointDraft={points[identity]}
+          onPointDraft={(draft) => {
+            setPoints((now) => ({ ...now, [identity]: draft }));
           }}
-          draft={drafts[identity]}
-          onDraft={(draft) => {
-            setDrafts((now) => ({ ...now, [identity]: draft }));
+          arrivalDraft={arrivals[identity]}
+          onArrivalDraft={(draft) => {
+            setArrivals((now) => ({ ...now, [identity]: draft }));
           }}
           onSaved={(message) => {
-            setReports((now) => without(now, identity));
-            setDrafts((now) => without(now, identity));
+            setPoints((now) => without(now, identity));
+            setArrivals((now) => without(now, identity));
             settle(identity, shown.key, message);
           }}
           onReloaded={() => {

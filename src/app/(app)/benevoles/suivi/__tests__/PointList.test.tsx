@@ -224,8 +224,11 @@ it("« Recharger » and the point was moved: the text stays, the new date is sen
   await waitFor(() => {
     expect(dialog.getByRole("button", { name: "Enregistrer le point" })).toBeEnabled();
   });
+  // The new page arrives with the refresh.
+  refresh.mockImplementationOnce(() => {
+    update([{ ...basile, scheduledAt: day("2026-11-10") }]);
+  });
   await userEvent.click(dialog.getByRole("button", { name: "Recharger" }));
-  update([{ ...basile, scheduledAt: day("2026-11-10") }]);
   expect(await dialog.findByRole("status")).toHaveTextContent("La page est à jour.");
   await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
   expect(completeFollowUpAction).toHaveBeenLastCalledWith(

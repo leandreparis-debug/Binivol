@@ -85,6 +85,12 @@ export function TodoList({
           return;
         }
         setError(null);
+        if (completed && result.data.already) {
+          // Finished by somebody else meanwhile: not mine to undo.
+          setToast({ message: "Tâche déjà terminée." });
+          router.refresh();
+          return;
+        }
         setToast({
           message: completed ? "Tâche terminée." : "Tâche rouverte.",
           undo: () => {

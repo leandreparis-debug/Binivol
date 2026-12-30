@@ -24,6 +24,8 @@ export type Arrival = Extract<LineAction, { type: "arrival" }>;
 export interface ArrivalDraft {
   nextAction: string;
   followUpAt: string;
+  /** What was saved when typing started: the server refuses if it changed since. */
+  seen: Pick<Arrival, "stage" | "nextAction" | "followUpAt">;
 }
 
 const STEP_MAX = 200;
@@ -91,11 +93,10 @@ export function ArrivalDialog({
 function ArrivalForm({ arrival, gone, today, draft, onDraft, onSaved }: ArrivalFormProps) {
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
   const [note, setNote] = useState<FormFeedback | null>(null);
-  // What the user saw when typing: the server refuses if it changed since.
-  const [seen, setSeen] = useState(arrival);
-  const values = draft ?? {
-    nextAction: seen.nextAction ?? "",
+  const values: ArrivalDraft = draft ?? {
+    nextAction: arrival.nextAction ?? "",
     followUpAt: addDaysIso(today, 7),
+    seen: arrival,
   };
   // While sending, the line may go away just before the answer.
   const lost = gone && !pending;
@@ -104,8 +105,7 @@ function ArrivalForm({ arrival, gone, today, draft, onDraft, onSaved }: ArrivalF
   const { reload, reloading } = useReload(() => {
     reset();
     // Kept as typed, not replaced by what is saved now.
-    onDraft(values);
-    setSeen(arrival);
+    onDraft({ ...values, seen: arrival });
     setNote({
       tone: "ok",
       text: `La page est à jour. Prochaine étape enregistrée : ${arrival.nextAction ?? "aucune"}${arrival.nextAction?.endsWith(".") ? "" : "."} Vérifie avant d'enregistrer.`,
@@ -119,9 +119,11 @@ function ArrivalForm({ arrival, gone, today, draft, onDraft, onSaved }: ArrivalF
   const send = async () => {
     const refused = refusal({ followUpAt: wrongDay() });
     if (refused) return refused;
+    const { seen, nextAction, followUpAt } = values;
     const result = await planCandidacyReminderAction({
-      candidacyId: seen.candidacyId,
-      ...values,
+      candidacyId: arrival.candidacyId,
+      nextAction,
+      followUpAt,
       seenFollowUpAt: seen.followUpAt ?? "",
       seenNextAction: seen.nextAction,
       seenStage: seen.stage,
