@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import { withAudit } from "@/server/audit";
-import { eraseIfReady, markForErasure } from "@/server/sensitive";
+import { eraseIfReady, markAbandoned, markForErasure } from "@/server/sensitive";
 import { runImport } from "@/server/import/service";
 import { makePerson } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
@@ -146,6 +146,74 @@ describe("import, setting ON", () => {
       await db.dossierSubmission.create({
         data: { personId: id, status: "VOID", data: { identity: { birthDate: "1990-05-04" } } },
       });
+      expect((await birthIn("12/03/1977")).birth).toBeNull();
+    });
+
+    it("a parent signed or authorised, the workbook says an adult: a warning, without the value", async () => {
+      const warnings = async (cells: Cells) => {
+        // `importBook` checks that the simulation says the same.
+        const report = await importBook(await workbook(cells));
+        const said = report.issues.filter((i) => i.message.includes("personne majeure"));
+        expect(JSON.stringify(said)).not.toMatch(/1977|2010/);
+        return said;
+      };
+      const adult = { "Date de naissance": "12/03/1977" };
+      const warning = {
+        sheet: "Benevoles",
+        row: 2,
+        key: NIVOL,
+        level: "warning",
+        message:
+          "Naissance inconnue jusqu'ici, un parent a signé ou donné son autorisation, et le classeur donne une personne majeure : à vérifier.",
+      };
+      const none = { parentalAuthorization: null, parentalAuthorizationDate: null };
+      await unknown({ ...none, parentalAuthorization: true });
+      expect(await warnings(adult)).toEqual([warning]);
+      expect(await warnings(adult)).toEqual([]);
+      // The authorisation comes with the same line.
+      await unknown(none);
+      expect(await warnings({ ...adult, "Autorisation parentale": "Oui" })).toEqual([warning]);
+      // A minor's, or no trace of a parent.
+      await unknown({ ...none, parentalAuthorization: true });
+      expect(await warnings({ "Date de naissance": MINOR_CELL })).toEqual([]);
+      await unknown(none);
+      expect(await warnings({ ...adult, "Autorisation parentale": null })).toEqual([]);
+    });
+
+    it("not a birth erased with an abandoned return", async () => {
+      const id = await unknown({ parentalAuthorization: null, parentalAuthorizationDate: null });
+      const [from, to] = [day("2026-05-01"), day("2026-06-01")];
+      await db.candidacy.deleteMany({ where: { personId: id } });
+      await db.candidacy.create({
+        data: {
+          personId: id,
+          stage: "DONE",
+          createdAt: day("2026-01-01"),
+          closedAt: day("2026-02-01"),
+        },
+      });
+      await db.candidacy.create({
+        data: {
+          personId: id,
+          stage: "ABANDONED",
+          abandonReason: "OTHER",
+          createdAt: from,
+          closedAt: to,
+        },
+      });
+      await db.dossierSubmission.create({
+        data: {
+          personId: id,
+          status: "VOID",
+          createdAt: day("2026-05-02"),
+          data: { identity: { birthDate: "1977-03-12" } },
+        },
+      });
+      await withAudit(db, ACTOR, async (tx, audit) => {
+        await markAbandoned(tx, audit, { personId: id, createdAt: from }, to);
+        expect(await eraseIfReady(tx, audit, id, null, LATER)).toMatchObject({ birth: true });
+      });
+      expect(await db.auditLog.count({ where: { field: "erasedAbandoned" } })).toBe(1);
       expect((await birthIn("12/03/1977")).birth).toBeNull();
     });
   });

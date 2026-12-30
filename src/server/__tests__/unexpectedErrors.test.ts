@@ -147,6 +147,18 @@ describe("a page, or anything else that Next prints itself", () => {
     expect(printed).toContain("Import en échec : P2010");
   });
 
+  it("something that cannot be read does not break the log, nor quote", () => {
+    const broken = {
+      get street() {
+        throw quoting();
+      },
+    };
+    expect(() => {
+      console.error("avant", broken, "après");
+    }).not.toThrow();
+    expect(printed).toBe("avant [binivol] valeur illisible après\n");
+  });
+
   it("twice installed, printed once", async () => {
     await register();
     printed = "";

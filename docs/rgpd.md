@@ -158,7 +158,7 @@ Binivole les efface :
   ni une naissance ;
 - **les sauvegardes**, jusqu'à leur suppression (`docs/sauvegarde.md`) ;
 - **les journaux de PostgreSQL**, selon leur réglage : quand la base refuse une écriture, ils peuvent
-  citer la ligne. Ceux de Binivole ne citent jamais le texte d'une erreur.
+  citer la ligne. Dans ceux de Binivole, le texte des erreurs est coupé.
 
 **Un dossier signé mais jamais terminé** attend : rien n'est effacé tant qu'il est en cours.
 

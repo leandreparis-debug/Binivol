@@ -6,7 +6,8 @@ import { errorFrames, errorKind } from "./errors";
  * it whole in the server's log. Outside development, only its class, its code and
  * where it happened get there (ADR-084). Two layers: actions and routes throw
  * `withoutValues` instead; `guardConsole` cuts whatever Next prints by itself
- * (pages, layouts, metadata, work left behind).
+ * (pages, layouts, metadata, work left behind). It cuts errors only, alone or in
+ * plain objects and lists: a text, or another kind of object, is printed as it is.
  */
 
 const whole = () => process.env.NODE_ENV === "development";
@@ -47,6 +48,15 @@ function printable(value: unknown, depth = 0): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, printable(v, depth + 1)]));
 }
 
+/** Reading a value may run its own code (a getter): that must never stop the log, nor speak. */
+function safely(value: unknown): unknown {
+  try {
+    return printable(value);
+  } catch {
+    return "[binivol] valeur illisible";
+  }
+}
+
 const GUARDED = Symbol.for("binivol.console");
 
 type Print = ((...args: unknown[]) => void) & { [GUARDED]?: true };
@@ -59,7 +69,7 @@ export function guardConsole(): void {
     const print = levels[level];
     if (!print || print[GUARDED]) continue;
     const guarded = (...args: unknown[]) => {
-      print(...args.map((a) => printable(a)));
+      print(...args.map(safely));
     };
     levels[level] = Object.assign(guarded, { [GUARDED]: true as const });
   }

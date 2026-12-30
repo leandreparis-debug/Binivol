@@ -490,22 +490,32 @@ export async function loadSensitiveForImport(
 export async function lockSensitiveForImport(
   tx: Tx,
   personId: string,
-): Promise<{ hasNivol: boolean; stored: StoredSensitive | undefined; birthUnknown: boolean }> {
+): Promise<{
+  hasNivol: boolean;
+  stored: StoredSensitive | undefined;
+  unknownBirth: UnknownBirth | undefined;
+}> {
   const { person } = await lockPerson(tx, personId);
   const stored = (await loadSensitiveForImport(tx, [personId])).get(personId);
-  const birthUnknown = (await unknownBirths(tx, [personId])).has(personId);
-  return { hasNivol: (person?.nivol ?? null) !== null, stored, birthUnknown };
+  const unknownBirth = (await unknownBirths(tx, [personId])).get(personId);
+  return { hasNivol: (person?.nivol ?? null) !== null, stored, unknownBirth };
+}
+
+/** A birth known nowhere. `parentInvolved`: a parent signed or authorised, she may be a minor. */
+export interface UnknownBirth {
+  parentInvolved: boolean;
 }
 
 /**
  * Who among these people holds an address or a place of birth, but no birth date
  * anywhere, and had nothing erased? Without that date nobody can decide the
- * erasure: the workbook may still bring it.
+ * erasure: the workbook may still bring it. The page does not say that a birth
+ * went with an abandoned return: the audit does.
  */
 export async function unknownBirths(
   db: DbOrTx,
   personIds: readonly string[],
-): Promise<Set<string>> {
+): Promise<Map<string, UnknownBirth>> {
   const pages = await db.personSensitive.findMany({
     where: {
       personId: { in: [...personIds] },
@@ -515,10 +525,19 @@ export async function unknownBirths(
     },
     select: { personId: true },
   });
-  const unknown = new Set<string>();
+  const erasures = await db.auditLog.findMany({
+    where: { entity: "SensitiveErasure", entityId: { in: pages.map((p) => p.personId) } },
+    select: { entityId: true, field: true, newValue: true },
+  });
+  const erased = new Set(
+    erasures.filter((e) => e.field !== "copied" && namesBirth(e.newValue)).map((e) => e.entityId),
+  );
+  const unknown = new Map<string, UnknownBirth>();
   for (const { personId } of pages) {
-    const { births, unreadable, address, birth } = await held(db, personId);
-    if (births.length === 0 && !unreadable && (address || birth)) unknown.add(personId);
+    if (erased.has(personId)) continue;
+    const { page, births, unreadable, address, birth } = await held(db, personId);
+    if (births.length > 0 || unreadable || !(address || birth)) continue;
+    unknown.set(personId, { parentInvolved: await parentKnown(db, personId, page) });
   }
   return unknown;
 }
