@@ -1649,6 +1649,53 @@ alerte. Une FCPSE pouvait « expirer » chez une personne sans PSE.
 **Conséquences.** Plus de lignes dans « À inscrire » et « À corriger » le premier jour. Une personne
 suspendue ou partie n'y est pas.
 
+## ADR-096 — Missions : un début et une fin, le temps d'engagement est calculé
+
+**Contexte.** Une mission demandait une durée tapée à la main. Le responsable veut une heure de début et une
+heure de fin. Les chiffres lisent `duration_minutes`, qui est obligatoire.
+
+**Décision.**
+
+- **Deux heures, jamais de durée.** Elles sont obligatoires pour une nouvelle mission. Une seule fonction
+  calcule, `engagementMinutes()`. `duration_minutes` et `minutes` restent en base, calculés ; un `CHECK`
+  refuse toute autre valeur, avec la même règle en SQL, comparée à la fonction par un test.
+- **Une fin plus tôt que le début est le lendemain**, et le formulaire le dit. Une fin égale au début est
+  refusée. Une mission de 24 h ou plus se note donc en plusieurs missions.
+- **Changement d'heure : on compte les heures de l'horloge.** De 22:00 à 06:00, 8 h, toute l'année. Ces deux
+  nuits, l'écart avec le temps réel est d'une heure au plus. Une règle simple, qu'on peut refaire de tête,
+  vaut mieux qu'un chiffre surprenant deux fois par an.
+- **Une personne a ses propres heures** quand elles diffèrent de celles de la mission, proposées au départ.
+- **Heures de la mission changées ensuite** : les personnes sans heures propres suivent ; les autres gardent
+  les leurs, car ce sont des heures constatées. Le formulaire dit combien elles sont, avant
+  l'enregistrement, et la page de la mission montre leurs heures à côté du nom.
+- **Des heures loin de la mission sont signalées, pas refusées.** À plus d'une heure avant le début ou après
+  la fin, « Confirmer » nomme la personne et demande « Enregistrer quand même ». Pour une ancienne mission sans
+  heures, c'est la durée qui est comparée.
+- **Deux personnes modifient la même mission** : la seconde n'écrase rien. Le formulaire dit qui a changé quoi,
+  garde ce qu'elle a tapé et prend le reste. Elle enregistre ensuite.
+
+**Ce qui existait.** La migration calcule la fin d'une mission quand le début est connu et que la durée est sous
+24 h. Sinon rien n'est inventé : l'ancienne durée reste affichée et comptée jusqu'à ce qu'on donne les deux
+heures. Pour une personne notée par une durée, on ne sait pas quand elle est venue : ses heures restent vides,
+et on peut les donner ou compter le temps de la mission. Aucun chiffre passé ne change.
+
+**La version précédente écrit encore pendant la migration.** Deux déclencheurs s'en chargent quand une écriture
+ne donne que la durée : la fin de la mission suit, les heures propres d'une personne sont vidées. Ils pourront partir quand aucun retour à cette version ne sera
+plus possible.
+
+## ADR-097 — Missions : pour qui
+
+**Contexte.** L'unité fait des missions pour elle-même, pour la DT78 et pour d'autres. Rien ne le disait.
+
+**Décision.** « Pour » : UL Versailles, DT78, ou Autre avec un texte de 60 caractères au plus. Obligatoire pour
+une nouvelle mission, sans choix par défaut, pour ne pas enregistrer une réponse que personne n'a donnée. Les
+anciennes missions n'en ont pas : l'écran n'affiche rien, et **Modifier** permet de le choisir. Une fois
+choisi, on peut le changer mais plus le vider. Un `enum` et un texte, liés par un `CHECK`. La liste a un filtre
+`?pour=` (`ul`, `dt78`, `autre`).
+
+**Conséquence.** « Chiffres » n'en tient pas compte : ce n'était pas demandé, et les anciennes missions
+formeraient une part « non renseigné ».
+
 ## ADR-099 — « Peut faire » dit le terrain, et la FCCI se fait chaque année
 
 **Contexte.** « Peut faire » mélangeait ce qu'une personne fait sur le terrain et les formations qu'elle a
@@ -1669,3 +1716,21 @@ suivies. La Formation chef d'intervention demande une FCCI chaque année, et Bin
 
 **Conséquences.** Une FCCI échue n'est plus « expirée » mais « à faire ». Elle n'est donc plus en priorité
 haute. Le premier jour, « À inscrire » a une ligne FCCI pour chaque chef d'intervention sans FCCI valide.
+
+## ADR-100 — Missions : le rôle parmi ce que la personne peut faire
+
+**Contexte.** Une présence ne disait que Bénévole ou Stagiaire. Le responsable veut noter le vrai rôle : PSE,
+CI, chauffeur.
+
+**Décision.**
+
+- La liste propose Bénévole (par défaut), Stagiaire, puis ce que la personne peut faire **le jour de la
+  mission** : la règle de « Peut faire », jamais une formation suivie. Un rôle par personne et par mission.
+- Le rôle précis est à côté de `role`, dans `role_reference_id`. `role` ne change pas de sens : les chiffres et
+  le parcours des stagiaires n'y voient rien. Une stagiaire n'a pas de rôle précis (`CHECK`).
+- « PSE en réseau » n'est pas un code de la liste de référence. Il est gardé comme l'ECG, qui le donne.
+- Le serveur refuse un rôle que la personne n'a pas ce jour-là. Un rôle déjà noté reste, et se lit encore, si
+  elle perd la fonction, si la mission change de date ou si le code n'est plus utilisé.
+- L'écran est une liste du téléphone, sous « Heures ou rôle » : certaines personnes ont dix rôles.
+
+**Conséquence.** Aucun chiffre par rôle : ce n'était pas demandé.

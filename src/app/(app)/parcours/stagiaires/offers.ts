@@ -21,11 +21,12 @@ export async function loadOffers(
   const [pse] = PSE_CODES.flatMap((code) => trainings.filter((t) => t.code === code));
   return {
     dates,
-    posts: posts.map(({ id, name, date, startTime, place }) => ({
+    posts: posts.map(({ id, name, date, startTime, endTime, place }) => ({
       id,
       name,
       date,
       startTime,
+      endTime,
       place,
     })),
     pse: pse ? { id: pse.id, code: pse.code, label: pse.label } : null,

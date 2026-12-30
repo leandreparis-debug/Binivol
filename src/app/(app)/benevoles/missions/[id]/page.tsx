@@ -8,7 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { toParisDay } from "@/lib/dates";
 import { MISSION_ATTENDANCE_STATE_LABELS, MISSION_TYPE_LABELS } from "@/lib/labels";
-import { formatDuration, formatMissionStart, type MissionStatus } from "@/lib/missions";
+import {
+  formatDuration,
+  formatMissionWhen,
+  organizerText,
+  type MissionStatus,
+} from "@/lib/missions";
 import type { Tone } from "@/lib/status";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -55,8 +60,9 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   ].filter(Boolean);
   const facts = [
     ["Type", MISSION_TYPE_LABELS[mission.type]],
-    ["Date", formatMissionStart(mission)],
-    ["Durée", formatDuration(mission.durationMinutes)],
+    ["Pour", organizerText(mission)],
+    ["Date", formatMissionWhen(mission)],
+    ["Temps d'engagement", formatDuration(mission.durationMinutes)],
     ["Lieu", mission.place],
     ["Motif de l'annulation", mission.cancelReason],
   ].filter(([, value]) => value);
@@ -121,7 +127,11 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
           ) : (
             <AttendanceForm
               missionId={mission.id}
-              durationMinutes={mission.durationMinutes}
+              hours={{
+                startTime: mission.startTime,
+                endTime: mission.endTime,
+                durationMinutes: mission.durationMinutes,
+              }}
               confirmable={mission.date <= today}
               lines={mission.lines}
             />

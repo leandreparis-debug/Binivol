@@ -21,13 +21,17 @@ export default async function EditMissionPage({ params }: { params: Promise<{ id
   if (!detail) notFound();
   if (detail.status === "CANCELLED") redirect(`/benevoles/missions/${id}`);
   // The names on the list are not needed by the form: they stay on the server.
-  const { lines: _lines, ...mission } = detail;
+  const { lines, ...mission } = detail;
   return (
     <>
       <BackLink href={`/benevoles/missions/${id}`}>Mission</BackLink>
       <PageHeader title="Modifier la mission" subtitle={mission.name} className="break-words" />
       <Card>
-        <MissionForm mission={mission} today={isoDay(toParisDay())} />
+        <MissionForm
+          mission={mission}
+          ownHours={lines.filter((l) => l.minutes !== null).length}
+          today={isoDay(toParisDay())}
+        />
       </Card>
     </>
   );

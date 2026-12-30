@@ -4,7 +4,7 @@ import type { MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import { formatDate, formatLongDate } from "@/lib/dates";
 import { MISSION_ATTENDANCE_STATE_LABELS, MISSION_ROLE_LABELS } from "@/lib/labels";
-import { formatDuration, MISSION_TYPE_FILTERS } from "@/lib/missions";
+import { formatDuration, MISSION_TYPE_FILTERS, organizerText } from "@/lib/missions";
 import type { PersonActivity, PersonMission } from "@/server/services/missionActivity";
 import { TYPE_MARKS } from "../missions/MissionList";
 import { DetailLink, Section } from "./parts";
@@ -181,7 +181,10 @@ export function LastMissions({
                 {formatLongDate(m.date)}
                 {m.state !== "ABSENT" && `, ${formatDuration(m.minutes)}`}
               </p>
-              <p className="text-small">Rôle : {MISSION_ROLE_LABELS[m.role].toLowerCase()}</p>
+              {organizerText(m) && <p className="text-small">Pour : {organizerText(m)}</p>}
+              <p className="text-small">
+                Rôle : {m.preciseRole ?? MISSION_ROLE_LABELS[m.role].toLowerCase()}
+              </p>
               {m.state !== "PRESENT" && (
                 <p className="text-small font-semibold">
                   {/* Same rule as the « À confirmer » missions. */}

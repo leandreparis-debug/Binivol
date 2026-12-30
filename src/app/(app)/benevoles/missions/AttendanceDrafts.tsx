@@ -3,14 +3,23 @@
 import { createContext, useContext, useState } from "react";
 import type { MissionAttendanceState, MissionRole } from "@/generated/prisma/enums";
 import type { AttendanceLine } from "@/server/services/missions";
+import type { TypedHours } from "./HoursFields";
+
+/** « Bénévole », « Stagiaire », or a volunteer with a precise role (`PreciseRole.id`). */
+export interface RoleChoice {
+  role: MissionRole;
+  roleReferenceId: string | null;
+}
 
 /** What the responsible chose for one person, and the line as it was at that moment. */
 export interface AttendanceDraft {
   loaded: AttendanceLine;
   state?: MissionAttendanceState;
-  role?: MissionRole;
-  /** Text typed. */
-  hours?: string;
+  role?: RoleChoice;
+  /** Both hours, as typed. */
+  hours?: TypedHours;
+  /** The length noted before goes: the time of the mission counts for her. */
+  asMission?: boolean;
 }
 
 /** The choices not saved yet of one mission, by line. */
@@ -50,6 +59,7 @@ export function useAttendanceDrafts() {
  * The choices still valid on fresh lines: those whose line has the same state,
  * role and hours as when they were made. The others would be refused, or would
  * write over somebody else; so would « Présent » for somebody who cannot be.
+ * A role she can no longer have is dropped alone, her other choices stay.
  * Before the day of the mission (moved meanwhile), only the role is kept.
  */
 export function validDrafts(
@@ -59,11 +69,21 @@ export function validDrafts(
 ): AttendanceDrafts {
   const valid: AttendanceDrafts = {};
   for (const line of lines) {
-    const draft = drafts[line.id];
-    if (!draft) continue;
-    const { loaded, role } = draft;
+    const found = drafts[line.id];
+    if (!found) continue;
+    const { role: chosen, ...others } = found;
+    const { loaded } = found;
+    const offered =
+      !chosen?.roleReferenceId || line.roles.some((r) => r.id === chosen.roleReferenceId);
+    const role = offered ? chosen : undefined;
+    const draft: AttendanceDraft = role ? { ...others, role } : others;
     const same =
-      loaded.state === line.state && loaded.role === line.role && loaded.minutes === line.minutes;
+      loaded.state === line.state &&
+      loaded.role === line.role &&
+      loaded.precise?.id === line.precise?.id &&
+      loaded.startTime === line.startTime &&
+      loaded.endTime === line.endTime &&
+      loaded.minutes === line.minutes;
     const impossible = draft.state === "PRESENT" && line.state !== "PRESENT" && !line.canBePresent;
     if (!same) continue;
     if (!confirmable) {

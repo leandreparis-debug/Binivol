@@ -3,6 +3,7 @@ import { seedBase } from "../../../../prisma/seed/index";
 import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import { expiringSql } from "@/server/dashboard/indicators";
+import { preciseRolesOn } from "@/server/missionRoles";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { runReminders } from "@/server/reminders/engine";
@@ -333,7 +334,7 @@ describe("the F_CI asks for an FCCI every year (ADR-099)", () => {
     expect(needs.map((n) => n.code).sort()).toEqual(["ECG", "OPR"]);
   });
 
-  it("« Peut faire » is the same on her page and in the directory", async () => {
+  it("« Peut faire » is the same on her page, in the directory and as roles at a mission", async () => {
     const lines = ["PSE", "ECG", "OPR", "F_CI", "FCPSE", "CRB", "TCAS", "PSC", "FPSC"].map(
       (code): Line => ({ code, date: d("2026-02-01") }),
     );
@@ -345,6 +346,9 @@ describe("the F_CI asks for an FCCI every year (ADR-099)", () => {
     if (!facts) throw new Error("facts");
     const { canDo } = await personGlance(db, actor, p.id, facts, day);
     expect(canDo).toEqual(["PSE", "PSE en réseau", "OPR", "FPSC", "CI"]);
+    const roles = (await preciseRolesOn(db, [p.id], day)).get(p.id) ?? [];
+    expect(roles.map((r) => r.label)).toEqual(canDo);
+    expect(roles[1]?.id).toBe(ref("ECG"));
     const { rows } = await listDirectory(db, actor, parseDirectoryQuery({}), {
       day,
       pageSize: 500,

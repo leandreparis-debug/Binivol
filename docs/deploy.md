@@ -210,6 +210,22 @@ est en retard.
 **Pendant un retour en arrière** : la version précédente garde le GQS pour les stagiaires seulement et ne compte
 plus une FCFPSE comme une FCPSE. Aucune donnée n'est perdue.
 
+## Lot 13 : missions
+
+Deux migrations. `20270106110000_mission_precise_role` ajoute une colonne vide pour le rôle précis.
+`20270106100000_mission_hours` calcule la fin des missions dont le début est connu et qui durent moins de
+24 h, et ne change aucune durée. Elle n'invente pas les heures d'une personne notée par une durée. Les deux
+fonctionnent avec la version précédente : quand elle n'écrit qu'une durée, des déclencheurs font suivre la fin
+de la mission et vident les heures de la personne. Quand elle note quelqu'un stagiaire, ils retirent le rôle
+précis.
+
+**Après la mise en ligne**, ouvre une ancienne mission : sa durée est la même. « Pour » n'y est pas, c'est
+normal. **Modifier** permet de le choisir.
+
+**Pendant un retour en arrière** : **aucun export RGPD**, le sien oublie les heures de fin, « Pour »
+et les rôles précis. Les missions, les présences et les chiffres restent justes. Une mission ajoutée
+entre-temps n'a pas de « Pour ».
+
 ## Variables de production
 
 | Variable                                            | Où                   | Valeur                                            |

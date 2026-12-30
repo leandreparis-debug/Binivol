@@ -517,5 +517,7 @@ describe("« Peut faire »: what she does on the ground, not the courses she fol
     expect(seen.map((s) => s.label)).toEqual(["PSE", "PSE en réseau", "OPR"]);
     expect(codes(["ECG", "PSE1", "PSE2"])).toEqual(["PSE1", "PSE2", "PSE_RESEAU"]);
     expect(codes(["ECG", "OPR"])).toEqual(["OPR"]);
+    // The PSE first, whatever the order of the list.
+    expect(codes(["OPR", "ECG", "PSE"])).toEqual(["PSE", "PSE_RESEAU", "OPR"]);
   });
 });

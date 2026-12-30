@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type {
   MissionAttendanceState,
+  MissionOrganizer,
   MissionRole,
   MissionType,
   PersonStatus,
@@ -8,6 +9,7 @@ import type {
 import { TIME_ZONE, toParisDay } from "@/lib/dates";
 import { periodMonths, type ArrivalPeriod } from "../dashboard/aggregates";
 import type { DbOrTx } from "../db";
+import { preciseRole, roleReferenceSelect } from "../missionRoles";
 import { authorize } from "../policy/can";
 import { loadPersonFacts, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
@@ -56,7 +58,7 @@ export interface DoneLine {
   personId: string;
   type: MissionType;
   date: Date;
-  /** Her own duration, otherwise the one of the mission. */
+  /** Her own commitment time, otherwise the one of the mission. */
   minutes: number;
   role: MissionRole;
 }
@@ -204,9 +206,13 @@ export interface PersonMission {
   date: Date;
   startTime: string | null;
   place: string | null;
+  organizer: MissionOrganizer | null;
+  organizerOther: string | null;
   state: MissionAttendanceState;
   role: MissionRole;
-  /** Her own duration, otherwise the one of the mission. */
+  /** The precise role noted, as it reads: « PSE », « CI ». */
+  preciseRole: string | null;
+  /** Her own commitment time, otherwise the one of the mission. */
   minutes: number;
 }
 
@@ -257,6 +263,7 @@ export async function personActivity(
       select: {
         state: true,
         role: true,
+        roleReference: { select: roleReferenceSelect },
         minutes: true,
         mission: {
           select: {
@@ -266,6 +273,8 @@ export async function personActivity(
             date: true,
             startTime: true,
             place: true,
+            organizer: true,
+            organizerOther: true,
             durationMinutes: true,
           },
         },
@@ -277,15 +286,18 @@ export async function personActivity(
     year: tallyLines(lines),
     months: tallyByMonth(lines, range, today),
     last: last[0] ?? null,
-    missions: found.slice(0, limit).map(({ state, role, minutes, mission }) => ({
+    missions: found.slice(0, limit).map(({ state, role, roleReference, minutes, mission }) => ({
       missionId: mission.id,
       type: mission.type,
       name: mission.name,
       date: mission.date,
       startTime: mission.startTime,
       place: mission.place,
+      organizer: mission.organizer,
+      organizerOther: mission.organizerOther,
       state,
       role,
+      preciseRole: roleReference && preciseRole(roleReference).label,
       minutes: minutes ?? mission.durationMinutes,
     })),
     more: found.length > limit,
