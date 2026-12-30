@@ -130,17 +130,22 @@ describe("retryErasures", () => {
     const first = await volunteer(db, { mark: at("2026-01-01") });
     const broken = await volunteer(db, { mark: at("2026-01-02") });
     const last = await volunteer(db, { mark: at("2026-01-03") });
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const logs = (["log", "info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const repair = await breakPage(db, broken);
     try {
       expect(await retry()).toEqual({ erased: 2, waiting: 0, failed: 1 });
     } finally {
       await repair();
     }
+    const said = JSON.stringify([...logs, out, err].flatMap((spy) => spy.mock.calls));
+    vi.restoreAllMocks();
     expect(await held(db, first)).toEqual(ERASED);
     expect(await held(db, last)).toEqual(ERASED);
     expect(await held(db, broken)).toEqual({ ...FULL, marked: true });
-    const said = JSON.stringify(log.mock.calls);
     expect(said).toContain("Effacement en échec");
     for (const secret of [...SECRETS, broken]) expect(said).not.toContain(secret);
     expect((await retry())?.erased).toBe(1);
