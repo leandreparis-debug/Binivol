@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { adultBornOnOrBefore, ageOn } from "@/lib/age";
 import { toParisDay } from "@/lib/dates";
 import { withAudit, type AuditRecorder } from "./audit";
-import { sensitiveErasureOn } from "./automationSettings";
+import { AUTOMATION_KEYS, sensitiveErasureOn } from "./automationSettings";
 import type { DbOrTx, Tx } from "./db";
 import { inTransaction } from "./db";
 import {
@@ -872,11 +872,11 @@ export async function eraseIfReady(
     for (const field of BIRTH_FIELDS) changes[field] = null;
     changes.birthErasedAt = now;
   }
+  // A minor: her page holds the date, and never says that it was erased.
+  const copied = plan.birth || page.birthDate ? null : youngestBirth(births);
   if (plan.birth) {
     changes.erasureDueAt = null;
   } else {
-    // A minor: her page holds the date, and never says that it was erased.
-    const copied = page.birthDate ? null : youngestBirth(births);
     if (copied) {
       changes.birthDate = copied;
       audit.updated("PersonSensitive", page.id, page, { birthDate: copied });
@@ -899,6 +899,15 @@ export async function eraseIfReady(
     });
   } else if (plan.birth) {
     audit.updated("PersonSensitive", page.id, page, { erasureDueAt: null });
+  } else if (copied) {
+    // Says that the birth just written comes from here, not from somebody (`sensitiveChangedSince`).
+    audit.log({
+      action: "UPDATE",
+      entity: "SensitiveErasure",
+      entityId: personId,
+      field: "copied",
+      newValue: ["naissance"],
+    });
   }
   return { status: "DONE", address, birth, keepUntil: plan.keepUntil };
 }
@@ -952,7 +961,7 @@ export async function enterAgain(
 /**
  * Among `personIds`, the marked people whose address or birth should be gone and
  * is not (alert `ERASURE_PENDING`): the attestation is not filed, something
- * cannot be read, or the erasure was possible before `day` and was not done.
+ * cannot be read, or the last daily task could do the erasure and it is not done.
  * Nobody for a birth kept until 18, an open application or a dossier in progress.
  * Call it only when the setting is ON. Reads without a lock and decides nothing:
  * `eraseIfReady` does. Not journaled: no value leaves this module.
@@ -973,7 +982,12 @@ export async function overdueErasures(
   const answers = await db.$queryRaw<{ personId: string; data: unknown }[]>`
     SELECT person_id AS "personId", data FROM dossier_submissions
     WHERE person_id = ANY(${marked.map((p) => p.personId)}::text[])`;
-  const eve = new Date(day.getTime() - 86_400_000);
+  // The daily task tries again (`DAILY_JOB`). As long as none has run, nothing is late.
+  const lastRun = await db.jobRun.findFirst({
+    where: { job: "daily", status: "DONE", day: { lte: day } },
+    orderBy: { day: "desc" },
+    select: { day: true },
+  });
 
   for (const page of marked) {
     const { personId, person } = page;
@@ -1006,11 +1020,37 @@ export async function overdueErasures(
       (await recordedAttestation(db, personId, nivol)) === null;
     if (pending) result.set(personId, { reason: "ATTESTATION", address, birth });
     else if (unreadable) result.set(personId, { reason: "UNREADABLE", address: true, birth: true });
-    else if (page.erasureDueAt && toParisDay(page.erasureDueAt) < day) {
-      // On her 18th birthday, the daily task still has the day to do it.
-      const late = { address, birth: birth && erasurePlan(facts, eve).birth };
+    else if (lastRun && toParisDay(await possibleSince(db, page, day)) < lastRun.day) {
+      // A birth due since that task (18th birthday) is not late yet.
+      const late = { address, birth: birth && erasurePlan(facts, lastRun.day).birth };
       if (late.address || late.birth) result.set(personId, { reason: "LATE", ...late });
     }
   }
   return result;
+}
+
+/**
+ * Since when an erasure has been possible, at the latest: the mark, the setting,
+ * the end of her applications, dossiers and links, the attestation. A little too
+ * late rather than too early: the alert waits for one more daily task.
+ */
+async function possibleSince(
+  db: DbOrTx,
+  page: { personId: string; erasureDueAt: Date | null },
+  day: Date,
+): Promise<Date> {
+  const [key] = AUTOMATION_KEYS.sensitiveErasure;
+  const { personId } = page;
+  const [row] = await db.$queryRaw<{ since: Date | null }[]>`
+    SELECT greatest(
+      ${page.erasureDueAt}::timestamptz,
+      (SELECT updated_at FROM settings WHERE key = ${key}),
+      (SELECT max(closed_at) FROM candidacies WHERE person_id = ${personId}),
+      (SELECT max(updated_at) FROM dossier_submissions WHERE person_id = ${personId}),
+      (SELECT max(least(used_at, revoked_at, expires_at)) FROM dossier_links
+        WHERE person_id = ${personId}
+        AND (used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at <= now())),
+      (SELECT max(created_at) FROM documents WHERE person_id = ${personId} AND kind = 'APTITUDE')
+    ) AS since`;
+  return row?.since ?? day;
 }

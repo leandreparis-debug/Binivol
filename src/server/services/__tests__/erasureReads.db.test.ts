@@ -4,7 +4,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
-import { runGreetings } from "@/server/services/automation";
+import { DAILY_JOB, runGreetings } from "@/server/services/automation";
+import { saveAutomationSettings } from "@/server/services/automationAdmin";
 import { listDirectory, parseDirectoryQuery } from "@/server/services/directory";
 import { directoryExport, matrixExport, prefectureExport } from "@/server/services/exports";
 import { gdprExport } from "@/server/services/gdprExport";
@@ -16,6 +17,7 @@ import { seedBase } from "../../../../prisma/seed/index";
 /** What the screens, alerts, e-mails and exports say of an erasure (ADR-084). Fictional data only. */
 const db = getTestDb();
 const day = new Date("2027-01-02T00:00:00.000Z");
+const LONG_AGO = new Date("2026-01-01T10:00:00.000Z");
 const YESTERDAY = new Date("2027-01-01T10:00:00.000Z");
 const TODAY = new Date("2027-01-02T08:00:00.000Z");
 const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -36,8 +38,13 @@ const PLACE = {
 let actor: Actor;
 
 async function setting(key: string, value: Prisma.InputJsonValue) {
-  await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  const row = { value, updatedAt: LONG_AGO };
+  await db.setting.upsert({ where: { key }, create: { key, ...row }, update: row });
 }
+
+/** A daily task that went to its end that day. */
+const ran = (on: Date, status: "DONE" | "FAILED" | "RUNNING" = "DONE") =>
+  db.jobRun.create({ data: { job: DAILY_JOB, day: on, startedAt: on, status } });
 
 async function volunteer(
   sensitive: Partial<Prisma.PersonSensitiveUncheckedCreateInput> = {},
@@ -56,7 +63,14 @@ async function volunteer(
 /** A complete dossier with these answers, without a filed attestation. */
 const complete = (personId: string, data: Prisma.InputJsonValue) =>
   db.dossierSubmission.create({
-    data: { personId, status: "COMPLETE", completedAt: YESTERDAY, submittedAt: YESTERDAY, data },
+    data: {
+      personId,
+      status: "COMPLETE",
+      completedAt: YESTERDAY,
+      submittedAt: YESTERDAY,
+      updatedAt: YESTERDAY,
+      data,
+    },
   });
 
 /** The attestation of a complete dossier, recorded for the NIVOL. */
@@ -65,6 +79,7 @@ async function file(submissionId: string, personId: string, nivol: string | null
     data: {
       personId,
       submissionId,
+      createdAt: YESTERDAY,
       kind: "APTITUDE",
       copy: "UL",
       storageKey: `documents/${submissionId}.pdf`,
@@ -128,16 +143,65 @@ describe("alert ERASURE_PENDING", () => {
     expect(await messages(p.id)).toEqual(["Adresse à effacer : l'attestation n'est pas rangée."]);
   });
 
-  it("filed and still there: said from the next day only", async () => {
-    const p = await volunteer({ ...ADDRESS, birthDate: ADULT, erasureDueAt: TODAY });
+  it("filed and still there: said once a daily task of a later day has run", async () => {
+    const p = await volunteer({ ...ADDRESS, birthDate: ADULT, erasureDueAt: YESTERDAY });
     const dossier = await complete(p.id, { identity: { birthDate: "1990-05-04" } });
     await file(dossier.id, p.id, p.nivol);
+    // The task of the day of the mark may have run before it.
+    await ran(at("2027-01-01"));
     expect(await messages(p.id)).toEqual([]);
-    await db.personSensitive.update({
-      where: { personId: p.id },
-      data: { erasureDueAt: YESTERDAY },
-    });
+    const today = await ran(day, "RUNNING");
+    for (const status of ["RUNNING", "FAILED"] as const) {
+      await db.jobRun.update({ where: { id: today.id }, data: { status } });
+      expect(await messages(p.id)).toEqual([]);
+    }
+    await db.jobRun.update({ where: { id: today.id }, data: { status: "DONE" } });
     expect(await messages(p.id)).toEqual([LATE]);
+  });
+
+  it("no daily task has ever run: never late, however old the mark", async () => {
+    const p = await volunteer({ ...ADDRESS, birthDate: ADULT, erasureDueAt: LONG_AGO });
+    expect(await messages(p.id)).toEqual([]);
+    await ran(day);
+    expect(await messages(p.id)).toEqual([LATE]);
+  });
+
+  it("not late when it only became possible after the last daily task", async () => {
+    await ran(day);
+    const late = () => volunteer({ ...ADDRESS, erasureDueAt: YESTERDAY });
+    const closed = await late();
+    await db.candidacy.create({
+      data: { personId: closed.id, stage: "DONE", closedAt: TODAY },
+    });
+    const voided = await late();
+    await db.dossierSubmission.create({
+      data: { personId: voided.id, status: "VOID", data: {}, updatedAt: TODAY },
+    });
+    const filed = await late();
+    const dossier = await complete(filed.id, {});
+    await file(dossier.id, filed.id, filed.nivol);
+    await db.document.updateMany({
+      where: { personId: filed.id },
+      data: { createdAt: TODAY },
+    });
+    const link = await late();
+    await db.dossierLink.create({
+      data: {
+        personId: link.id,
+        tokenHash: "a".repeat(64),
+        expiresAt: new Date("2027-02-01T00:00:00.000Z"),
+        revokedAt: TODAY,
+      },
+    });
+    for (const p of [closed, voided, filed, link]) expect(await messages(p.id)).toEqual([]);
+
+    const p = await late();
+    expect(await messages(p.id)).toHaveLength(1);
+    await db.setting.update({
+      where: { key: "SENSITIVE_ERASURE" },
+      data: { updatedAt: TODAY },
+    });
+    expect(await messages(p.id)).toEqual([]);
   });
 
   it("a minor waiting for 18 is not overdue; her address is", async () => {
@@ -148,7 +212,8 @@ describe("alert ERASURE_PENDING", () => {
     expect(await messages(p.id)).toEqual(["Adresse à effacer : l'attestation n'est pas rangée."]);
   });
 
-  it("18 years old: the birth is due that day, late the day after", async () => {
+  it("18 years old: the birth is due that day, late once the task of that day has run", async () => {
+    await ran(at("2027-01-01"));
     const today = await volunteer({ birthDate: at("2009-01-02"), erasureDueAt: at("2026-01-01") });
     const yesterday = await volunteer({
       birthDate: at("2009-01-01"),
@@ -158,9 +223,12 @@ describe("alert ERASURE_PENDING", () => {
     expect(await messages(yesterday.id)).toEqual([
       "Naissance à effacer : l'effacement n'a pas encore eu lieu.",
     ]);
+    await ran(day);
+    expect(await messages(today.id)).toHaveLength(1);
   });
 
   it("one copy says minor: her birth is not due", async () => {
+    await ran(day);
     const p = await volunteer({ birthDate: ADULT, erasureDueAt: YESTERDAY });
     await db.dossierSubmission.create({
       data: { personId: p.id, status: "VOID", data: { identity: { birthDate: "2010-05-04" } } },
@@ -194,9 +262,36 @@ describe("alert ERASURE_PENDING", () => {
     });
     for (const p of [applying, signing]) expect(await messages(p.id)).toEqual([]);
     await db.candidacy.updateMany({ data: { stage: "DONE", closedAt: YESTERDAY } });
+    await ran(day);
     expect(await messages(applying.id)).toEqual([
       "Adresse à effacer : l'effacement n'a pas encore eu lieu.",
     ]);
+  });
+});
+
+describe("the rule switched off, while the setting hides it", () => {
+  const save = (disabled: string[]) =>
+    saveAutomationSettings(db, actor, {
+      section: "alerts",
+      disabled,
+      coreCodes: ["PSE"],
+      companions: {},
+    });
+  const disabled = async () =>
+    (await db.setting.findUniqueOrThrow({ where: { key: "ALERT_RULES_DISABLED" } })).value;
+
+  it("OFF: saving the others keeps it off; ON: the form decides", async () => {
+    actor = { ...actor, profiles: new Set(["TOPAZE"]) };
+    await save(["ERASURE_PENDING", "B3_DUE"]);
+    await setting("SENSITIVE_ERASURE", "OFF");
+    await save(["TRAINING_EXPIRING"]);
+    expect(await disabled()).toEqual(["TRAINING_EXPIRING", "ERASURE_PENDING"]);
+    await setting("SENSITIVE_ERASURE", "ON");
+    await save(["TRAINING_EXPIRING"]);
+    expect(await disabled()).toEqual(["TRAINING_EXPIRING"]);
+    await setting("SENSITIVE_ERASURE", "OFF");
+    await save(["B3_DUE"]);
+    expect(await disabled()).toEqual(["B3_DUE"]);
   });
 });
 
