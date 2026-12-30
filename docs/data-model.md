@@ -384,8 +384,8 @@ jamais réutilisés comme `ref`.
 
 Les 21 premiers codes reprennent **exactement** l'onglet « Referentiel » de l'ancien classeur
 (pas de donnée personnelle) : libellés, catégories, type, interdiction aux mineurs et échéance au
-31/12. Aucun code n'a de validité en mois (`validity_months` nul partout) ni de prérequis dans le
-classeur. PSC, FPSC, ASSIST_FORM, I_GQS, I_IPS et I_IPSEN sont des ajouts de Binivole, absents du classeur, à confirmer.
+31/12. Aucun de ces 21 codes n'a de validité en mois (`validity_months` nul) ni de prérequis dans le
+classeur. PSC, FPSC, ASSIST_FORM, I_GQS, I_IPS, I_IPSEN et FCFPSE sont des ajouts de Binivole, absents du classeur, à confirmer.
 Source : `prisma/seed/referenceData.ts`.
 
 | Ordre | Code        | Libellé                                                    | Catégorie    | Type     | Interdite aux mineurs | Échéance 31/12 | Périmètres    | `managed_by`  | Note                                   |
@@ -417,6 +417,7 @@ Source : `prisma/seed/referenceData.ts`.
 | 25    | I_GQS       | Initiateur GQS                                             | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
 | 26    | I_IPS       | Initiateur IPS (initiation aux premiers secours)           | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
 | 27    | I_IPSEN     | Initiateur IPSEN (premiers secours enfants et nourrissons) | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
+| 28    | FCFPSE      | Formation continue formateur PSE                           | FORMATION_IS | TRAINING | non                   | **oui**        | —             | —             | Validité 12 mois, vaut FCPSE (ADR-094) |
 
 Les notes « Interprétation à valider » portent le texte complet « Interprétation à valider
 (équipage d'évacuation interdit aux mineurs, permis requis) ».

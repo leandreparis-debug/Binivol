@@ -191,6 +191,24 @@ version précédente. Aucun script n'y met personne.
   la liste. Son parcours se ferme à la prochaine modification qui la concerne. Une arrivée finalisée
   entre-temps n'a pas de parcours : « Suivre jusqu'au PSE ».
 
+## Lot 13 : FCFPSE et troncs communs
+
+Deux migrations, qui fonctionnent avec la version précédente :
+
+- `20270105100000_fcfpse_counts_as_fcpse` change la vue `binivol_share.qualifications` (`docs/binivol-share.md`).
+- `20270105110000_gqs_in_common_core` ajoute le GQS au tronc commun, seulement si le réglage est encore l'ancien
+  réglage par défaut (CRB, TCAU, TCAS). Un autre choix est gardé.
+
+`seed:base` ajoute le code FCFPSE. S'il existe déjà avec d'autres réglages, il est gardé et le déploiement
+affiche « À vérifier : … ».
+
+**Après la mise en ligne** : dans **Administration**, vérifie le tronc commun (CRB, GQS, TCAU, TCAS) et le tronc
+commun PSE (OPR, ECG). « À inscrire » et « À corriger » peuvent s'allonger d'un coup : c'est voulu, rien n'y
+est en retard.
+
+**Pendant un retour en arrière** : la version précédente garde le GQS pour les stagiaires seulement et ne compte
+plus une FCFPSE comme une FCPSE. Aucune donnée n'est perdue.
+
 ## Variables de production
 
 | Variable                                            | Où                   | Valeur                                            |

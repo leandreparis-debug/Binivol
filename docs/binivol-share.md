@@ -35,6 +35,12 @@ saisit sur le serveur, jamais dans une conversation.
 | `qualifications` | Formations réussies (`VALID` ou `EXPIRED` selon `expires_at`, en Europe/Paris) ou en cours (`IN_PROGRESS`)                              |
 | `accounts`       | Comptes de responsables : `id`, `email`, `name`, `active`, `username`, `profiles` (tableau des fonctions, vide si le compte n'en a pas) |
 
+`qualifications` a une ligne de plus depuis l'ADR-094 (migration `20270105100000_fcfpse_counts_as_fcpse`) : une
+FCFPSE réussie y donne aussi une ligne **FCPSE**, avec l'échéance de la FCFPSE et un `id` qui finit par
+`:FCPSE`. Seulement pour qui a un PSE réussi. Les lignes enregistrées ne changent pas, et une FCPSE sans PSE
+y reste telle qu'elle est écrite. Aucune colonne ne change : Binitenue n'a rien à faire. Une personne peut
+donc avoir deux lignes FCPSE ; la meilleure échéance compte.
+
 `volunteers.last_activity_at` est la date la plus récente entre la fiche, une formation réussie,
 un point de suivi fait et une nomination.
 

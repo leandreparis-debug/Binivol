@@ -30,7 +30,8 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Moyenne  | `MINOR_NO_PARENTAL_AUTH`   | Mineur sans autorisation parentale enregistrée                             | intégration |
 | Moyenne  | `B3_DUE`                   | B3 non vérifié cette année (encadrant régulier de mineurs)                 | TOPAZE      |
 | Moyenne  | `CORE_INCOMPLETE`          | Tronc commun incomplet (`CORE_TRAINING_CODES`), avec la date d'inscription | formations  |
-| Moyenne  | `COMPANION_MISSING`        | « Compétence X exige Y » (`REQUIRED_COMPANIONS`, PSE → OPR, ECG)           | formations  |
+| Moyenne  | `COMPANION_MISSING`        | Tronc commun PSE incomplet (`REQUIRED_COMPANIONS`, PSE → OPR, ECG)         | formations  |
+| Moyenne  | `FCPSE_WITHOUT_PSE`        | FCPSE ou FCFPSE réussie, sans PSE réussi                                   | formations  |
 | Moyenne  | `PURGE_DUE`                | Fiche à purger (`purgeEligibleAt` passé)                                   | TOPAZE      |
 | Moyenne  | `CANDIDACY_FOLLOW_UP_LATE` | Relance de candidat échue                                                  | intégration |
 | Moyenne  | `FOLLOW_UP_OVERDUE`        | Point de suivi en retard                                                   | intégration |
@@ -39,10 +40,17 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance, dates d'obtention)            | intégration |
 | Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                         | référentiel |
 
-**Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Le GQS n'est demandé qu'aux
-stagiaires : les personnes dont le parcours est ouvert et qui n'ont pas de PSE valide
-(`openTraineeIds`). « À inscrire » ajoute les modules qui manquent aux stagiaires seulement ; pour
+**Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Les quatre sont demandés à
+tous les bénévoles actifs ou en pause (ADR-095). « À inscrire » ajoute les modules qui manquent aux stagiaires seulement ; pour
 les autres bénévoles, un tronc commun incomplet n'y ajoute personne : l'alerte suffit.
+
+**Tronc commun PSE** : OPR et ECG, pour qui a le PSE valide, actif ou en pause. « À inscrire » liste toutes
+les personnes à qui il en manque. L'alerte est dans « À corriger », jamais en retard. Sur la fiche, la carte
+« Tronc commun PSE » le dit, et « À traiter » ne le répète pas dans « Aperçu ».
+
+**FCPSE et FCFPSE** : `TRAINING_EXPIRED` et `TRAINING_EXPIRING` suivent la formation qui décide, FCPSE ou
+FCFPSE, une seule fois. Sans PSE réussi, aucune des deux : `FCPSE_WITHOUT_PSE` à la place, une seule ligne,
+jamais en retard (`docs/formations.md`, « Recyclages du PSE »).
 
 Un NIVOL **en double** est impossible : l'index unique de `persons.nivol` le refuse à
 l'écriture (étape 2), il n'y a donc pas de règle pour lui. « Code inconnu » du référentiel est

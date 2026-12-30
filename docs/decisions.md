@@ -1392,7 +1392,7 @@ depuis longtemps (spec, § 3).
   qui détient une compétence. Une seule réussite non expirée y suffit, même suivie d'une réussite plus
   récente expirée.
 - **Équivalences** : PSE1 et PSE2 valent PSE, PSE2 vaut PSE1. Rien d'autre. PSC ne se déduit pas de
-  PSE, ni PSE de FCPSE.
+  PSE, ni PSE de FCPSE. (ADR-094 ajoute : FCFPSE vaut FCPSE.)
 - **Les personnes suspendues quittent la liste par défaut.** Elles se retrouvent dans « Autres
   filtres », avec les inactifs, les partis et les archivés. Le tableau des compétences les garde, avec
   leur statut.
@@ -1602,3 +1602,49 @@ les personnes à prévenir, les textes libres, les sauvegardes jusqu'à leur sup
 d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblige à ressaisir. Une panne est
 plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
 (`docs/mise-en-service.md`).
+
+## ADR-094 — Une FCFPSE vaut une FCPSE
+
+**Contexte.** Un formateur PSE se recycle avec la FCFPSE, « Formation continue formateur PSE ». Ce recyclage
+vaut aussi pour son PSE. Binivole ne connaissait pas ce code et réclamait une FCPSE.
+
+**Décision.**
+
+- **Un code, `FCFPSE`** : 12 mois, puis le 31/12. Faite en 2026, elle est valide jusqu'au 31/12/2027. La FCPSE
+  garde sa règle : le 31/12 de l'année.
+- **Une FCFPSE vaut une FCPSE jusqu'à sa propre échéance**, jamais l'inverse. La meilleure des deux dates
+  compte. Une seule table le dit, `SKILL_HELD_BY`, avec son miroir SQL.
+- **Seule une réussite compte.** Pas obtenue, annulée, à confirmer ou prévue : rien. Sans date : seulement si
+  aucune des deux n'a de date.
+- **Un recyclage est dit une fois**, pour la formation qui décide. Une FCFPSE prévue à un jour connu retire le
+  recyclage FCPSE de « À inscrire ».
+- **`seed:base` ajoute le code sans rien réécrire.** S'il existe déjà avec d'autres réglages, ils restent et
+  le déploiement le signale.
+
+**Conséquences.** La vue `binivol_share.qualifications` montre aussi une ligne FCPSE pour une FCFPSE
+(`docs/binivol-share.md`). Si l'entrée FCFPSE est désactivée, « À inscrire » demande la FCPSE.
+
+## ADR-095 — Tronc commun pour tous, tronc commun PSE, et FCPSE sans PSE
+
+**Contexte.** Le GQS n'était demandé qu'aux stagiaires. Le manque d'OPR ou d'ECG après le PSE n'était qu'une
+alerte. Une FCPSE pouvait « expirer » chez une personne sans PSE.
+
+**Décision.**
+
+- **Le GQS est demandé à tous**, comme CRB, TCAU et TCAS. Une migration l'ajoute au réglage seulement si
+  celui-ci est resté à l'ancien défaut.
+- **Le PSE ne vaut pas le GQS**, faute de décision. Si elle change, une ligne dans `SKILL_HELD_BY` suffit.
+- **Tronc commun PSE** : OPR et ECG pour qui a le PSE valide, actif ou en pause. Une carte sur la fiche, une
+  raison dans « À inscrire », une alerte dans « À corriger », jamais en retard. Les codes viennent de
+  `REQUIRED_COMPANIONS`.
+- **Les modules du tronc commun ne sont dans « À inscrire » que pour les stagiaires**, comme avant. Pour les
+  autres, la carte et l'alerte suffisent.
+- **Une FCPSE ou une FCFPSE sans PSE n'a pas d'échéance.** Elle garde un PSE en vie : sans lui, il n'y a rien
+  à recycler. Un PSE réussi suffit (PSE, PSE1, PSE2), daté ou non, même expiré.
+- **« Avec FCPSE » répond non** pour cette personne : elle ne peut rien faire avec. « Sans » reste la
+  négation exacte.
+- **Le PSE est toujours un prérequis de la FCPSE et de la FCFPSE** : un avertissement, pas un refus
+  (ADR-053). La règle est dans le code, le référentiel n'est pas modifié.
+
+**Conséquences.** Plus de lignes dans « À inscrire » et « À corriger » le premier jour. Une personne
+suspendue ou partie n'y est pas.
