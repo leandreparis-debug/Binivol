@@ -117,9 +117,27 @@ pnpm import:classeur chemin/vers/classeur.xlsx
   simulation et l'import.
 - « lance d'abord une simulation » ou « ce fichier n'est pas celui de la dernière simulation » :
   relancer la simulation avec le fichier exact, puis importer dans les 30 minutes.
-- Erreur technique : noter le message de l'historique, ne pas modifier la base à la main, et
-  transmettre le message (sans le fichier) pour analyse. Une fois corrigé, relancer simulation
+- « Quelqu'un modifiait la même fiche. Recommence. » : relancer l'import du même fichier.
+- Erreur technique : noter le code affiché dans l'historique, ne pas modifier la base à la main, et
+  transmettre ce code (sans le fichier) pour analyse. Une fois corrigé, relancer simulation
   puis import : l'import étant idempotent, ce qui a déjà été repris restera « inchangé ».
 - Après un import réussi, une ligne modifiée dans Binivole n'est plus jamais écrasée par un
   nouvel import (« ignorée pour conflit »). C'est aussi le cas des fiches complétées par
   `pnpm purge:dates` (`docs/rgpd.md`).
+
+## 7. Quand l'adresse et la naissance sont effacées
+
+Quand `SENSITIVE_ERASURE` est sur ON, ou quand une fiche a déjà été effacée :
+
+- la date de naissance d'une personne qui a un NIVOL n'est plus reprise du classeur, et une date
+  effacée ne revient pas. Le reste de la ligne est importé ;
+- deux exceptions : la naissance d'une personne mineure, et, sur ON, une date valide qui corrige
+  une naissance douteuse (avant 1900, ou à venir) ou celle d'une personne mineure sur la fiche.
+  Une naissance saisie dans Binivole reste protégée (« ignorée pour conflit ») ;
+- seule une personne créée par cet import, ou déjà effacée une fois, entre dans la file
+  d'effacement. L'import n'y met jamais une personne qui était déjà là.
+
+**NIVOL corrigé dans Binivole** : corriger aussi le NIVOL dans le classeur avant tout nouvel
+import. Le NIVOL est la clé de la ligne : avec l'ancien numéro, l'import crée une deuxième fiche
+pour la même personne, et sur OFF cette fiche contient de nouveau sa date de naissance. La
+simulation le montre : une ligne « créée » dans « Benevoles » pour quelqu'un qui existe déjà.

@@ -122,9 +122,22 @@ export function isMinorsBirth(birth: Date | null | undefined, day: Date): birth 
   return !!birth && !isDoubtfulBirth(birth, day) && isMinorOn(birth, day);
 }
 
+/**
+ * Does `next` correct the birth of the page? The stored one is doubtful or a
+ * minor's, `next` is a real date: otherwise a typing mistake would wait for ever.
+ */
+export function correctsBirth(
+  stored: Date | null | undefined,
+  next: Date | null | undefined,
+  day: Date,
+): boolean {
+  if (!stored || !next || isDoubtfulBirth(next, day)) return false;
+  return isDoubtfulBirth(stored, day) || isMinorOn(stored, day);
+}
+
 /** Something owed and not erased, for the alert. Says what, never the values. */
 export interface OverdueErasure {
-  /** `LATE`: everything is ready, and it was not done the day it could be. */
+  /** `LATE`: everything was ready for the last daily task, and it was not done. */
   reason: "ATTESTATION" | "UNREADABLE" | "LATE";
   address: boolean;
   birth: boolean;

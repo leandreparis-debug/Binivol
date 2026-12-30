@@ -14,6 +14,7 @@ const now = new Date("2027-01-02T10:00:00.000Z");
 const ERASED = new Date("2026-12-01T10:00:00.000Z");
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const LEFT_OUT = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+const ADDRESS_LEFT_OUT = "L'adresse ne se reporte plus : le NIVOL est ajouté.";
 const ADDRESS = { street: "12 allée des Essais", postalCode: "78999", city: "Villefictive" };
 const PLACE = { birthCity: "Naissanceville", birthCountry: "Paysfictif" };
 const KEYS: ReportKey[] = [...SENSITIVE_KEYS, "profession", "skills"];
@@ -135,7 +136,7 @@ describe("« Reporter dans la fiche », NIVOL added, setting ON or already erase
       page: { addressErasedAt: ERASED, birthErasedAt: ERASED },
     });
     // Date, city and country of birth, the profession, the skill.
-    expect(await report(ids)).toEqual({ written: 5, leftOut: LEFT_OUT });
+    expect(await report(ids)).toEqual({ written: 5, leftOut: ADDRESS_LEFT_OUT });
     expect(await page(ids.personId)).toMatchObject({
       ...PLACE,
       birthDate: day("2010-05-04"),
@@ -146,6 +147,30 @@ describe("« Reporter dans la fiche », NIVOL added, setting ON or already erase
       // Only the import marks a minor's birth.
       erasureDueAt: null,
     });
+  });
+
+  it.each([
+    ["year 0201", new Date("0201-05-04T00:00:00.000Z")],
+    ["2010, a minor", day("2010-05-04")],
+  ])("%s on the page, an adult in the dossier: corrected, the mark as it was", async (_, wrong) => {
+    await setting("ON");
+    for (const erasureDueAt of [null, ERASED]) {
+      const ids = await dossierOf({
+        nivol: testNivol(),
+        page: { birthDate: wrong, erasureDueAt },
+      });
+      // The place alone corrects nothing.
+      expect(await report(ids, ["birthCity"])).toEqual({ written: 0, leftOut: LEFT_OUT });
+      expect(await report(ids, ["birthDate", "street"])).toEqual({
+        written: 1,
+        leftOut: ADDRESS_LEFT_OUT,
+      });
+      expect(await page(ids.personId)).toMatchObject({
+        birthDate: day("1990-05-04"),
+        street: null,
+        erasureDueAt,
+      });
+    }
   });
 
   it("18 years old today in Paris: left out", async () => {

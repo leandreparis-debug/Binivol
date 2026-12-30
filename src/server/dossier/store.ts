@@ -17,6 +17,7 @@ import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
 import {
   ADDRESS_FIELDS,
   BIRTH_FIELDS,
+  correctsBirth,
   isMinorsBirth,
   readDossierBirth,
   type AddressAndBirth,
@@ -526,7 +527,8 @@ function isoToDay(value: string | undefined): Date | null {
  *
  * Once the NIVOL is added, with the erasure ON or something already erased
  * (ADR-084), the address and birth are left out and `leftOut` says so. Only a
- * minor's birth is still written. The person is locked first, as an erasure does.
+ * minor's birth is still written, or with the erasure ON a date that corrects a
+ * doubtful birth or a minor's. The person is locked first, as an erasure does.
  */
 export async function applyDossier(
   db: DbOrTx,
@@ -558,10 +560,16 @@ export async function applyDossier(
     const page = await tx.personSensitive.findUnique({ where: { personId: input.personId } });
     let leftOut: string | null = null;
     if (person?.nivol && (erasureOn || page?.addressErasedAt || page?.birthErasedAt)) {
-      const birthStays = isMinorsBirth(isoToDay(id.birthDate), toParisDay(now));
+      const birth = isoToDay(id.birthDate);
+      const today = toParisDay(now);
+      const birthStays =
+        isMinorsBirth(birth, today) ||
+        (erasureOn && keys.has("birthDate") && correctsBirth(page?.birthDate, birth, today));
+      const what = birthStays
+        ? "L'adresse ne se reporte plus"
+        : "L'adresse et la naissance ne se reportent plus";
       for (const key of [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)]) {
-        if (keys.delete(key))
-          leftOut = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+        if (keys.delete(key)) leftOut = `${what} : le NIVOL est ajouté.`;
       }
     }
 

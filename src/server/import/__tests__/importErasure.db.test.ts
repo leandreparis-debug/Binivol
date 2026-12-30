@@ -27,14 +27,19 @@ const MINOR = day("2010-05-04");
 type Cells = Record<string, ExcelJS.CellValue>;
 
 /** The fictional workbook with some cells of the volunteer (or of the first prospect) replaced. */
-async function workbook(cells: Cells, sheet: "Benevoles" | "Prospects" = "Benevoles") {
+async function workbook(
+  cells: Cells,
+  sheet: "Benevoles" | "Prospects" = "Benevoles",
+  line = 2,
+  base = FIXTURE,
+) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(FIXTURE as unknown as ArrayBuffer);
+  await wb.xlsx.load(base as unknown as ArrayBuffer);
   const ws = wb.getWorksheet(sheet);
   if (!ws) throw new Error(sheet);
   ws.getRow(1).eachCell((header, i) => {
     const column = header.text.replace(/\s+/g, " ").trim();
-    if (column in cells) ws.getRow(2).getCell(i).value = cells[column] ?? null;
+    if (column in cells) ws.getRow(line).getCell(i).value = cells[column] ?? null;
   });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -61,6 +66,15 @@ async function setting(value: Prisma.InputJsonValue | null) {
 const volunteer = () => db.person.findUniqueOrThrow({ where: { nivol: NIVOL } });
 const page = async () =>
   db.personSensitive.findUniqueOrThrow({ where: { personId: (await volunteer()).id } });
+
+/** A value typed in Binivole, with its audit entry. */
+async function type(personId: string, data: Prisma.PersonSensitiveUncheckedUpdateInput) {
+  await withAudit(db, ACTOR, async (tx, audit) => {
+    const before = await tx.personSensitive.findUniqueOrThrow({ where: { personId } });
+    const after = await tx.personSensitive.update({ where: { personId }, data });
+    audit.updated("PersonSensitive", before.id, before, after);
+  });
+}
 
 /** Marks and erases, as an added NIVOL does. */
 async function erase(personId: string, now = NOW) {
@@ -134,24 +148,17 @@ describe("import, setting ON", () => {
 
   it("a value typed in Binivole is still a conflict", async () => {
     const { id } = await volunteer();
-    await withAudit(db, ACTOR, async (tx, audit) => {
-      const before = await tx.personSensitive.findUniqueOrThrow({ where: { personId: id } });
-      const after = await tx.personSensitive.update({
-        where: { personId: id },
-        data: { b3CheckedAt: day("2026-02-01") },
-      });
-      audit.updated("PersonSensitive", before.id, before, after);
-    });
+    await type(id, { b3CheckedAt: day("2026-02-01") });
     await erase(id);
     const report = await importBook(await workbook({ "Date vérif. B3": "03/04/2026" }));
     expect(report.counts.Benevoles).toMatchObject({ updated: 0, conflicts: 1 });
     expect(await page()).toMatchObject({ b3CheckedAt: day("2026-02-01") });
   });
 
-  it("a minor's birth is accepted and marked", async () => {
+  it("a minor's birth is accepted; somebody already there is not marked", async () => {
     const report = await importBook(await workbook({ "Date de naissance": MINOR_CELL }));
     expect(report.counts.Benevoles).toMatchObject({ updated: 1, conflicts: 0 });
-    expect(await page()).toMatchObject({ birthDate: MINOR, erasureDueAt: LATER });
+    expect(await page()).toMatchObject({ birthDate: MINOR, erasureDueAt: null });
     // The same file again: nothing more.
     const before = await page();
     const again = await importBook(await workbook({ "Date de naissance": MINOR_CELL }));
@@ -176,7 +183,102 @@ describe("import, setting ON", () => {
     await importBook(await workbook(cells), LATER);
     expect(await page()).toEqual(before);
     await importBook(await workbook(cells), NOW);
-    expect(await page()).toMatchObject({ birthDate: day("2008-11-05"), erasureDueAt: NOW });
+    expect(await page()).toMatchObject({ birthDate: day("2008-11-05"), erasureDueAt: null });
+  });
+
+  it("a minor already there whose birth moves by one day keeps her address: she belongs to the command", async () => {
+    const { id } = await volunteer();
+    await setting("OFF");
+    await importBook(await workbook({ "Date de naissance": MINOR_CELL }), NOW);
+    await db.personSensitive.update({
+      where: { personId: id },
+      data: { street: "12 allée des Essais" },
+    });
+    await setting("ON");
+    await importBook(await workbook({ "Date de naissance": "05/05/2010" }));
+    expect(await page()).toMatchObject({ birthDate: day("2010-05-05"), erasureDueAt: null });
+    const outcome = await withAudit(db, ACTOR, (tx, audit) =>
+      eraseIfReady(tx, audit, id, null, LATER),
+    );
+    expect(outcome).toEqual({ status: "UNMARKED" });
+    expect(await page()).toMatchObject({ street: "12 allée des Essais" });
+  });
+
+  describe("a wrong birth on the page, the right one of an adult in the workbook", () => {
+    const RIGHT = { "Date de naissance": "12/03/1980" };
+    const WRONG = [
+      ["year 0201", new Date("0201-05-04T00:00:00.000Z")],
+      ["a day to come", day("2027-05-04")],
+      ["2010, a minor", MINOR],
+    ] as const;
+    /** Imported with the mistake: nobody typed it in Binivole. */
+    const mistaken = async (birthDate: Date, more: object = {}) =>
+      db.personSensitive.update({
+        where: { personId: (await volunteer()).id },
+        data: { birthDate, ...more },
+      });
+
+    it.each(WRONG)("%s: corrected, and not marked when she was not", async (_, birthDate) => {
+      await mistaken(birthDate);
+      const report = await importBook(await workbook(RIGHT));
+      expect(report.counts.Benevoles).toMatchObject({ updated: 1, conflicts: 0 });
+      expect(await page()).toMatchObject({ birthDate: day("1980-03-12"), erasureDueAt: null });
+    });
+
+    it.each(WRONG)("%s, marked: the mark stays, and the erasure goes on", async (_, birthDate) => {
+      await mistaken(birthDate, { erasureDueAt: NOW, street: "12 allée des Essais" });
+      await importBook(await workbook(RIGHT));
+      expect(await page()).toMatchObject({ birthDate: day("1980-03-12"), erasureDueAt: NOW });
+      const { id } = await volunteer();
+      expect(
+        await withAudit(db, ACTOR, (tx, audit) => eraseIfReady(tx, audit, id, null, LATER)),
+      ).toMatchObject({ status: "DONE", address: true, birth: true });
+      expect(await page()).toMatchObject({ birthDate: null, street: null, erasureDueAt: null });
+    });
+
+    it.each(WRONG)("%s, typed in Binivole: a conflict, nothing changes", async (_, birthDate) => {
+      await type((await volunteer()).id, { birthDate });
+      const before = await page();
+      const report = await importBook(await workbook(RIGHT));
+      expect(report.counts.Benevoles).toMatchObject({ updated: 0, conflicts: 1 });
+      expect(await page()).toEqual(before);
+    });
+
+    it("an empty, unreadable or doubtful cell corrects nothing", async () => {
+      await mistaken(MINOR);
+      const before = await page();
+      for (const cell of [null, "né en 80", "12/03/0180"]) {
+        const report = await importBook(await workbook({ "Date de naissance": cell }));
+        expect(report.counts.Benevoles).toMatchObject({ updated: 0, conflicts: 0 });
+        expect(await page()).toEqual(before);
+      }
+    });
+  });
+
+  it("a birth copied from a dossier without any address to erase is not a conflict", async () => {
+    const { id } = await volunteer();
+    await db.personSensitive.update({ where: { personId: id }, data: { birthDate: null } });
+    await db.dossierSubmission.create({
+      data: { personId: id, status: "VOID", data: { identity: { birthDate: "2010-05-04" } } },
+    });
+    expect(await erase(id)).toMatchObject({ status: "DONE", address: false, birth: false });
+    expect(await page()).toMatchObject({ birthDate: MINOR });
+    const logged = await db.auditLog.findMany({ where: { entity: "SensitiveErasure" } });
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged)).not.toContain("2010");
+    const report = await importBook(
+      await workbook({ "Date vérif. B3": "03/04/2026", "Date de naissance": null }),
+    );
+    expect(report.counts.Benevoles).toMatchObject({ updated: 1, conflicts: 0 });
+  });
+
+  it("a prospect: what the erasure wrote about itself is not a conflict", async () => {
+    const { personId } = await db.candidacy.findUniqueOrThrow({ where: { legacyRef: "P-00001" } });
+    await withAudit(db, ACTOR, (tx, audit) => markForErasure(tx, audit, personId, NOW));
+    const report = await importBook(
+      await workbook({ "Date de naissance": "12/03/1977" }, "Prospects"),
+    );
+    expect(report.counts.Prospects).toMatchObject({ updated: 1, conflicts: 0 });
   });
 
   it("a year before 1900 or a day to come is no birth: left out, and said without the value", async () => {
@@ -352,6 +454,59 @@ describe("import and erasure at the same time", () => {
     expect(await db.personSensitive.findUniqueOrThrow({ where: { personId } })).toMatchObject({
       birthDate: null,
       birthErasedAt: LATER,
+    });
+  });
+
+  it("somebody holds an application of the workbook: the import waits before it takes any person", async () => {
+    // The volunteer of P-00003: her page and her application both change in the workbook.
+    const { id, personId } = await db.candidacy.findUniqueOrThrow({
+      where: { legacyRef: "P-00003" },
+    });
+    const page = await workbook({ Notes: "Autre note fictive" }, "Benevoles", 16);
+    const action = { "Prochaine action": "Autre action fictive" };
+    const buffer = await workbook(action, "Prospects", 4, page);
+    const input = { actor: { userId: null, label: "CLI" }, fileName: "c.xlsx", buffer, now: LATER };
+    await runImport(db, { ...input, dryRun: true });
+
+    let release: () => void = () => undefined;
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const mayGo = new Promise<void>((resolve) => (release = resolve));
+    const editing = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${id} FOR UPDATE`;
+        locked();
+        await mayGo;
+        await tx.$queryRaw`SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
+        return "edited";
+      },
+      { timeout: 20_000 },
+    );
+    await isLocked;
+    const importing = runImport(db, { ...input, dryRun: false });
+    await expect
+      .poll(
+        async () =>
+          (
+            await db.$queryRaw<{ n: number }[]>`
+              SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          )[0]?.n,
+        { timeout: 15_000 },
+      )
+      .toBe(1);
+    release();
+    const [edited, imported] = await Promise.allSettled([editing, importing]);
+    expect(edited).toMatchObject({ status: "fulfilled", value: "edited" });
+    expect(imported).toMatchObject({
+      status: "fulfilled",
+      value: {
+        error: null,
+        report: { counts: { Benevoles: { updated: 1 }, Prospects: { updated: 1 } } },
+      },
+    });
+    expect(await db.person.findUniqueOrThrow({ where: { id: personId } })).toMatchObject({
+      notes: "Autre note fictive",
     });
   });
 

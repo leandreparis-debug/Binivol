@@ -5,7 +5,7 @@ import { REFERENCE_CATEGORY_LABELS } from "@/lib/labels";
 import { diffRecords, withAudit, type AuditRecorder } from "../audit";
 import { automationSettings, sensitiveErasureOn } from "../automationSettings";
 import type { Tx } from "../db";
-import { isDoubtfulBirth, isMinorsBirth } from "../erasure";
+import { correctsBirth, isDoubtfulBirth, isMinorsBirth } from "../erasure";
 import { computeExpiresAt } from "../reference";
 import { settleImportedTracks } from "../services/trainees";
 import { numericSettings } from "../settings";
@@ -187,6 +187,14 @@ export async function importWorkbook(
       ? await sensitiveErasureOn(db)
       : (await automationSettings(db)).sensitiveErasure === "ON";
     const runContext: RunContext = { ...ctx, erasureOn };
+    if (ctx.apply) {
+      // The applications before the people, as the screens do: no deadlock with them.
+      const refs = (parsed.sheets.Prospects ?? [])
+        .map((r) => txt(r.cells, "ID"))
+        .filter((v): v is string => v !== null);
+      await db.$queryRaw`
+        SELECT id FROM candidacies WHERE legacy_ref = ANY(${refs}::text[]) ORDER BY id FOR UPDATE`;
+    }
     const people = new Map<string, PersonRef>();
     const existing = await db.person.findMany({
       where: { nivol: { not: null } },
@@ -507,13 +515,18 @@ function takeBirth(
   return null;
 }
 
-/** The values of a row without the birth, when it must not enter: absent, never null. */
+/**
+ * The values of a row without the birth, when it must not enter: absent, never
+ * null. A minor's enters, and with the setting ON a date that corrects the page.
+ */
 function acceptedSensitive(
   desired: ImportedSensitive,
   holder: BirthHolder,
   ctx: RunContext,
 ): ImportedSensitive {
-  if (!birthClosed(holder, ctx) || isMinorsBirth(desired.birthDate, ctx.today)) return desired;
+  const next = desired.birthDate;
+  if (!birthClosed(holder, ctx) || isMinorsBirth(next, ctx.today)) return desired;
+  if (ctx.erasureOn && correctsBirth(holder.stored?.birthDate, next, ctx.today)) return desired;
   const { birthDate: _, ...others } = desired;
   return others;
 }
@@ -531,7 +544,9 @@ const sensitiveChanges = (stored: StoredSensitive | undefined, desired: Imported
 /**
  * Writes the sensitive values of a row (`desired`: as in the workbook). Setting
  * ON, the person is locked and everything is decided again: an erasure may have
- * been committed since the comparison. The birth of a minor who has a NIVOL is marked.
+ * been committed since the comparison. The birth of a minor who has a NIVOL is
+ * marked only if this import created her (`isNew`) or something was already erased:
+ * the people already there belong to the command.
  */
 async function writeSensitive(
   db: Tx,
@@ -540,6 +555,7 @@ async function writeSensitive(
   personId: string,
   desired: ImportedSensitive,
   compared: BirthHolder,
+  isNew = false,
 ): Promise<void> {
   const holder = ctx.erasureOn ? await lockSensitiveForImport(db, personId) : compared;
   const { stored } = holder;
@@ -556,7 +572,8 @@ async function writeSensitive(
     birthWritten && stored?.birthErasedAt ? { ...accepted, birthErasedAt: null } : accepted,
     stored,
   );
-  if (birthWritten && holder.hasNivol && isMinorsBirth(accepted.birthDate, ctx.today)) {
+  const mayMark = holder.hasNivol && (isNew || isErased(stored));
+  if (birthWritten && mayMark && isMinorsBirth(accepted.birthDate, ctx.today)) {
     await markForErasure(db, audit, personId, ctx.now);
   }
 }
@@ -740,7 +757,7 @@ async function upsertPerson(
       data: { ...desired, createdById: ctx.actorUserId, updatedById: ctx.actorUserId },
     });
     audit.created("Person", created.id, { ...created, legacy }, { action: "IMPORT" });
-    await writeSensitive(db, audit, ctx, created.id, desiredSensitive, holder);
+    await writeSensitive(db, audit, ctx, created.id, desiredSensitive, holder, true);
     return { outcome: "created", id: created.id };
   }
   const { stored } = holder;
@@ -902,7 +919,7 @@ async function importProspects(
             },
           });
           audit.created("Person", person.id, { ...person, legacy }, { action: "IMPORT" });
-          await writeSensitive(db, audit, ctx, person.id, desiredSensitive, holder);
+          await writeSensitive(db, audit, ctx, person.id, desiredSensitive, holder, true);
           personId = person.id;
         }
         const candidacy = await db.candidacy.create({
@@ -941,7 +958,7 @@ async function importProspects(
       (personDiff.length > 0 && (await locallyModified(db, "Person", existing.personId))) ||
       (sensitiveDiff.length > 0 &&
         page !== undefined &&
-        (await locallyModified(db, "PersonSensitive", page.id)));
+        (await sensitiveModified(db, existing.personId, page.id)));
     if (conflict) {
       out.conflict(S, row, id, [...candidacyDiff, ...personDiff, ...sensitiveDiff]);
       continue;
