@@ -83,7 +83,7 @@ function FormButtons({ pending, label }: { pending: boolean; label: string }) {
 export interface StatusDialogProps {
   person: Pick<PersonForActions, "id" | "status" | "nivol" | "legacyImport" | "pauseUntil">;
   control: DialogControl;
-  /** For `onSaved`. */
+  /** Whose status, when the page around does not say it; also in `onSaved`. */
   name?: string;
   /** What was saved, to say on the page: the line may be gone. */
   onSaved?: (message: string) => void;
@@ -113,10 +113,13 @@ export function StatusDialog({ person, control, name, onSaved, onReloaded }: Sta
     if (!day) return "Choisis la nouvelle date de reprise.";
     return day < tomorrow ? "Choisis une date à partir de demain." : null;
   };
-  const savedText = (until: string) =>
-    extending
-      ? `Pause de ${name ?? ""} prolongée jusqu'au ${formatDayInWords(new Date(`${until}T00:00:00.000Z`), today, { weekday: true })}.`
-      : `Statut de ${name ?? ""} : ${PERSON_STATUS_LABELS[choice]}.`;
+  const savedText = (until: string) => {
+    const end = new Date(`${until}T00:00:00.000Z`);
+    const what = extending
+      ? `Pause prolongée jusqu'au ${formatDayInWords(end, today, { weekday: true })}`
+      : `Statut enregistré : ${PERSON_STATUS_LABELS[choice]}`;
+    return `${what}${name ? `, ${name}` : ""}.`;
+  };
   const nivolMissing = choice === "ACTIVE" && !nivol && !legacyImport;
   return (
     <Dialog
@@ -129,7 +132,7 @@ export function StatusDialog({ person, control, name, onSaved, onReloaded }: Sta
       <DialogContent
         onCloseAutoFocus={control.onCloseAutoFocus}
         title="Changer le statut"
-        description="Le changement est enregistré dans l'historique de la fiche."
+        description={`${name ? `${name}. ` : ""}Le changement est enregistré dans l'historique de la fiche.`}
       >
         <form
           ref={formRef}

@@ -11,11 +11,38 @@ test.describe("Aujourd'hui", () => {
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Ma liste");
     const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
     await expect(page.getByRole("main")).toContainText(today);
-    await expect(page.getByTestId("todo-row").first()).toBeVisible();
+    await expect(page.getByTestId("today-line").first()).toBeVisible();
+    // One yellow card, the same on every screen.
+    await expect(page.locator("[data-variant=highlight]:visible")).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Ajouter", exact: true })).toBeVisible();
     await expect(page.getByTestId("fake-data")).toHaveText("Données fictives");
     await expect(page.getByRole("region", { name: "À corriger" })).toBeVisible();
     await expect(page.getByTestId("dlus-dashboard")).toHaveCount(0);
+  });
+
+  test("un compteur montre ses lignes seules, puis toute la liste ; un seul bouton par ligne", async ({
+    page,
+  }) => {
+    const cards = page.getByRole("navigation", { name: "Choisir quoi afficher" });
+    const highlighted = page.locator("[data-variant=highlight]:visible");
+    await expect(highlighted).toContainText("En retard");
+    const lines = page.getByTestId("today-line");
+    const total = await lines.count();
+    await cards.getByRole("link", { name: /^En retard/ }).click();
+    await expect(page).toHaveURL(/\/\?voir=retard$/);
+    await expect(cards.getByRole("link", { name: /^En retard/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByRole("region", { name: "Cette semaine" })).toHaveCount(0);
+    for (const line of await page.getByTestId("today-line").all())
+      await expect(line.locator("[data-line-action]")).toHaveCount(1);
+    await cards.getByRole("link", { name: /^Semaine/ }).click();
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toContainText("Semaine");
+    await cards.getByRole("link", { name: /^Semaine/ }).click();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(lines).toHaveCount(total);
   });
 
   test("une ancienne adresse avec une période mène à Chiffres", async ({ page }) => {

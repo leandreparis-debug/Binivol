@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { formatDate } from "@/lib/dates";
 import type { TodoView } from "@/server/services/todos";
 import { restoreTodoAction } from "./actions";
+import { FoldSummary } from "./FoldSummary";
 
 /** « Supprimées récemment »: archived tasks of mine, restorable for 30 days. */
 export function RestoreList({ todos }: { todos: TodoView[] }) {
@@ -14,11 +15,8 @@ export function RestoreList({ todos }: { todos: TodoView[] }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <details className="rounded-card bg-surface p-4 card-edge sm:p-6">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control text-section text-ink focus-ring">
-        Supprimées récemment
-        <span className="text-body font-normal text-muted tabular-nums">{todos.length}</span>
-      </summary>
+    <details className="group/fold rounded-card">
+      <FoldSummary count={todos.length}>Supprimées récemment</FoldSummary>
       <p className="mt-1 text-small text-muted">
         Une tâche supprimée se restaure pendant 30 jours.
       </p>

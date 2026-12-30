@@ -131,6 +131,7 @@ test.describe("Mêmes droits pour tous", () => {
     const input = page.getByLabel("Quoi ?");
     await input.fill(title);
     await input.press("Enter");
+    await page.locator("summary", { hasText: "Plus tard et sans date" }).click();
     await expect(page.getByTestId("todo-row").filter({ hasText: title })).toBeVisible();
     // Her own list and the person's page show it to her.
     await page.goto(candidate);

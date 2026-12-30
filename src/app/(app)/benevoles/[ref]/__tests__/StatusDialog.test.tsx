@@ -84,14 +84,16 @@ it("a new pause keeps its start, its end and why", async () => {
 it("tells the list what was saved", async () => {
   const onSaved = vi.fn();
   show({ onSaved, name: "Lina Morel" });
+  // Nothing around the dialog says whose status it is.
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Lina Morel\. /);
   await userEvent.type(until(), "2026-12-01");
   await save();
   expect(onSaved).toHaveBeenLastCalledWith(
-    "Pause de Lina Morel prolongée jusqu'au mardi 1er décembre.",
+    "Pause prolongée jusqu'au mardi 1er décembre, Lina Morel.",
   );
   await userEvent.selectOptions(screen.getByLabelText(/Nouveau statut/), "Actif");
   await save();
-  expect(onSaved).toHaveBeenLastCalledWith("Statut de Lina Morel : Actif.");
+  expect(onSaved).toHaveBeenLastCalledWith("Statut enregistré : Actif, Lina Morel.");
 });
 
 it("changed meanwhile: says so, offers « Recharger », then the list decides", async () => {

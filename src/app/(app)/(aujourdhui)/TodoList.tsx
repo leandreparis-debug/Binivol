@@ -12,6 +12,7 @@ import {
 } from "@/lib/todos";
 import type { TodoView } from "@/server/services/todos";
 import { reorderTodosAction, setTodoCompletedAction } from "./actions";
+import { FoldSummary } from "./FoldSummary";
 import { TodoRow } from "./TodoRow";
 
 export interface TodoListProps {
@@ -22,13 +23,11 @@ export interface TodoListProps {
   today: string;
   actorId: string;
   /**
-   * `groups`: « Ma liste » (En retard, Aujourd'hui, Cette semaine, Plus tard,
-   * Sans date), reorderable; `flat`: one list (project, confided).
+   * `folded`: « Plus tard et sans date » of « Ma liste », closed, by group and
+   * reorderable; `flat`: one list (project, confided).
    */
-  layout?: "groups" | "flat";
+  layout: "folded" | "flat";
   confidedView?: boolean;
-  /** Heading level of the group titles. */
-  headingLevel?: 2 | 3;
   emptyLabel?: string;
 }
 
@@ -42,9 +41,8 @@ export function TodoList({
   done = [],
   today,
   actorId,
-  layout = "groups",
+  layout,
   confidedView = false,
-  headingLevel = 2,
   emptyLabel,
 }: TodoListProps) {
   const router = useRouter();
@@ -151,8 +149,23 @@ export function TodoList({
       );
     });
 
-  const Heading = headingLevel === 2 ? "h2" : "h3";
   const visibleOpen = ordered.filter((t) => byId.has(t.id));
+  const groups = TODO_GROUPS.map((group: TodoGroup) => {
+    const items = groupTodos(visibleOpen, today)[group];
+    if (items.length === 0) return null;
+    return (
+      <section key={group} aria-labelledby={`group-${group}`} className="flex flex-col gap-2">
+        <h3
+          id={`group-${group}`}
+          className="flex items-center gap-2 text-body font-semibold text-ink"
+        >
+          {TODO_GROUP_LABELS[group]}
+          <span className="text-body font-normal text-muted tabular-nums">{items.length}</span>
+        </h3>
+        <ul className="flex flex-col gap-1">{renderRows(items, true)}</ul>
+      </section>
+    );
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -167,38 +180,18 @@ export function TodoList({
       {visibleOpen.length === 0 && done.length === 0 && emptyLabel && (
         <p className="text-body text-muted">{emptyLabel}</p>
       )}
-      {layout === "groups"
-        ? TODO_GROUPS.map((group: TodoGroup) => {
-            const items = groupTodos(visibleOpen, today)[group];
-            if (items.length === 0) return null;
-            return (
-              <section
-                key={group}
-                aria-labelledby={`group-${group}`}
-                className="flex flex-col gap-2"
-              >
-                <Heading
-                  id={`group-${group}`}
-                  className="flex items-center gap-2 text-section text-ink"
-                >
-                  {TODO_GROUP_LABELS[group]}
-                  <span className="text-body font-normal text-muted tabular-nums">
-                    {items.length}
-                  </span>
-                </Heading>
-                <ul className="flex flex-col gap-1">{renderRows(items, true)}</ul>
-              </section>
-            );
-          })
-        : visibleOpen.length > 0 && (
-            <ul className="flex flex-col gap-1">{renderRows(visibleOpen, false)}</ul>
-          )}
+      {layout === "flat" && visibleOpen.length > 0 && (
+        <ul className="flex flex-col gap-1">{renderRows(visibleOpen, false)}</ul>
+      )}
+      {layout === "folded" && visibleOpen.length > 0 && (
+        <details className="group/fold rounded-card">
+          <FoldSummary count={visibleOpen.length}>Plus tard et sans date</FoldSummary>
+          <div className="mt-2 flex flex-col gap-6">{groups}</div>
+        </details>
+      )}
       {done.length > 0 && (
-        <details className="group/done rounded-card">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control text-section text-ink focus-ring">
-            Terminées
-            <span className="text-body font-normal text-muted tabular-nums">{done.length}</span>
-          </summary>
+        <details className="group/fold rounded-card">
+          <FoldSummary count={done.length}>Terminées</FoldSummary>
           <ul className="mt-2 flex flex-col gap-1">{renderRows(done, false)}</ul>
         </details>
       )}

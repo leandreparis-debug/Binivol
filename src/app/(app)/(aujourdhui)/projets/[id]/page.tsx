@@ -104,7 +104,6 @@ export default async function Page({
               today={today}
               actorId={actor.userId}
               layout="flat"
-              headingLevel={3}
               emptyLabel="Rien à faire pour l'instant."
             />
           </section>
@@ -120,7 +119,6 @@ export default async function Page({
               today={today}
               actorId={actor.userId}
               layout="flat"
-              headingLevel={3}
               emptyLabel="Aucune tâche terminée."
             />
           </section>

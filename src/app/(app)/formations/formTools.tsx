@@ -85,7 +85,7 @@ export function Message({
   return (
     <>
       <FormMessage feedback={feedback} />
-      {feedback?.tone === "danger" && feedback.text.includes("Recharge la page") && (
+      {feedback?.tone === "danger" && /recharge la page/i.test(feedback.text) && (
         <Button variant="outline" className="self-start" loading={reloading} onClick={reload}>
           Recharger
         </Button>

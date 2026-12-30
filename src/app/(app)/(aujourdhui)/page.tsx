@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, ListTodo } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDayWithWeekday, toParisDay } from "@/lib/dates";
 import { alertKey } from "@/lib/status";
 import {
   correctionsHref,
   correctionsQuery,
+  listView,
   periodRedirect,
   type Query,
 } from "@/lib/todayAddresses";
@@ -21,19 +21,23 @@ import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import type { Actor } from "@/server/policy/types";
 import { alertsFor, canSeeAlerts, parseAlertFilters } from "@/server/services/alerts";
-import { listMyTodos, listRestorableTodos } from "@/server/services/todos";
+import { todayCorrections, todayLines } from "@/server/services/today";
+import { myTodoLists } from "@/server/services/todos";
 import { AddTodoButton } from "./AddTodo";
 import { AlertList } from "./AlertList";
 import { RestoreList } from "./RestoreList";
+import { TodayCards } from "./TodayCards";
+import { TodayList } from "./TodayList";
 import { TodoList } from "./TodoList";
 
 export const metadata: Metadata = { title: "Aujourd'hui" };
 export const dynamic = "force-dynamic";
 
 /**
- * « Ma liste », first page of the app: my tasks by due day, then what there is
- * to correct. `?voir=corriger` shows the corrections alone, with their filters.
- * The bell holds the reminders. A former address with a period leads to /chiffres.
+ * « Ma liste », first page of the app: four counters, what there is to do by day
+ * with the button that does it, then what has no day soon, folded. `?voir=` shows
+ * one counter alone; `?voir=corriger`, the corrections with their filters. The
+ * bell holds the reminders. A former address with a period leads to /chiffres.
  */
 export default async function HomePage({ searchParams }: { searchParams: Promise<Query> }) {
   const actor = await requirePageAccess("todo.read");
@@ -41,7 +45,25 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const figures = periodRedirect(query);
   if (figures) redirect(figures);
 
-  const correcting = [query.voir].flat()[0] === "corriger";
+  const db = getDb();
+  const day = toParisDay();
+  const today = isoDay(day);
+  const view = listView(query);
+  const [{ lines, counts, context }, todos] = await Promise.all([
+    todayLines(db, actor, day),
+    myTodoLists(db, actor),
+  ]);
+  const withAlerts = canSeeAlerts(actor);
+  const filters = parseAlertFilters(correctionsQuery(query));
+  const corrections = withAlerts
+    ? (await todayCorrections(db, actor, lines, filters, day, context)).mine
+    : null;
+  // A task is either a line or folded below, never both nor neither.
+  const inLines = new Set(
+    lines.flatMap(({ action }) => (action.type === "todo" ? [action.todoId] : [])),
+  );
+  const later = todos.open.filter((todo) => !inLines.has(todo.id));
+
   return (
     <>
       <PageHeader
@@ -49,51 +71,50 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         overline={formatDayWithWeekday(new Date())}
         actions={<AddTodoButton />}
       />
-      {correcting ? (
-        <section aria-labelledby="to-correct" className="flex flex-col gap-4">
-          <BackLink href="/">Ma liste</BackLink>
-          <h2 id="to-correct" className="text-section text-ink">
-            À corriger
-          </h2>
-          {await AlertList({ actor, filters: parseAlertFilters(correctionsQuery(query)) })}
-        </section>
-      ) : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-          <div className="flex flex-col gap-6 lg:col-span-2">{await MyTodos({ actor })}</div>
-          {canSeeAlerts(actor) && (await ToCorrect({ actor }))}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <TodayCards counts={counts} corrections={corrections} view={view} today={today} />
+          {view !== "corrections" && (
+            <TodayList
+              lines={lines}
+              view={view}
+              all={[query.tout].flat()[0] === "1"}
+              today={today}
+              withoutFunction={actor.profiles.size === 0}
+            />
+          )}
         </div>
-      )}
-    </>
-  );
-}
-
-/** Every task of mine, by due day, the done ones folded, then the deleted ones. */
-async function MyTodos({ actor }: { actor: Actor }) {
-  const db = getDb();
-  const [list, restorable] = await Promise.all([
-    listMyTodos(db, actor),
-    listRestorableTodos(db, actor),
-  ]);
-  return (
-    <>
-      {list.open.length === 0 && list.done.length === 0 ? (
-        <EmptyState
-          icon={<ListTodo />}
-          title="Ta liste est vide"
-          description="Touche « Ajouter » pour noter une chose à faire, pour toi ou pour un autre responsable."
-        />
-      ) : (
-        <div className="rounded-card bg-surface p-4 card-edge sm:p-6">
-          <TodoList
-            open={list.open}
-            done={list.done}
-            today={isoDay(toParisDay())}
-            actorId={actor.userId}
-            emptyLabel="Rien à faire pour l'instant."
-          />
-        </div>
-      )}
-      {restorable.length > 0 && <RestoreList todos={restorable} />}
+        {view === null && (
+          <>
+            <div className="flex min-w-0 flex-col gap-6 lg:row-span-2">
+              {withAlerts && (await ToCorrect({ actor }))}
+              {/* « À venir » (task 4): comingUp(db, actor, day, context) */}
+            </div>
+            <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+              <TodoList
+                layout="folded"
+                open={later}
+                done={todos.done}
+                today={today}
+                actorId={actor.userId}
+              />
+              {todos.restorable.length > 0 && <RestoreList todos={todos.restorable} />}
+            </div>
+          </>
+        )}
+        {view === "corrections" && (
+          <section
+            aria-labelledby="to-correct"
+            className="flex min-w-0 flex-col gap-4 lg:col-span-3"
+          >
+            <BackLink href="/">Ma liste</BackLink>
+            <h2 id="to-correct" className="text-section text-ink">
+              À corriger
+            </h2>
+            {await AlertList({ actor, filters })}
+          </section>
+        )}
+      </div>
     </>
   );
 }

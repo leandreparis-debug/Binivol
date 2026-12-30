@@ -40,12 +40,19 @@ async function quickAdd(page: Page, text: string) {
 const row = (page: Page, title: string) =>
   page.getByTestId("todo-row").filter({ hasText: title }).first();
 
+/** A task due by Sunday: a line of « Ma liste » with its own button. */
+const line = (page: Page, title: string) =>
+  page.getByTestId("today-line").filter({ hasText: title });
+
+const unfoldLater = (page: Page) =>
+  page.locator("summary", { hasText: "Plus tard et sans date" }).click();
+
 test.describe("Mes tâches (téléphone 390 px)", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(!isMobileProject(testInfo), "Parcours téléphone.");
   });
 
-  test("ajout rapide avec « demain » montré avant validation, puis cocher et annuler", async ({
+  test("ajout rapide avec « demain » montré avant validation, puis « aujourd'hui », terminer et annuler", async ({
     page,
   }) => {
     await loginAs(page, "laser");
@@ -59,23 +66,24 @@ test.describe("Mes tâches (téléphone 390 px)", () => {
     // The 16 px field keeps iOS from zooming.
     expect(await input.evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
     await expectNoSeriousViolation(page);
+    // Tomorrow may be after Sunday: today is always a line.
+    await input.fill(`${title} aujourd'hui`);
+    await expect(dialog.getByRole("button", { name: "Aujourd'hui", pressed: true })).toBeVisible();
     await input.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Tâche ajoutée à ta liste.")).toBeVisible();
-    await expect(row(page, title)).toBeVisible();
-    await expect(row(page, title)).not.toContainText("demain");
+    await expect(line(page, title)).toBeVisible();
+    await expect(line(page, title)).not.toContainText("aujourd'hui");
 
-    const check = page.getByRole("checkbox", { name: `Terminer : ${title}` });
-    const box = await check.boundingBox();
+    const finish = page.getByRole("button", { name: `Terminer : ${title}` });
+    const box = await finish.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    await check.click();
+    await finish.click();
     const toast = page.getByRole("status").filter({ hasText: "Tâche terminée." });
     await expect(toast).toBeVisible();
+    await expect(line(page, title)).toHaveCount(0);
     await toast.getByRole("button", { name: "Annuler" }).click();
-    await expect(page.getByRole("checkbox", { name: `Terminer : ${title}` })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
+    await expect(finish).toBeFocused();
     await expectNoSeriousViolation(page);
   });
 });
@@ -98,6 +106,7 @@ test.describe("Mes tâches (bureau)", () => {
 
     const laser = await asUser(browser, "laser");
     await laser.goto("/");
+    await unfoldLater(laser);
     await expect(row(laser, title)).toContainText("Confiée par Alex Démo");
     await laser.getByTestId("bell").click();
     await expect(
@@ -159,7 +168,7 @@ test.describe("Mes tâches (bureau)", () => {
     await page.goto("/");
     const title = `Réserver le minibus ${unique()}`;
     await quickAdd(page, `${title} aujourd'hui`);
-    await row(page, title).getByRole("link", { name: title }).click();
+    await line(page, title).getByRole("link", { name: title }).click();
     const panel = page.getByRole("dialog", { name: title });
     await panel.getByRole("button", { name: "Reporter à demain" }).click();
     await expect(panel.getByText("Tâche reportée à demain.")).toBeVisible();
@@ -171,6 +180,7 @@ test.describe("Mes tâches (bureau)", () => {
       .click();
     await expect(panel.getByText("Tâche confiée à Camille Démo.")).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(line(page, title)).toHaveCount(0);
     await expect(row(page, title)).toHaveCount(0);
     await sectionNav(page).getByRole("link", { name: "Confiées" }).click();
     await expect(row(page, title)).toContainText("Camille Démo, pour");
@@ -205,8 +215,8 @@ test.describe("Mes tâches (bureau)", () => {
       await page.setViewportSize(viewport);
       await page.goto("/");
       const title = `Vérifier la confirmation ${unique()}`;
-      await quickAdd(page, title);
-      await page.getByRole("checkbox", { name: `Terminer : ${title}` }).click();
+      await quickAdd(page, `${title} aujourd'hui`);
+      await page.getByRole("button", { name: `Terminer : ${title}` }).click();
       const toast = page.getByRole("status").filter({ hasText: "Tâche terminée." });
       await expect(toast).toBeVisible();
       const box = await toast.boundingBox();
@@ -235,6 +245,7 @@ test.describe("Mes tâches (bureau)", () => {
 
     const action = await asUser(browser, "action");
     await action.goto("/");
+    await unfoldLater(action);
     await action.getByRole("checkbox", { name: `Terminer : ${title}` }).click();
     await expect(action.getByRole("status").filter({ hasText: "Tâche terminée." })).toBeVisible();
 
@@ -316,7 +327,7 @@ test.describe("Mes tâches (bureau)", () => {
     }
   });
 
-  test("navigation clavier : ajouter, cocher, déplacer", async ({ page }) => {
+  test("navigation clavier : ajouter, déplacer, cocher, terminer une ligne", async ({ page }) => {
     await loginAs(page, "format-gp");
     await page.goto("/");
     const first = `Clavier A ${unique()}`;
@@ -327,11 +338,13 @@ test.describe("Mes tâches (bureau)", () => {
       await add.focus();
       await page.keyboard.press("Enter");
       await expect(dialog.getByLabel("Quoi ?")).toBeFocused();
-      await page.keyboard.type(`${title} demain`);
+      await page.keyboard.type(title);
       await page.keyboard.press("Enter");
       await expect(dialog).toBeHidden();
       await expect(add).toBeFocused();
     }
+    await page.locator("summary", { hasText: "Plus tard et sans date" }).focus();
+    await page.keyboard.press("Enter");
     await expect(row(page, first)).toBeVisible();
     await expect(row(page, second)).toBeVisible();
 
@@ -352,5 +365,16 @@ test.describe("Mes tâches (bureau)", () => {
     await page.keyboard.press("Space");
     await expect(page.getByRole("status").filter({ hasText: "Tâche terminée." })).toBeVisible();
     await expectNoSeriousViolation(page);
+
+    // A line of today: done from the keyboard, the focus goes on to another line.
+    const third = `Clavier C ${unique()}`;
+    const fourth = `Clavier D ${unique()}`;
+    await quickAdd(page, `${third} aujourd'hui`);
+    await quickAdd(page, `${fourth} aujourd'hui`);
+    await expect(line(page, fourth)).toBeVisible();
+    await page.getByRole("button", { name: `Terminer : ${third}` }).focus();
+    await page.keyboard.press("Enter");
+    await expect(line(page, third)).toHaveCount(0);
+    await expect(page.locator("[data-line-action]:focus")).toHaveCount(1);
   });
 });
