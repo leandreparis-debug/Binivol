@@ -280,6 +280,15 @@ describe("the quick buttons", () => {
     expect(await screen.findByText("Tâche reportée à demain.")).toBeInTheDocument();
     expect(screen.getByLabelText("Échéance")).toHaveValue("2026-12-30");
     expect(screen.getByLabelText("Note")).toHaveValue("Appeler avant");
+    // Its button goes away with the new day: the focus stays in the panel.
+    expect(screen.queryByRole("button", { name: "Reporter à demain" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Confier" })).toHaveFocus();
+  });
+
+  it("« Reporter à demain » is not offered on a task already due tomorrow", async () => {
+    await open(received({ dueDate: "2026-12-30" }));
+    expect(screen.queryByRole("button", { name: "Reporter à demain" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Confier" })).toBeInTheDocument();
   });
 
   it("« Confier » asks who, then the task goes from me to her; the others keep it", async () => {

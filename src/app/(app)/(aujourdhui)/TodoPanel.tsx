@@ -237,6 +237,7 @@ function PanelBody({
     setAssignees((now) => (now === assignees ? fresh.assignees.map((a) => a.id) : now));
   };
 
+  const tomorrow = addDaysIso(isoDay(toParisDay()), 1);
   /** One change sent at once: the rest of the form, saved or not, stays as it is. */
   const quick = (
     change: { dueDate: string } | { assigneeIds: string[] },
@@ -342,15 +343,20 @@ function PanelBody({
       {todo.canManage && !todo.completedAt && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="soft"
-              leftIcon={<CalendarClock aria-hidden="true" className="size-5" />}
-              onClick={() => {
-                quick({ dueDate: addDaysIso(isoDay(toParisDay()), 1) }, "Tâche reportée à demain.");
-              }}
-            >
-              Reporter à demain
-            </Button>
+            {todo.dueDate !== tomorrow && (
+              <Button
+                variant="soft"
+                leftIcon={<CalendarClock aria-hidden="true" className="size-5" />}
+                onClick={() => {
+                  quick({ dueDate: tomorrow }, "Tâche reportée à demain.", () => {
+                    // This button goes away.
+                    giveButton.current?.focus();
+                  });
+                }}
+              >
+                Reporter à demain
+              </Button>
+            )}
             <Button
               ref={giveButton}
               variant="soft"

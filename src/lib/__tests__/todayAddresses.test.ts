@@ -5,6 +5,8 @@ import {
   confidedRedirect,
   correctionsHref,
   correctionsQuery,
+  listHref,
+  listView,
   periodRedirect,
   projectHref,
   projectRedirect,
@@ -49,6 +51,32 @@ describe("addresses of Aujourd'hui", () => {
       correctionsQuery({ voir: "corriger", regle: ["B3_DUE", "x"], fiche: "P-00001", pour: "" }),
     ).toEqual({ regle: "B3_DUE", personne: "P-00001" });
     expect(correctionsQuery({ personne: "P-00001" })).toEqual({});
+  });
+});
+
+describe("the cards of Ma liste", () => {
+  it.each([
+    ["retard", "overdue"],
+    ["aujourdhui", "today"],
+    ["semaine", "week"],
+    ["corriger", "corrections"],
+    [["semaine", "retard"], "week"],
+    ["autre", null],
+    ["", null],
+    ["toString", null],
+    [undefined, null],
+  ])("« voir=%s » shows %s", (voir, view) => {
+    expect(listView({ voir })).toBe(view);
+  });
+
+  it("each view has its address, and reads it back", () => {
+    expect(listHref(null)).toBe("/");
+    expect(listHref("overdue")).toBe("/?voir=retard");
+    expect(listHref("today")).toBe("/?voir=aujourdhui");
+    expect(listHref("week")).toBe("/?voir=semaine");
+    expect(listHref("corrections")).toBe("/?voir=corriger");
+    expect(listHref("week", { all: true })).toBe("/?voir=semaine&tout=1");
+    expect(listHref(null, { all: true })).toBe("/?tout=1");
   });
 });
 

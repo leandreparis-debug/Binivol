@@ -4,6 +4,8 @@
  * e-mails and stored notifications lead there. Client-safe.
  */
 
+import type { TodoGroup } from "./todos";
+
 /** Search parameters as a page receives them. */
 export type Query = Record<string, string | string[] | undefined>;
 
@@ -36,6 +38,28 @@ export const todoHref = (todoId: string) => address("/", { tache: todoId });
 
 /** Ma liste, with « Ajouter » open for a person. */
 export const addTodoHref = (personRef: string) => address("/", { personne: personRef });
+
+/** What the cards of Ma liste show alone. */
+export type ListView = Extract<TodoGroup, "overdue" | "today" | "week"> | "corrections";
+
+const VIEWS: readonly [ListView, string][] = [
+  ["overdue", "retard"],
+  ["today", "aujourdhui"],
+  ["week", "semaine"],
+  ["corrections", "corriger"],
+];
+
+/** The card chosen in the address (`?voir=`); null for the whole list. */
+export function listView(query: Query): ListView | null {
+  const { voir } = pick(query, ["voir"]);
+  return VIEWS.find(([, value]) => value === voir)?.[0] ?? null;
+}
+
+/** Ma liste, or one of its cards; `all`: every line of the long groups. */
+export function listHref(view: ListView | null, { all = false }: { all?: boolean } = {}): string {
+  const voir = VIEWS.find(([name]) => name === view)?.[1];
+  return address("/", { ...(voir && { voir }), ...(all && { tout: "1" }) });
+}
 
 /** A project: `membre` filters its tasks, `tache` opens one. */
 export function projectHref(id: string, query: Query = {}): string {
