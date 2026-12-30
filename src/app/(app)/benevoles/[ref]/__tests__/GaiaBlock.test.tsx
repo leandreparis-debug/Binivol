@@ -26,6 +26,7 @@ const view = (patch: Partial<GaiaBlockView>): GaiaBlockView => ({
   checklist: [],
   canUndo: false,
   attestation: "done",
+  attestationByHand: false,
   erasure: null,
   canReenter: false,
   ...patch,
@@ -33,7 +34,17 @@ const view = (patch: Partial<GaiaBlockView>): GaiaBlockView => ({
 const show = (
   patch: Partial<GaiaBlockView>,
   erased: { address: Date | null; birth: Date | null } = never,
-) => render(<GaiaBlock personId="p1" block={view(patch)} erased={erased} canCompleteAttestation />);
+  birthRequired = false,
+) =>
+  render(
+    <GaiaBlock
+      personId="p1"
+      block={view(patch)}
+      erased={erased}
+      birthRequired={birthRequired}
+      canCompleteAttestation
+    />,
+  );
 const owed = (reason: OverdueErasure["reason"], unreadableDraft = false): OverdueErasure => ({
   reason,
   unreadableDraft,
@@ -66,6 +77,11 @@ describe("the attestation", () => {
         "L'attestation garde l'ancien numéro : la naissance est effacée, on ne peut plus la refaire.",
       ),
     ).toBeVisible();
+  });
+
+  it("filed by hand: Binivole has not checked its number", () => {
+    show({ attestationByHand: true });
+    expect(screen.getByText(/déposée à la main .* n'a pas vérifié son NIVOL\./)).toBeVisible();
   });
 
   it("noBirth: why, the way out once, no button that would be refused", () => {
@@ -126,6 +142,12 @@ describe("after an undo", () => {
     expect(container).toHaveTextContent(
       "Adresse et naissance effacées le 2 janvier 2027. Ressaisis-les avant de finaliser l'intégration.",
     );
+  });
+
+  it.each([true, false])("the NIVOL refused until the birth is typed again: %s", (required) => {
+    show({ ...undone, canReenter: true }, { address: day, birth: day }, required);
+    const said = screen.queryByText(/Sans sa naissance, le NIVOL ne peut pas être ajouté\./);
+    expect(said !== null).toBe(required);
   });
 
   it("nothing erased: only to correct a mistake", () => {

@@ -6,6 +6,7 @@ import type { OverdueErasure } from "../erasure";
 import { authorize } from "../policy/can";
 import type { Actor, PersonFacts } from "../policy/types";
 import {
+  attestationBirthErased,
   birthWaitsForMajority,
   erasureAnnouncement,
   erasureDates,
@@ -32,6 +33,12 @@ async function planned(db: DbOrTx, personId: string, now: Date): Promise<Planned
   };
 }
 
+export interface ArrivalErasure extends PlannedErasure {
+  erased: ErasedDates;
+  /** The NIVOL is refused until the birth is typed again (`finalizeCandidacy`). */
+  birthRequired: boolean;
+}
+
 /** For « Finaliser l'intégration », the undo and the Gaia sheet (`candidacy.manage`). */
 export async function arrivalErasure(
   db: DbOrTx,
@@ -39,9 +46,17 @@ export async function arrivalErasure(
   personId: string,
   facts: PersonFacts,
   now: Date = new Date(),
-): Promise<PlannedErasure & { erased: ErasedDates }> {
+): Promise<ArrivalErasure> {
   authorize(actor, "candidacy.manage", { person: facts });
-  return { ...(await planned(db, personId, now)), erased: await erasureDates(db, personId) };
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  return {
+    ...(await planned(db, personId, now)),
+    erased: await erasureDates(db, personId),
+    birthRequired: nivol === null && (await attestationBirthErased(db, personId)),
+  };
 }
 
 export interface SensitiveErasure {

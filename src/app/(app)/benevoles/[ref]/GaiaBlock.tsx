@@ -208,7 +208,15 @@ function UndoDialog({
 }
 
 /** After an undone integration, `canReenter`: type the address and birth again. */
-function Reentry({ personId, erased }: { personId: string; erased: ErasedDates }) {
+function Reentry({
+  personId,
+  erased,
+  birthRequired,
+}: {
+  personId: string;
+  erased: ErasedDates;
+  birthRequired: boolean;
+}) {
   const [saved, setSaved] = useState(false);
   const gone = erasedOn(erased);
   const them = erased.address && erased.birth ? "les" : "la";
@@ -223,6 +231,7 @@ function Reentry({ personId, erased }: { personId: string; erased: ErasedDates }
           {gone
             ? `${gone} Ressaisis-${them} avant de finaliser l'intégration.`
             : "Une erreur dans l'adresse ou la naissance ? Ressaisis-les avant de finaliser l'intégration."}
+          {birthRequired && " Sans sa naissance, le NIVOL ne peut pas être ajouté."}
         </p>
       )}
       <ReenterDialog
@@ -245,12 +254,15 @@ export function GaiaBlock({
   personId,
   block,
   erased,
+  birthRequired,
   canCompleteAttestation,
 }: {
   personId: string;
   block: GaiaBlockView;
   /** When the address and birth were erased, if they were. */
   erased: ErasedDates;
+  /** The server refuses the NIVOL until the birth is typed again. */
+  birthRequired: boolean;
   canCompleteAttestation: boolean;
 }) {
   const { pending, feedback, run } = useFormAction<unknown>();
@@ -271,7 +283,9 @@ export function GaiaBlock({
               ne s&apos;y connecte jamais. Ensuite, « Finaliser l&apos;intégration » enregistre le
               NIVOL et l&apos;e-mail Croix-Rouge que Gaia a attribués.
             </p>
-            {block.canReenter && <Reentry personId={personId} erased={erased} />}
+            {block.canReenter && (
+              <Reentry personId={personId} erased={erased} birthRequired={birthRequired} />
+            )}
             <GaiaSheet personId={personId} erased={erased} />
             <Checklist personId={personId} block={block} />
           </>
@@ -326,8 +340,9 @@ export function GaiaBlock({
             )}
             {block.attestation === "done" && (
               <p className="text-small text-ink-2">
-                L&apos;attestation d&apos;aptitude est complétée avec le NIVOL (onglet Dossier,
-                Documents).
+                {block.attestationByHand
+                  ? "Une attestation d'aptitude a été déposée à la main (onglet Dossier, Documents). Binivole n'a pas vérifié son NIVOL."
+                  : "L'attestation d'aptitude est complétée avec le NIVOL (onglet Dossier, Documents)."}
               </p>
             )}
             <FormMessage feedback={feedback} />

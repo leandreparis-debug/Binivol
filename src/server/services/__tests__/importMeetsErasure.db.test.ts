@@ -236,7 +236,8 @@ describe("« Reporter » from a dossier whose attestation has no birth", () => {
       const g = await integrated(ADULT);
       await db.personSensitive.update({
         where: { personId: g.personId },
-        data: { birthDate: at(birth), erasureDueAt: at("2026-12-01") },
+        // After her application was finished: an older mark covers nothing.
+        data: { birthDate: at(birth), erasureDueAt: new Date() },
       });
       await db.$executeRaw`
       UPDATE dossier_submissions SET data = data #- '{identity,birthDate}'

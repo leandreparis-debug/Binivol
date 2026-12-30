@@ -1243,18 +1243,44 @@ export interface FiledAttestation {
 export const NIVOL_VERSION = /\(NIVOL [^)]*\)$/;
 
 /**
- * The attestation that counts for the latest complete dossier: the active one
- * (UL copy) whose hash is recorded for `nivol` (null: for any NIVOL), otherwise
- * the one a responsible filed by hand. Null without any. The file itself is
- * read back by `attestationFile`.
+ * When the NIVOL of a person was added or corrected for the last time (`first`:
+ * for the first time). The audit says it; without a trace, her last finished
+ * application. Null: nobody knows.
  */
-export async function recordedAttestation(
+async function nivolAddedAt(
+  db: DbOrTx,
+  personId: string,
+  which: "first" | "last",
+): Promise<Date | null> {
+  const entries = await db.auditLog.findMany({
+    where: { entity: "Person", entityId: personId, field: "nivol" },
+    orderBy: { at: which === "first" ? "asc" : "desc" },
+    select: { at: true, newValue: true },
+  });
+  const added = entries.find((e) => e.newValue !== null);
+  if (added) return added.at;
+  const finished = await db.candidacy.findFirst({
+    where: { personId, stage: "DONE", closedAt: { not: null } },
+    orderBy: { closedAt: "desc" },
+    select: { closedAt: true },
+  });
+  return finished?.closedAt ?? null;
+}
+
+/**
+ * The attestations that may count for the latest complete dossier, the best
+ * first: the active ones (UL copy) whose hash is recorded for `nivol` (null: for
+ * any NIVOL), then those a responsible filed by hand, only if they were filed
+ * after this dossier was complete **and** after the NIVOL was added. In doubt,
+ * they do not count. The files are read back by `attestationFile`.
+ */
+export async function recordedAttestations(
   db: DbOrTx,
   personId: string,
   nivol: string | null,
-): Promise<RecordedAttestation | null> {
+): Promise<RecordedAttestation[]> {
   const dossier = await latestComplete(db, personId);
-  if (!dossier) return null;
+  if (!dossier) return [];
   const signature = await db.signature.findFirst({
     where: { submissionId: dossier.id, signerRole: "VOLUNTEER" },
     select: { documentHashes: true },
@@ -1274,19 +1300,23 @@ export async function recordedAttestation(
       OR: [{ submissionId: dossier.id }, { submissionId: null }],
     },
     orderBy: [{ version: "desc" }, { createdAt: "desc" }],
-    select: { id: true, sha256: true, storageKey: true, submissionId: true },
+    select: { id: true, sha256: true, storageKey: true, submissionId: true, createdAt: true },
   });
-  const found =
-    documents.find((d) => d.submissionId !== null && recorded.includes(d.sha256)) ??
-    documents.find((d) => d.submissionId === null);
-  return found
-    ? {
-        documentId: found.id,
-        sha256: found.sha256,
-        storageKey: found.storageKey,
-        byHand: found.submissionId === null,
-      }
-    : null;
+  const made = documents.filter((d) => d.submissionId !== null && recorded.includes(d.sha256));
+  let byHand = documents.filter((d) => d.submissionId === null);
+  if (byHand.length > 0) {
+    const added = await nivolAddedAt(db, personId, nivol === null ? "first" : "last");
+    const { completedAt } = dossier;
+    byHand = byHand.filter(
+      (d) => added && completedAt && d.createdAt > added && d.createdAt > completedAt,
+    );
+  }
+  return [...made, ...byHand].map((d) => ({
+    documentId: d.id,
+    sha256: d.sha256,
+    storageKey: d.storageKey,
+    byHand: d.submissionId === null,
+  }));
 }
 
 export interface RecordedAttestation extends FiledAttestation {
@@ -1295,16 +1325,21 @@ export interface RecordedAttestation extends FiledAttestation {
   byHand: boolean;
 }
 
-/** Reads the file back and compares its hash; null when it is lost, changed, or out of reach. */
+/**
+ * The first of these attestations whose file is read back with its hash: when
+ * the one Binivole made is lost, one filed by hand counts. Null when none is, or
+ * the storage is out of reach.
+ */
 export async function attestationFile(
   storage: () => StorageService,
-  recorded: RecordedAttestation,
+  recorded: readonly RecordedAttestation[],
 ): Promise<FiledAttestation | null> {
-  try {
-    const bytes = await storage().get(recorded.storageKey);
-    if (sha256Hex(bytes) !== recorded.sha256) return null;
-    return { documentId: recorded.documentId, sha256: recorded.sha256 };
-  } catch {
-    return null;
+  for (const { documentId, sha256, storageKey } of recorded) {
+    try {
+      if (sha256Hex(await storage().get(storageKey)) === sha256) return { documentId, sha256 };
+    } catch {
+      // Lost, or out of reach: the next one.
+    }
   }
+  return null;
 }

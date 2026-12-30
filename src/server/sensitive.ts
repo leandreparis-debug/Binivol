@@ -22,7 +22,7 @@ import {
   latestComplete,
   lockDossiersForErasure,
   otherDossiersHold,
-  recordedAttestation,
+  recordedAttestations,
   type FiledAttestation,
   type RecordedAttestation,
 } from "./dossier/store";
@@ -821,25 +821,29 @@ async function held(db: DbOrTx, personId: string, ids: readonly string[] | null 
 }
 
 /**
- * What a mark covers. Null: everything of the person. A list: her application
- * was abandoned, and only the dossiers **it** brought may go. She may have been
- * a volunteer long before the setting was ON: her page and her older dossiers
- * belong to the command. The mark of an abandoned application carries the very
- * instant of its closure; `changeStage` alone sets it, and removes it when the
- * application is taken up again.
+ * What a mark covers. Null: everything of the person. A list: only these
+ * dossiers. The mark of an abandoned application carries the very instant of its
+ * closure, and covers what **it** brought: she may have been a volunteer long
+ * before the setting was ON, her page and her older dossiers belong to the
+ * command. Any other mark covers everything, unless an application is open or
+ * was closed since: a version that did not know the mark may have gone through
+ * it (rollback). Then it covers nothing. In doubt, less, never more.
  */
-async function markScope(
-  db: DbOrTx,
-  personId: string,
-  mark: Date | null,
-): Promise<string[] | null> {
-  if (!mark) return null;
-  const abandoned = await db.candidacy.findFirst({
+async function markScope(db: DbOrTx, personId: string, mark: Date): Promise<string[] | null> {
+  const abandoned = await abandonedAt(db, personId, mark);
+  if (abandoned) return dossiersBroughtBy(db, personId, { from: abandoned.createdAt, to: mark });
+  const since = await db.candidacy.count({
+    where: { personId, OR: [{ closedAt: null }, { closedAt: { gt: mark } }] },
+  });
+  return since > 0 ? [] : null;
+}
+
+/** The abandoned application this mark belongs to, if any. */
+const abandonedAt = (db: DbOrTx, personId: string, mark: Date) =>
+  db.candidacy.findFirst({
     where: { personId, stage: "ABANDONED", closedAt: mark },
     select: { createdAt: true },
   });
-  return abandoned && dossiersBroughtBy(db, personId, { from: abandoned.createdAt, to: mark });
-}
 
 /**
  * Before a NIVOL is added: refuses when the screen announced something else
@@ -893,7 +897,7 @@ export async function erasureOverdue(
     where: { id: personId },
     select: { nivol: true },
   });
-  const recorded = nivol === null ? null : await countedAttestation(db, personId, nivol);
+  const recorded = nivol === null ? [] : await countedAttestations(db, personId, nivol);
   const day = toParisDay(now);
   const facts = {
     births: known.births,
@@ -902,7 +906,7 @@ export async function erasureOverdue(
     hasNivol: nivol !== null,
     openCandidacy: (await db.candidacy.count({ where: { personId, closedAt: null } })) > 0,
     dossierInProgress: await dossierInProgress(db, personId, now),
-    attestation: await attestationStatus(db, personId, scope, recorded, known),
+    attestation: await attestationStatus(db, personId, scope, recorded[0] ?? null, known),
   };
   const plan = erasurePlan(facts, day);
   // What nobody can read may be an address or a birth, wherever it is.
@@ -918,10 +922,11 @@ export async function erasureOverdue(
     ...what,
   });
   if (plan.waits) return because(plan.waits);
-  if (recorded && facts.attestation === "FILED") {
-    if (!(await attestationFile(() => storage ?? getStorage(), recorded)))
-      return because("ATTESTATION_FILE");
-  }
+  if (
+    facts.attestation === "FILED" &&
+    !(await attestationFile(() => storage ?? getStorage(), recorded))
+  )
+    return because("ATTESTATION_FILE");
 
   // The daily task tries again (`DAILY_JOB`). As long as none has run, nothing is late.
   const lastRun = await db.jobRun.findFirst({
@@ -977,18 +982,18 @@ const lacksBirth = async (
   !(await attestationBirthErased(db, personId));
 
 /**
- * The attestation that proves this person: the one of her NIVOL, or, once her
- * birth is erased, the one that keeps an older number (it is never made again).
+ * The attestations that prove this person, the best first: those of her NIVOL,
+ * or, once her birth is erased, those that keep an older number (they are never
+ * made again).
  */
-export async function countedAttestation(
+export async function countedAttestations(
   db: DbOrTx,
   personId: string,
   nivol: string,
-): Promise<RecordedAttestation | null> {
-  return (
-    (await recordedAttestation(db, personId, nivol)) ??
-    ((await attestationBirthErased(db, personId)) ? recordedAttestation(db, personId, null) : null)
-  );
+): Promise<RecordedAttestation[]> {
+  const current = await recordedAttestations(db, personId, nivol);
+  if (current.length > 0 || !(await attestationBirthErased(db, personId))) return current;
+  return recordedAttestations(db, personId, null);
 }
 
 /** `filed`: the attestation that counts, null when there is none (or its file was not read back). */
@@ -1043,7 +1048,7 @@ export async function lockPerson(tx: Tx, personId: string) {
 /**
  * Marks a person: an erasure of everything is owed. Does nothing while the
  * setting is OFF, or when that mark is already there (its first date stays); it
- * replaces the narrower mark of an abandoned application. Call it only where the
+ * replaces a mark that covers less (`markScope`). Call it only where the
  * rules say so: a NIVOL added, a minor's birth imported, and the command.
  */
 export async function markForErasure(
@@ -1072,7 +1077,8 @@ export async function markImported(
   now: Date,
 ): Promise<void> {
   const { page } = await lockPerson(tx, personId);
-  const covered = (await markScope(tx, personId, page?.erasureDueAt ?? null)) ?? [];
+  const mark = page?.erasureDueAt;
+  const covered = (mark && (await markScope(tx, personId, mark))) ?? [];
   if (await otherDossiersHold(tx, personId, covered)) return;
   await markForErasure(tx, audit, personId, now);
 }
@@ -1090,8 +1096,10 @@ async function setMark(tx: Tx, audit: AuditRecorder, personId: string, page: Pag
 
 /**
  * Marks what an abandoned application brought, and only that (`markScope`):
- * nothing when it brought no address and no birth. A mark already there stays.
- * `closedAt` must be the closure written on the application.
+ * nothing when it brought no address and no birth, nor without an earlier
+ * finished application (her NIVOL may have been given under this one, while the
+ * setting was OFF). It replaces an older mark, unless that one belongs to another
+ * abandoned application. `closedAt` must be the closure written on the application.
  */
 export async function markAbandoned(
   tx: Tx,
@@ -1102,7 +1110,10 @@ export async function markAbandoned(
   if (!(await erasureSwitch(tx)).on) return;
   const { personId, createdAt: from } = application;
   const { person, page } = await lockPerson(tx, personId);
-  if (!person?.nivol || page?.erasureDueAt) return;
+  if (!person?.nivol) return;
+  const earlier = { personId, stage: "DONE", closedAt: { lte: from } } as const;
+  if ((await tx.candidacy.count({ where: earlier })) === 0) return;
+  if (page?.erasureDueAt && (await abandonedAt(tx, personId, page.erasureDueAt))) return;
   if ((await dossiersBroughtBy(tx, personId, { from, to: closedAt })).length === 0) return;
   await setMark(tx, audit, personId, page, closedAt);
 }
@@ -1256,17 +1267,18 @@ export async function eraseIfReady(
   return { status: "DONE", address, birth, keepUntil: plan.keepUntil };
 }
 
-/** `filed` was read before the locks: the same document must still be the one that counts. */
+/** `filed` was read before the locks: the same document must still count. */
 async function stillFiled(
   tx: Tx,
   personId: string,
   nivol: string | null,
   filed: FiledAttestation | null,
 ): Promise<RecordedAttestation | null> {
-  const recorded = nivol && filed ? await countedAttestation(tx, personId, nivol) : null;
-  return recorded && recorded.documentId === filed?.documentId && recorded.sha256 === filed.sha256
-    ? recorded
-    : null;
+  if (!nivol || !filed) return null;
+  const recorded = await countedAttestations(tx, personId, nivol);
+  return (
+    recorded.find((r) => r.documentId === filed.documentId && r.sha256 === filed.sha256) ?? null
+  );
 }
 
 /**

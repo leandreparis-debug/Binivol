@@ -194,6 +194,7 @@ async function Arrival({ actor, header, facts, day, href }: BlockProps & { href:
           personId={person.id}
           block={gaia}
           erased={erasure.erased}
+          birthRequired={erasure.birthRequired}
           canCompleteAttestation={canDossier}
         />
       )}

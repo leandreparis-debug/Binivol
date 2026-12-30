@@ -1,11 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
+import { reenterSchema } from "@/lib/candidacyForms";
 import { toParisDay } from "@/lib/dates";
 import { loadActor } from "@/server/auth/loadActor";
 import { completeAttestation } from "@/server/dossier/signing";
 import type { Actor } from "@/server/policy/types";
 import { arrivalErasure, sensitiveErasure } from "@/server/services/erasureView";
-import { undoFinalize } from "@/server/services/gaia";
+import { enterAddressAndBirthAgain, undoFinalize } from "@/server/services/gaia";
 import { memoryStorage } from "@/server/storage/memory";
 import {
   abandon,
@@ -25,7 +26,12 @@ let actor: Actor;
 const today = toParisDay();
 const ADULT = "1990-05-04";
 const MINOR = `${String(today.getUTCFullYear() - 16)}-01-01`;
-const NOTHING = { announced: "NONE", keepsBirth: false, erased: { address: null, birth: null } };
+const NOTHING = {
+  announced: "NONE",
+  keepsBirth: false,
+  erased: { address: null, birth: null },
+  birthRequired: false,
+};
 
 const setting = (value: "ON" | "OFF") =>
   db.setting.update({ where: { key: "SENSITIVE_ERASURE" }, data: { value } });
@@ -132,6 +138,43 @@ describe("ON", () => {
       reason: "Erreur (fictif)",
     });
     expect((await arrivalOf(g.personId)).erased.birth).toBeInstanceOf(Date);
+  });
+
+  it("undone: the birth is required for the attestation of a complete dossier, not on paper", async () => {
+    const paper = await onPaper(ADULT);
+    const signed = await signedAtGaia(db, storage, actor, { birthDate: ADULT });
+    for (const { candidacyId, personId } of [paper, signed]) {
+      expect((await arrivalOf(personId)).birthRequired).toBe(false);
+      await finalizeArrival(db, actor, candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    }
+    await completeAttestation(db, storage, actor, signed.personId);
+    for (const { candidacyId, personId } of [paper, signed])
+      await undoFinalize(db, actor, await factsOf(db, personId), {
+        candidacyId,
+        reason: "Erreur (fictif)",
+      });
+    expect((await arrivalOf(paper.personId)).birthRequired).toBe(false);
+    expect((await arrivalOf(signed.personId)).birthRequired).toBe(true);
+    await enterAddressAndBirthAgain(
+      db,
+      actor,
+      await factsOf(db, signed.personId),
+      reenterSchema.parse({
+        personId: signed.personId,
+        birthDate: ADULT,
+        birthCity: "Naissanceville",
+        birthDepartment: "78",
+        birthCountry: "France",
+        street: "12 allée des Essais",
+        postalCode: "78000",
+        city: "Villefictive",
+        country: "France",
+      }),
+    );
+    expect(await arrivalOf(signed.personId)).toMatchObject({
+      birthRequired: false,
+      erased: { address: null, birth: null },
+    });
   });
 
   it("somebody integrated while OFF: nothing is promised, she belongs to the command", async () => {
