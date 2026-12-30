@@ -99,7 +99,11 @@ async function peopleScreens(): Promise<Record<string, string[]>> {
 const VIEWS: Record<string, string[]> = {
   "/": ["/", "/?voir=corriger"],
   "/benevoles/suivi": ["/benevoles/suivi", "/benevoles/suivi?voir=relancer"],
-  "/benevoles/competences": ["/benevoles/competences", "/benevoles/competences?vue=tableau"],
+  "/benevoles/competences": [
+    "/benevoles/competences",
+    "/benevoles/competences?vue=tableau",
+    "/benevoles/competences?competence=GQS",
+  ],
   "/chiffres/liste": ["/chiffres/liste?voir=arrivees"],
 };
 
@@ -140,6 +144,15 @@ async function openingFaults(page: Page, address: string): Promise<string[]> {
   if (status === 0 || status >= 400) faults.push(`${address} statut ${String(status)}`);
   const wanted = ENDS_AT[address];
   if (wanted) await page.waitForURL(wanted);
+  // An error page is empty until React draws it: settled is a title that React holds.
+  await page.waitForFunction(
+    () => {
+      const title = document.querySelector("h1");
+      return title && Object.keys(title).some((key) => key.startsWith("__reactFiber$"));
+    },
+    null,
+    { timeout: 30_000 },
+  );
   const { pathname, search } = new URL(page.url());
   if (pathname + search !== (wanted ?? address))
     faults.push(`${address} mène à ${pathname}${search}`);

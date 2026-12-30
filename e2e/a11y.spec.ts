@@ -53,6 +53,8 @@ test.describe("Accessibilité (axe)", () => {
     await loginAs(page, "sans-fonction");
     const response = await page.goto("/benevoles/P-99999");
     expect(response?.status()).toBe(404);
+    // Next.js answers a 404 met while drawing with an empty shell: React draws the whole page.
+    await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
     await expectNoSeriousViolation(page);
     await page.context().clearCookies();
     await page.goto("/connexion?error=inactive");
