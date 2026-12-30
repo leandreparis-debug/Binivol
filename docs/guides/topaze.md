@@ -46,7 +46,8 @@ Menu du compte, **Administration**, puis [Comptes](/admin/comptes).
 ## Administration
 
 - [Paramètres de l'unité locale](/admin/parametres) : les délais, les textes, Gaia et les définitions des
-  chiffres. **Effacer l'adresse et la naissance à l'ajout du NIVOL** est désactivé au départ. Attends
+  chiffres. **Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL** est désactivé au
+  départ. Attends
   l'avis du délégué à la protection des données avant de l'activer : l'effacement est définitif.
 - [Alertes, rappels et e-mails](/admin/reglages) : ce qui part tout seul, et vers qui.
 - [Importer le classeur](/admin/import) : dépose le fichier, puis **Lancer la simulation**. Lis d'abord

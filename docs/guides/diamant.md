@@ -31,12 +31,14 @@ Tu accueilles les candidats et tu suis les nouveaux bénévoles, pendant leurs 1
 7. Touche **Finaliser l'intégration** et saisis le NIVOL donné par Gaia. La personne devient bénévole
    active et son point à 3 mois est prévu.
 
-Si une fenêtre annonce que l'adresse et la naissance seront effacées, relis bien le NIVOL avant
-**Ajouter et effacer** : on ne peut pas revenir en arrière. C'est le cas seulement si le réglage est
+Si une fenêtre annonce que l'adresse, la naissance et les personnes à prévenir seront effacées, vérifie
+qu'elles sont dans Gaia et relis bien le NIVOL avant **Ajouter et effacer** : on ne peut pas revenir en
+arrière. C'est le cas seulement si le réglage est
 activé.
 
 Tu t'es trompé ? **Annuler la clôture** marche pendant 7 jours. Si l'adresse et la naissance ont été
 effacées, il faut les ressaisir : **Ressaisir l'adresse et la naissance**.
+Les personnes à prévenir ne se ressaisissent pas : elles ne sont pas nécessaires pour recommencer.
 
 ## Les documents signés
 

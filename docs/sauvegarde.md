@@ -172,11 +172,11 @@ Après un retour en arrière, c'est `binivol_ecartee` qu'il faut supprimer, de l
 base. Ouvre **Purge RGPD** : les fiches dont la conservation est échue y sont de nouveau. Les
 effacements anticipés n'y sont pas : reprends les demandes écrites (`docs/rgpd.md`).
 
-### Refaire les effacements d'adresse et de naissance
+### Refaire les effacements (adresse, naissance, personnes à prévenir)
 
 Seulement si `SENSITIVE_ERASURE` a déjà été sur ON.
 
-- **Une sauvegarde garde les adresses et les naissances effacées après elle**, jusqu'à sa suppression.
+- **Une sauvegarde garde les adresses, les naissances et les personnes à prévenir effacées après elle**, jusqu'à sa suppression.
   C'est aussi le seul moyen de les retrouver. Ne garde donc pas de vieille copie, sauf celle mise de
   côté pour l'effacement, jusqu'à la date fixée (`docs/mise-en-service.md`, « Le jour de l'accord »).
 - **Après une restauration, elles reviennent dans la base.** Le réglage revient aussi à sa valeur de la

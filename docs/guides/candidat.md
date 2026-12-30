@@ -15,6 +15,7 @@ Ce guide montre l'arrivée du côté du candidat. Il n'est pas dans la page Aide
    Avant 18 ans, son parent ou tuteur signe ensuite la charte, sur le même téléphone.
 7. L'unité locale contresigne et lui remet les documents signés.
 8. Un responsable crée son compte dans Gaia, puis ajoute son NIVOL sur sa fiche. Si le réglage est
-   activé, son adresse et sa naissance sont alors effacées de Binivole.
+   activé, son adresse, sa naissance et ses personnes à prévenir sont alors effacées de Binivole. Avant 18 ans,
+   seule l'adresse l'est.
 9. La page « Confidentialité et données personnelles », en bas du dossier, dit ce que l'unité fait de ses
    données et comment exercer ses droits.

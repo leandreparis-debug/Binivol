@@ -1605,6 +1605,8 @@ d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblig
 plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
 (`docs/mise-en-service.md`).
 
+**Complété par l'ADR-093** : les personnes à prévenir partent aussi.
+
 ## ADR-092 — « B3 vu » et « Autorisation de conduite » : une case par année, sans fichier ni résultat
 
 **Contexte.** Le responsable voit le B3 et ne veut noter que cela. L'issue (ADR-054) disait qu'une personne a
@@ -1631,3 +1633,36 @@ pour l'année.
 **Conséquences.** Un fichier de B3 au nom neutre passe encore : Binivole ne lit pas le contenu. Les anciens
 documents « Attestation B3 », s'il y en a, restent visibles et se retirent à la main. Un B3 vu par une
 personne qui n'encadre pas de mineurs ne peut pas être noté.
+
+## ADR-093 — Les personnes à prévenir sont effacées avec l'adresse et la naissance
+
+**Contexte.** Le responsable demande de les retirer « une fois le NIVOL ajouté », comme l'adresse et la
+naissance. Ce sont des données de quelqu'un d'autre, et Gaia les a. L'ADR-084 les gardait.
+
+**Décision.**
+
+- **Le même chemin, le même réglage.** `SENSITIVE_ERASURE` reste sur OFF par défaut. `eraseIfReady` reste la
+  seule fonction qui efface, avec les mêmes conditions, dans une seule transaction : tout part, ou rien.
+- **Où.** Les lignes `emergency_contacts` de la fiche sont supprimées, et toute la partie `emergency` est
+  retirée des réponses de tous les dossiers. `contacts_erased_at` garde le jour.
+- **Une personne mineure les garde avec sa naissance, jusqu'à ses 18 ans.** La tâche quotidienne efface
+  alors les deux. Même condition : une seule source qui la dit mineure suffit, et le doute garde tout. Une
+  partie `emergency` illisible est un doute.
+- **Rien ne les ramène.** L'import ne les écrit pas. « Reporter dans la fiche » ne les propose plus et le
+  serveur les refuse, sauf si une naissance encore connue dit mineure. Un report qui corrige cette date en
+  celle d'une personne majeure ne les écrit pas non plus. Aucun écran ne permet de les saisir à la main.
+- **Les personnes effacées avant cette version** ont gardé leurs personnes à prévenir et n'ont plus de marque.
+  `pnpm sensitive:erase` les compte et les efface : une naissance effacée veut dire « majeure ». Sans date
+  d'effacement de la naissance, il faut un effacement terminé et aucune trace d'un parent. Une personne
+  mineure encore marquée les perd à ses 18 ans, par la tâche.
+- **Une ligne d'audit par personne effacée**, sans valeur, avec la fiche concernée : la purge doit retrouver
+  et rendre anonymes les anciennes lignes d'audit qui parlent d'elle.
+- **Clôture annulée** : elles ne reviennent pas, et rien ne les demande pour recommencer. L'aperçu du dossier
+  et de la charte est alors refusé, il ne ressemblerait plus à ce qui a été signé.
+
+**Ce qui reste.** Les PDF signés, et le parent ou tuteur d'une personne mineure dans son dossier (il a signé).
+
+**Conséquences.** Sur une mission, le numéro de la personne à prévenir n'est plus dans Binivole : il faut Gaia,
+ou le PDF signé. C'est à accepter avant de passer sur ON. L'avis du délégué doit porter aussi sur elles. Pendant
+un retour en arrière sur ON, l'ancienne version effacerait l'adresse et la naissance seulement : la
+commande reprend le reste.

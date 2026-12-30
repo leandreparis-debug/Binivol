@@ -466,27 +466,27 @@ TO_CONFIRM, avec avertissement si autre). Étape (Premier contact → FIRST_CONT
 
 ### Onglet « Benevoles » → `persons` + `person_sensitive` (clé : NIVOL)
 
-| Colonne                    | Sort                                                      | Remarque                                                                                                |
-| -------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| NIVOL                      | importée → `persons.nivol`                                | clé ; invalide ou en double dans l'onglet → ligne rejetée                                               |
-| Prénom, Nom                | importées → `first_name`, `last_name`                     | manquants → ligne rejetée                                                                               |
-| E-mail, Téléphone          | importées → `email`, `phone`                              |                                                                                                         |
-| Date de naissance          | importée → `person_sensitive.birth_date`                  | sensible, masquée dans l'audit                                                                          |
-| Statut                     | importée → `status`                                       | inconnu → ligne rejetée                                                                                 |
-| Date d'entrée              | importée → `entry_date`                                   |                                                                                                         |
-| Date de départ             | importée → `left_at`                                      | Parti(e) sans date → « Modifié le », sinon jour de l'import, + avertissement ; `left_reason` reste vide |
-| Adhérent                   | importée → `is_member`                                    | Oui/Non, vide = inconnu                                                                                 |
-| Aptitude (Pegass)          | importée → `aptitude`                                     |                                                                                                         |
-| Date aptitude              | importée → `aptitude_date`                                |                                                                                                         |
-| Autre AASC                 | importée → `other_aasc`                                   | Oui/Non, vide = inconnu                                                                                 |
-| Formateur                  | importée → `is_trainer`                                   | vrai → périmètre FORMAT_GP                                                                              |
-| Encadrant régulier mineurs | importée → `regular_minor_supervisor`                     | Oui/Non, vide = inconnu                                                                                 |
-| Date vérif. B3             | importée → `person_sensitive.b3_checked_at`               | sensible ; `b3_status` est toujours vide (ADR-092)                                                      |
-| Autorisation parentale     | importée → `person_sensitive.parental_authorization`      | sensible, vide = inconnu                                                                                |
-| Date autorisation          | importée → `person_sensitive.parental_authorization_date` | sensible                                                                                                |
-| Notes                      | importée → `notes`                                        |                                                                                                         |
-| Modifié le, Modifié par    | audit                                                     | dans l'entrée `IMPORT` (`legacy`), pas dans `updated_at`                                                |
-| Dossier Drive              | importée → `legacy_drive_folder_id`                       | pour la reprise des fichiers                                                                            |
+| Colonne                    | Sort                                                      | Remarque                                                                                                                            |
+| -------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| NIVOL                      | importée → `persons.nivol`                                | clé ; invalide ou en double dans l'onglet → ligne rejetée                                                                           |
+| Prénom, Nom                | importées → `first_name`, `last_name`                     | manquants → ligne rejetée                                                                                                           |
+| E-mail, Téléphone          | importées → `email`, `phone`                              |                                                                                                                                     |
+| Date de naissance          | importée → `person_sensitive.birth_date`                  | sensible, masquée dans l'audit                                                                                                      |
+| Statut                     | importée → `status`                                       | inconnu → ligne rejetée                                                                                                             |
+| Date d'entrée              | importée → `entry_date`                                   |                                                                                                                                     |
+| Date de départ             | importée → `left_at`                                      | Parti(e) sans date → « Modifié le », sinon jour de l'import, + avertissement ; `left_reason` reste vide                             |
+| Adhérent                   | importée → `is_member`                                    | Oui/Non, vide = inconnu                                                                                                             |
+| Aptitude (Pegass)          | importée → `aptitude`                                     |                                                                                                                                     |
+| Date aptitude              | importée → `aptitude_date`                                |                                                                                                                                     |
+| Autre AASC                 | importée → `other_aasc`                                   | Oui/Non, vide = inconnu                                                                                                             |
+| Formateur                  | importée → `is_trainer`                                   | vrai → périmètre FORMAT_GP                                                                                                          |
+| Encadrant régulier mineurs | importée → `regular_minor_supervisor`                     | Oui/Non, vide = inconnu                                                                                                             |
+| Date vérif. B3             | importée → `person_sensitive.b3_checked_at`               | sensible ; `b3_status` est toujours vide (ADR-092) ; `contacts_erased_at` : jour de l'effacement des personnes à prévenir (ADR-093) |
+| Autorisation parentale     | importée → `person_sensitive.parental_authorization`      | sensible, vide = inconnu                                                                                                            |
+| Date autorisation          | importée → `person_sensitive.parental_authorization_date` | sensible                                                                                                                            |
+| Notes                      | importée → `notes`                                        |                                                                                                                                     |
+| Modifié le, Modifié par    | audit                                                     | dans l'entrée `IMPORT` (`legacy`), pas dans `updated_at`                                                                            |
+| Dossier Drive              | importée → `legacy_drive_folder_id`                       | pour la reprise des fichiers                                                                                                        |
 
 Toute personne importée porte `legacy_import = true`.
 

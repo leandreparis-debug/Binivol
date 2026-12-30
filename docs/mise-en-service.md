@@ -469,7 +469,8 @@ Ouvre `psql` comme pour le lot 2.
 
 ## Passage au lot 11
 
-Le lot 11 sait effacer l'adresse et la naissance une fois le NIVOL ajouté (ADR-084). **La mise en ligne
+Le lot 11 sait effacer l'adresse et la naissance une fois le NIVOL ajouté (ADR-084). Depuis le lot 13, les
+personnes à prévenir partent avec elles (ADR-093). **La mise en ligne
 n'efface rien et ne change rien** : le réglage `SENSITIVE_ERASURE` est sur OFF.
 
 ### Mettre en ligne
@@ -485,21 +486,24 @@ n'efface rien et ne change rien** : le réglage `SENSITIVE_ERASURE` est sur OFF.
    ```
 
 3. **Le réglage est sur OFF** (Léandre). **Administration**, **Paramètres de l'unité locale**, « Délais et
-   conservation » : « Effacer l'adresse et la naissance à l'ajout du NIVOL » est sur « Désactivé » (OFF).
+   conservation » : « Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL » est sur « Désactivé » (OFF).
    Laisse-le ainsi.
 
 ### Le jour de l'accord
+
+**Le lot 13 doit être en ligne** : avant lui, les personnes à prévenir restent.
 
 Dans cet ordre, et en t'arrêtant dès qu'une étape ne donne pas ce qui est écrit. **Ce qui est effacé ne
 revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol`.
 
 1. **L'avis du délégué à la protection des données** (DLUS), par écrit, sur `docs/rgpd.md`, « Effacer
-   l'adresse et la naissance ».
+   l'adresse, la naissance et les personnes à prévenir ». Il doit parler des trois. Un avis donné avant le
+   lot 13 ne couvre pas les personnes à prévenir : redemande-le.
 2. **Une sauvegarde neuve** (Léandre), base et documents, faite juste avant (`docs/sauvegarde.md`). Il en
    faut une **avant chaque commande qui écrit** (points 3 et 9), jamais celle d'avant. Pour chacune :
 
-   - vérifie qu'elle se lit : la commande affiche la liste des tables, dont `person_sensitive` et
-     `dossier_submissions`. Remplace le chemin par celui de la copie :
+   - vérifie qu'elle se lit : la commande affiche la liste des tables, dont `person_sensitive`,
+     `emergency_contacts` et `dossier_submissions`. Remplace le chemin par celui de la copie :
 
      ```bash
      docker compose exec -T db pg_restore -l < CHEMIN_DE_LA_COPIE | grep 'TABLE DATA'
@@ -516,8 +520,8 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
    docker compose run --rm migrate pnpm sensitive:erase --old-marks
    ```
 
-   Si « Marques anciennes à retirer » n'est pas 0, relance avec ce nombre. Elle n'efface ni adresse ni
-   naissance :
+   Si « Marques anciennes à retirer » n'est pas 0, relance avec ce nombre. Elle n'efface aucune
+   donnée :
 
    ```bash
    docker compose run --rm migrate pnpm sensitive:erase --old-marks --write --count=NOMBRE
@@ -530,10 +534,11 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
    un **dossier en ligne** complet. Une personne mineure garde sa naissance, et sans dossier en ligne il n'y
    a pas d'attestation : ces arrivées ne prouvent rien. Vérifie dans l'ordre :
 
-   - avant d'ajouter le NIVOL, la fenêtre dit « Pour (son prénom), l'adresse et la naissance seront
-     effacées pour de bon. » ;
+   - **les personnes à prévenir sont bien dans Gaia** : ensuite, seuls Gaia et les PDF signés les ont ;
+   - avant d'ajouter le NIVOL, la fenêtre dit « Pour (son prénom), l'adresse, la naissance et les personnes à
+     prévenir seront effacées pour de bon. » ;
    - l'attestation au NIVOL s'ouvre dans les documents, avec la bonne date de naissance ;
-   - la fiche dit « Adresse et naissance effacées le (date du jour). ».
+   - la fiche dit « Adresse, naissance et personnes à prévenir effacées le (date du jour). ».
 
    N'invente personne pour essayer. Tant que ce n'est pas vérifié, ne va pas plus loin.
 
@@ -554,7 +559,10 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
    le classeur, importe-le, puis recompte. Si personne ne la connaît, décide à part avec le responsable du
    projet.
 
-7. **L'accord du responsable du projet sur ce nombre**, le jour même. Sans lui, arrête-toi ici.
+   « À effacer » donne trois nombres : adresses, naissances, personnes à prévenir. Le dernier peut être plus
+   grand que les autres : il compte aussi les personnes effacées avant le lot 13.
+
+7. **L'accord du responsable du projet sur ces nombres**, le jour même. Sans lui, arrête-toi ici.
 8. **Refaire une sauvegarde neuve**, même si celle du point 2 est du jour, avec les mêmes vérifications.
 9. **Effacer** (Léandre), quand personne ne saisit, avec le nombre du point 6 :
 
@@ -575,6 +583,8 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
   **Recompte toujours** : relance-la sans option, puis recommence au point 7 avec le nouveau nombre. Celui
   d'avant ne vaut plus, et la commande le refuse.
 - **« Laissées, elles ont changé entre-temps »** : intactes aussi. Même suite.
+- **Plus de personne à prévenir dans Binivole** : en mission, il faut la chercher dans Gaia. Préviens l'équipe
+  avant, pas après.
 - **Plus d'âge ni de message d'anniversaire** pour les personnes effacées : Binivole ne connaît plus leur
   date de naissance. Préviens l'équipe.
 - **Personnes mineures** : la commande n'y touche pas et ne les met pas dans la file. Relance-la quand
@@ -587,3 +597,45 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
   version ferait une attestation sans naissance, ou reprendrait des naissances effacées. Au retour du
   lot 11, refais les points 2, 3, 4 et 6.
 - **Binitenue** ne change pas : `binivol_share` ne contient ni adresse ni naissance.
+
+## Passage au lot 13
+
+La mise en ligne n'efface ni adresse, ni naissance, ni personne à prévenir : `SENSITIVE_ERASURE` n'est pas changé.
+Elle vide une seule chose, **l'issue des B3** (« vierge » ou « à signaler »), qui n'est plus gardée (ADR-092).
+
+1. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+   `binivol-app:avant-lot13`.
+2. **Migration passée** (Léandre). Résultat attendu : **1**.
+
+   ```sql
+   SELECT count(*) AS migration_lot13_passee FROM _prisma_migrations
+   WHERE migration_name = '20270104100000_yearly_checks_and_contacts_erasure'
+     AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+   Plus aucune issue de B3. Résultat attendu : **0**.
+
+   ```sql
+   SELECT count(*) AS issues_de_b3 FROM person_sensitive WHERE b3_status IS NOT NULL;
+   ```
+
+3. **Anciens fichiers de B3** (Léandre). Binivole n'en accepte plus. Ce nombre doit être **0** ; sinon, retire ces
+   documents depuis les fiches.
+
+   ```sql
+   SELECT count(*) AS fichiers_de_b3 FROM documents
+   WHERE kind = 'B3_ATTESTATION' AND archived_at IS NULL;
+   ```
+
+4. **Qui encadre des mineurs** (DLUS). Le B3 n'est demandé que si « Encadre des mineurs » est coché sur la fiche,
+   onglet **Aperçu**. Coche-le pour chaque personne concernée.
+5. **Le réglage est toujours comme avant** (Léandre). S'il est sur « Désactivé », laisse-le ainsi et lis « Le jour
+   de l'accord », plus haut. S'il est sur « Activé », les prochaines arrivées perdent aussi leurs personnes à
+   prévenir : il faut l'avis du délégué sur ce point **avant** de déployer, ou passer d'abord sur OFF.
+
+À savoir :
+
+- **Retour en arrière** : mets d'abord le réglage sur **OFF**, puis remets l'image `binivol-app:avant-lot13`. Tant
+  qu'il dure, ne fais **aucune purge et aucun export RGPD** : l'ancienne version ne connaît pas les cases de
+  l'année. Un B3 vérifié avec l'ancienne version garde sa date, jamais son issue.
+- **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes.
