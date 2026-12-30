@@ -140,7 +140,7 @@ aucune donnée à changer, aucune sauvegarde à restaurer.
 
 4. Relance `deploy.sh`. Il reprend à cette migration.
 
-**À l'étape 4**, la nouvelle version a déjà pris la place de l'ancienne. Si elle ne devient pas
+**À l'étape 4 du script**, la nouvelle version a déjà pris la place de l'ancienne. Si elle ne devient pas
 « healthy », lis `docker compose logs --tail 100 app`, puis suis « Revenir en arrière ».
 
 ## Après
