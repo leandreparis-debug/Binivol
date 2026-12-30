@@ -24,6 +24,7 @@ vi.mock("next/headers", () => ({
     Promise.resolve({ get: () => (jar.value ? { value: jar.value } : undefined), set: jar.set }),
   headers: () => Promise.resolve(new Headers()),
 }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/server/db", async (original) => ({
   ...(await original<object>()),
   getDb: () => getTestDb(),
