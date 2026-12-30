@@ -15,6 +15,7 @@ test.describe("Aujourd'hui", () => {
     await expect(page.getByRole("button", { name: "Ajouter", exact: true })).toBeVisible();
     await expect(page.getByTestId("fake-data")).toHaveText("Données fictives");
     await expect(page.getByRole("region", { name: "À corriger" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "À venir" })).toBeVisible();
     await expect(page.getByTestId("dlus-dashboard")).toHaveCount(0);
   });
 

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
@@ -23,28 +23,37 @@ async function expectNoSeriousViolation(page: Page) {
   ).toEqual([]);
 }
 
+/** One group of « À corriger », folded or not. */
+const foldedGroup = (within: Locator, label: string) =>
+  within.locator("details").filter({ has: within.page().getByText(label, { exact: true }) });
+
 test.describe("Alertes, rappels et réglages", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(isMobileProject(testInfo), "Parcours de bureau.");
   });
 
-  test("TOPAZE clique une alerte Haute et arrive sur la bonne fiche, au bon onglet", async ({
+  test("TOPAZE ouvre un groupe, puis arrive sur la bonne fiche, au bon onglet", async ({
     page,
   }) => {
     await loginAs(page, "topaze");
-    await page
-      .getByRole("region", { name: "À corriger" })
-      .getByRole("link", { name: /^Voir les \d+ alertes$/ })
-      .click();
+    const block = page.getByRole("region", { name: "À corriger" });
+    const folded = foldedGroup(block, "Formation expirée");
+    await expect(folded.getByRole("listitem").first()).toBeHidden();
+    await folded.getByText("Formation expirée").click();
+    await expect(folded.getByRole("listitem").first()).toBeVisible();
+    await expectNoSeriousViolation(page);
+
+    await block.getByRole("link", { name: "Filtrer ou tout voir" }).click();
     await expect(page).toHaveURL(/\/\?voir=corriger$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Ma liste");
-    const high = page.getByTestId("alerts-high");
-    await expect(high).toBeVisible();
+    const list = page.getByRole("group", { name: "Fiches à corriger" });
+    const expired = foldedGroup(list, "Formation expirée");
+    await expect(expired).toContainText("Priorité haute");
+    await expired.getByText("Formation expirée").click();
     await expectNoSeriousViolation(page);
 
-    const item = high.getByRole("listitem").filter({ hasText: "Formation expirée" }).first();
-    const link = item.getByRole("link");
+    const link = expired.getByRole("listitem").first().getByRole("link").first();
     const name = (await link.textContent()) ?? "";
     const href = (await link.getAttribute("href")) ?? "";
     expect(href).toMatch(/^\/benevoles\/P-\d+\?onglet=formations$/);
@@ -62,8 +71,31 @@ test.describe("Alertes, rappels et réglages", () => {
     await page.getByLabel("Priorité").selectOption("LOW");
     await page.getByRole("button", { name: "Filtrer" }).click();
     await expect(page).toHaveURL(/priorite=LOW/);
-    await expect(page.getByTestId("alerts-high")).toHaveCount(0);
-    await expect(page.getByTestId("alerts-low")).toBeVisible();
+    await expect(list.getByText("Priorité basse").first()).toBeVisible();
+    await expect(list.getByText("Priorité haute")).toHaveCount(0);
+  });
+
+  test("un ancien lien vers les B3 ouvre leur groupe ; « Vérifier » en enlève un", async ({
+    page,
+  }) => {
+    await loginAs(page, "laser");
+    await page.goto("/alertes?regle=B3_DUE");
+    await expect(page).toHaveURL(/pour=tous&regle=B3_DUE$/);
+    const list = page.getByRole("group", { name: "Fiches à corriger" });
+    const rows = list.getByRole("listitem");
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.first()).toContainText(/Dernière vérification le|Jamais vérifié/);
+    const before = await rows.count();
+    const button = rows.first().getByRole("button", { name: /^Vérifier, / });
+    const name = ((await button.getAttribute("aria-label")) ?? "").replace("Vérifier, ", "");
+    await button.click();
+    const dialog = page.getByRole("dialog", { name: "Vérification du B3" });
+    await expectNoSeriousViolation(page);
+    await dialog.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(`B3 de ${name} vérifié`)).toBeVisible();
+    await expect(rows).toHaveCount(before - 1);
+    await expect(list.getByRole("link", { name, exact: true })).toHaveCount(0);
   });
 
   test("« Pour moi » suit la fonction, « Toutes » montre la même chose à tout le monde", async ({
@@ -88,11 +120,11 @@ test.describe("Alertes, rappels et réglages", () => {
     await other.getByRole("button", { name: email }).click();
     await other.waitForURL((url) => !url.pathname.startsWith("/connexion"));
     const choice = (p: Page, name: string) =>
-      p.getByRole("navigation", { name: "Alertes à afficher" }).getByRole("link", { name });
+      p.getByRole("navigation", { name: "Fiches à afficher" }).getByRole("link", { name });
     const count = async (p: Page) => {
       const text = await p
         .getByRole("status")
-        .filter({ hasText: /alertes?$/ })
+        .filter({ hasText: /à corriger$/ })
         .innerText();
       return Number(/^\d+/.exec(text)?.[0]);
     };
@@ -104,10 +136,10 @@ test.describe("Alertes, rappels et réglages", () => {
     const mine = await count(page);
     expect(mine).toBeGreaterThan(0);
     expect(await count(other)).toBe(0);
-    await expect(other.getByText("Rien pour toi en ce moment.")).toBeVisible();
+    await expect(other.getByText("Rien à corriger pour toi")).toBeVisible();
 
     await choice(page, "Toutes").click();
-    await other.getByRole("link", { name: "Voir toutes les alertes" }).click();
+    await other.getByRole("link", { name: "Voir toutes les fiches" }).click();
     for (const p of [page, other]) {
       await expect(p).toHaveURL(/\/\?voir=corriger&pour=tous$/);
       await expect(choice(p, "Toutes")).toHaveAttribute("aria-current", "true");
