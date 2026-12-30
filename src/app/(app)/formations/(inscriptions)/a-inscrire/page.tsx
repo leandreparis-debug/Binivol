@@ -9,7 +9,8 @@ import { trainingDates } from "@/server/services/trainingDates";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
 import { knownDates } from "../../dateText";
 import { FormationsHeader } from "../FormationsHeader";
-import { RegisterBoard, RegisterForm } from "../../RegisterForm";
+import { RegisterBoard } from "../../RegisterBoard";
+import { RegisterForm } from "../../RegisterForm";
 
 export const metadata: Metadata = { title: "À inscrire" };
 export const dynamic = "force-dynamic";

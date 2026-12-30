@@ -1152,7 +1152,10 @@ describe("cancelling a date", () => {
 describe("the lists", () => {
   it("sorts the dates by their last day, without archived people", async () => {
     const reference = await makeReference(db);
-    const [a, archived] = [await person({ firstName: "Alix" }), await person()];
+    const [a, archived] = [
+      await person({ firstName: "Alix", email: "alix@exemple.fr" }),
+      await person(),
+    ];
     const add = (startDate: string, endDate: string | null) =>
       addTrainingDate(db, actor, {
         ...details,
@@ -1176,8 +1179,12 @@ describe("the lists", () => {
     expect(mine(lists.toEnter)).toEqual([waiting.id]);
     expect(mine(lists.past)).toEqual([cancelled.id, onlyArchived.id, empty.id]);
     expect(lists.toEnter.find((r) => r.sessionId === waiting.id)?.people).toMatchObject([
-      { ref: a.ref, name: "Alix Fictif", result: "REGISTERED" },
+      { ref: a.ref, name: "Alix Fictif", email: "alix@exemple.fr", result: "REGISTERED" },
     ]);
+    expect(lists.past.find((r) => r.sessionId === cancelled.id)?.cancelReason).toBe(
+      "Essai (fictif)",
+    );
+    expect(lists.upcoming.find((r) => r.sessionId === running.id)?.cancelReason).toBeNull();
   });
 
   it("a line to confirm waits for its result for 12 months, a registration for ever", async () => {

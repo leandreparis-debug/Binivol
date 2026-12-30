@@ -6,7 +6,8 @@ import { type DatesQuery, type DatesView, formationsHref } from "@/lib/trainingA
 
 /**
  * The three counters of « Inscriptions ». The first two show their dates alone,
- * chosen they give all of them back; the third opens « À inscrire ».
+ * chosen they give all of them back; the third opens « À inscrire ». The date
+ * chosen is let go: the other list may not hold it.
  */
 export function DateCards({
   counts,
@@ -17,7 +18,7 @@ export function DateCards({
 }) {
   const s = (n: number) => (n > 1 ? "s" : "");
   const filter = (view: DatesView) => ({
-    href: formationsHref({ ...query, view: query.view === view ? null : view }),
+    href: formationsHref({ ...query, date: null, view: query.view === view ? null : view }),
     chosen: query.view === view,
   });
   const cards = [

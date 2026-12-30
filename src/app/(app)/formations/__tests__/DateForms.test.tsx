@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddDateDialog, CancelDateDialog, EditDateDialog, OpenDateButton } from "../DateForms";
-import { RegisterBoard } from "../RegisterForm";
+import { RegisterBoard } from "../RegisterBoard";
 
 const actions = vi.hoisted(() => ({
   addTrainingDateAction: vi.fn(),

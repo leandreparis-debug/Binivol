@@ -33,6 +33,7 @@ import {
   useFocusAfter,
   useReload,
 } from "./formTools";
+import { useBoard } from "./RegisterBoard";
 
 export interface TrainingOption {
   id: string;
@@ -132,12 +133,22 @@ export function useGroupEntry(
 }
 
 /** « Annuler la ligne », with a reason: never deleted, traced. */
-export function CancelDialog({ id, label }: { id: string; label: string }) {
+export function CancelDialog({
+  id,
+  label,
+  remove,
+}: {
+  id: string;
+  label: string;
+  /** Beside the list of dates: « Retirer », with the name of the person. */
+  remove?: string;
+}) {
+  const board = useBoard();
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
   const form = useRefusalFocus(feedback, !pending);
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
-  const title = "Annuler la ligne";
+  const title = remove ? "Retirer une personne" : "Annuler la ligne";
   return (
     <Dialog
       open={open}
@@ -147,14 +158,26 @@ export function CancelDialog({ id, label }: { id: string; label: string }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="ghost"
-          aria-label={`${title} ${label}`}
-          leftIcon={<XCircle aria-hidden="true" />}
-        >
-          Annuler
-        </Button>
+        {remove ? (
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="sm"
+            aria-label={`Retirer ${remove}`}
+            className="underline underline-offset-4"
+          >
+            Retirer
+          </Button>
+        ) : (
+          <Button
+            ref={trigger}
+            variant="ghost"
+            aria-label={`${title} ${label}`}
+            leftIcon={<XCircle aria-hidden="true" />}
+          >
+            Annuler
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent title={title} description={label} onCloseAutoFocus={onCloseAutoFocus}>
         <form
@@ -166,6 +189,7 @@ export function CancelDialog({ id, label }: { id: string; label: string }) {
             const reason = get(new FormData(event.currentTarget), "reason");
             run(() => cancelRecordAction({ id, reason }), {
               onSuccess: () => {
+                if (remove) board.announce(`Inscription retirée pour ${remove}.`);
                 markSaved();
                 setOpen(false);
               },

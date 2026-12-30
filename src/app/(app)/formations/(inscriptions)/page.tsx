@@ -104,7 +104,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   const { rows, folded } = datesShown(dates, query.view);
   const row = query.date === null ? (rows[0] ?? folded[0]) : asked;
   const chosen = asked ? dateKey(asked) : null;
-  const backHref = formationsHref({ ...query, date: null });
+  const people = withPseMissing(candidates.people, blocks);
+  const rowKey = row ? dateKey(row) : query.date;
+  const shown =
+    rowKey === null
+      ? null
+      : {
+          id: query.date ?? rowKey,
+          rowKey,
+          title: row?.code ?? "Date introuvable",
+          label: row?.label,
+          href: formationsHref({ ...query, date: rowKey }),
+        };
   return (
     <>
       <FormationsHeader />
@@ -132,22 +143,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
                 label: t.label,
                 pse: PSE_CODES.includes(t.code),
               }))}
-              people={withPseMissing(candidates.people, blocks)}
+              people={people}
               limitReached={candidates.limitReached}
             />
           }
         />
-        {row ? (
-          <DatePanel title={row.code} label={row.label} {...{ chosen, backHref }}>
-            <DateDetail key={dateKey(row)} row={row} today={today} />
-          </DatePanel>
-        ) : (
-          query.date !== null && (
-            <DatePanel title="Date introuvable" chosen={query.date} backHref={backHref}>
-              <p className="text-body text-ink">Elle n&apos;est plus dans la liste.</p>
-            </DatePanel>
-          )
-        )}
+        <DatePanel
+          shown={shown}
+          chosen={query.date !== null}
+          backHref={formationsHref({ ...query, date: null })}
+        >
+          {row ? (
+            <DateDetail
+              key={query.date ?? rowKey}
+              row={row}
+              today={today}
+              pse={PSE_CODES.includes(row.code)}
+              candidates={{ needs, people, limitReached: candidates.limitReached }}
+            />
+          ) : (
+            <p className="text-body text-ink">Elle n&apos;est plus dans la liste.</p>
+          )}
+        </DatePanel>
       </div>
     </>
   );

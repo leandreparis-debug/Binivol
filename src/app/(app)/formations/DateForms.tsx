@@ -30,7 +30,7 @@ import {
   useFocusAfter,
   useReload,
 } from "./formTools";
-import { useBoard } from "./RegisterForm";
+import { useBoard } from "./RegisterBoard";
 import { type TrainingOption, useGroupEntry, WarningsBox } from "./TrainingForms";
 
 /** What is known of a date; days as `AAAA-MM-JJ`, « » when empty. */
@@ -459,6 +459,7 @@ export function CancelDateDialog({
   label,
   people,
   cancelled,
+  beside = false,
 }: {
   sessionId: string;
   /** « PSE du 12/01/2027 ». */
@@ -466,6 +467,8 @@ export function CancelDateDialog({
   /** The registered people. */
   people: Registered[];
   cancelled?: { reason: string | null };
+  /** Beside the list of dates: a plain link at the end, and what was done is said there. */
+  beside?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
@@ -478,9 +481,15 @@ export function CancelDateDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button ref={trigger} variant="outline" leftIcon={<CalendarX aria-hidden="true" />}>
-          {title}
-        </Button>
+        {beside && !cancelled ? (
+          <Button ref={trigger} variant="ghost" className="underline underline-offset-4">
+            Cette date est annulée
+          </Button>
+        ) : (
+          <Button ref={trigger} variant="outline" leftIcon={<CalendarX aria-hidden="true" />}>
+            {title}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent title={title} description={label} onCloseAutoFocus={onCloseAutoFocus}>
         <CancelDateForm
@@ -489,7 +498,9 @@ export function CancelDateDialog({
           confirm={title}
           knownReason={cancelled?.reason ?? null}
           onDone={({ pseToCheck }) => {
-            if (pseToCheck > 0) board.announce(`La date est annulée. ${pseText(pseToCheck)}`);
+            const done = cancelled ? "Les inscriptions sont retirées." : "La date est annulée.";
+            if (pseToCheck > 0) board.announce(`${done} ${pseText(pseToCheck)}`);
+            else if (beside) board.announce(done);
             markSaved();
             setOpen(false);
           }}

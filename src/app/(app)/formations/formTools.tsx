@@ -144,7 +144,7 @@ const fold = (text: string) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
-const nameOf = (p: EntryPerson) => `${p.firstName} ${p.lastName}`;
+export const nameOf = (p: EntryPerson) => `${p.firstName} ${p.lastName}`;
 
 function homonymsOf(people: readonly EntryPerson[]): Set<string> {
   const seen = new Set<string>();
@@ -152,6 +152,27 @@ function homonymsOf(people: readonly EntryPerson[]): Set<string> {
   for (const name of people.map(nameOf)) (seen.has(name) ? twice : seen).add(name);
   return twice;
 }
+
+/** The people whose name or reference holds every word typed, without case nor accents. */
+export function searchPeople<P extends EntryPerson>(people: readonly P[], query: string): P[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  return people.filter((p) => {
+    const text = fold(`${nameOf(p)} ${p.ref}`);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** Under a name: which homonym, her status, what she misses before the PSE. */
+const hintWith = (homonyms: ReadonlySet<string>, p: EntryPerson, pse: boolean) =>
+  [
+    homonyms.has(nameOf(p)) && p.ref,
+    p.status !== "ACTIVE" && PERSON_STATUS_LABELS[p.status as keyof typeof PERSON_STATUS_LABELS],
+    pse && p.pseMissing && pseMissingText(p.pseMissing),
+  ]
+    .filter(Boolean)
+    .join(", ");
+export const hintOf = (p: EntryPerson, people: readonly EntryPerson[], pse: boolean) =>
+  hintWith(homonymsOf(people), p, pse);
 
 /** Search and boxes to choose people. The choice survives a new search. */
 export function PeopleChoice({
@@ -175,22 +196,8 @@ export function PeopleChoice({
 }) {
   const errorId = useId();
   const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const words = fold(query).split(/\s+/).filter(Boolean);
-    return people.filter((p) => {
-      const text = fold(`${nameOf(p)} ${p.ref}`);
-      return words.every((word) => text.includes(word));
-    });
-  }, [people, query]);
+  const shown = useMemo(() => searchPeople(people, query), [people, query]);
   const homonyms = useMemo(() => homonymsOf(people), [people]);
-  const hintOf = (p: EntryPerson) =>
-    [
-      homonyms.has(nameOf(p)) && p.ref,
-      p.status !== "ACTIVE" && PERSON_STATUS_LABELS[p.status as keyof typeof PERSON_STATUS_LABELS],
-      pse && p.pseMissing && pseMissingText(p.pseMissing),
-    ]
-      .filter(Boolean)
-      .join(", ");
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="mb-1 text-small font-medium text-ink">
@@ -230,7 +237,7 @@ export function PeopleChoice({
               <Checkbox
                 checked={selected.has(p.id)}
                 label={nameOf(p)}
-                hint={hintOf(p)}
+                hint={hintWith(homonyms, p, pse)}
                 disabled={pse && p.pseMissing !== undefined}
                 onKeyDown={ignoreEnter}
                 onChange={(e) => {

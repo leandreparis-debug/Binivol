@@ -19,7 +19,7 @@ import {
   resultText,
   withPseMissing,
 } from "../../../dateText";
-import { RegisterBoard } from "../../../RegisterForm";
+import { RegisterBoard } from "../../../RegisterBoard";
 import { CancelDialog, GroupEntryForm, ResultsForm } from "../../../TrainingForms";
 import { ValidateTraining } from "../../../ValidateTraining";
 import { UrgenceSummary } from "../../UrgenceSummary";

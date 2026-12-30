@@ -865,7 +865,14 @@ export interface TrainingDateRow {
   endDate: Date | null;
   place: string | null;
   cancelledAt: Date | null;
-  people: ({ recordId: string; ref: string; name: string; result: TrainingResult } & Returns)[];
+  cancelReason: string | null;
+  people: ({
+    recordId: string;
+    ref: string;
+    name: string;
+    email: string | null;
+    result: TrainingResult;
+  } & Returns)[];
 }
 
 const PAST_LIMIT = 50;
@@ -888,6 +895,7 @@ interface Line {
   ref: string;
   firstName: string;
   lastName: string;
+  email: string | null;
 }
 
 interface DatesQuery {
@@ -915,7 +923,7 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
   const lines = (where: Prisma.Sql) => db.$queryRaw<Line[]>`
     SELECT t.id AS "recordId", t.person_id AS "personId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
       r.code, r.label, r.active, p.status::text AS status, t.date, t.place, t.result::text AS result,
-      p.ref, p.first_name AS "firstName", p.last_name AS "lastName"
+      p.ref, p.first_name AS "firstName", p.last_name AS "lastName", p.email
     FROM training_records t JOIN persons p ON p.id = t.person_id
     JOIN reference_items r ON r.id = t.reference_id
     WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
@@ -952,6 +960,7 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
       endDate: s.endDate,
       place: s.place,
       cancelledAt: s.cancelledAt,
+      cancelReason: s.cancelReason,
       people: [],
     };
     rows.set(s.id, row);
@@ -966,6 +975,7 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
       recordId: line.recordId,
       ref: line.ref,
       name: `${line.firstName} ${line.lastName}`,
+      email: line.email,
       result: line.result,
       comesBack: false,
       comesBackAfterMiss: false,
@@ -991,6 +1001,7 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
         endDate: null,
         place: line.place,
         cancelledAt: null,
+        cancelReason: null,
         people: [],
       };
       rows.set(key, row);

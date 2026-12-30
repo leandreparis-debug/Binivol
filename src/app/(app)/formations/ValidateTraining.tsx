@@ -17,6 +17,7 @@ import { type DialogControl, useDialogState } from "../benevoles/[ref]/dialogCon
 import { moveRegistrationAction, validateTrainingAction } from "./actions";
 import { isRecent } from "./dateText";
 import { Message, refusal, useFieldsAction, useFocusAfter, useReload } from "./formTools";
+import { useBoard } from "./RegisterBoard";
 
 type Outcome = "PASSED" | "FAILED" | "ABSENT" | "MOVE";
 const OUTCOMES: readonly [Outcome, string][] = [
@@ -44,7 +45,7 @@ export interface ValidateTrainingProps {
   comesBack: boolean;
   /** Opened by a line of another list: no button here, the list holds the dialog. */
   control?: DialogControl;
-  /** What was saved, to say on the page: the line may be gone. */
+  /** What was saved, to say on the page: the line may be gone. By default, the board around says it. */
   onSaved?: (message: string) => void;
   /** The page is up to date after « Recharger »: the line may be gone. */
   onReloaded?: () => void;
@@ -53,6 +54,7 @@ export interface ValidateTrainingProps {
 /** « Valider »: the result of one planned training, or its new date. */
 export function ValidateTraining({ control, onSaved, ...props }: ValidateTrainingProps) {
   const [open, setOpen] = useDialogState(control);
+  const board = useBoard();
   const { code, name, day } = props;
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   return (
@@ -78,7 +80,7 @@ export function ValidateTraining({ control, onSaved, ...props }: ValidateTrainin
           {...props}
           onSaved={(message) => {
             markSaved();
-            onSaved?.(message);
+            (onSaved ?? board.announce)(message);
             setOpen(false);
           }}
         />

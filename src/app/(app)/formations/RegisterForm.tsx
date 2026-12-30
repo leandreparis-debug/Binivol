@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { UserMinus } from "lucide-react";
 import { useFormAction } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
@@ -18,6 +18,7 @@ import { personHref } from "@/lib/personTabs";
 import { removeWishAction } from "./actions";
 import { needReasonText, pseMissingText } from "./dateText";
 import { ignoreEnter, Message, peopleError, peopleText, refusal, useReload } from "./formTools";
+import { useBoard } from "./RegisterBoard";
 import { useGroupEntry, WarningsBox } from "./TrainingForms";
 
 /** A date to come of this training; no `sessionId` for one known from its lines only. */
@@ -28,43 +29,6 @@ export interface KnownDate {
   label: string;
   /** A course already started: never chosen unless picked. */
   started: boolean;
-}
-
-interface Board {
-  /** Says what was done, at page level: the card used may be gone by then. */
-  announce: (text: string) => void;
-  /** Takes the focus back to that message. */
-  focus: () => void;
-}
-
-const BoardContext = createContext<Board>({ announce: () => undefined, focus: () => undefined });
-
-/** To say something at page level, inside a `RegisterBoard`. */
-export const useBoard = () => useContext(BoardContext);
-
-/** Around the cards of « À inscrire »: the confirmation stays when a card leaves. */
-export function RegisterBoard({ children }: { children: React.ReactNode }) {
-  const [message, setMessage] = useState("");
-  const status = useRef<HTMLParagraphElement>(null);
-  const [board] = useState<Board>(() => ({
-    announce: setMessage,
-    focus: () => status.current?.focus(),
-  }));
-  return (
-    <BoardContext value={board}>
-      <p
-        ref={status}
-        role="status"
-        tabIndex={-1}
-        className={
-          message ? "rounded-inner bg-band px-4 py-3 text-body text-ink focus-ring" : "sr-only"
-        }
-      >
-        {message}
-      </p>
-      {children}
-    </BoardContext>
-  );
 }
 
 /**
@@ -86,7 +50,7 @@ export function RemoveWishDialog({
 }) {
   const [open, setOpen] = useState(false);
   const removed = useRef(false);
-  const board = useContext(BoardContext);
+  const board = useBoard();
   const { pending, feedback, run, reset } = useFormAction<null>();
   const { reload, reloading } = useReload(() => {
     removed.current = false;
@@ -292,7 +256,7 @@ export function DateChoice({
 
 /** Who waits for one training: tick the people, pick a date, register them. */
 export function RegisterForm({ group, dates }: { group: NeedGroup; dates: KnownDate[] }) {
-  const board = useContext(BoardContext);
+  const board = useBoard();
   // Announced here, in the same pass as the save: the card may leave right after.
   const entry = useGroupEntry(undefined, (n) => {
     const text = `${peopleText(n)} inscrite${n > 1 ? "s" : ""}${onDay}.`;

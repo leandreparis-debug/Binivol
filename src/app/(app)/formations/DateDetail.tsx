@@ -1,28 +1,63 @@
 import Link from "next/link";
 import { FolderOpen } from "lucide-react";
+import { CopyEmails } from "@/components/person/CopyEmails";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { formatDate } from "@/lib/dates";
 import { personHref } from "@/lib/personTabs";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
-import { OpenDateButton } from "./DateForms";
+import type { NeedGroup } from "@/server/services/trainingNeeds";
+import { CancelDateDialog, OpenDateButton } from "./DateForms";
 import { holdsPeople } from "./DateList";
 import {
   isoDay,
   isPending,
   lastDayOf,
+  needReasonText,
   periodInWords,
+  pseMissingText,
   registeredText,
   resultText,
 } from "./dateText";
+import type { EntryPerson } from "./formTools";
+import { RegisterHere } from "./RegisterHere";
+import { CancelDialog } from "./TrainingForms";
 import { ValidateTraining } from "./ValidateTraining";
 
 type Person = TrainingDateRow["people"][number];
 
-/** One date: its day and place, those who wait for a result, then the results, folded. */
-export function DateDetail({ row, today }: { row: TrainingDateRow; today: Date }) {
+/** Who may be registered on a date. */
+export interface Candidates {
+  /** « À inscrire », for every training. */
+  needs: readonly NeedGroup[];
+  people: readonly EntryPerson[];
+  limitReached: boolean;
+}
+
+/**
+ * One date: its day and place, those who wait for a result, the results,
+ * folded, then what can be done: write to them, register somebody, cancel it.
+ */
+export function DateDetail({
+  row,
+  today,
+  pse,
+  candidates: { needs, people, limitReached },
+}: {
+  row: TrainingDateRow;
+  today: Date;
+  /** A date of the PSE. */
+  pse: boolean;
+  candidates: Candidates;
+}) {
   const waiting = row.people.filter((p) => isPending(p.result));
   const done = row.people.filter((p) => !isPending(p.result));
+  const emails = row.people.flatMap((p) => (p.email ? [p.email] : []));
+  const without = row.people.length - emails.length;
+  const present = row.people.map((p) => p.ref);
+  // Once it is over, nobody waits for that date any more.
+  const over = lastDayOf(row).getTime() < today.getTime();
+  const group = over ? undefined : needs.find((g) => g.referenceId === row.referenceId);
   const label = `${row.code} du ${formatDate(row.startDate)}`;
   return (
     <div className="flex flex-col gap-4 text-body text-ink">
@@ -34,10 +69,9 @@ export function DateDetail({ row, today }: { row: TrainingDateRow; today: Date }
           <Chip>{registeredText(row.people.length)}</Chip>
           {row.cancelledAt && <Chip tone="danger">Date annulée</Chip>}
         </div>
+        {row.cancelledAt && row.cancelReason && <p>{row.cancelReason}</p>}
         {holdsPeople(row) && (
-          <p className="text-small">
-            Des personnes sont encore inscrites à cette date annulée. Ouvre-la pour les retirer.
-          </p>
+          <p className="text-small">Des personnes sont encore inscrites à cette date annulée.</p>
         )}
       </div>
       {row.people.length === 0 && <p>Personne n&apos;est inscrit.</p>}
@@ -50,6 +84,36 @@ export function DateDetail({ row, today }: { row: TrainingDateRow; today: Date }
           </summary>
           <People people={done} {...{ row, today }} />
         </details>
+      )}
+      {row.people.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <CopyEmails emails={emails} variant="soft" wide />
+          {without > 0 && (
+            <p className="text-small">
+              {`${String(without)} personne${without > 1 ? "s" : ""} sans e-mail.`}
+            </p>
+          )}
+        </div>
+      )}
+      {!row.cancelledAt && (
+        <RegisterHere
+          date={{
+            sessionId: row.sessionId,
+            referenceId: row.referenceId,
+            start: isoDay(row.startDate),
+          }}
+          waiting={(group?.people ?? [])
+            .filter((p) => !present.includes(p.ref))
+            .map((p) => ({
+              id: p.personId,
+              name: p.name,
+              why: [...p.reasons.map(needReasonText), p.blocked && pseMissingText(p.blocked)]
+                .filter(Boolean)
+                .join(", "),
+              blocked: Boolean(p.blocked),
+            }))}
+          {...{ people, present, pse, limitReached }}
+        />
       )}
       <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
         {row.sessionId ? (
@@ -71,15 +135,54 @@ export function DateDetail({ row, today }: { row: TrainingDateRow; today: Date }
           />
         )}
         {!row.cancelledAt && (
-          <p className="text-small">Pour inscrire quelqu&apos;un, changer le jour ou annuler.</p>
+          <p className="text-small">
+            {row.sessionId
+              ? "Pour changer le jour ou saisir plusieurs résultats."
+              : "Pour changer le jour ou annuler."}
+          </p>
         )}
       </div>
+      <Cancel row={row} label={label} />
+    </div>
+  );
+}
+
+/** The same conditions, and the same words, as on the page of the date. */
+function Cancel({ row, label }: { row: TrainingDateRow; label: string }) {
+  if (!row.sessionId) return null;
+  const people = row.people.filter((p) => p.result === "REGISTERED");
+  const common = { sessionId: row.sessionId, label, people, beside: true };
+  if (row.cancelledAt)
+    return (
+      people.length > 0 && <CancelDateDialog {...common} cancelled={{ reason: row.cancelReason }} />
+    );
+  const toConfirm = row.people.some((p) => p.result === "TO_CONFIRM");
+  if (row.people.some((p) => !isPending(p.result)))
+    // Everything is entered: nobody thinks of cancelling it.
+    return (
+      (toConfirm || people.length > 0) && (
+        <p className="text-small">
+          Un résultat est déjà saisi. Cette date ne peut plus être annulée.
+        </p>
+      )
+    );
+  if (toConfirm)
+    return (
+      <p className="text-small">
+        Un résultat est à confirmer. Saisis-le avant d&apos;annuler cette date.
+      </p>
+    );
+  return (
+    <div className="self-center">
+      <CancelDateDialog {...common} />
     </div>
   );
 }
 
 function People({ people, row, today }: { people: Person[]; row: TrainingDateRow; today: Date }) {
   const last = lastDayOf(row);
+  // Before its first day there is no result: somebody can only be taken off.
+  const begun = row.startDate.getTime() <= today.getTime();
   return (
     <ul className="flex flex-col divide-y divide-line border-y border-line">
       {people.map((p) => (
@@ -95,7 +198,7 @@ function People({ people, row, today }: { people: Person[]; row: TrainingDateRow
               {resultText(p.result, last.getTime() < today.getTime())}
             </span>
           </span>
-          {!row.cancelledAt && isPending(p.result) && (
+          {!row.cancelledAt && begun && isPending(p.result) && (
             <ValidateTraining
               recordId={p.recordId}
               code={row.code}
@@ -105,6 +208,9 @@ function People({ people, row, today }: { people: Person[]; row: TrainingDateRow
               today={isoDay(today)}
               comesBack={p.comesBackAfterMiss}
             />
+          )}
+          {!row.cancelledAt && !begun && isPending(p.result) && (
+            <CancelDialog id={p.recordId} label={`${row.code} de ${p.name}`} remove={p.name} />
           )}
         </li>
       ))}

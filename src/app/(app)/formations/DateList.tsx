@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { dateKey, type DatesQuery, type DatesView, formationsHref } from "@/lib/trainingAddresses";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
 import { isPending, periodInWords, registeredText } from "./dateText";
-import { dateLinkId } from "./dateLinkId";
+import { DATES_TITLE } from "./dateFocus";
 import { PastDates } from "./PastDates";
 
 export interface TrainingDates {
@@ -82,10 +82,12 @@ export function DateList({
     </ul>
   );
   return (
-    <section aria-labelledby="liste-dates" className="min-w-0">
+    <section aria-labelledby={DATES_TITLE} className="min-w-0">
       <Card>
         <CardHeader className="items-center">
-          <CardTitle id="liste-dates">{title}</CardTitle>
+          <CardTitle id={DATES_TITLE} tabIndex={-1} className="rounded-inner focus-ring">
+            {title}
+          </CardTitle>
           {action}
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -120,7 +122,7 @@ function DateItem({
   return (
     <li className="py-1">
       <Link
-        id={dateLinkId(dateKey(row))}
+        data-date-key={dateKey(row)}
         href={formationsHref(query)}
         scroll={false}
         aria-current={chosen ? "true" : undefined}
