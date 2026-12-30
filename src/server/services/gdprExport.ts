@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import { GDPR_PRIVATE_TODOS_NOTICE, todosForGdprExport } from "./todos";
-import { formatDate, formatDateTime, toParisDay } from "@/lib/dates";
+import { formatDate, formatDateTime, formatLongDate, toParisDay } from "@/lib/dates";
 import {
   CANDIDACY_STAGE_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -15,6 +15,7 @@ import {
 import { declaredLevel } from "./personProfile";
 import type { DbOrTx } from "../db";
 import { dossiersForGdprExport } from "../dossier/store";
+import { ADDRESS_FIELDS, BIRTH_FIELDS } from "../erasure";
 import { DomainError } from "../errors";
 import { authorize } from "../policy/can";
 import { loadPersonFacts } from "../policy/facts";
@@ -131,6 +132,20 @@ export async function gdprExport(
     },
   });
   const sensitive = await readPersonSensitive(db, actor, personId, "export RGPD");
+  // Erased (ADR-084) is not « never given »: said only when there is nothing left.
+  const { addressErasedAt, birthErasedAt, ...sensitiveValues } = sensitive;
+  const address = [sensitive.street, sensitive.postalCode, sensitive.city]
+    .filter(Boolean)
+    .join(" ");
+  const addressGone =
+    addressErasedAt && ADDRESS_FIELDS.every((f) => sensitive[f] === null)
+      ? `effacée le ${formatLongDate(addressErasedAt)}`
+      : null;
+  const birthGone =
+    birthErasedAt && BIRTH_FIELDS.every((f) => sensitive[f] === null)
+      ? `effacée le ${formatLongDate(birthErasedAt)}`
+      : null;
+  const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   const dossiers = await dossiersForGdprExport(db, actor, personId);
   const todos = await todosForGdprExport(db, actor, personId);
   const documents = await listPersonDocuments(db, actor, personId, facts);
@@ -191,7 +206,9 @@ export async function gdprExport(
     donnees_sensibles: {
       _commentaire:
         "Données sensibles : naissance, adresse, vérification du B3 (jamais de copie du casier), autorisation parentale, personnes à prévenir.",
-      ...sensitive,
+      ...sensitiveValues,
+      ...(addressGone && { adresse: capitalised(addressGone) }),
+      ...(birthGone && { naissance: capitalised(birthGone) }),
     },
     competences_declarees: {
       competences: person.skills.map((s) => ({ libelle: s.label, niveau: declaredLevel(s) })),
@@ -323,8 +340,8 @@ export async function gdprExport(
     {
       heading: "Données sensibles",
       lines: [
-        `Naissance : ${sensitive.birthDate ? formatDate(sensitive.birthDate) : "non renseignée"}${sensitive.birthCity ? ` à ${sensitive.birthCity}` : ""}`,
-        `Adresse : ${[sensitive.street, sensitive.postalCode, sensitive.city].filter(Boolean).join(" ") || "non renseignée"}`,
+        `Naissance : ${sensitive.birthDate ? formatDate(sensitive.birthDate) : (birthGone ?? "non renseignée")}${sensitive.birthCity ? ` à ${sensitive.birthCity}` : ""}`,
+        `Adresse : ${address || (addressGone ?? "non renseignée")}`,
         `B3 : ${sensitive.b3CheckedAt ? `vérifié le ${formatDate(sensitive.b3CheckedAt)}` : "aucune vérification"}`,
         `Personnes à prévenir : ${String(sensitive.emergencyContacts.length)}`,
       ],

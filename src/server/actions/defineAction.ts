@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { PolicyAction } from "@/lib/actions";
 import { getActor } from "../auth/actor";
-import { DomainError } from "../errors";
+import { DomainError, translateWriteConflict } from "../errors";
 import { authorize, ForbiddenError } from "../policy/can";
 import type { Actor, PolicyResource } from "../policy/types";
 
@@ -13,7 +13,7 @@ import type { Actor, PolicyResource } from "../policy/types";
  * session (profiles re-read), authorises the action — with the resource
  * returned by `resource()` when the rule is about a person or a function —
  * then calls the handler. Business and permission errors become a typed
- * result; anything else (including Next redirects) is re-thrown.
+ * result, a write conflict too; anything else (including Next redirects) is re-thrown.
  */
 
 export type ActionResult<T> =
@@ -37,7 +37,8 @@ function invalidInput(error: z.ZodError): ActionResult<never> {
   };
 }
 
-function asResult(error: unknown): ActionResult<never> {
+function asResult(raw: unknown): ActionResult<never> {
+  const error = translateWriteConflict(raw);
   if (error instanceof ForbiddenError)
     return { ok: false, error: FORBIDDEN_MESSAGE, code: "FORBIDDEN" };
   if (error instanceof DomainError) return { ok: false, error: error.message, code: error.code };

@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
 import type { SettingsForm } from "@/lib/settingsForms";
 import { withAudit } from "../audit";
-import { ALERT_CODES, type AlertCode } from "../alerts/rules";
+import { ALERT_CODES, shownAlertCodes, type AlertCode } from "../alerts/rules";
 import {
   AUTOMATION_KEYS,
   automationSettings,
@@ -98,6 +98,17 @@ function valuesOf(form: SettingsForm): [AutomationKey, unknown][] {
   }
 }
 
+/** A rule the screen does not show keeps its state: the form cannot say anything about it. */
+async function withHiddenRules(
+  db: DbOrTx,
+  form: Extract<SettingsForm, { section: "alerts" }>,
+): Promise<SettingsForm> {
+  const { alertRulesDisabled, sensitiveErasure } = await automationSettings(db);
+  const shown = shownAlertCodes(sensitiveErasure);
+  const hidden = alertRulesDisabled.filter((c) => !shown.includes(c));
+  return { ...form, disabled: [...new Set([...form.disabled, ...hidden])] };
+}
+
 /** Saves one section of the settings. */
 export async function saveAutomationSettings(
   db: DbOrTx,
@@ -105,7 +116,7 @@ export async function saveAutomationSettings(
   form: SettingsForm,
 ): Promise<void> {
   authorize(actor, "setting.manage");
-  const values = valuesOf(form);
+  const values = valuesOf(form.section === "alerts" ? await withHiddenRules(db, form) : form);
   for (const [key, value] of values) {
     if (!parseAutomationValue(key, value).success) {
       throw new DomainError("INVALID_DATA", "Valeur invalide.");

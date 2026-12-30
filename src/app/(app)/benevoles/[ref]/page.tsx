@@ -4,7 +4,8 @@ import { BackLink } from "@/components/layout/BackLink";
 import { TabNav } from "@/components/person/TabNav";
 import { toParisDay } from "@/lib/dates";
 import { canJoinMission } from "@/lib/missions";
-import { oldTabPlace, personHref, type PersonTab } from "@/lib/personTabs";
+import { OLD_ADDRESSES } from "@/lib/oldAddresses";
+import { personHref, type PersonTab } from "@/lib/personTabs";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -98,7 +99,9 @@ async function Actions({
         returnFormer:
           !permissions.changeStatus && permissions.returnFormer && person.status === "LEFT",
         recordB3: canRecordB3(actor, person, facts),
-        correctNivol: permissions.correctNivol,
+        // A candidate gets her first NIVOL at the end of her arrival, never here.
+        correctNivol:
+          permissions.correctNivol && (person.nivol !== null || person.status !== "CANDIDATE"),
         gdprExport: permissions.gdprExport,
       }}
     />
@@ -155,9 +158,10 @@ export default async function Page({
   }
   const header = await personHeader(getDb(), actor, lookup.personId, facts, day);
   const { person } = header;
-  const { onglet, voir, journal, missions } = await searchParams;
-  const old = typeof onglet === "string" ? oldTabPlace(onglet) : null;
-  if (old) redirect(personHref(person.ref, old));
+  const query = await searchParams;
+  const former = OLD_ADDRESSES["/benevoles/[ref]"](query, person.ref);
+  if (former) redirect(former);
+  const { onglet, voir, journal, missions } = query;
 
   const tabs = allowedTabs(header);
   const candidate = person.status === "CANDIDATE";

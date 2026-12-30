@@ -48,6 +48,22 @@ describe("UL parameters", () => {
     expect(parseParameter(months, "25").ok).toBe(false);
   });
 
+  it("the erasure of address and birth: off by default, says it is final", () => {
+    const erasure = def("SENSITIVE_ERASURE");
+    expect(erasure).toMatchObject({
+      theme: "delais",
+      kind: "enum",
+      label: "Effacer l'adresse et la naissance à l'ajout du NIVOL",
+      help: "Ne l'active qu'après l'avis du délégué à la protection des données. L'effacement est définitif.",
+      defaultLabel: "Désactivé",
+    });
+    // The first option is the one shown when nothing valid is stored.
+    expect(erasure.options?.map((o) => o.value)).toEqual(["OFF", "ON"]);
+    expect(parseParameter(erasure, "ON")).toEqual({ ok: true, value: "ON" });
+    expect(parseParameter(erasure, "on").ok).toBe(false);
+    expect(parseParameter(erasure, "").ok).toBe(false);
+  });
+
   it("enum, e-mail, Gaia lines", () => {
     expect(parseParameter(def("PURGE_MODE"), "AUTOMATIC")).toEqual({
       ok: true,

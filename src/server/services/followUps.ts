@@ -2,8 +2,9 @@ import { Prisma } from "@/generated/prisma/client";
 import type { FollowUpKind } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { withAudit } from "../audit";
-import type { Db, DbOrTx, Tx } from "../db";
+import type { Db, DbOrTx } from "../db";
 import { DomainError } from "../errors";
+import { lockFollowUps } from "../locks";
 import { authorize, canSome } from "../policy/can";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
@@ -21,13 +22,6 @@ const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name 
 
 export const SUMMARY_MAX = 2000;
 const POINT_CHANGED = "Le point a changé. Recharge la page.";
-
-/**
- * One writer at a time on the points of a person. Taken before any row is
- * locked in the transaction, by every writer: otherwise two could deadlock.
- */
-export const lockFollowUps = (tx: Tx, personId: string) =>
-  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`followup:${personId}`}))`;
 
 /**
  * Plans the next point of a person: moves the open one (its kind stays; the

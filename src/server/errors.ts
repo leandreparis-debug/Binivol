@@ -42,7 +42,10 @@ export type DomainErrorCode =
   | "TEMPLATE_MODIFIED"
   | "SIGNATURE_INVALID"
   | "SIGNATURE_STATE"
+  /** An age typed again crosses 18 years: the same form, sent with « confirmed », is accepted. */
+  | "MINORITY_TO_CONFIRM"
   | "LAST_PROJECT_OWNER"
+  | "WRITE_CONFLICT"
   | "NOT_FOUND";
 
 /** A rule of the domain was broken. `message` is safe to show to users. */
@@ -188,4 +191,53 @@ export function translateDbError(error: unknown): unknown {
   if (error instanceof DomainError) return error;
   const rule = findConstraintRule(error);
   return rule ? new DomainError(rule.code, rule.message, { cause: error }) : error;
+}
+
+/** Prisma's write conflict, and Postgres's deadlock when a raw query meets it. */
+const WRITE_CONFLICT_CODES: ReadonlySet<unknown> = new Set(["P2034", "40P01"]);
+/** Prisma: no transaction in time, or it lasted too long. An import holds its locks to the end. */
+const TRANSACTION_TIMEOUT_CODES: ReadonlySet<unknown> = new Set(["P2028"]);
+
+/** Looks at the codes of an error, its `meta` and its causes, never at its text. */
+function hasCode(value: unknown, codes: ReadonlySet<unknown>, depth = 0): boolean {
+  if (depth > 6 || typeof value !== "object" || value === null) return false;
+  const { code, originalCode, cause } = value as Record<string, unknown>;
+  return (
+    codes.has(code) ||
+    codes.has(originalCode) ||
+    hasCode(cause, codes, depth + 1) ||
+    Object.values(value).some((v) => hasCode(v, codes, depth + 1))
+  );
+}
+
+/**
+ * Two people were changing the same page and the database stopped one of them:
+ * a `DomainError` that says to start again; or to wait, when no transaction could
+ * be had in time. The original error otherwise.
+ */
+export function translateWriteConflict(error: unknown): unknown {
+  if (error instanceof DomainError) return error;
+  if (hasCode(error, WRITE_CONFLICT_CODES)) {
+    return new DomainError("WRITE_CONFLICT", "Quelqu'un modifiait la même fiche. Recommence.", {
+      cause: error,
+    });
+  }
+  if (hasCode(error, TRANSACTION_TIMEOUT_CODES)) {
+    return new DomainError(
+      "IMPORT_BUSY",
+      "Un import est peut-être en cours. Réessaie dans un instant.",
+      { cause: error },
+    );
+  }
+  return error;
+}
+
+/**
+ * Class and code of an error, for a log or the output of a command. Never its
+ * message, which may quote a value.
+ */
+export function errorKind(error: unknown): string {
+  if (!(error instanceof Error)) return "erreur inconnue";
+  const { code } = error as { code?: unknown };
+  return typeof code === "string" ? `${error.name} ${code}` : error.name;
 }

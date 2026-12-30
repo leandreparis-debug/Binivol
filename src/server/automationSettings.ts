@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ALERT_CODES, type AlertCode } from "./alerts/rules";
-import type { DbOrTx } from "./db";
+import type { DbOrTx, Tx } from "./db";
 
 /**
  * Settings of the alerts, reminders and automatic e-mails (step 12), edited
@@ -55,6 +55,7 @@ const SCHEMAS = {
   PREFECTURE_CODES: codes,
   PURGE_MODE: z.enum(["MANUAL", "AUTOMATIC"]),
   ABANDONED_RETENTION_MONTHS: z.number().int().min(1).max(120),
+  SENSITIVE_ERASURE: z.enum(["OFF", "ON"]),
 } as const;
 
 export type AutomationKey = keyof typeof SCHEMAS;
@@ -75,6 +76,11 @@ export interface AutomationSettings {
   purgeMode: "MANUAL" | "AUTOMATIC";
   /** An abandoned candidacy is purged after this many months. */
   abandonedRetentionMonths: number;
+  /**
+   * Erasure of the address and birth once the NIVOL is added (ADR-084). To
+   * decide on an erasure, use `erasureSwitch`, never this copy.
+   */
+  sensitiveErasure: "OFF" | "ON";
 }
 
 export const AUTOMATION_DEFAULTS: AutomationSettings = {
@@ -90,6 +96,7 @@ export const AUTOMATION_DEFAULTS: AutomationSettings = {
   prefectureCodes: ["PSE", "FPSE"],
   purgeMode: "MANUAL",
   abandonedRetentionMonths: 12,
+  sensitiveErasure: "OFF",
 };
 
 /** Setting key of each field, and the description written by the base seed. */
@@ -133,6 +140,10 @@ export const AUTOMATION_KEYS: Record<keyof AutomationSettings, [AutomationKey, s
     "ABANDONED_RETENTION_MONTHS",
     "Conservation, en mois, d'une candidature abandonnée avant sa purge.",
   ],
+  sensitiveErasure: [
+    "SENSITIVE_ERASURE",
+    "Effacement de l'adresse et de la naissance à l'ajout du NIVOL : OFF, ou ON après l'avis du DPO.",
+  ],
 };
 
 const FIELDS = Object.keys(AUTOMATION_KEYS) as (keyof AutomationSettings)[];
@@ -154,4 +165,29 @@ export async function automationSettings(db: DbOrTx): Promise<AutomationSettings
 /** Validates one value before it is written (settings screen). */
 export function parseAutomationValue(key: AutomationKey, value: unknown) {
   return SCHEMAS[key].safeParse(value);
+}
+
+/**
+ * May an address or a birth be erased? True only when the setting holds
+ * exactly "ON": absent or invalid means OFF. The setting stays locked until the
+ * end of the transaction, so nothing is erased after somebody sets it to OFF.
+ */
+export async function sensitiveErasureOn(tx: Tx): Promise<boolean> {
+  const [key] = AUTOMATION_KEYS.sensitiveErasure;
+  const [row] = await tx.$queryRaw<{ value: unknown }[]>`
+    SELECT value FROM settings WHERE key = ${key} FOR SHARE`;
+  const parsed = SCHEMAS[key].safeParse(row?.value);
+  return parsed.success && parsed.data === "ON";
+}
+
+declare const read: unique symbol;
+/** The setting as read, and locked, by this transaction. Only `erasureSwitch` makes one. */
+export interface ErasureSwitch {
+  readonly on: boolean;
+  readonly [read]: true;
+}
+
+/** Reads the setting once: everything a transaction announces, marks and erases follows it. */
+export async function erasureSwitch(tx: Tx): Promise<ErasureSwitch> {
+  return { on: await sensitiveErasureOn(tx) } as ErasureSwitch;
 }

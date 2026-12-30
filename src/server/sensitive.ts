@@ -1,12 +1,53 @@
-import { Prisma } from "@/generated/prisma/client";
-import { adultBornOnOrBefore, ageOn } from "@/lib/age";
-import { withAudit } from "./audit";
-import type { DbOrTx } from "./db";
+import { Prisma, type PersonSensitive } from "@/generated/prisma/client";
+import { adultBornOnOrBefore, ageOn, isMinorOn } from "@/lib/age";
+import { toParisDay } from "@/lib/dates";
+import { withAudit, type AuditRecorder } from "./audit";
+import type { ErasureAnnouncement } from "@/lib/candidacyForms";
+import {
+  AUTOMATION_KEYS,
+  automationSettings,
+  erasureSwitch,
+  type ErasureSwitch,
+} from "./automationSettings";
+import type { DbOrTx, Tx } from "./db";
 import { inTransaction } from "./db";
+import {
+  attestationFile,
+  completeWithoutBirth,
+  dossierFacts,
+  dossierHoldings,
+  dossierInProgress,
+  dossiersBroughtBy,
+  enterDossierAnswers,
+  eraseDossierAnswers,
+  latestComplete,
+  lockDossiersForErasure,
+  otherDossiersHold,
+  recordedAttestations,
+  type DossierHoldings,
+  type FiledAttestation,
+  type RecordedAttestation,
+} from "./dossier/store";
+import {
+  ADDRESS_FIELDS,
+  BIRTH_FIELDS,
+  erasurePlan,
+  youngestBirth,
+  type AddressAndBirth,
+  type ErasureFacts,
+  type OverdueErasure,
+  type WaitReason,
+} from "./erasure";
 import { DomainError } from "./errors";
-import type { Civility, DocumentCopy, DocumentKind } from "@/generated/prisma/enums";
+import type {
+  CandidacyStage,
+  Civility,
+  DocumentCopy,
+  DocumentKind,
+} from "@/generated/prisma/enums";
 import { authorize, can, ForbiddenError } from "./policy/can";
 import { b3Due } from "./statusRules";
+import { getStorage, type StorageService } from "./storage";
 import { loadPersonFacts } from "./policy/facts";
 import type { Actor, PersonFacts } from "./policy/types";
 
@@ -31,6 +72,9 @@ export interface SensitiveView {
   postalCode: string | null;
   city: string | null;
   country: string | null;
+  /** When the address, the birth were erased (ADR-084); null when they never were. */
+  addressErasedAt: Date | null;
+  birthErasedAt: Date | null;
   b3CheckedAt: Date | null;
   b3Status: string | null;
   /** Null when unknown (empty legacy cell). */
@@ -92,6 +136,8 @@ export async function readPersonSensitive(
       postalCode: sensitive?.postalCode ?? null,
       city: sensitive?.city ?? null,
       country: sensitive?.country ?? null,
+      addressErasedAt: sensitive?.addressErasedAt ?? null,
+      birthErasedAt: sensitive?.birthErasedAt ?? null,
       b3CheckedAt: sensitive?.b3CheckedAt ?? null,
       // The outcome FLAGGED needs `b3.manage`; without it, only the date of the check is given.
       b3Status:
@@ -400,17 +446,25 @@ export function sensitiveProblemSql(day: Date, noNivol: Prisma.Sql): Prisma.Sql 
 // A type alias (not an interface) so it is assignable to Record<string, unknown>.
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type ImportedSensitive = {
-  birthDate: Date | null;
+  /** Absent: left out of the import (ADR-084). Null: an empty cell. */
+  birthDate?: Date | null;
   b3CheckedAt?: Date | null;
   parentalAuthorization?: boolean | null;
   parentalAuthorizationDate?: Date | null;
+};
+
+/** What the page holds, and when something of it was erased. */
+export type StoredSensitive = ImportedSensitive & {
+  id: string;
+  addressErasedAt: Date | null;
+  birthErasedAt: Date | null;
 };
 
 /** Current sensitive values of people, for the import's comparison. */
 export async function loadSensitiveForImport(
   tx: DbOrTx,
   personIds: string[],
-): Promise<Map<string, ImportedSensitive & { id: string }>> {
+): Promise<Map<string, StoredSensitive>> {
   if (personIds.length === 0) return new Map();
   const rows = await tx.personSensitive.findMany({
     where: { personId: { in: personIds } },
@@ -421,9 +475,57 @@ export async function loadSensitiveForImport(
       b3CheckedAt: true,
       parentalAuthorization: true,
       parentalAuthorizationDate: true,
+      addressErasedAt: true,
+      birthErasedAt: true,
     },
   });
   return new Map(rows.map(({ personId, ...rest }) => [personId, rest]));
+}
+
+/**
+ * Locks a person, then reads her sensitive values again: an erasure committed
+ * since `loadSensitiveForImport` must win over the workbook.
+ */
+export async function lockSensitiveForImport(
+  tx: Tx,
+  personId: string,
+): Promise<{ hasNivol: boolean; stored: StoredSensitive | undefined }> {
+  const { person } = await lockPerson(tx, personId);
+  const stored = (await loadSensitiveForImport(tx, [personId])).get(personId);
+  return { hasNivol: (person?.nivol ?? null) !== null, stored };
+}
+
+/**
+ * Was the page changed in Binivole since `since` (its last import)? What the
+ * erasure writes about itself does not count: its mark, its dates, and the birth
+ * of a minor that it copies from a dossier.
+ */
+export async function sensitiveChangedSince(
+  tx: Tx,
+  personId: string,
+  rowId: string,
+  since: Date | null,
+): Promise<boolean> {
+  const after = since ? { at: { gt: since } } : {};
+  const entries = await tx.auditLog.findMany({
+    where: { entity: "PersonSensitive", entityId: rowId, action: { not: "IMPORT" }, ...after },
+    select: { action: true, field: true, newValue: true, at: true },
+  });
+  if (entries.length === 0) return false;
+  const erasures = await tx.auditLog.findMany({
+    where: { entity: "SensitiveErasure", entityId: personId, ...after },
+    select: { at: true },
+  });
+  // The entries of one transaction share the same instant (`withAudit`).
+  const erasedAt = new Set(erasures.map((e) => e.at.getTime()));
+  const own = new Set<string | null>(["erasureDueAt", "addressErasedAt", "birthErasedAt"]);
+  return entries.some((e) => {
+    if (e.action === "CREATE") {
+      // Only `setMark` creates a page that already carries the mark.
+      return !(e.newValue as Record<string, unknown> | null)?.erasureDueAt;
+    }
+    return !own.has(e.field) && !(e.field === "birthDate" && erasedAt.has(e.at.getTime()));
+  });
 }
 
 /**
@@ -435,8 +537,8 @@ export async function writeSensitiveForImport(
   audit: { created: AuditCreated; updated: AuditUpdated },
   actorUserId: string | null,
   personId: string,
-  data: ImportedSensitive,
-  existing: (ImportedSensitive & { id: string }) | undefined,
+  data: ImportedSensitive & { birthErasedAt?: null },
+  existing: StoredSensitive | undefined,
 ): Promise<string> {
   if (!existing) {
     const created = await tx.personSensitive.create({
@@ -539,6 +641,8 @@ export interface AlertSensitiveFacts {
   age: number | null;
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
+  /** The birth was erased (ADR-084): an adult, whose birth is not asked again. */
+  birthErased: boolean;
 }
 
 /** Facts the alert rules need, for many people in one query. Missing ids → all unknown. */
@@ -548,7 +652,10 @@ export async function alertSensitiveFacts(
   day: Date,
 ): Promise<Map<string, AlertSensitiveFacts>> {
   const result = new Map<string, AlertSensitiveFacts>(
-    personIds.map((id) => [id, { age: null, b3CheckedAt: null, parentalAuthorization: false }]),
+    personIds.map((id) => [
+      id,
+      { age: null, b3CheckedAt: null, parentalAuthorization: false, birthErased: false },
+    ]),
   );
   if (personIds.length === 0) return result;
   const rows = await db.personSensitive.findMany({
@@ -558,6 +665,7 @@ export async function alertSensitiveFacts(
       birthDate: true,
       b3CheckedAt: true,
       parentalAuthorization: true,
+      birthErasedAt: true,
     },
   });
   for (const row of rows) {
@@ -565,6 +673,7 @@ export async function alertSensitiveFacts(
       age: row.birthDate ? ageOn(row.birthDate, day) : null,
       b3CheckedAt: row.b3CheckedAt,
       parentalAuthorization: row.parentalAuthorization === true,
+      birthErased: row.birthErasedAt !== null,
     });
   }
   return result;
@@ -615,4 +724,805 @@ export async function sensitiveFootprint(
     rowIds: [...sensitive, ...contacts, ...documents].map((r) => r.id),
     storageKeys: documents.map((d) => d.storageKey),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Erasure of the address and birth once the NIVOL is added (ADR-084; rules in
+// erasure.ts). OFF by default. `eraseIfReady` is the only code able to erase,
+// and only for somebody who carries the mark, set by `markForErasure` alone.
+// Locks, always in this order: person, `person_sensitive`, dossiers by id.
+// ---------------------------------------------------------------------------
+
+/**
+ * What the « Ajouter le NIVOL » screen must announce: only what is held today,
+ * and will go. `UNREADABLE`: a birth cannot be read, nothing goes until somebody
+ * has looked. Says nothing of the values.
+ */
+export async function erasureAnnouncement(
+  db: DbOrTx,
+  personId: string,
+  now: Date = new Date(),
+): Promise<ErasureAnnouncement> {
+  if ((await automationSettings(db)).sensitiveErasure !== "ON") return "NONE";
+  return toAnnounce(db, personId, now);
+}
+
+async function toAnnounce(db: DbOrTx, personId: string, now: Date): Promise<ErasureAnnouncement> {
+  const facts = await held(db, personId);
+  const plan = erasurePlan({ ...facts, ...READY }, toParisDay(now));
+  if (plan.waits) return "UNREADABLE";
+  const birth = plan.birth && facts.birth;
+  if (facts.address) return birth ? "ADDRESS_AND_BIRTH" : "ADDRESS";
+  return birth ? "BIRTH" : "NONE";
+}
+
+const READY = {
+  enabled: true,
+  hasNivol: true,
+  openCandidacy: false,
+  dossierInProgress: false,
+  attestation: "NONE",
+} as const;
+
+/**
+ * What her page and her dossiers hold today, without a lock. With `ids`, only
+ * these dossiers count for `address` and `birth`; every known birth still counts.
+ */
+async function held(db: DbOrTx, personId: string, ids: readonly string[] | null = null) {
+  const page = await db.personSensitive.findUnique({ where: { personId } });
+  return holdingsWith(page, await dossierHoldings(db, personId, ids), ids);
+}
+
+function holdingsWith(
+  page: PersonSensitive | null,
+  dossiers: DossierHoldings,
+  ids: readonly string[] | null,
+) {
+  const onPage = (fields: readonly (keyof NonNullable<typeof page>)[]) =>
+    ids === null && fields.some((f) => (page?.[f] ?? null) !== null);
+  return {
+    page,
+    births: [...dossiers.births, ...(page?.birthDate ? [page.birthDate] : [])],
+    unreadable: dossiers.unreadable,
+    unreadableDraft: dossiers.unreadableDraft,
+    address: dossiers.address || onPage(ADDRESS_FIELDS),
+    birth: dossiers.birth || onPage(BIRTH_FIELDS),
+  };
+}
+
+/**
+ * What a mark covers. Null: everything of the person. A list: only these
+ * dossiers. The mark of an abandoned application carries the very instant of its
+ * closure, and covers what **it** brought: she may have been a volunteer long
+ * before the setting was ON, her page and her older dossiers belong to the
+ * command. Any other mark covers everything, unless an application is open or
+ * was closed since: a version that did not know the mark may have gone through
+ * it (rollback). Then it covers nothing. In doubt, less, never more.
+ */
+async function markScope(db: DbOrTx, personId: string, mark: Date): Promise<string[] | null> {
+  const abandoned = await abandonedAt(db, personId, mark);
+  if (abandoned) return dossiersBroughtBy(db, personId, { from: abandoned.createdAt, to: mark });
+  return (await appliedSince(db, personId, mark)) ? [] : null;
+}
+
+/** The same rule, from her applications: null for everything. */
+function coveredBy(
+  mark: Date,
+  applications: readonly { stage: CandidacyStage; createdAt: Date; closedAt: Date | null }[],
+): { from: Date; to: Date } | "NOTHING" | null {
+  const abandoned = applications.find(
+    (c) => c.stage === "ABANDONED" && c.closedAt?.getTime() === mark.getTime(),
+  );
+  if (abandoned) return { from: abandoned.createdAt, to: mark };
+  return applications.some((c) => c.closedAt === null || c.closedAt > mark) ? "NOTHING" : null;
+}
+
+/** Is an application open, or was one closed after this mark? */
+const appliedSince = async (db: DbOrTx, personId: string, mark: Date) =>
+  (await db.candidacy.count({
+    where: { personId, OR: [{ closedAt: null }, { closedAt: { gt: mark } }] },
+  })) > 0;
+
+/** The abandoned application this mark belongs to, if any. */
+const abandonedAt = (db: DbOrTx, personId: string, mark: Date) =>
+  db.candidacy.findFirst({
+    where: { personId, stage: "ABANDONED", closedAt: mark },
+    select: { createdAt: true },
+  });
+
+/**
+ * Before a NIVOL is added: refuses when the screen announced something else
+ * (setting changed, or minority). While the setting is ON, the setting, the
+ * person and her page stay locked until the end of the transaction.
+ */
+export async function checkAnnounced(
+  tx: Tx,
+  personId: string,
+  announced: ErasureAnnouncement,
+  now: Date,
+  setting: ErasureSwitch,
+): Promise<void> {
+  if (setting.on) await lockPerson(tx, personId);
+  if ((setting.on ? await toAnnounce(tx, personId, now) : "NONE") !== announced) {
+    throw new DomainError("STALE_CANDIDACY", "Le réglage a changé. Recharge la page.");
+  }
+}
+
+/** `overdueErasures` for one person. */
+export async function erasureOverdue(
+  db: DbOrTx,
+  personId: string,
+  now: Date = new Date(),
+  storage?: StorageService,
+): Promise<OverdueErasure | null> {
+  return (await overdueErasures(db, [personId], now, storage)).get(personId) ?? null;
+}
+
+/**
+ * For whom among these people is an erasure late, and why? **The only answer to
+ * that question**: Gaia block, « Classer », alerts. Nobody when the setting is
+ * OFF (no sensitive table is read); absent without a mark, when nothing is left,
+ * or for a minor whose birth only waits for her 18 years. As many queries for
+ * one person as for hundreds; the file of an attestation is read only when
+ * nothing else is missing. Writes nothing and decides nothing: `eraseIfReady`
+ * does, from its own reads.
+ */
+export async function overdueErasures(
+  db: DbOrTx,
+  personIds: readonly string[],
+  now: Date,
+  storage?: StorageService,
+): Promise<Map<string, OverdueErasure>> {
+  const result = new Map<string, OverdueErasure>();
+  if (personIds.length === 0) return result;
+  if ((await automationSettings(db)).sensitiveErasure !== "ON") return result;
+  const pages = await db.personSensitive.findMany({
+    where: { personId: { in: [...personIds] }, erasureDueAt: { not: null } },
+  });
+  if (pages.length === 0) return result;
+  const ids = pages.map((p) => p.personId);
+  const day = toParisDay(now);
+  const factsOf = await erasureFacts(db, ids, now);
+  // The daily task tries again (`DAILY_JOB`). As long as none has run, nothing is late.
+  const lastRun = await db.jobRun.findFirst({
+    where: { job: "daily", status: "DONE", day: { lte: day } },
+    orderBy: { day: "desc" },
+    select: { day: true },
+  });
+  const possible = await possibleSince(db, ids);
+
+  for (const page of pages) {
+    const { personId, erasureDueAt: mark } = page;
+    if (!mark) continue;
+    const { scope, known, recorded, facts } = factsOf(page, mark);
+    const plan = erasurePlan(facts, day);
+    // What nobody can read may be an address or a birth, wherever it is.
+    const unreadable = plan.waits === "UNREADABLE" && scope?.length !== 0;
+    const owed = {
+      address: known.address || unreadable,
+      birth: (known.birth && plan.keepUntil === null) || unreadable,
+    };
+    if (!owed.address && !owed.birth) continue;
+    const because = (reason: OverdueErasure["reason"], what = owed) =>
+      result.set(personId, {
+        reason,
+        unreadableDraft: unreadable && known.unreadableDraft,
+        ...what,
+      });
+    if (plan.waits) {
+      because(plan.waits);
+      continue;
+    }
+    if (
+      facts.attestation === "FILED" &&
+      !(await attestationFile(() => storage ?? getStorage(), recorded))
+    ) {
+      because("ATTESTATION_FILE");
+      continue;
+    }
+    // A birth due since the last task (18th birthday) is not late yet.
+    const late =
+      lastRun && toParisDay(possible.get(personId) ?? mark) < lastRun.day
+        ? { address: owed.address, birth: owed.birth && erasurePlan(facts, lastRun.day).birth }
+        : null;
+    if (late && (late.address || late.birth)) because("LATE", late);
+    else because("READY");
+  }
+  return result;
+}
+
+/** What `factsWithoutLock` says, for many people, in eight queries whatever their number. */
+async function erasureFacts(db: DbOrTx, ids: readonly string[], now: Date) {
+  const persons = await db.person.findMany({
+    where: { id: { in: [...ids] } },
+    select: { id: true, nivol: true },
+  });
+  const nivols = new Map(persons.map((p) => [p.id, p.nivol]));
+  const candidacies = Map.groupBy(
+    await db.candidacy.findMany({
+      where: { personId: { in: [...ids] } },
+      select: { personId: true, stage: true, createdAt: true, closedAt: true },
+    }),
+    (c) => c.personId,
+  );
+  const dossiers = await dossierFacts(db, ids, now);
+  const trail = Map.groupBy(
+    await db.auditLog.findMany({
+      where: {
+        entityId: { in: [...ids] },
+        OR: [
+          { entity: "Person", field: "nivol" },
+          { entity: "SensitiveErasure", field: ERASED },
+        ],
+      },
+      orderBy: { at: "asc" },
+      select: { entityId: true, entity: true, at: true, newValue: true },
+    }),
+    (e) => e.entityId,
+  );
+
+  return (page: PersonSensitive, mark: Date) => {
+    const nivol = nivols.get(page.personId) ?? null;
+    const applications = candidacies.get(page.personId) ?? [];
+    const entries = trail.get(page.personId) ?? [];
+    const dossier = dossiers(page.personId);
+
+    const covered = coveredBy(mark, applications);
+    const scope = covered && (covered === "NOTHING" ? [] : dossier.broughtBy(covered));
+    const known = holdingsWith(page, dossier.holdings(scope), scope);
+    const birthErased =
+      dossier.withoutBirth &&
+      (page.birthErasedAt !== null ||
+        entries.some((e) => e.entity === "SensitiveErasure" && namesBirth(e.newValue)));
+
+    const added = entries.filter((e) => e.entity === "Person" && e.newValue !== null);
+    const finished = applications
+      .flatMap((c) => (c.stage === "DONE" && c.closedAt ? [c.closedAt] : []))
+      .reduce<Date | null>((last, d) => (last && last >= d ? last : d), null);
+    let recorded = nivol ? dossier.attestations(nivol, added.at(-1)?.at ?? finished) : [];
+    if (nivol && recorded.length === 0 && birthErased)
+      recorded = dossier.attestations(null, added[0]?.at ?? finished);
+
+    const facts: ErasureFacts = {
+      births: known.births,
+      unreadable: known.unreadable,
+      enabled: true,
+      hasNivol: nivol !== null,
+      openCandidacy: applications.some((c) => c.closedAt === null),
+      dossierInProgress: dossier.inProgress,
+      attestation: attestationStatusOf(
+        dossier.complete !== null && (!scope || scope.includes(dossier.complete.id)),
+        recorded[0] ?? null,
+        (known.births.length > 0 || known.unreadable) && dossier.withoutBirth && !birthErased,
+      ),
+    };
+    return { scope, known, recorded, facts };
+  };
+}
+
+/**
+ * The facts `eraseIfReady` decides on, read without a lock and as if the setting
+ * were ON. `filed`: the attestation read back, when the caller already did.
+ */
+async function factsWithoutLock(
+  db: DbOrTx,
+  personId: string,
+  scope: string[] | null,
+  now: Date,
+  filed: FiledAttestation | null = null,
+) {
+  const known = await held(db, personId, scope);
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  const recorded = nivol === null ? [] : await countedAttestations(db, personId, nivol);
+  const readBack = recorded.find((r) => sameAttestation(r, filed)) ?? null;
+  const facts: ErasureFacts = {
+    births: known.births,
+    unreadable: known.unreadable,
+    enabled: true,
+    hasNivol: nivol !== null,
+    openCandidacy: (await db.candidacy.count({ where: { personId, closedAt: null } })) > 0,
+    dossierInProgress: await dossierInProgress(db, personId, now),
+    attestation: await attestationStatus(
+      db,
+      personId,
+      scope,
+      readBack ?? recorded[0] ?? null,
+      known,
+    ),
+  };
+  return { known, recorded, readBack, facts };
+}
+
+const sameAttestation = (a: FiledAttestation, b: FiledAttestation | null) =>
+  a.documentId === b?.documentId && a.sha256 === b.sha256;
+
+/** Everybody who carries a mark, the oldest first: the daily retry, and the old marks. */
+export async function markedOldestFirst(db: DbOrTx): Promise<string[]> {
+  const rows = await db.personSensitive.findMany({
+    where: { erasureDueAt: { not: null } },
+    orderBy: [{ erasureDueAt: "asc" }, { personId: "asc" }],
+    select: { personId: true },
+  });
+  return rows.map((r) => r.personId);
+}
+
+/**
+ * Does the mark date from before an application that a version without marks may
+ * have handled (rollback)? It covers nothing any more. The mark of an abandoned
+ * application is a normal one, whatever came after.
+ */
+export async function hasOldMark(db: DbOrTx, personId: string): Promise<boolean> {
+  const page = await db.personSensitive.findUnique({
+    where: { personId },
+    select: { erasureDueAt: true },
+  });
+  const mark = page?.erasureDueAt;
+  if (!mark || (await abandonedAt(db, personId, mark))) return false;
+  return appliedSince(db, personId, mark);
+}
+
+/** What the command would do with somebody already here. Says why, never a value. */
+export type ErasureForecast =
+  | { status: "EMPTY" }
+  /** Never touched by the command, not even her address. */
+  | { status: "MINOR" }
+  | { status: "WAITING"; reason: WaitReason | "ATTESTATION_FILE" }
+  | {
+      status: "READY";
+      address: boolean;
+      birth: boolean;
+      /** No birth date anywhere: nothing says her age. */
+      noDate: boolean;
+      /** No complete online dossier: no attestation to file. */
+      onPaper: boolean;
+    };
+
+/**
+ * What a whole erasure would do, whatever the setting and the mark. Writes
+ * nothing, and decides nothing: `eraseIfReady` reads everything again. `filed`
+ * is what `attestationFiled` read back.
+ */
+export async function erasureForecast(
+  db: DbOrTx,
+  personId: string,
+  filed: FiledAttestation | null,
+  now: Date,
+): Promise<ErasureForecast> {
+  const { known, readBack, facts } = await factsWithoutLock(db, personId, null, now, filed);
+  if (!known.address && !known.birth && !known.unreadable) return { status: "EMPTY" };
+  const plan = erasurePlan(facts, toParisDay(now));
+  if (plan.keepUntil) return { status: "MINOR" };
+  if (plan.waits) return { status: "WAITING", reason: plan.waits };
+  if (facts.attestation === "FILED" && !readBack)
+    return { status: "WAITING", reason: "ATTESTATION_FILE" };
+  return {
+    status: "READY",
+    address: known.address,
+    birth: known.birth,
+    noDate: known.births.length === 0,
+    onPaper: facts.attestation === "NONE",
+  };
+}
+
+/** Name of the audit entry of an erasure that covers the whole person. */
+const ERASED = "erased";
+
+/**
+ * Was the birth that the attestation needs erased from the latest complete
+ * dossier? The date of erasure on the page goes when a birth is written there
+ * again (an import, a wrong date): the audit remembers. A dossier that never had
+ * a birth is not concerned.
+ */
+export async function attestationBirthErased(db: DbOrTx, personId: string): Promise<boolean> {
+  if (!(await completeWithoutBirth(db, personId))) return false;
+  if ((await erasureDates(db, personId)).birth) return true;
+  const entries = await db.auditLog.findMany({
+    where: { entity: "SensitiveErasure", entityId: personId, field: ERASED },
+    select: { newValue: true },
+  });
+  return entries.some((e) => namesBirth(e.newValue));
+}
+
+const namesBirth = (erased: Prisma.JsonValue) =>
+  Array.isArray(erased) && erased.includes("naissance");
+
+/**
+ * A birth is known somewhere, was never erased, and the attestation would have
+ * none: never the only proof left.
+ */
+export async function attestationLacksBirth(db: DbOrTx, personId: string): Promise<boolean> {
+  return lacksBirth(db, personId, await held(db, personId));
+}
+
+const lacksBirth = async (
+  db: DbOrTx,
+  personId: string,
+  known: { births: readonly Date[]; unreadable: boolean },
+) =>
+  (known.births.length > 0 || known.unreadable) &&
+  (await completeWithoutBirth(db, personId)) &&
+  !(await attestationBirthErased(db, personId));
+
+/**
+ * The attestations that prove this person, the best first: those of her NIVOL,
+ * or, once her birth is erased, those that keep an older number (they are never
+ * made again).
+ */
+export async function countedAttestations(
+  db: DbOrTx,
+  personId: string,
+  nivol: string,
+): Promise<RecordedAttestation[]> {
+  const current = await recordedAttestations(db, personId, nivol);
+  if (current.length > 0 || !(await attestationBirthErased(db, personId))) return current;
+  return recordedAttestations(db, personId, null);
+}
+
+/** `filed`: the attestation that counts, null when there is none (or its file was not read back). */
+async function attestationStatus(
+  db: DbOrTx,
+  personId: string,
+  scope: readonly string[] | null,
+  filed: RecordedAttestation | null,
+  known: { births: readonly Date[]; unreadable: boolean },
+): Promise<ErasureFacts["attestation"]> {
+  const dossier = await latestComplete(db, personId);
+  const covered = dossier !== null && (!scope || scope.includes(dossier.id));
+  return attestationStatusOf(
+    covered,
+    filed,
+    covered && !filed?.byHand && (await lacksBirth(db, personId, known)),
+  );
+}
+
+function attestationStatusOf(
+  covered: boolean,
+  filed: RecordedAttestation | null,
+  noBirth: boolean,
+): ErasureFacts["attestation"] {
+  if (!covered) return "NONE";
+  if (filed?.byHand) return "FILED";
+  if (noBirth) return "NO_BIRTH";
+  return filed ? "FILED" : "PENDING";
+}
+
+/** When the address and the birth were erased (never the values). */
+export async function erasureDates(
+  db: DbOrTx,
+  personId: string,
+): Promise<{ address: Date | null; birth: Date | null }> {
+  const page = await db.personSensitive.findUnique({
+    where: { personId },
+    select: { addressErasedAt: true, birthErasedAt: true },
+  });
+  return { address: page?.addressErasedAt ?? null, birth: page?.birthErasedAt ?? null };
+}
+
+/**
+ * Is she known to be a minor? One birth still held that says so is enough. An
+ * erased birth was an adult's. Null: nothing says anything.
+ */
+export async function knownMinor(db: DbOrTx, personId: string, day: Date): Promise<boolean | null> {
+  const youngest = youngestBirth((await held(db, personId)).births);
+  if (youngest) return isMinorOn(youngest, day);
+  return (await erasureDates(db, personId)).birth ? false : null;
+}
+
+/**
+ * Locks the person, then her sensitive row. Everything added to her (an
+ * application, a dossier, a link) needs the person's row: it waits.
+ */
+export async function lockPerson(tx: Tx, personId: string) {
+  const [person] = await tx.$queryRaw<{ nivol: string | null }[]>`
+    SELECT nivol FROM persons WHERE id = ${personId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM person_sensitive WHERE person_id = ${personId} FOR UPDATE`;
+  const page = await tx.personSensitive.findUnique({ where: { personId } });
+  return { person: person ?? null, page };
+}
+
+/**
+ * Marks a person: an erasure of everything is owed. Does nothing while the
+ * setting is OFF, or when that mark is already there (its first date stays); it
+ * replaces a mark that covers less (`markScope`). Call it only where the
+ * rules say so: a NIVOL added, a minor's birth imported, and the command.
+ */
+export async function markForErasure(
+  tx: Tx,
+  audit: AuditRecorder,
+  personId: string,
+  now: Date,
+  setting?: ErasureSwitch,
+): Promise<void> {
+  if (!(setting ?? (await erasureSwitch(tx))).on) return;
+  const { page } = await lockPerson(tx, personId);
+  if (page?.erasureDueAt && !(await markScope(tx, personId, page.erasureDueAt))) return;
+  await setMark(tx, audit, personId, page, now);
+}
+
+/**
+ * The import wrote a minor's birth on the page: marks her through
+ * `markForErasure`. That mark covers everything, so somebody who was already
+ * there is left alone when a dossier that no mark covers still holds something:
+ * it belongs to the command.
+ */
+export async function markImported(
+  tx: Tx,
+  audit: AuditRecorder,
+  personId: string,
+  now: Date,
+): Promise<void> {
+  const { page } = await lockPerson(tx, personId);
+  const mark = page?.erasureDueAt;
+  const covered = (mark && (await markScope(tx, personId, mark))) ?? [];
+  if (await otherDossiersHold(tx, personId, covered)) return;
+  await markForErasure(tx, audit, personId, now);
+}
+
+type Page = Awaited<ReturnType<typeof lockPerson>>["page"];
+async function setMark(tx: Tx, audit: AuditRecorder, personId: string, page: Page, at: Date) {
+  if (!page) {
+    const created = await tx.personSensitive.create({ data: { personId, erasureDueAt: at } });
+    audit.created("PersonSensitive", created.id, created);
+    return;
+  }
+  await tx.personSensitive.update({ where: { id: page.id }, data: { erasureDueAt: at } });
+  audit.updated("PersonSensitive", page.id, page, { erasureDueAt: at });
+}
+
+/**
+ * Marks what an abandoned application brought, and only that (`markScope`):
+ * nothing when it brought no address and no birth, nor without an earlier
+ * finished application (her NIVOL may have been given under this one, while the
+ * setting was OFF). It replaces an older mark, unless that one belongs to another
+ * abandoned application. `closedAt` must be the closure written on the application.
+ */
+export async function markAbandoned(
+  tx: Tx,
+  audit: AuditRecorder,
+  application: { personId: string; createdAt: Date },
+  closedAt: Date,
+): Promise<void> {
+  if (!(await erasureSwitch(tx)).on) return;
+  const { personId, createdAt: from } = application;
+  const { person, page } = await lockPerson(tx, personId);
+  if (!person?.nivol) return;
+  const earlier = { personId, stage: "DONE", closedAt: { lte: from } } as const;
+  if ((await tx.candidacy.count({ where: earlier })) === 0) return;
+  if (page?.erasureDueAt && (await abandonedAt(tx, personId, page.erasureDueAt))) return;
+  if ((await dossiersBroughtBy(tx, personId, { from, to: closedAt })).length === 0) return;
+  await setMark(tx, audit, personId, page, closedAt);
+}
+
+/** An abandoned application is taken up again: its own mark goes, whatever the setting. */
+export async function unmarkAbandoned(
+  tx: Tx,
+  audit: AuditRecorder,
+  personId: string,
+  closedAt: Date,
+): Promise<void> {
+  const page = await tx.personSensitive.findUnique({
+    where: { personId },
+    select: { erasureDueAt: true },
+  });
+  if (page?.erasureDueAt?.getTime() === closedAt.getTime())
+    await unmarkErasure(tx, audit, personId);
+}
+
+/** Removes the mark (integration undone), whatever the setting. What is erased stays erased. */
+export async function unmarkErasure(tx: Tx, audit: AuditRecorder, personId: string): Promise<void> {
+  const { page } = await lockPerson(tx, personId);
+  if (!page?.erasureDueAt) return;
+  await tx.personSensitive.update({ where: { id: page.id }, data: { erasureDueAt: null } });
+  audit.updated("PersonSensitive", page.id, page, { erasureDueAt: null });
+}
+
+export type ErasureOutcome =
+  /** Nobody asked for it: no mark. */
+  | { status: "UNMARKED" }
+  /** Marked, not ready: nothing was written. */
+  | { status: "WAITING"; reason: WaitReason }
+  /**
+   * Ready. `address` and `birth` say what was erased by **this** call.
+   * `keepUntil`: a minor, her birth and the mark stay until that day. It gives
+   * the birth date away: never log it nor print it.
+   */
+  | { status: "DONE"; address: boolean; birth: boolean; keepUntil: Date | null };
+
+/**
+ * Erases the address and birth of a person, on her page and in every dossier,
+ * if and only if the setting is ON, she is marked and everything is ready
+ * (`erasurePlan`). Otherwise writes nothing. Everything it decides on is read
+ * again here, under its locks. In doubt it keeps the data and waits. `filed` is
+ * what `attestationFiled` read back. The mark of an abandoned application covers
+ * only the dossiers it brought (`markScope`).
+ *
+ * Final: only a backup gives the values back.
+ */
+export async function eraseIfReady(
+  tx: Tx,
+  audit: AuditRecorder,
+  personId: string,
+  filed: FiledAttestation | null,
+  now: Date,
+  setting?: ErasureSwitch,
+): Promise<ErasureOutcome> {
+  if (!(setting ?? (await erasureSwitch(tx))).on) return { status: "WAITING", reason: "OFF" };
+  const { person, page } = await lockPerson(tx, personId);
+  if (!person || !page?.erasureDueAt) return { status: "UNMARKED" };
+
+  const scope = await markScope(tx, personId, page.erasureDueAt);
+  const openCandidacy = (await tx.candidacy.count({ where: { personId, closedAt: null } })) > 0;
+  const dossiers = (await dossierInProgress(tx, personId, now))
+    ? { inProgress: true, births: [], unreadable: false }
+    : await lockDossiersForErasure(tx, personId);
+  const births = [...dossiers.births];
+  if (page.birthDate) births.push(page.birthDate);
+  const plan = erasurePlan(
+    {
+      enabled: true,
+      hasNivol: person.nivol !== null,
+      openCandidacy,
+      dossierInProgress: dossiers.inProgress,
+      attestation: await attestationStatus(
+        tx,
+        personId,
+        scope,
+        await stillFiled(tx, personId, person.nivol, filed),
+        { births, unreadable: dossiers.unreadable },
+      ),
+      births,
+      unreadable: dossiers.unreadable,
+    },
+    toParisDay(now),
+  );
+  if (plan.waits) return { status: "WAITING", reason: plan.waits };
+
+  const inDossiers = async (what: { address: boolean; birth: boolean }) =>
+    (await eraseDossierAnswers(tx, personId, what, scope)) > 0;
+  const fromDossiers = {
+    address: await inDossiers({ address: true, birth: false }),
+    birth: plan.birth && (await inDossiers({ address: false, birth: true })),
+  };
+  const onPage = (fields: readonly (keyof typeof page)[]) =>
+    scope === null && fields.some((f) => page[f] !== null);
+  const address = fromDossiers.address || onPage(ADDRESS_FIELDS);
+  const birth = plan.birth && (fromDossiers.birth || onPage(BIRTH_FIELDS));
+
+  const changes: Prisma.PersonSensitiveUncheckedUpdateInput = {};
+  // An abandoned application: her page is not concerned, not even its dates.
+  if (address && !scope) {
+    for (const field of ADDRESS_FIELDS) changes[field] = null;
+    changes.addressErasedAt = now;
+  }
+  if (birth && !scope) {
+    for (const field of BIRTH_FIELDS) changes[field] = null;
+    changes.birthErasedAt = now;
+  }
+  // A minor: her page holds the date, and never says that it was erased.
+  const copied = plan.birth || scope || page.birthDate ? null : youngestBirth(births);
+  if (plan.birth) {
+    changes.erasureDueAt = null;
+  } else if (!scope) {
+    if (copied) {
+      changes.birthDate = copied;
+      audit.updated("PersonSensitive", page.id, page, { birthDate: copied });
+    }
+    if (page.birthErasedAt) {
+      changes.birthErasedAt = null;
+      audit.updated("PersonSensitive", page.id, page, { birthErasedAt: null });
+    }
+  }
+  if (Object.keys(changes).length > 0) {
+    await tx.personSensitive.update({ where: { id: page.id }, data: changes });
+  }
+  if (address || birth) {
+    audit.log({
+      action: "UPDATE",
+      entity: "SensitiveErasure",
+      entityId: personId,
+      // The latest complete dossier may be one of them: its attestation is filed.
+      field:
+        scope && !scope.includes((await latestComplete(tx, personId))?.id ?? "")
+          ? "erasedAbandoned"
+          : ERASED,
+      newValue: [...(address ? ["adresse"] : []), ...(birth ? ["naissance"] : [])],
+    });
+  } else if (plan.birth) {
+    audit.updated("PersonSensitive", page.id, page, { erasureDueAt: null });
+  } else if (copied) {
+    // Says that the birth just written comes from here, not from somebody (`sensitiveChangedSince`).
+    audit.log({
+      action: "UPDATE",
+      entity: "SensitiveErasure",
+      entityId: personId,
+      field: "copied",
+      newValue: ["naissance"],
+    });
+  }
+  return { status: "DONE", address, birth, keepUntil: plan.keepUntil };
+}
+
+/** `filed` was read before the locks: the same document must still count. */
+async function stillFiled(
+  tx: Tx,
+  personId: string,
+  nivol: string | null,
+  filed: FiledAttestation | null,
+): Promise<RecordedAttestation | null> {
+  if (!nivol || !filed) return null;
+  const recorded = await countedAttestations(tx, personId, nivol);
+  return recorded.find((r) => sameAttestation(r, filed)) ?? null;
+}
+
+/**
+ * Writes an address and a birth typed again after an undone integration: on the
+ * page and in the latest complete dossier, and removes both dates of erasure.
+ * The caller authorised it and checked the values.
+ */
+export async function enterAgain(
+  tx: Tx,
+  audit: AuditRecorder,
+  personId: string,
+  input: AddressAndBirth,
+): Promise<void> {
+  const { page } = await lockPerson(tx, personId);
+  const values = { ...input, addressErasedAt: null, birthErasedAt: null };
+  if (page) {
+    const after = await tx.personSensitive.update({ where: { id: page.id }, data: values });
+    audit.updated("PersonSensitive", page.id, page, after);
+  } else {
+    const created = await tx.personSensitive.create({ data: { personId, ...values } });
+    audit.created("PersonSensitive", created.id, created);
+  }
+  const dossierId = await enterDossierAnswers(tx, personId, input);
+  if (dossierId) {
+    audit.log({
+      action: "UPDATE",
+      entity: "DossierSubmission",
+      entityId: dossierId,
+      field: "enteredAgain",
+      newValue: ["adresse", "naissance"],
+    });
+  }
+}
+
+/**
+ * Since when an erasure has been possible, at the latest: the mark, the setting,
+ * the end of her applications, dossiers and links, the attestation. A little too
+ * late rather than too early: the alert waits for one more daily task.
+ */
+async function possibleSince(db: DbOrTx, ids: readonly string[]): Promise<Map<string, Date>> {
+  const [key] = AUTOMATION_KEYS.sensitiveErasure;
+  const rows = await db.$queryRaw<{ id: string; since: Date }[]>`
+    SELECT p.person_id AS id, greatest(
+      p.erasure_due_at,
+      (SELECT updated_at FROM settings WHERE key = ${key}),
+      (SELECT max(closed_at) FROM candidacies WHERE person_id = p.person_id),
+      (SELECT max(updated_at) FROM dossier_submissions WHERE person_id = p.person_id),
+      (SELECT max(least(used_at, revoked_at, expires_at)) FROM dossier_links
+        WHERE person_id = p.person_id
+        AND (used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at <= now())),
+      (SELECT max(created_at) FROM documents WHERE person_id = p.person_id AND kind = 'APTITUDE')
+    ) AS since
+    FROM person_sensitive p
+    WHERE p.person_id = ANY(${[...ids]}::text[]) AND p.erasure_due_at IS NOT NULL`;
+  return new Map(rows.map((r) => [r.id, r.since]));
+}
+
+/** ON, marked for everything she has, and still a minor: her birth goes at 18, by itself. */
+export async function birthWaitsForMajority(
+  db: DbOrTx,
+  personId: string,
+  now: Date,
+): Promise<boolean> {
+  if ((await automationSettings(db)).sensitiveErasure !== "ON") return false;
+  const page = await db.personSensitive.findUnique({
+    where: { personId },
+    select: { erasureDueAt: true },
+  });
+  if (!page?.erasureDueAt || (await markScope(db, personId, page.erasureDueAt))) return false;
+  return (await knownMinor(db, personId, toParisDay(now))) === true;
 }

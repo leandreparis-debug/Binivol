@@ -239,6 +239,7 @@ export type NivolCorrection = z.output<typeof nivolCorrectionSchema>;
 /**
  * Corrects the NIVOL (`person.nivol.correct`): normalised by the
  * schema, refused when another person holds it, reason recorded in the audit.
+ * Never a first NIVOL for a candidate: finalising adds it, with all that follows.
  */
 export async function correctPersonNivol(
   db: Db,
@@ -248,6 +249,12 @@ export async function correctPersonNivol(
   try {
     await withAudit(db, auditActor(actor), async (tx, audit) => {
       const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
+      if (before.nivol === null && before.status === "CANDIDATE") {
+        throw new DomainError(
+          "INVALID_DATA",
+          "Cette personne n'a pas encore de NIVOL : il s'ajoute en finalisant son intégration.",
+        );
+      }
       if (before.nivol === input.nivol) {
         throw new DomainError("INVALID_DATA", "Ce NIVOL est déjà celui de la personne.");
       }

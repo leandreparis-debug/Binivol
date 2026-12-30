@@ -45,7 +45,7 @@ export function ToCorrect({
  * everything that matches, told by a line or not.
  */
 export function CorrectionsView({
-  corrections: { groups, shown, personName },
+  corrections: { groups, shown, personName, rules },
   today,
   filters,
 }: {
@@ -56,7 +56,7 @@ export function CorrectionsView({
 }) {
   return (
     <>
-      <CorrectionFilters filters={filters} />
+      <CorrectionFilters filters={filters} rules={rules} />
       <p className="text-body text-ink" role="status">
         {things(shown)}
         {personName ? ` pour ${personName}` : ""}

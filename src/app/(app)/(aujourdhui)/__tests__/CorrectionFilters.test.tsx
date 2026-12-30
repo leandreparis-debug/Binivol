@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { correctionsQuery } from "@/lib/todayAddresses";
 import { parseAlertFilters } from "@/server/services/alerts";
+import { shownAlertCodes } from "@/server/alerts/rules";
 import type { TodayCorrections } from "@/server/services/today";
 import type { CorrectionRow } from "@/server/today";
 import { CorrectionsView } from "../ToCorrect";
@@ -40,6 +41,7 @@ const found = (names: string[], personName: string | null = null): TodayCorrecti
   mine: names.length,
   shown: names.length,
   personName,
+  rules: shownAlertCodes("OFF"),
 });
 
 const show = (query: Record<string, string> = {}, corrections = found([])) => {
@@ -117,6 +119,20 @@ describe("the scope of « À corriger »", () => {
     const { container } = show({ fiche: "P-00001" }, found([], "Alix Exemple"));
     expect(container.querySelector("input[name='fiche']")).toHaveValue("P-00001");
     expect(screen.getByText("0 chose à corriger pour Alix Exemple")).toBeInTheDocument();
+  });
+
+  it("the rule on the erasure is offered only where the setting shows it", () => {
+    const rules = () =>
+      within(screen.getByRole("combobox", { name: "Règle" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    const { unmount } = show();
+    expect(rules()).toContain("Formation qui expire bientôt");
+    expect(rules()).not.toContain("Adresse et naissance à effacer");
+    unmount();
+    show({ regle: "ERASURE_PENDING" }, { ...found([]), rules: shownAlertCodes("ON") });
+    expect(rules()).toContain("Adresse et naissance à effacer");
+    expect(screen.getByLabelText("Règle")).toHaveValue("ERASURE_PENDING");
   });
 
   it("counts the rows shown", () => {

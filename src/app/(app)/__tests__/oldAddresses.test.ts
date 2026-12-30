@@ -116,6 +116,10 @@ const LINES: [old: string, now: string][] = [
   ["/alertes?regle=B3_DUE", "/?voir=corriger&pour=tous&regle=B3_DUE"],
   ["/alertes?regle=B3_DUE&pour=moi", "/?voir=corriger&pour=moi&regle=B3_DUE"],
   ["/alertes?personne=P-00001", "/?voir=corriger&pour=tous&fiche=P-00001"],
+  [
+    "/alertes?regle=ERASURE_PENDING&personne=P-00001",
+    "/?voir=corriger&pour=tous&regle=ERASURE_PENDING&fiche=P-00001",
+  ],
   ["/alertes?regle=inconnue", "/?voir=corriger"],
   [
     "/alertes?pour=tous&priorite=HIGH&regle=B3_DUE&responsable=moi",
@@ -128,9 +132,9 @@ const LINES: [old: string, now: string][] = [
     `${CANDIDATES}?responsable=tous&retard=1&source=Forum+%26+salon&abandons=1&gaia=1&etape=FILE`,
   ],
   ["/candidats?autre=a&etape=FILE&etape=GAIA", `${CANDIDATES}?etape=FILE`],
-  // The former name of the late filter.
   // In the order they came.
   ["/candidats?gaia=1&responsable=moi", `${CANDIDATES}?gaia=1&responsable=moi`],
+  // The former name of the late filter.
   ["/candidats?relance=1", `${CANDIDATES}?retard=1`],
   ["/candidats?relance=1&retard=1", `${CANDIDATES}?retard=1`],
   ["/candidats?relance=0", CANDIDATES],

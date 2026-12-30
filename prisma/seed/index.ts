@@ -460,8 +460,14 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
       ...audit,
     }),
   );
-  // Settings are edited by TOPAZE: a deployment only adds the missing ones.
-  await saveMissing(tx.setting, settings);
+  // Settings are edited by TOPAZE: a deployment only adds the missing ones. Missing by key: a
+  // value first saved on the settings screen has another id, and must neither change nor clash.
+  const present = await tx.setting.findMany({ select: { key: true } });
+  const keys = new Set(present.map((s) => s.key));
+  await saveMissing(
+    tx.setting,
+    settings.filter((s) => !keys.has(s.key)),
+  );
 
   // -- Reference list --------------------------------------------------------
   // Edited in the app (step 10, « Référentiel »): a deployment only adds the missing items.
@@ -1250,7 +1256,7 @@ export async function seedDemo(
       await save(tx.followUp, followUps);
 
       // -- Step 11: pauses, departures, mentorship of 13 months, B3 ----------------------
-      // A mentorship started 13 months ago: its end is suggested (never imposed).
+      // A mentorship started 13 months ago: no screen shows it, a departure still closes it.
       const longMentee = integrated[2];
       if (longMentee) {
         await save<Prisma.MentorshipUncheckedCreateInput>(tx.mentorship, [

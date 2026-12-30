@@ -247,11 +247,14 @@ export function activitiesToday(labels: readonly string[]): string[] {
   return modernizeDraft({ crf: { activities } }).crf?.activities ?? [];
 }
 
-/** Builds the review table. `nivolHolder` names the page already holding the declared NIVOL. */
+/**
+ * Builds the review table. `nivolHolder` names the page already holding the declared
+ * NIVOL. `closed`: shown, but no longer written in the page (ADR-084).
+ */
 export function buildComparison(
   draft: DossierDraft,
   current: CurrentValues,
-  options: { nivolHolder?: string | null } = {},
+  options: { nivolHolder?: string | null; closed?: readonly ReportKey[] } = {},
 ): ComparisonRow[] {
   const proposed = proposedValues(draft);
   const currentOf = (k: ReportKey): string | null => {
@@ -285,8 +288,8 @@ export function buildComparison(
       current: cur,
       proposed: prop,
       differs: prop !== null && key(now) !== key(was),
-      defaultChecked: prop !== null && cur === null,
-      reportable: prop !== null,
+      defaultChecked: prop !== null && cur === null && !options.closed?.includes(k),
+      reportable: prop !== null && !options.closed?.includes(k),
       target,
     };
   });

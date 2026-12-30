@@ -42,6 +42,7 @@
     "audit:clean-warnings": "tsx scripts/clean-accepted-warnings.ts",
     "dossier:mail-dates": "tsx scripts/final-mail-dates.ts",
     "purge:dates": "tsx scripts/purge-dates.ts",
+    "sensitive:erase": "tsx scripts/erase-sensitive.ts",
     "import:classeur": "tsx scripts/import-classeur.ts",
     "fixtures:classeur": "tsx scripts/make-fixture-classeur.ts",
     "geo:postal-codes": "tsx scripts/generate-postal-codes.ts"

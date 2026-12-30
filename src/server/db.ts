@@ -21,7 +21,7 @@ export class DatabaseConfigError extends Error {
 export { MISSING_DATABASE_URL_MESSAGE };
 
 export interface CreateDbOptions {
-  /** Logs every SQL query (development only). */
+  /** Logs every SQL query, and the whole text of errors (development only). */
   logQueries?: boolean;
   /** Called after every SQL query (tests that count queries). */
   onQuery?: (query: string) => void;
@@ -34,21 +34,25 @@ export interface CreateDbOptions {
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): Db {
   const adapter = new PrismaPg({ connectionString });
-  if (options.onQuery) {
-    const onQuery = options.onQuery;
-    const client = new PrismaClient({
-      adapter,
-      log: [{ emit: "event", level: "query" }, "warn", "error"],
-    });
+  if (options.logQueries) return new PrismaClient({ adapter, log: ["query", "warn", "error"] });
+  const { onQuery } = options;
+  const client = new PrismaClient({
+    adapter,
+    log: [
+      { emit: "event", level: "error" },
+      ...(onQuery ? [{ emit: "event" as const, level: "query" as const }] : []),
+      "warn",
+    ],
+  });
+  client.$on("error", (event) => {
+    // The place only: the message may quote a value, and the caller has the error.
+    console.error(`[binivol] Requête en échec : ${event.target}`);
+  });
+  if (onQuery)
     client.$on("query", (event) => {
       onQuery(event.query);
     });
-    return client;
-  }
-  return new PrismaClient({
-    adapter,
-    log: options.logQueries ? ["query", "warn", "error"] : ["warn", "error"],
-  });
+  return client;
 }
 
 const globalForDb = globalThis as unknown as { binivolDb?: Db };

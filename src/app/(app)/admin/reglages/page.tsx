@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { AUTOMATED_MESSAGE_KIND_LABELS, JOB_RUN_STATUS_LABELS, PROFILE_LABELS } from "@/lib/labels";
-import { ALERT_CODES, ALERT_PRIORITY_LABELS, ALERT_RULES } from "@/server/alerts/rules";
+import { ALERT_PRIORITY_LABELS, ALERT_RULES, shownAlertCodes } from "@/server/alerts/rules";
 import { requirePageAccess } from "@/server/auth/page";
 import { DIGEST_FREQUENCIES, DIGEST_FREQUENCY_LABELS } from "@/server/automationSettings";
 import { getDb } from "@/server/db";
@@ -43,7 +43,7 @@ export default async function SettingsPage() {
           </CardHeader>
           <CardContent>
             <AlertRulesForm
-              rules={ALERT_CODES.map((c) => ({
+              rules={shownAlertCodes(settings.sensitiveErasure).map((c) => ({
                 code: c,
                 label: ALERT_RULES[c].label,
                 priority: ALERT_PRIORITY_LABELS[ALERT_RULES[c].priority],

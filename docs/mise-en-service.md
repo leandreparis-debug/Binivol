@@ -466,3 +466,93 @@ Ouvre `psql` comme pour le lot 2.
 - **Revenir à une version d'avant le lot 4** : aucune purge et aucun export RGPD, comme l'explique « Passage au
   lot 4 ».
 - **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes.
+
+## Passage au lot 11
+
+Le lot 11 sait effacer l'adresse et la naissance une fois le NIVOL ajouté (ADR-084). **La mise en ligne
+n'efface rien et ne change rien** : le réglage `SENSITIVE_ERASURE` est sur OFF.
+
+### Mettre en ligne
+
+1. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+   `binivol-app:avant-lot11`.
+2. **Migration passée** (Léandre). Une migration ajoute trois colonnes vides. Le résultat attendu est **1**.
+
+   ```sql
+   SELECT count(*) AS migration_lot11_passee FROM _prisma_migrations
+   WHERE migration_name = '20270102100000_sensitive_erasure'
+     AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+3. **Le réglage est sur OFF** (Léandre). **Administration**, **Paramètres de l'unité locale**, « Délais et
+   conservation » : « Effacer l'adresse et la naissance à l'ajout du NIVOL » est sur « Désactivé » (OFF).
+   Laisse-le ainsi.
+
+### Le jour de l'accord
+
+Dans cet ordre, et en t'arrêtant dès qu'une étape ne donne pas ce qui est écrit. **Ce qui est effacé ne
+revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol`.
+
+1. **L'avis du délégué à la protection des données** (DLUS), par écrit, sur `docs/rgpd.md`, « Effacer
+   l'adresse et la naissance ».
+2. **La sauvegarde** (Léandre), base et documents, faite juste avant et vérifiée (`docs/sauvegarde.md`).
+3. **Après un retour en arrière seulement** (Léandre), réglage encore sur OFF. Une ancienne version a pu
+   traiter des arrivées sans tenir la file. Cette commande compte les entrées devenues trop vieilles :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --old-marks
+   ```
+
+   Si « Marques anciennes à retirer » n'est pas 0, relance avec ce nombre. Elle n'efface ni adresse ni
+   naissance :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --old-marks --write --count=NOMBRE
+   ```
+
+4. **Le réglage sur « Activé » (ON)** (DLUS), dans **Paramètres de l'unité locale**. Les prochaines arrivées sont
+   concernées, pas les personnes déjà là. S'il reste des personnes dans la file, elles sont traitées à
+   la prochaine tâche quotidienne.
+5. **Une arrivée vérifiée** (DLUS et Léandre). À la prochaine vraie arrivée : la fenêtre annonce
+   l'effacement, l'attestation au NIVOL s'ouvre dans les documents, la fiche dit « Effacée le… ».
+   N'invente personne pour essayer. Tant que ce n'est pas vérifié, ne va pas plus loin.
+6. **Compter les personnes déjà là** (Léandre). Rien n'est écrit :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase
+   ```
+
+   Lis d'abord la première ligne : c'est la base à laquelle la commande est connectée. Puis chaque
+   nombre. « Fichier de l'attestation introuvable » élevé : le service `migrate` ne lit sans doute pas
+   les documents. Il lui faut les mêmes `STORAGE_DRIVER` et `STORAGE_LOCAL_DIR`, et le même volume, que
+   le service `app`. Corrige puis recompte : ces personnes ne seraient pas effacées.
+
+7. **L'accord du responsable du projet sur ce nombre**, le jour même. Sans lui, arrête-toi ici.
+8. **Refaire une sauvegarde** si quelqu'un a saisi depuis le point 2.
+9. **Effacer** (Léandre), quand personne ne saisit, avec le nombre du point 6 :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --write --count=NOMBRE
+   ```
+
+   Elle redit la base et les nombres, puis demande de **taper le nombre**. Elle refuse sans rien écrire
+   si le réglage est sur OFF, si le nombre est faux, si les fiches ont changé depuis, ou si quelqu'un
+   enregistre à ce moment-là.
+
+10. **Vérifier** (Léandre). « Fiches effacées : x sur y. » Relance la commande sans option : il doit rester
+    0 fiche à modifier. Ouvre deux ou trois fiches, puis leur attestation.
+
+À savoir :
+
+- **Si elle s'arrête en route**, elle dit combien de fiches sont faites. Celle qui a échoué est intacte.
+  Relance-la sans option, puis recommence au point 7 avec le nouveau nombre.
+- **« Laissées, elles ont changé entre-temps »** : intactes aussi. Même suite.
+- **Personnes mineures** : la commande n'y touche pas et ne les met pas dans la file. Relance-la quand
+  elles ont 18 ans, avec un nouvel accord.
+- **Candidature ou dossier en cours** : termine-les, puis recompte.
+- **Revenir sur OFF** arrête tout de suite les effacements. Ce qui est effacé le reste.
+- **Retour en arrière** : mets d'abord le réglage sur **OFF**, puis remets l'image
+  `binivol-app:avant-lot11`. Tant qu'il dure, **n'ajoute aucun NIVOL et ne fais aucun import** : l'ancienne
+  version ferait une attestation sans naissance, ou reprendrait des naissances effacées. Au retour du
+  lot 11, refais les points 2, 3, 4 et 6.
+- **Binitenue** ne change pas : `binivol_share` ne contient ni adresse ni naissance.

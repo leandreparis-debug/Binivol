@@ -51,7 +51,9 @@ describe("alerts", () => {
   // Who receives which alert: policy/__tests__/concern.db.test.ts.
   it("the demo seed has at least one case of every rule", async () => {
     const all = await alertsFor(db, who("topaze"), { day, scope: "all" });
-    expect([...new Set(all.map((a) => a.code))].sort()).toEqual([...ALERT_CODES].sort());
+    // The erasure is OFF in the seed (ADR-084): its alert never shows.
+    const expected = ALERT_CODES.filter((code) => code !== "ERASURE_PENDING");
+    expect([...new Set(all.map((a) => a.code))].sort()).toEqual(expected.sort());
   });
 });
 

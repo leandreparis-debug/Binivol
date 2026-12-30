@@ -22,9 +22,10 @@ import type { ComparisonRow, ReportKey } from "@/server/dossier/compare";
 import type { DossierReview as Review } from "@/server/dossier/store";
 import { applyDossierAction, readDossierReviewAction } from "../dossierActions";
 
+const SENSITIVE_GROUP = "Naissance et adresse";
 const GROUP_ORDER = [
   "Identité et coordonnées",
-  "Naissance et adresse",
+  SENSITIVE_GROUP,
   "Personne à prévenir",
   "Profil",
   "Pour information",
@@ -146,11 +147,14 @@ export function DossierReview({ personId }: { personId: string }) {
         setError(result.error);
         return;
       }
-      load(
-        result.data.written > 0
-          ? `Report effectué : ${String(result.data.written)} valeur(s) écrite(s) dans la fiche.`
-          : "Rien à écrire : la fiche avait déjà ces valeurs.",
-      );
+      const { written, leftOut } = result.data;
+      const said =
+        written > 0
+          ? `Report effectué : ${String(written)} valeur(s) écrite(s) dans la fiche.`
+          : leftOut
+            ? "Rien n'a été écrit."
+            : "Rien à écrire : la fiche avait déjà ces valeurs.";
+      load(leftOut ? `${said} ${leftOut}` : said);
     });
   };
 
@@ -208,6 +212,9 @@ export function DossierReview({ personId }: { personId: string }) {
             </CopyAllButton>
           </CardHeader>
           <CardContent>
+            {group.name === SENSITIVE_GROUP && review.leftOut && (
+              <p className="mb-3 text-body text-ink-2">{review.leftOut}</p>
+            )}
             <div
               className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_7rem] gap-3 border-b border-line pb-2 text-small font-medium text-muted sm:grid"
               aria-hidden="true"
@@ -332,7 +339,11 @@ function ReviewRow({
           />
         ) : (
           <span className="text-small text-muted">
-            {row.target === "info" ? "Non reporté" : row.proposed === null ? "" : "Identique"}
+            {row.target === "info" || (row.differs && !row.reportable)
+              ? "Non reporté"
+              : row.proposed === null
+                ? ""
+                : "Identique"}
           </span>
         )}
       </span>

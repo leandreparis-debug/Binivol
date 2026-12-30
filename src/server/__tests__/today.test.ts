@@ -573,6 +573,7 @@ describe("corrections: one fact, told once", () => {
     expect(wrong[0]?.rows[0]?.action).toMatchObject({ nivol: "123" });
     expect(action("B3_DUE")).toEqual({ type: "b3", label: "Vérifier" });
     expect(action("PROFILE_INCOMPLETE")).toMatchObject({ type: "link", label: "Compléter" });
+    expect(action("ERASURE_PENDING")).toMatchObject({ type: "link", label: "Voir l'arrivée" });
     expect(action("PURGE_DUE")).toEqual({ type: "link", label: "Voir", href: "/admin/purge" });
   });
 });

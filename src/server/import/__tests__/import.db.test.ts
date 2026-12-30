@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { seedBase } from "../../../../prisma/seed/index";
 import { withAudit } from "@/server/audit";
 import { personRepository } from "@/server/repositories/personRepository";
@@ -340,7 +340,8 @@ describe("real import", () => {
 
   it("updates only the changed rows of a modified file", async () => {
     await simulateAndImport();
-    const outcome = await simulateAndImport(MODIFIED);
+    // A minute later: with two simulations at the same instant, « the latest » is either one.
+    const outcome = await simulateAndImport(MODIFIED, new Date(NOW.getTime() + 60_000));
     const c = outcome.report?.counts;
     expect([
       c?.Benevoles.updated,
@@ -561,10 +562,62 @@ describe("blocking errors and failures", () => {
     });
     expect(await businessCounts()).toEqual(before);
     const run = await db.importRun.findUniqueOrThrow({ where: { id: outcome.runId } });
-    expect(run).toMatchObject({
-      status: "FAILED",
-      error: expect.stringContaining("panne provoquée") as string,
+    // The history says it in French, with a code: the raw text of an error may be
+    // in English, and quote values.
+    expect(run).toMatchObject({ status: "FAILED", error: outcome.error });
+    expect(outcome.error).toContain("(code : Error)");
+    expect(outcome.error).not.toContain("panne provoquée");
+  });
+
+  it("an unexpected failure is logged: class, code and stack frames, never its message", async () => {
+    await simulate();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await runImport(db, {
+        actor: topaze,
+        fileName: "classeur.xlsx",
+        buffer: FIXTURE,
+        dryRun: false,
+        now: NOW,
+        afterSheet: (sheet) => {
+          if (sheet !== "Sessions") return;
+          const message =
+            "Invalid value Lina Fictif\n    at 12 allée des Essais\n    at Lina (a:1:2)";
+          throw Object.assign(new TypeError(message), { code: "P2010" });
+        },
+      });
+      expect(log).toHaveBeenCalledTimes(1);
+      const [text] = log.mock.calls[0] as [string];
+      expect(text).toContain("TypeError");
+      expect(text).toContain("P2010");
+      expect(text).toMatch(/\n {4}at .*import\.db\.test\.ts/);
+      expect(text).not.toMatch(/Invalid|Lina|allée/);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("stopped by somebody who was changing the same page: said so, nothing written", async () => {
+    await simulate();
+    const before = await businessCounts();
+    const outcome = await runImport(db, {
+      actor: topaze,
+      fileName: "classeur.xlsx",
+      buffer: FIXTURE,
+      dryRun: false,
+      now: NOW,
+      afterSheet: (sheet) => {
+        if (sheet === "Sessions")
+          throw Object.assign(new Error("Transaction failed due to a write conflict"), {
+            code: "P2034",
+          });
+      },
     });
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: "Quelqu'un modifiait la même fiche. Recommence.",
+    });
+    expect(await businessCounts()).toEqual(before);
   });
 
   it("refuses a second import running at the same time (advisory lock)", async () => {

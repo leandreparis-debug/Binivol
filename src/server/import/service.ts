@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { toParisDay } from "@/lib/dates";
 import type { Db } from "../db";
-import { DomainError } from "../errors";
+import { DomainError, translateDbError, translateWriteConflict } from "../errors";
 import { checkXlsxFile, sha256Hex } from "./file";
 import { importWorkbook, type ImportContext } from "./importer";
 import { emptyCounts, totals, type ImportReport } from "./report";
@@ -219,13 +219,47 @@ export async function runImport(db: Db, input: ImportInput): Promise<ImportOutco
     };
     await finishRun(db, run.id, { status: "SUCCEEDED", report, error: null, blocking: false });
     return { runId: run.id, ok: true, dryRun: input.dryRun, report, error: null, blocking: false };
-  } catch (error) {
-    const message =
-      error instanceof DomainError
-        ? error.message
-        : `L'import a échoué, rien n'a été écrit : ${error instanceof Error ? error.message.split("\n").slice(-1)[0] : "erreur inconnue"}`;
-    return fail(message);
+  } catch (raw) {
+    const error = translateWriteConflict(raw);
+    const expected =
+      raw instanceof DomainError ||
+      (error instanceof DomainError && error.code === "WRITE_CONFLICT");
+    if (!expected) logFailure(raw);
+    return fail(error instanceof DomainError ? error.message : technicalFailure(error));
   }
+}
+
+/**
+ * For the diagnosis, in the server's log: class, code and stack frames. Never the
+ * message, which may quote a value of the workbook; it also opens the stack.
+ */
+function logFailure(error: unknown): void {
+  if (!(error instanceof Error)) {
+    console.error("[binivol] Import en échec : erreur inconnue");
+    return;
+  }
+  const { name, message, stack = "" } = error;
+  const { code } = error as { code?: unknown };
+  const start = stack.indexOf(message);
+  const frames =
+    start < 0
+      ? []
+      : stack
+          .slice(start + message.length)
+          .split("\n")
+          .filter((line) => /^\s+at /.test(line));
+  const label = typeof code === "string" ? `${name} ${code}` : name;
+  console.error([`[binivol] Import en échec : ${label}`, ...frames].join("\n"));
+}
+
+/** In French, with a code for the diagnosis: the raw text may be in English, or quote values. */
+function technicalFailure(raw: unknown): string {
+  const error = translateDbError(raw);
+  if (error instanceof DomainError)
+    return `L'import a échoué, rien n'a été écrit : ${error.message}`;
+  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+  const shown = [code, name].find((v) => typeof v === "string") ?? "inconnu";
+  return `L'import a échoué, rien n'a été écrit (code : ${shown}).`;
 }
 
 /** Reads a stored report (JSONB) back into its type. */

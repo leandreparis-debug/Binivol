@@ -23,7 +23,7 @@ describe("seed:base", () => {
     const counts = await countRows(db);
     expect(counts).toMatchObject({
       reference_items: 27,
-      settings: 26,
+      settings: 27,
       reminder_rules: 8,
       persons: 0,
       users: 0,

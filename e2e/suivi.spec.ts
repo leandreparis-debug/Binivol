@@ -13,6 +13,9 @@ import { expectNoHorizontalScroll, isMobileProject, loginAs, openAction } from "
 
 test.describe.configure({ mode: "serial" });
 
+/** Not the people that `somebody()` made for a test running at the same time. */
+const NOT_OTHERS = { hasNotText: /Essai / };
+
 async function expectNoSeriousViolation(page: Page) {
   await expect(page).toHaveTitle(/.+/);
   const results = await new AxeBuilder({ page })
@@ -83,7 +86,7 @@ test.describe("Suivi des bénévoles", () => {
     await loginAs(page, "laser");
     await page.goto("/benevoles/suivi?voir=retard");
     const late = page.getByRole("region", { name: "Points en retard" });
-    const lateItem = late.getByRole("listitem").first();
+    const lateItem = late.getByRole("listitem").filter(NOT_OTHERS).first();
     const lateName = (await lateItem.getByRole("link").textContent()) ?? "";
     await lateItem.getByRole("button", { name: /^Faire/ }).click();
     await page.getByRole("button", { name: "Reporter d'une semaine" }).click();
@@ -102,7 +105,7 @@ test.describe("Suivi des bénévoles", () => {
     await expect(page).toHaveURL(/voir=relancer&tous=1$/);
     await expect(callBack.getByRole("listitem")).toHaveCount(total);
     await expectNoSeriousViolation(page);
-    const item = callBack.getByRole("listitem").first();
+    const item = callBack.getByRole("listitem").filter(NOT_OTHERS).first();
     const name = (await item.getByRole("link").first().textContent()) ?? "";
     await item.getByRole("button", { name: `Planifier un point avec ${name}` }).click();
     const dialog = page.getByRole("dialog", { name });
@@ -127,6 +130,7 @@ test.describe("Suivi des bénévoles", () => {
       .getByRole("region", { name: "Points à faire" })
       .getByRole("listitem")
       .filter({ hasText: "Point annuel" })
+      .filter(NOT_OTHERS)
       .first();
     await item.getByRole("link").click();
     await expect(page).toHaveURL(/onglet=activite#suivi$/);
@@ -157,7 +161,11 @@ test.describe("Suivi des bénévoles", () => {
       await loginAs(page, "laser");
       await page.goto("/benevoles/suivi?voir=relancer");
       const callBack = page.getByRole("region", { name: "À relancer" });
-      const plan = callBack.getByRole("button", { name: /^Planifier un point avec / }).first();
+      const plan = callBack
+        .getByRole("listitem")
+        .filter(NOT_OTHERS)
+        .first()
+        .getByRole("button", { name: /^Planifier un point avec / });
       const name = ((await plan.getAttribute("aria-label")) ?? "").replace(
         "Planifier un point avec ",
         "",

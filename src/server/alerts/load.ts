@@ -3,12 +3,13 @@ import type { Profile } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { automationSettings, type AutomationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
+import type { OverdueErasure } from "../erasure";
 import { ALERT_TOPIC_ACTION, type AlertTopic } from "../policy/alerts";
 import { can, canSome } from "../policy/can";
 import { concernsActor, concernsSql, staffedProfiles, type PersonTopic } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
-import { alertSensitiveFacts } from "../sensitive";
+import { alertSensitiveFacts, overdueErasures } from "../sensitive";
 import { numericSettings, type NumericSettings } from "../settings";
 import { openTraineeIds } from "../services/trainees";
 import {
@@ -59,6 +60,7 @@ function alertConfig(numeric: NumericSettings, auto: AutomationSettings, day: Da
     coreCodes: auto.coreTrainingCodes,
     companions: auto.requiredCompanions,
     disabled: new Set(auto.alertRulesDisabled),
+    erasureOn: auto.sensitiveErasure === "ON",
   };
 }
 
@@ -95,11 +97,15 @@ export async function loadAlertReferences(db: DbOrTx): Promise<Map<string, Alert
   );
 }
 
-/** Snapshots of the given people, in seven grouped queries. */
+/**
+ * Snapshots of the given people, in seven grouped queries. `erasureOn`: also
+ * looks for the overdue erasures, among the few people who carry the mark.
+ */
 export async function loadAlertPeople(
   db: DbOrTx,
   ids: readonly string[],
   day: Date,
+  options: { erasureOn?: boolean } = {},
 ): Promise<{ people: AlertPerson[]; owners: Map<string, string | null> }> {
   if (ids.length === 0) return { people: [], owners: new Map() };
   const list = [...ids];
@@ -157,6 +163,9 @@ export async function loadAlertPeople(
     alertSensitiveFacts(db, list, day),
   ]);
   const trainees = await openTraineeIds(db, list, day);
+  const overdue = options.erasureOn
+    ? await overdueErasures(db, list, day)
+    : new Map<string, OverdueErasure>();
 
   const group = <T extends { personId: string }>(rows: T[]) => {
     const map = new Map<string, T[]>();
@@ -184,6 +193,8 @@ export async function loadAlertPeople(
       age: facts?.age ?? null,
       b3CheckedAt: facts?.b3CheckedAt ?? null,
       parentalAuthorization: facts?.parentalAuthorization ?? false,
+      birthErased: facts?.birthErased ?? false,
+      overdueErasure: overdue.get(p.id) ?? null,
       trainee: trainees.has(p.id),
       records: (recordsBy.get(p.id) ?? []).map((r) => ({
         referenceId: r.referenceId,
@@ -261,7 +272,9 @@ export async function alertsFor(
   const ids = new Set<string>();
   for (const set of kept.values()) for (const id of set) ids.add(id);
   const references = await loadAlertReferences(db);
-  const { people, owners } = await loadAlertPeople(db, [...ids], day);
+  const { people, owners } = await loadAlertPeople(db, [...ids], day, {
+    erasureOn: config.erasureOn === true,
+  });
 
   const alerts: LoadedAlert[] = [];
   for (const person of people) {
@@ -283,7 +296,7 @@ export async function alertsFor(
   return sortAlerts(alerts) as LoadedAlert[];
 }
 
-/** Whether the actor may open /alertes (at least one topic). */
+/** Whether the actor sees « À corriger » (at least one topic). */
 export function canSeeAlerts(actor: Actor): boolean {
   return (
     PERSON_TOPICS.some((t) => canSome(actor, ALERT_TOPIC_ACTION[t])) ||
