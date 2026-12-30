@@ -53,7 +53,6 @@ vi.mock("@/server/services/trainings", () => ({
 vi.mock("@/server/services/declaredDiplomas", () => ({
   diplomaProposals: () => Promise.resolve([]),
 }));
-vi.mock("@/server/services/alerts", () => ({ alertCountsFor: vi.fn() }));
 vi.mock("../../../formations/actions", () => ({
   validateTrainingAction: m.validateTrainingAction,
   moveRegistrationAction: vi.fn(),

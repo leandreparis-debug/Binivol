@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Profile } from "@/generated/prisma/enums";
 import { personHref } from "@/lib/personTabs";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
-import { alertCounts, alertsFor } from "@/server/alerts/load";
+import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import { openMail } from "@/server/mail/sealed";
 import {
@@ -20,10 +20,10 @@ import type { Actor, PersonFacts } from "@/server/policy/types";
 import type { VisibilityContext } from "@/server/policy/visibility";
 import { runReminders } from "@/server/reminders/engine";
 import { listUnheldFunctions } from "@/server/services/accounts";
-import { alertsPage, parseAlertFilters } from "@/server/services/alerts";
 import { runDigest } from "@/server/services/automation";
 import { runPurge } from "@/server/services/purge";
 import type { StorageService } from "@/server/storage/types";
+import { formerAlerts } from "@/test/db/formerLists";
 import { getTestDb } from "@/test/db/testDatabase";
 
 /*
@@ -313,7 +313,7 @@ describe("alerts", () => {
 
   it("an account without function has an empty « Pour moi »", async () => {
     expect(await alertsFor(db, who(NO_FUNCTION), { day, scope: "mine" })).toEqual([]);
-    const page = await alertsPage(db, who(NO_FUNCTION), parseAlertFilters({}), day);
+    const page = await formerAlerts(db, who(NO_FUNCTION), {}, day);
     expect(page).toMatchObject({ alerts: [], total: 0 });
   });
 
@@ -340,20 +340,20 @@ describe("alerts", () => {
   it("the page opens on the number of the home page; old links open « Toutes »", async () => {
     for (const actor of [who("laser"), who("diamant"), who(NO_FUNCTION)]) {
       const home = await alertsFor(db, actor, { day, scope: "mine" });
-      const opened = await alertsPage(db, actor, parseAlertFilters({}), day);
-      expect(opened?.total).toBe(home.length);
-      expect(opened?.alerts).toHaveLength(home.length);
-      const old = await alertsPage(db, actor, parseAlertFilters({ regle: "B3_DUE" }), day);
-      expect(old?.alerts).toHaveLength(3);
+      const opened = await formerAlerts(db, actor, {}, day);
+      expect(opened.total).toBe(home.length);
+      expect(opened.alerts).toHaveLength(home.length);
+      const old = await formerAlerts(db, actor, { regle: "B3_DUE" }, day);
+      expect(old.alerts).toHaveLength(3);
     }
   });
 
-  it("the badge of the directory counts every alert, for everybody", async () => {
-    const ids = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
-    const reference = await alertCounts(db, who("topaze"), ids, day);
-    expect([...reference.values()].reduce((a, b) => a + b, 0)).toBe(149 - 16);
+  it("the alerts of given people, « Toutes », are the same for everybody", async () => {
+    const personIds = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
+    const reference = await alertsFor(db, who("topaze"), { day, personIds, scope: "all" });
+    expect(reference).toHaveLength(149 - 16);
     for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
-      expect(await alertCounts(db, actor, ids, day)).toEqual(reference);
+      expect(await alertsFor(db, actor, { day, personIds, scope: "all" })).toEqual(reference);
     }
   });
 });
@@ -593,8 +593,8 @@ describe("the owner of an open candidacy, whatever her function", () => {
     expect((await aboutHer("laser")).map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
     // Only the integration of her candidate: nothing of the other topics.
     expect((await aboutHer("laser")).every((a) => a.topic === "integration")).toBe(true);
-    const page = await alertsPage(db, who("laser"), parseAlertFilters({ responsable: "moi" }), day);
-    expect(page?.alerts.map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
+    const page = await formerAlerts(db, who("laser"), { responsable: "moi" }, day);
+    expect(page.alerts.map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
     // The function that follows the candidate still sees them.
     expect((await aboutHer("diamant")).map((a) => a.code)).toContain("CANDIDACY_FOLLOW_UP_LATE");
   });

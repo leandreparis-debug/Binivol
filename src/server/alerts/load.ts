@@ -283,25 +283,6 @@ export async function alertsFor(
   return sortAlerts(alerts) as LoadedAlert[];
 }
 
-/** Number of alerts per person, whoever follows them (directory badge, person header). */
-export async function alertCounts(
-  db: DbOrTx,
-  actor: Actor,
-  personIds: readonly string[],
-  day?: Date,
-): Promise<Map<string, number>> {
-  const counts = new Map<string, number>();
-  const alerts = await alertsFor(db, actor, {
-    personIds,
-    scope: "all",
-    ...(day ? { day } : {}),
-  });
-  for (const a of alerts) {
-    if (a.personId) counts.set(a.personId, (counts.get(a.personId) ?? 0) + 1);
-  }
-  return counts;
-}
-
 /** Whether the actor may open /alertes (at least one topic). */
 export function canSeeAlerts(actor: Actor): boolean {
   return (

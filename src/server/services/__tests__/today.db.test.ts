@@ -11,7 +11,7 @@ import { dossierSignedDays } from "@/server/dossier/signing";
 import { dossiersToCountersign } from "@/server/dossier/store";
 import type { Actor } from "@/server/policy/types";
 import { b3ToCheck } from "@/server/sensitive";
-import { alertsFor, alertsPage, parseAlertFilters } from "@/server/services/alerts";
+import { alertsFor, parseAlertFilters } from "@/server/services/alerts";
 import { changeStage, planCandidacyReminder } from "@/server/services/candidacies";
 import { completeFollowUp, followUpBoard, planFollowUp } from "@/server/services/followUps";
 import { cancelMission, listMissions, saveAttendance } from "@/server/services/missions";
@@ -41,6 +41,7 @@ import {
   makeUser,
   testNivol,
 } from "@/test/db/factories";
+import { formerAlerts } from "@/test/db/formerLists";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -955,10 +956,10 @@ describe("« À corriger » with its filters", () => {
       const actor = who(key);
       const lines = await linesOf(actor);
       const seen = await todayCorrections(db, actor, lines, filters, day);
-      const page = await alertsPage(db, actor, filters, day);
+      const page = await formerAlerts(db, actor, raw, day);
       const alerts = rows(seen.groups).filter((r) => r.code !== "TRAINEE");
-      expect(alerts.map((r) => r.key).sort()).toEqual((page?.alerts ?? []).map(factKey).sort());
-      expect(seen.personName).toBe(page?.personName ?? null);
+      expect(alerts.map((r) => r.key).sort()).toEqual(page.alerts.map(factKey).sort());
+      expect(seen.personName).toBe(page.personName);
       expect(seen.shown).toBe(rows(seen.groups).length);
       // The counter never depends on the filters.
       const plain = await todayCorrections(db, actor, lines, NO_FILTER, day);
