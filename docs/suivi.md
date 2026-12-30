@@ -82,6 +82,7 @@ transitions sont décidées par `decideStatusChange` :
 | Transition          | Exigences                                                                                                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | → `PAUSED`          | début (par défaut aujourd'hui), reprise prévue et motif facultatifs                                                                                                                            |
+| `PAUSED` → `PAUSED` | une autre reprise prévue, à partir de demain ; le début et le motif de la pause restent                                                                                                        |
 | `PAUSED` → `ACTIVE` | reprise : dates de pause effacées, tracée                                                                                                                                                      |
 | → `LEFT`            | date et motif ; nominations terminées à cette date (case cochée par défaut) et parrainages clos, dans la même transaction ; `purgeEligibleAt` = départ + `RETENTION_YEARS_AFTER_LEAVE` ans (5) |
 | `LEFT` → `ACTIVE`   | « Retour d'un ancien », motif obligatoire ; `purgeEligibleAt` effacé. Changement de statut, ou bouton « Retour d'un ancien » (`person.return`)                                                 |

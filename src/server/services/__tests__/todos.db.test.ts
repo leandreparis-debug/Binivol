@@ -180,6 +180,25 @@ describe("lists", () => {
       ).not.toContain(id);
   });
 
+  it("a task of a project passed on to its author stays in « Confiées »: it is shared", async () => {
+    const { id: projectId } = await createProject(db, who("laser"), {
+      name: "Projet partagé (fictif)",
+    });
+    for (const key of ["topaze", "action"])
+      await addProjectMember(db, who("laser"), { projectId, userId: who(key).userId });
+    const { id } = await createTodo(db, who("topaze"), {
+      title: "Tâche de projet rendue (fictive)",
+      projectId,
+      assigneeIds: [who("action").userId],
+    });
+    await updateTodo(db, who("action"), { todoId: id, assigneeIds: [who("topaze").userId] });
+    const confided = async (key: string) =>
+      (await listConfidedTodos(db, who(key), new Date())).map((t) => t.id);
+    expect(await confided("action")).toContain(id);
+    // Her own task in her own list: she entrusts it to nobody.
+    expect(await confided("topaze")).not.toContain(id);
+  });
+
   it("the person linked to a task is shown to every reader", async () => {
     const todo = await getTodo(db, who("action"), "seed_todo_hidden_person");
     expect(todo.person?.state).toBe("visible");

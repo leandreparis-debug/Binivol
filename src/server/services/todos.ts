@@ -15,7 +15,7 @@ import { authorize, can } from "../policy/can";
 import { loadPersonFacts, newVolunteerMonths } from "../policy/facts";
 import { loadProjectFacts, loadTodoFacts } from "../policy/todoFacts";
 import type { Actor, TodoFacts, TodoProjectFacts } from "../policy/types";
-import { todoVisibleSql, visibleSql } from "../policy/visibility";
+import { personPageSql, todoVisibleSql, visibleSql } from "../policy/visibility";
 import {
   todoRepository,
   todoSelect,
@@ -122,8 +122,7 @@ async function linkedPersons(
   >`
     SELECT p.id, p.ref, p.first_name || ' ' || COALESCE(p.usage_name, p.last_name) AS name,
       ${visibleSql(actor, "person.directory.read", ctx)} AS visible,
-      (${visibleSql(actor, "person.full.read", ctx)} OR ${visibleSql(actor, "training.read", ctx)})
-        AS "canOpen"
+      ${personPageSql(actor, ctx)} AS "canOpen"
     FROM persons p WHERE p.id = ANY(${ids}::text[])`;
   for (const { id, ref, name, visible, canOpen } of rows)
     out.set(id, visible ? { state: "visible", ref, name, canOpen } : { state: "hidden" });
@@ -242,7 +241,8 @@ export async function listMyTodos(
 /**
  * « Confiées »: what the actor put in someone else's list, with its state: the
  * tasks she created, and those she passed on. A task given back to its author
- * is nobody else's any more: it is private again, and left out.
+ * is nobody else's any more: it is private again, and left out, unless a
+ * project shares it.
  */
 export async function listConfidedTodos(
   db: DbOrTx,
@@ -257,7 +257,8 @@ export async function listConfidedTodos(
       SELECT 1 FROM todo_assignees a
       WHERE a.todo_id = t.id AND a.removed_at IS NULL AND a.user_id <> ${actor.userId}
         AND (t.owner_id = ${actor.userId}
-          OR (a.assigned_by_id = ${actor.userId} AND a.user_id <> t.owner_id)))`,
+          OR (a.assigned_by_id = ${actor.userId}
+            AND (a.user_id <> t.owner_id OR t.project_id IS NOT NULL))))`,
   );
   return toViews(db, actor, await todoRepository(db).confided(ids, doneSince(now)));
 }
