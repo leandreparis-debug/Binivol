@@ -1,11 +1,10 @@
 import { redirect } from "next/navigation";
+import { OLD_ADDRESSES } from "@/lib/oldAddresses";
+import type { Query } from "@/lib/todayAddresses";
 import { requirePageAccess } from "@/server/auth/page";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
 /** Old address of « Inscriptions ». */
-export default async function OldSessionsPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function OldSessionsPage({ searchParams }: { searchParams: Promise<Query> }) {
   await requirePageAccess("trainingSession.manage");
-  const recent = (await searchParams).inscriptions === "recentes";
-  redirect(recent ? "/formations?inscriptions=recentes" : "/formations");
+  redirect(OLD_ADDRESSES["/formations/sessions"](await searchParams));
 }

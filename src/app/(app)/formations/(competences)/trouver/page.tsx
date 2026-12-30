@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
-import { findRedirect, type RawParams } from "@/lib/directoryFilters";
+import { OLD_ADDRESSES } from "@/lib/oldAddresses";
+import type { Query } from "@/lib/todayAddresses";
 import { requirePageAccess } from "@/server/auth/page";
 
 /** Former « Trouver »: the directory, with the same skills. */
-export default async function FindPage({ searchParams }: { searchParams: Promise<RawParams> }) {
+export default async function FindPage({ searchParams }: { searchParams: Promise<Query> }) {
   await requirePageAccess("training.read");
-  redirect(findRedirect(await searchParams));
+  redirect(OLD_ADDRESSES["/formations/trouver"](await searchParams));
 }

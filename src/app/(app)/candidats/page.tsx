@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
-import type { RawParams } from "@/lib/directoryFilters";
+import { OLD_ADDRESSES } from "@/lib/oldAddresses";
+import type { Query } from "@/lib/todayAddresses";
 import { requirePageAccess } from "@/server/auth/page";
-import { oldCandidatesHref } from "../parcours/candidats/query";
 
 /** The old address of the candidates: bookmarks, stored notifications and e-mails. */
 export default async function OldCandidatesPage({
   searchParams,
 }: {
-  searchParams: Promise<RawParams>;
+  searchParams: Promise<Query>;
 }) {
   await requirePageAccess("candidacy.manage");
-  redirect(oldCandidatesHref(await searchParams));
+  redirect(OLD_ADDRESSES["/candidats"](await searchParams));
 }

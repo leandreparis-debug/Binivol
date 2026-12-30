@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { ReferenceCategory } from "@/generated/prisma/enums";
 import { DEFAULT_INDICATORS, type DashboardIndicator } from "./indicators";
 import { PERSON_STATUS_LABELS } from "./labels";
 
@@ -221,28 +220,4 @@ export function activeFilters(
     add("archives", label, { archives: false });
   }
   return filters;
-}
-
-// ---------------------------------------------------------------------------
-// Former addresses
-// ---------------------------------------------------------------------------
-
-/** `/formations/trouver?c1=&c2=&c3=&sans=&q=` */
-export function findRedirect(raw: RawParams): string {
-  const { c1, c2, c3, sans, q } = first(raw);
-  const avec = [c1, c2, c3].filter(Boolean).join(",");
-  return directoryHref(parseDirectoryQuery({ avec, sans, q }));
-}
-
-/** `/candidats/suivi?responsable=moi` */
-export function followUpRedirect(raw: RawParams): string {
-  const { responsable } = first(raw);
-  return href("/benevoles/suivi", { responsable: responsable === "moi" ? "moi" : null });
-}
-
-/** `/formations/matrice?categorie=X` */
-export function matrixRedirect(raw: RawParams): string {
-  const { categorie } = first(raw);
-  const known = Object.values(ReferenceCategory).find((c) => c === categorie);
-  return href("/benevoles/competences", { vue: "tableau", categorie: known ?? null });
 }

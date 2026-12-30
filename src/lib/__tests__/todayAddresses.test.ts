@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   addTodoHref,
-  alertsRedirect,
-  confidedRedirect,
   correctionsHref,
   correctionsQuery,
   listHref,
   listView,
-  periodRedirect,
   projectHref,
-  projectRedirect,
   todoHref,
-  todoListRedirect,
   type CorrectionFilters,
 } from "../todayAddresses";
 
@@ -77,69 +72,5 @@ describe("the cards of Ma liste", () => {
     expect(listHref("corrections")).toBe("/?voir=corriger");
     expect(listHref("week", { all: true })).toBe("/?voir=semaine&tout=1");
     expect(listHref(null, { all: true })).toBe("/?tout=1");
-  });
-});
-
-describe("old addresses", () => {
-  it.each([
-    [{}, "/"],
-    [{ tache: "t1" }, "/?tache=t1"],
-    [{ personne: "P-00001" }, "/?personne=P-00001"],
-    [{ tache: ["t1", "t2"] }, "/?tache=t1"],
-    [{ tache: "", projet: "" }, "/"],
-    [{ inconnu: "x", tache: "t1" }, "/?tache=t1"],
-    [{ projet: "p1" }, "/projets/p1?membre=u1"],
-    [{ projet: "p1", tache: "t1" }, "/projets/p1?membre=u1&tache=t1"],
-    // Kept as one value: it cannot add a parameter or leave the site.
-    [{ tache: "a&b=//x.org" }, "/?tache=a%26b%3D%2F%2Fx.org"],
-    [{ projet: "../x" }, "/projets/..%2Fx?membre=u1"],
-  ])("/a-faire %j → %s", (query, url) => {
-    expect(todoListRedirect(query, "u1")).toBe(url);
-  });
-
-  it.each([
-    [{}, "/confiees"],
-    [{ tache: "t1", membre: "u2" }, "/confiees?tache=t1"],
-  ])("/a-faire/confiees %j → %s", (query, url) => {
-    expect(confidedRedirect(query)).toBe(url);
-  });
-
-  it.each([
-    [null, {}, "/projets"],
-    [null, { tache: "t1", x: "y" }, "/projets?tache=t1"],
-    ["p1", {}, "/projets/p1"],
-    ["p1", { tache: "t1", membre: "u2", x: "y" }, "/projets/p1?membre=u2&tache=t1"],
-    ["p1", { membre: ["", "u2"] }, "/projets/p1"],
-  ])("/a-faire/projets %s %j → %s", (id, query, url) => {
-    expect(projectRedirect(id, query)).toBe(url);
-  });
-
-  it.each([
-    [{}, {}],
-    [{ inconnu: "x", regle: "" }, {}],
-    [{ personne: ["P-00001", "P-00002"] }, { personne: "P-00001" }],
-    [
-      { pour: "tous", priorite: "HIGH", regle: "B3_DUE", responsable: "moi" },
-      { pour: "tous", priorite: "HIGH", regle: "B3_DUE", responsable: "moi" },
-    ],
-  ])("/alertes %j keeps %j", (query, kept) => {
-    let seen: unknown;
-    const url = alertsRedirect(query, (raw) => {
-      seen = raw;
-      return none;
-    });
-    expect(url).toBe(Object.keys(kept).length > 0 ? "/?voir=corriger" : "/");
-    expect(seen ?? {}).toEqual(kept);
-  });
-
-  it.each([
-    [undefined, null],
-    ["annee", "/chiffres?periode=annee"],
-    ["inconnue", "/chiffres?periode=inconnue"],
-    [["annee", "precedente"], "/chiffres?periode=annee"],
-    ["a&b=//x.org", "/chiffres?periode=a%26b%3D%2F%2Fx.org"],
-    ["", null],
-  ])("/?periode=%j → %s", (periode, url) => {
-    expect(periodRedirect({ periode })).toBe(url);
   });
 });
