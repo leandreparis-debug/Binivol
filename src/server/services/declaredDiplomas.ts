@@ -73,6 +73,15 @@ export async function diplomaProposals(
   });
 }
 
+/** The person who declared this diploma (the policy resource), or null. */
+export async function declaredDiplomaPerson(db: DbOrTx, diplomaId: string) {
+  const diploma = await db.personDeclaredDiploma.findUnique({
+    where: { id: diplomaId },
+    select: { personId: true },
+  });
+  return diploma?.personId ?? null;
+}
+
 /**
  * Opens the qualification « à vérifier dans Pegass » for one declared
  * diploma (`training.write` on the person): a TO_CONFIRM record, dated on
@@ -85,15 +94,12 @@ export async function openDeclaredQualification(
   actor: Actor,
   input: { diplomaId: string },
 ): Promise<{ recordIds: string[] }> {
-  const diploma = await db.personDeclaredDiploma.findUnique({
-    where: { id: input.diplomaId },
-    select: { personId: true },
-  });
-  if (!diploma) throw new DomainError("NOT_FOUND", "Diplôme introuvable.");
-  const facts = await loadPersonFacts(db, diploma.personId);
+  const personId = await declaredDiplomaPerson(db, input.diplomaId);
+  if (!personId) throw new DomainError("NOT_FOUND", "Diplôme introuvable.");
+  const facts = await loadPersonFacts(db, personId);
   if (!facts) throw new DomainError("NOT_FOUND", "Personne introuvable.");
   authorize(actor, "training.write", { person: facts });
-  const proposal = (await diplomaProposals(db, actor, diploma.personId)).find(
+  const proposal = (await diplomaProposals(db, actor, personId)).find(
     (p) => p.diplomaId === input.diplomaId,
   );
   if (!proposal) {
@@ -112,7 +118,7 @@ export async function openDeclaredQualification(
     referenceId: proposal.reference.id,
     date: proposal.year ? new Date(Date.UTC(proposal.year, 0, 1)) : null,
     result: "TO_CONFIRM" as const,
-    personIds: [diploma.personId],
+    personIds: [personId],
     comment: `Déclaré dans le dossier en ligne${details ? ` (${details})` : ""} : à vérifier dans Pegass.`,
   };
   const today = toParisDay();
