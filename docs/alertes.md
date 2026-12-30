@@ -38,7 +38,7 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Moyenne  | `FOLLOW_UP_OVERDUE`        | Point de suivi en retard                                                                      | intégration |
 | Moyenne  | `PAUSE_RETURN_PASSED`      | Reprise de pause dépassée                                                                     | intégration |
 | Basse    | `RESULT_PENDING`           | Date passée, encore « Inscrit(e) »                                                            | formations  |
-| Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance sans NIVOL seulement, dates d'obtention)          | intégration |
+| Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance sans NIVOL seulement)                             | intégration |
 | Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                                            | référentiel |
 
 **Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Les quatre sont demandés à

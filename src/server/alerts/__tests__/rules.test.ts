@@ -365,10 +365,7 @@ describe("alert rules", () => {
     ]);
     // A PSE without a date is held: nothing to correct, the FCPSE has its deadline.
     const undated = [...HOLDS_PSE.slice(1), passed("PSE", null, null)];
-    expect(told(...undated, soon).map((a) => a.code)).toEqual([
-      "TRAINING_EXPIRING",
-      "PROFILE_INCOMPLETE",
-    ]);
+    expect(told(...undated, soon).map((a) => a.code)).toEqual(["TRAINING_EXPIRING"]);
     // Only planned: nothing is done yet.
     const planned = { ...passed("FCPSE", "2026-12-01", null), result: "REGISTERED" as const };
     expect(told(planned)).toEqual([]);
@@ -422,14 +419,10 @@ describe("alert rules", () => {
     });
   });
 
-  it("a file that lacks dates of trainings only leads to « Formations »", () => {
-    const undated = {
-      records: clean().records.map((r) => ({ ...r, date: null })),
-    };
-    const href = (patch: Parameters<typeof clean>[0]) =>
-      personAlerts(clean(patch), REFS, config()).find((a) => a.code === "PROFILE_INCOMPLETE")?.href;
-    expect(href(undated)).toBe("/benevoles/P-00001?onglet=formations");
-    expect(href({ ...undated, email: null })).toBe("/benevoles/P-00001?onglet=dossier");
+  it("a missing date of training is never asked for", () => {
+    const undated = { records: clean().records.map((r) => ({ ...r, date: null })) };
+    expect(codes(clean(undated))).toEqual([]);
+    expect(recordProblems(clean(undated))).toEqual([]);
   });
 
   it("every rule leads to a place of the person page", () => {
@@ -547,14 +540,6 @@ describe("erasure of the address and birth (ADR-084)", () => {
     expect(incomplete(candidate, { erasureOn: on })?.message).toBe("Manque : date de naissance.");
   });
 
-  it("a file that lacks dates of trainings only leads to « Formations », birth erased or not", () => {
-    const records = CORE_OK.map((r) => ({ ...r, date: null }));
-    expect(incomplete({ records }, { erasureOn: true })).toMatchObject({
-      message: "Manque : dates d'obtention.",
-      href: "/benevoles/P-00001?onglet=formations",
-    });
-  });
-
   const owed = { address: true, birth: true, contacts: false, unreadableDraft: false };
   it.each([
     [
@@ -644,12 +629,7 @@ describe("recordProblems (« Fiche à corriger »)", () => {
       age: 16,
       records: [passed("PSE", null, null)],
     });
-    expect(recordProblems(wrong)).toEqual([
-      "NIVOL_MISSING",
-      "NO_PARENTAL_AUTH",
-      "NO_EMAIL",
-      "UNDATED_PASS",
-    ]);
+    expect(recordProblems(wrong)).toEqual(["NIVOL_MISSING", "NO_PARENTAL_AUTH", "NO_EMAIL"]);
     expect(recordProblems(clean({ nivol: "123" }))).toEqual(["NIVOL_INVALID"]);
     expect(recordProblems(clean({ age: 16, parentalAuthorization: true }))).toEqual([]);
   });

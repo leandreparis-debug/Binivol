@@ -343,23 +343,16 @@ export function registrationDate(
 
 /** What is wrong or missing on a record (« Fiche à corriger »), the most urgent first. */
 export type RecordProblem =
-  | "NIVOL_MISSING"
-  | "NIVOL_INVALID"
-  | "NO_PARENTAL_AUTH"
-  | "NO_EMAIL"
-  | "UNDATED_PASS"
-  | "NO_BIRTH_DATE";
+  "NIVOL_MISSING" | "NIVOL_INVALID" | "NO_PARENTAL_AUTH" | "NO_EMAIL" | "NO_BIRTH_DATE";
 
 /**
  * The problems of one record, whatever the status: a candidate has no NIVOL
- * yet, and the birth date is only asked without a NIVOL, even malformed. Mirrored in SQL
+ * yet, and the birth date is only asked without a NIVOL, even malformed. A training without
+ * its date is no problem (ADR-101). Mirrored in SQL
  * by `recordProblemSql` (`services/directory.ts`): change both together.
  */
 export function recordProblems(
-  person: Pick<
-    AlertPerson,
-    "status" | "nivol" | "email" | "age" | "parentalAuthorization" | "records"
-  >,
+  person: Pick<AlertPerson, "status" | "nivol" | "email" | "age" | "parentalAuthorization">,
 ): RecordProblem[] {
   const problems: RecordProblem[] = [];
   const validNivol = person.nivol !== null && NIVOL_PATTERN.test(person.nivol);
@@ -370,9 +363,6 @@ export function recordProblems(
     problems.push("NO_PARENTAL_AUTH");
   }
   if (!person.email) problems.push("NO_EMAIL");
-  if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
-    problems.push("UNDATED_PASS");
-  }
   if (person.age === null && person.nivol === null) problems.push("NO_BIRTH_DATE");
   return problems;
 }
@@ -389,12 +379,7 @@ export function personAlerts(
   const { day } = config;
   const out: Alert[] = [];
   const subject = `${person.firstName} ${person.usageName ?? person.lastName}`;
-  const push = (
-    code: AlertCode,
-    message: string,
-    referenceId: string | null = null,
-    place?: PersonPlace,
-  ) => {
+  const push = (code: AlertCode, message: string, referenceId: string | null = null) => {
     if (config.disabled.has(code)) return;
     const rule: AlertRuleDef = ALERT_RULES[code];
     out.push({
@@ -405,7 +390,7 @@ export function personAlerts(
       referenceId,
       subject,
       message,
-      href: personHref(person.ref, place ?? rule.place),
+      href: personHref(person.ref, rule.place),
     });
   };
 
@@ -611,14 +596,8 @@ export function personAlerts(
   const lacking: string[] = [];
   if (problems.has("NO_EMAIL")) lacking.push("e-mail");
   // Never with a NIVOL: Gaia has it (ADR-084).
-  const noBirthDate = problems.has("NO_BIRTH_DATE");
-  if (noBirthDate) lacking.push("date de naissance");
-  if (problems.has("UNDATED_PASS")) lacking.push("dates d'obtention");
-  if (lacking.length > 0) {
-    // The dates of the trainings are corrected with them, the rest in « Dossier ».
-    const place = person.email && !noBirthDate ? "formations" : "dossier";
-    push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`, null, place);
-  }
+  if (problems.has("NO_BIRTH_DATE")) lacking.push("date de naissance");
+  if (lacking.length > 0) push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`);
 
   return out;
 }

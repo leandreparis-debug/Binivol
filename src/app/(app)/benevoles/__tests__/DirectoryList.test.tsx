@@ -107,7 +107,6 @@ describe("DirectoryList", () => {
     [settle("NIVOL_INVALID"), "NIVOL à vérifier"],
     [settle("NO_PARENTAL_AUTH"), "Autorisation parentale manquante"],
     [settle("NO_EMAIL"), "E-mail manquant"],
-    [settle("UNDATED_PASS"), "Date de formation manquante"],
     [settle("NO_BIRTH_DATE"), "Date de naissance manquante"],
   ])("says what to settle in words: %o", (item, text) => {
     expect(show([{ ...anne, toSettle: [item] }]).row.getByText(text)).toBeVisible();

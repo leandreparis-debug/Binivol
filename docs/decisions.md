@@ -1884,3 +1884,16 @@ CI, chauffeur.
 **Conséquence.** Aucun chiffre par rôle : ce n'était pas demandé.
 
 **Complété par l'ADR-093** : les personnes à prévenir partent aussi.
+
+## ADR-101 — Une date d'obtention manquante n'est plus une alerte
+
+**Contexte.** Beaucoup de formations reprises de l'ancien outil n'ont pas de date. L'alerte « Fiche
+incomplète » les réclamait presque toutes, sans aider personne. Le responsable a demandé de la retirer.
+
+**Décision.**
+
+- Une réussite sans date ne rend plus une fiche « à corriger » : ni alerte, ni filtre, ni « À régler ».
+- « Fiche incomplète » ne parle plus que de l'e-mail et, sans NIVOL, de la date de naissance.
+- La fiche continue d'écrire « Date d'obtention inconnue » : c'est une information.
+
+**Conséquence.** Une FCPSE sans date compte comme valide et n'annonce aucune échéance.

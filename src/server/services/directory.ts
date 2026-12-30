@@ -158,10 +158,6 @@ function recordProblemSql(day: Date): Prisma.Sql {
   return Prisma.sql`(
     (${noNivol} AND p.status <> 'CANDIDATE'::"PersonStatus")
     OR p.email IS NULL OR p.email = ''
-    OR EXISTS (
-      SELECT 1 FROM training_records tr
-      WHERE tr.person_id = p.id AND tr.result = 'PASSED'::"TrainingResult"
-        AND tr.cancelled_at IS NULL AND tr.date IS NULL)
     OR ${sensitiveProblemSql(day)})`;
 }
 
@@ -328,7 +324,6 @@ const URGENCY: readonly SettleItem["kind"][] = [
   "DUE",
   "NO_PARENTAL_AUTH",
   "NO_EMAIL",
-  "UNDATED_PASS",
   "NO_BIRTH_DATE",
 ];
 
@@ -451,7 +446,6 @@ export async function listDirectory(
           ...person,
           age: sensitive.get(person.id)?.age ?? null,
           parentalAuthorization: sensitive.get(person.id)?.parentalAuthorization ?? false,
-          records: recordsBy.get(person.id) ?? [],
         })
       : [];
     const mission = missions.get(person.id);

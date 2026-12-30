@@ -54,7 +54,6 @@ const PROBLEM_LABELS: Record<
   NIVOL_INVALID: "NIVOL à vérifier",
   NO_PARENTAL_AUTH: "Autorisation parentale manquante",
   NO_EMAIL: "E-mail manquant",
-  UNDATED_PASS: "Date de formation manquante",
   NO_BIRTH_DATE: "Date de naissance manquante",
 };
 
