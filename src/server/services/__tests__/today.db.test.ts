@@ -11,11 +11,11 @@ import { dossierSignedDays } from "@/server/dossier/signing";
 import { dossiersToCountersign } from "@/server/dossier/store";
 import type { Actor } from "@/server/policy/types";
 import { alertsFor, parseAlertFilters } from "@/server/services/alerts";
-import { changeStage, planCandidacyReminder } from "@/server/services/candidacies";
+import { candidacyBoard, changeStage, planCandidacyReminder } from "@/server/services/candidacies";
 import { completeFollowUp, followUpBoard, planFollowUp } from "@/server/services/followUps";
 import { cancelMission, listMissions, saveAttendance } from "@/server/services/missions";
 import { changePersonStatus } from "@/server/services/personWrites";
-import { comingUp, todayCorrections, todayLines } from "@/server/services/today";
+import { candidateSteps, comingUp, todayCorrections, todayLines } from "@/server/services/today";
 import {
   archiveTodo,
   createTodo,
@@ -403,6 +403,26 @@ describe("what is mine", () => {
     } finally {
       for (const { id, active, offsetDays } of was)
         await db.reminderRule.update({ where: { id }, data: { active, offsetDays } });
+    }
+  });
+
+  it("« Candidats »: a step for every open candidacy, the button of the line when there is one", async () => {
+    // LASER follows no candidate: her steps are the same as those of TOPAZE.
+    const steps = await candidateSteps(db, who("laser"), day);
+    const { cards } = await candidacyBoard(
+      db,
+      who("laser"),
+      { owner: "all", overdueOnly: false, source: null, showAbandoned: false },
+      day,
+    );
+    expect(cards.length).toBeGreaterThan(3);
+    expect(cards.filter((c) => !steps.has(c.candidacyId))).toEqual([]);
+    const lines = (await linesOf(who("topaze"))).filter((l) => l.kind === "ARRIVAL");
+    expect(lines.length).toBeGreaterThan(1);
+    const refs = new Map(cards.map((c) => [`arrival:${c.personId}`, c.candidacyId]));
+    for (const line of lines) {
+      const id = refs.get(line.key) ?? line.key.slice("arrival:".length);
+      expect(steps.get(id)?.action, line.title).toEqual(line.action);
     }
   });
 
@@ -1054,7 +1074,7 @@ describe("« À venir »", () => {
         day: isoDay(from(3)),
         name: reference.code,
         registered: 2,
-        href: "/formations",
+        href: `/formations?date=${reference.id}_${isoDay(from(3))}`,
       },
     ]);
     // On its last day it is a result to enter.

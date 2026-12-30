@@ -4,6 +4,7 @@ import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 import { personHref } from "@/lib/personTabs";
 import { todoHref } from "@/lib/todayAddresses";
 import { addDaysIso, isoDay, todoGroup, type TodoGroup } from "@/lib/todos";
+import { dateKey, formationsHref } from "@/lib/trainingAddresses";
 import type { LoadedAlert } from "./alerts/load";
 import {
   ALERT_CODES,
@@ -286,25 +287,60 @@ const pointLine = (p: PointFact): Draft => ({
   tells: [tell(p.personId, "FOLLOW_UP_OVERDUE")],
 });
 
+const countersignHref = (ref: string) => `/benevoles/${ref}/dossier/contresigner`;
+
+/** The button of an arrival: of its line, and of its row in « Candidats ». */
+function arrivalAction(a: ArrivalFacts): LineAction {
+  if (a.signedOn || !a.candidacy)
+    return { type: "link", label: "Contresigner", href: countersignHref(a.ref) };
+  if (a.candidacy.stage === "GAIA")
+    return { type: "link", label: "Ajouter le NIVOL", href: personHref(a.ref, "arrivee") };
+  const { id: candidacyId, stage, nextAction, followUpAt } = a.candidacy;
+  const { ref, name, phone, email } = a;
+  return {
+    type: "arrival",
+    label: stage === "FILE" ? "Relancer" : "Appeler",
+    ...{ candidacyId, ref, name, stage, phone, email, nextAction, followUpAt },
+  };
+}
+
+/** The next step of a candidate, in « Candidats ». */
+export interface CandidateStep {
+  action: LineAction;
+  /** What her window says under her name. */
+  reason: string;
+  /** Late, or for today. */
+  due: boolean;
+  /** Her signed dossier waits for the countersignature. */
+  signed: boolean;
+}
+
+/**
+ * The same button as her line in « Aujourd'hui ». Without a line, nothing is
+ * due: once she is committed, what comes next is to send her the dossier (its
+ * link takes her to the next stage).
+ */
+export function candidateStep(a: ArrivalFacts, today: string): CandidateStep {
+  const reason = arrivalReason(a, today);
+  const stage = a.candidacy?.stage;
+  return {
+    action:
+      !reason && stage === "CONFIRMED"
+        ? { type: "link", label: "Envoyer le dossier", href: personHref(a.ref, "arrivee") }
+        : arrivalAction(a),
+    reason:
+      reason?.text ??
+      a.candidacy?.nextAction ??
+      (stage && DEFAULT_NEXT_ACTIONS[stage]) ??
+      "Candidat à relancer",
+    due: reason !== null && reason.day <= today,
+    signed: a.signedOn !== null,
+  };
+}
+
 function arrivalLine(a: ArrivalFacts, today: string): Draft[] {
   const reason = arrivalReason(a, today);
   if (!reason) return [];
-  const page = personHref(a.ref, "arrivee");
-  const countersign = `/benevoles/${a.ref}/dossier/contresigner`;
-  let action: LineAction;
-  if (reason.kind === "COUNTERSIGN" || !a.candidacy)
-    action = { type: "link", label: "Contresigner", href: countersign };
-  else if (a.candidacy.stage === "GAIA")
-    action = { type: "link", label: "Ajouter le NIVOL", href: page };
-  else {
-    const { id: candidacyId, stage, nextAction, followUpAt } = a.candidacy;
-    const { ref, name, phone, email } = a;
-    action = {
-      type: "arrival",
-      label: stage === "FILE" ? "Relancer" : "Appeler",
-      ...{ candidacyId, ref, name, stage, phone, email, nextAction, followUpAt },
-    };
-  }
   return [
     {
       key: `arrival:${a.personId}`,
@@ -312,8 +348,8 @@ function arrivalLine(a: ArrivalFacts, today: string): Draft[] {
       day: reason.day,
       title: a.name,
       reason: reason.text,
-      href: reason.kind === "COUNTERSIGN" ? countersign : page,
-      action,
+      href: reason.kind === "COUNTERSIGN" ? countersignHref(a.ref) : personHref(a.ref, "arrivee"),
+      action: arrivalAction(a),
       tells: [tell(a.personId, "CANDIDACY_FOLLOW_UP_LATE")],
     },
   ];
@@ -323,7 +359,9 @@ function resultLine(r: ResultFact, today: string): Draft[] {
   const [first, second] = r.people;
   // Before its last day, a date is not something to do.
   if (!first || r.lastDay > today) return [];
-  const href = r.sessionId ? `/formations/sessions/${r.sessionId}` : "/formations";
+  const href = r.sessionId
+    ? `/formations/sessions/${r.sessionId}`
+    : formationsHref({ date: dateKey({ ...r, startDate: dateOf(r.start) }) });
   const common = {
     key: `result:${r.sessionId ?? `${r.referenceId}|${r.start}`}`,
     kind: "RESULT" as const,

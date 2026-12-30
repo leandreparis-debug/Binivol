@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { CandidacyStage, FollowUpKind, Profile } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { addDaysIso, isoDay, weekdayIndex } from "@/lib/todos";
+import { dateKey, formationsHref } from "@/lib/trainingAddresses";
 import type { LoadedAlert } from "../alerts/load";
 import { shownAlertCodes, type AlertCode } from "../alerts/rules";
 import { automationSettings } from "../automationSettings";
@@ -22,10 +23,12 @@ import { todoRepository } from "../repositories/todoRepository";
 import { numericSettings, type NumericSettings } from "../settings";
 import {
   buildLines,
+  candidateStep,
   corrections,
   keptRows,
   matchingCorrections,
   type ArrivalFacts,
+  type CandidateStep,
   type CorrectionGroup,
   type GearFact,
   type LineGroup,
@@ -132,11 +135,14 @@ async function pointFacts(
     }));
 }
 
-/** Open candidacies, and signed dossiers to countersign whatever became of the candidacy. */
+/**
+ * Open candidacies, and signed dossiers to countersign whatever became of the
+ * candidacy. `integration`: these people only; null for everybody.
+ */
 async function arrivalFacts(
   db: DbOrTx,
-  { actor, day, ctx }: Reading,
-  integration: ReadonlySet<string>,
+  { actor, day, ctx }: Omit<Reading, "until">,
+  integration: ReadonlySet<string> | null,
 ): Promise<ArrivalFacts[]> {
   const [signedDays, rules] = await Promise.all([
     dossierSignedDays(db),
@@ -178,7 +184,7 @@ async function arrivalFacts(
   ]);
   const linkSentAt = new Map(links.map((l) => [l.person.id, l.createdAt]));
   return rows
-    .filter((r) => integration.has(r.personId))
+    .filter((r) => !integration || integration.has(r.personId))
     .map((r) => ({
       personId: r.personId,
       ref: r.ref,
@@ -198,6 +204,21 @@ async function arrivalFacts(
       linkSentAt: linkSentAt.get(r.personId) ?? null,
       delays,
     }));
+}
+
+/**
+ * The next step of every candidate, for the rows of « Candidats »: by
+ * candidacy, or by person once her candidacy is closed. Only the people whose
+ * candidacy the actor may manage (`visibleSql`), as in the list itself.
+ */
+export async function candidateSteps(
+  db: DbOrTx,
+  actor: Actor,
+  day: Date = toParisDay(),
+): Promise<Map<string, CandidateStep>> {
+  const ctx = { ...(await numericSettings(db)), day };
+  const facts = await arrivalFacts(db, { actor, day, ctx }, null);
+  return new Map(facts.map((a) => [a.candidacy?.id ?? a.personId, candidateStep(a, isoDay(day))]));
 }
 
 /** Dates whose last day has come, with a result missing for somebody I follow. */
@@ -467,7 +488,9 @@ export async function comingUp(
       day: isoDay(d.startDate < day ? day : d.startDate),
       name: d.code,
       registered: d.registered,
-      href: d.sessionId ? `/formations/sessions/${d.sessionId}` : "/formations",
+      href: d.sessionId
+        ? `/formations/sessions/${d.sessionId}`
+        : formationsHref({ date: dateKey(d) }),
     })),
   ];
   return items

@@ -3,6 +3,7 @@ import type { LoadedAlert } from "@/server/alerts/load";
 import { ALERT_PRIORITIES, ALERT_RULES, type AlertCode } from "@/server/alerts/rules";
 import {
   arrivalReason,
+  candidateStep,
   buildLines,
   corrections as correctionsOn,
   matchingCorrections,
@@ -300,8 +301,12 @@ describe("each kind: its text, its button, its day", () => {
   it("a date that is not opened yet leads to the list of the dates", () => {
     expect(only({ results: [result({ sessionId: null })] })).toMatchObject({
       key: "result:ref_psc|2026-11-03",
-      href: "/formations",
-      action: { type: "link", label: "Saisir", href: "/formations" },
+      href: "/formations?date=ref_psc_2026-11-03",
+      action: {
+        type: "link",
+        label: "Saisir",
+        href: "/formations?date=ref_psc_2026-11-03",
+      },
     });
   });
 
@@ -509,6 +514,56 @@ const registered = (iso: string, result: "REGISTERED" | "TO_CONFIRM" = "REGISTER
   expiresAt: null,
   cancelledAt: null,
   session: { id: "s", startDate: d(iso), endDate: null, cancelledAt: null },
+});
+
+describe("candidateStep: the button of a row of « Candidats »", () => {
+  const page = "/benevoles/P-00001?onglet=dossier&voir=arrivee#arrivee";
+  const later = "2026-12-20";
+
+  it("the same button as the line of « Aujourd'hui », when there is one", () => {
+    for (const facts of [
+      arrival(),
+      candidacy({ stage: "CONFIRMED" }),
+      candidacy({ stage: "FILE", followUpAt: "2026-11-01" }),
+      candidacy({ stage: "GAIA" }),
+      candidacy({ stage: "CONFIRMED" }, { signedOn: "2026-11-02" }),
+      arrival({ candidacy: null, signedOn: "2026-11-02" }),
+    ]) {
+      const line = only({ arrivals: [facts] });
+      expect(candidateStep(facts, TODAY)).toEqual({
+        action: line.action,
+        reason: line.reason,
+        due: true,
+        signed: facts.signedOn !== null,
+      });
+    }
+  });
+
+  it("nothing due: the step that comes next", () => {
+    const next = (stage: "FIRST_CONTACT" | "MEETING" | "CONFIRMED" | "FILE" | "GAIA") =>
+      candidateStep(candidacy({ stage, followUpAt: later }), TODAY);
+    expect(next("FIRST_CONTACT").action).toMatchObject({ type: "arrival", label: "Appeler" });
+    expect(next("MEETING").action).toMatchObject({ type: "arrival", label: "Appeler" });
+    expect(next("CONFIRMED").action).toEqual({
+      type: "link",
+      label: "Envoyer le dossier",
+      href: page,
+    });
+    expect(next("FILE").action).toMatchObject({ type: "arrival", label: "Relancer" });
+    expect(next("GAIA").action).toEqual({ type: "link", label: "Ajouter le NIVOL", href: page });
+    expect(next("MEETING")).toMatchObject({ due: false, signed: false });
+  });
+
+  it("the reason says the next step, or the usual one of the stage", () => {
+    expect(candidateStep(candidacy({ followUpAt: later }), TODAY).reason).toBe("Proposer une date");
+    expect(candidateStep(candidacy({ followUpAt: later, nextAction: null }), TODAY).reason).toBe(
+      "Faire le point après la rencontre",
+    );
+  });
+
+  it("a reminder later in the week is not due yet", () => {
+    expect(candidateStep(candidacy({ followUpAt: "2026-11-07" }), TODAY).due).toBe(false);
+  });
 });
 
 describe("corrections: one fact, told once", () => {
