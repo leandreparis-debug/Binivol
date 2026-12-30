@@ -8,6 +8,7 @@ import type {
 } from "@/generated/prisma/enums";
 import type {
   assignMentorSchema,
+  candidacyReminderSchema,
   candidacyUpdateSchema,
   endMentorshipSchema,
   finalizeSchema,
@@ -37,7 +38,7 @@ import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError, translateDbError } from "../errors";
 import { parisMidnight, parisWallClock } from "../import/values";
 import { authorize, can } from "../policy/can";
-import { loadPersonFactsMany } from "../policy/facts";
+import { loadPersonFacts, loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { addMonthsUtc } from "../reference";
@@ -478,6 +479,41 @@ export async function updateCandidacy(db: Db, actor: Actor, input: CandidacyUpda
         source: canonical(input.source, sources),
         interest: input.interest,
         notes: input.notes,
+        updatedById: actor.userId,
+      },
+    });
+    audit.updated("Candidacy", before.id, before, after);
+  });
+}
+
+/**
+ * The next reminder of an open candidacy, from tomorrow, and what to do then;
+ * nothing else changes. `seenFollowUpAt` is the date on the screen, null when
+ * it showed none: a reminder changed meanwhile is refused, never overwritten.
+ */
+export async function planCandidacyReminder(
+  db: Db,
+  actor: Actor,
+  input: z.output<typeof candidacyReminderSchema>,
+  today: Date = toParisDay(),
+): Promise<void> {
+  const personId = await candidacyPerson(db, input.candidacyId);
+  const facts = personId === null ? null : await loadPersonFacts(db, personId, today);
+  if (!facts) throw new DomainError("INVALID_DATA", "Candidature introuvable. Recharge la page.");
+  authorize(actor, "candidacy.manage", { person: facts });
+  if (input.followUpAt.getTime() <= today.getTime())
+    throw new DomainError("INVALID_DATA", "Choisis une date à partir de demain.");
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${input.candidacyId} FOR UPDATE`;
+    const before = await tx.candidacy.findUniqueOrThrow({ where: { id: input.candidacyId } });
+    if (before.closedAt) throw new DomainError("INVALID_DATA", "Cette candidature est close.");
+    if (before.followUpAt?.getTime() !== input.seenFollowUpAt?.getTime())
+      throw new DomainError("STALE_CANDIDACY", STALE_MESSAGE);
+    const after = await tx.candidacy.update({
+      where: { id: before.id },
+      data: {
+        followUpAt: input.followUpAt,
+        nextAction: input.nextAction,
         updatedById: actor.userId,
       },
     });

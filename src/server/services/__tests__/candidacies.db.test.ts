@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import {
   assignMentorSchema,
+  candidacyReminderSchema,
   candidacyUpdateSchema,
   finalizeSchema,
   newCandidateSchema,
@@ -23,6 +24,7 @@ import {
   mentorSuggestions,
   overdueCandidacies,
   ownerOptions,
+  planCandidacyReminder,
   reengagePerson,
   updateCandidacy,
 } from "@/server/services/candidacies";
@@ -618,5 +620,84 @@ describe("owner of a candidate", () => {
       code: "INVALID_DATA",
       message: "Le responsable doit avoir un compte actif.",
     });
+  });
+});
+
+describe("planCandidacyReminder: « Prochaine relance » from « Aujourd'hui »", () => {
+  const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+  const input = (candidacyId: string, over: Record<string, unknown> = {}) =>
+    candidacyReminderSchema.parse({
+      candidacyId,
+      followUpAt: "2026-11-19",
+      nextAction: "Rappeler jeudi (fictif).",
+      // The usual date of a new candidate.
+      seenFollowUpAt: "2026-11-12",
+      ...over,
+    });
+  const read = (id: string) => db.candidacy.findUniqueOrThrow({ where: { id } });
+
+  it("saves the date and the step, nothing else, and writes it down", async () => {
+    const { candidacyId } = await created();
+    const before = await read(candidacyId);
+    await planCandidacyReminder(db, who("laser"), input(candidacyId), day);
+    const after = await read(candidacyId);
+    expect(after).toEqual({
+      ...before,
+      followUpAt: d("2026-11-19"),
+      nextAction: "Rappeler jeudi (fictif).",
+      updatedAt: after.updatedAt,
+      updatedById: who("laser").userId,
+    });
+    const logs = await db.auditLog.findMany({
+      where: { entity: "Candidacy", entityId: candidacyId, action: "UPDATE" },
+      select: { field: true, actorId: true },
+      orderBy: { field: "asc" },
+    });
+    expect(logs).toEqual(
+      ["followUpAt", "nextAction"].map((field) => ({ field, actorId: who("laser").userId })),
+    );
+  });
+
+  it("refuses today and the past", async () => {
+    const { candidacyId } = await created();
+    for (const followUpAt of ["2026-11-05", "2026-11-04"])
+      await expect(
+        planCandidacyReminder(db, who("diamant"), input(candidacyId, { followUpAt }), day),
+      ).rejects.toMatchObject({ message: "Choisis une date à partir de demain." });
+    expect((await read(candidacyId)).followUpAt).toEqual(d("2026-11-12"));
+  });
+
+  it("refuses a candidacy changed meanwhile", async () => {
+    const { candidacyId } = await created();
+    const first = input(candidacyId);
+    await planCandidacyReminder(db, who("diamant"), first, day);
+    // Same screen, second account: it still shows the first date.
+    await expect(
+      planCandidacyReminder(
+        db,
+        who("laser"),
+        input(candidacyId, { followUpAt: "2026-11-27" }),
+        day,
+      ),
+    ).rejects.toMatchObject({ code: "STALE_CANDIDACY" });
+    expect((await read(candidacyId)).followUpAt).toEqual(d("2026-11-19"));
+    await planCandidacyReminder(
+      db,
+      who("laser"),
+      input(candidacyId, { followUpAt: "2026-11-27", seenFollowUpAt: "2026-11-19" }),
+      day,
+    );
+    expect((await read(candidacyId)).followUpAt).toEqual(d("2026-11-27"));
+  });
+
+  it("refuses a closed one, and one that does not exist", async () => {
+    const { candidacyId } = await created();
+    await move(candidacyId, "FIRST_CONTACT", "ABANDONED", { abandonReason: "NO_RESPONSE" });
+    await expect(
+      planCandidacyReminder(db, who("diamant"), input(candidacyId), day),
+    ).rejects.toMatchObject({ message: "Cette candidature est close." });
+    await expect(
+      planCandidacyReminder(db, who("diamant"), input("nobody"), day),
+    ).rejects.toMatchObject({ message: "Candidature introuvable. Recharge la page." });
   });
 });

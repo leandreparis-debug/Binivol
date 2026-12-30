@@ -118,6 +118,16 @@ export const candidacyUpdateSchema = z.object({
 });
 export type CandidacyUpdateInput = z.input<typeof candidacyUpdateSchema>;
 
+/** « Prochaine étape » and « Prochaine relance » of « Aujourd'hui ». */
+export const candidacyReminderSchema = z.object({
+  candidacyId: id,
+  followUpAt: isoDay,
+  nextAction: text(200),
+  /** The date the screen showed, empty when it showed none (concurrency check). */
+  seenFollowUpAt: optionalDay,
+});
+export type CandidacyReminderInput = z.input<typeof candidacyReminderSchema>;
+
 /** Finalisation (GAIA → DONE): NIVOL required, CRF e-mail optional, entry date. */
 export const finalizeSchema = z.object({
   candidacyId: id,
