@@ -19,6 +19,7 @@ import {
   writeSensitiveForImport,
   type ImportedSensitive,
   type StoredSensitive,
+  type UnknownBirth,
 } from "../sensitive";
 import { IMPORT_ORDER, type SheetName } from "./columns";
 import { emptyCounts, type Issue, type SheetCounts } from "./report";
@@ -483,13 +484,13 @@ interface BirthHolder {
   hasNivol: boolean;
   stored: StoredSensitive | undefined;
   /** Setting ON, something is held but no birth is known anywhere (`unknownBirths`). */
-  birthUnknown: boolean;
+  unknownBirth: UnknownBirth | undefined;
 }
 
 const isRealBirth = (birth: Date | null | undefined, today: Date) =>
   !!birth && !isDoubtfulBirth(birth, today);
 
-const NOBODY: ReadonlySet<string> = new Set();
+const NOBODY: ReadonlyMap<string, UnknownBirth> = new Map();
 
 const isErased = (stored: StoredSensitive | undefined) =>
   Boolean(stored?.addressErasedAt ?? stored?.birthErasedAt);
@@ -536,7 +537,7 @@ function acceptedSensitive(
   const next = desired.birthDate;
   if (!birthClosed(holder, ctx) || isMinorsBirth(next, ctx.today)) return desired;
   if (ctx.erasureOn && correctsBirth(holder.stored?.birthDate, next, ctx.today)) return desired;
-  if (holder.birthUnknown && isRealBirth(desired.birthDate, ctx.today)) return desired;
+  if (holder.unknownBirth && isRealBirth(desired.birthDate, ctx.today)) return desired;
   const { birthDate: _, ...others } = desired;
   return others;
 }
@@ -552,28 +553,34 @@ const sensitiveChanges = (stored: StoredSensitive | undefined, desired: Imported
   changes("PersonSensitive", stored ? { ...stored } : NO_SENSITIVE, desired);
 
 /**
- * Setting ON, an adult's birth is about to replace a minor's: her birth would then
- * be erased. Somebody has to look, so the report says it, without any value.
+ * Setting ON, an adult's birth is about to enter for somebody who was, or may be, a
+ * minor: her birth would then be erased. Somebody has to look, so the report says
+ * it, without any value.
  */
-function warnMinorReplaced(
+function warnMaybeMinor(
   out: Collector,
   sheet: SheetName,
   row: number,
   key: string,
   diff: string[],
   desired: ImportedSensitive,
-  { stored }: BirthHolder,
+  { stored, unknownBirth }: BirthHolder,
   ctx: RunContext,
 ): void {
   if (!ctx.erasureOn || !diff.includes("birthDate") || !desired.birthDate) return;
-  if (!isMinorsBirth(stored?.birthDate, ctx.today)) return;
+  // The authorisation may come with the same line.
+  const authorised = desired.parentalAuthorization === true || !!desired.parentalAuthorizationDate;
+  const mayBeMinor = unknownBirth && (unknownBirth.parentInvolved || authorised);
+  if (!mayBeMinor && !isMinorsBirth(stored?.birthDate, ctx.today)) return;
   if (isMinorsBirth(desired.birthDate, ctx.today)) return;
   if (isDoubtfulBirth(desired.birthDate, ctx.today)) return;
   out.warn(
     sheet,
     row,
     key,
-    "Naissance d'une personne mineure remplacée par celle d'une personne majeure : à vérifier.",
+    mayBeMinor
+      ? "Naissance inconnue jusqu'ici, un parent a signé ou donné son autorisation, et le classeur donne une personne majeure : à vérifier."
+      : "Naissance d'une personne mineure remplacée par celle d'une personne majeure : à vérifier.",
   );
 }
 
@@ -723,7 +730,7 @@ async function importVolunteers(
     const holder: BirthHolder = {
       hasNivol: true,
       stored: person ? sensitive.get(person.id) : undefined,
-      birthUnknown: person ? unknown.has(person.id) : false,
+      unknownBirth: person ? unknown.get(person.id) : undefined,
     };
     const birthCell = cell(cells, "Date de naissance");
     const desiredSensitive: ImportedSensitive = {
@@ -812,7 +819,7 @@ async function upsertPerson(
     out.conflict(sheet, row, key, [...personDiff, ...sensitiveDiff]);
     return null;
   }
-  warnMinorReplaced(out, sheet, row, key, sensitiveDiff, desiredSensitive, holder, ctx);
+  warnMaybeMinor(out, sheet, row, key, sensitiveDiff, desiredSensitive, holder, ctx);
   if (ctx.apply) {
     if (personDiff.length > 0) {
       const data = Object.fromEntries(personDiff.map((f) => [f, desired[f]]));
@@ -934,7 +941,7 @@ async function importProspects(
     const holder: BirthHolder = {
       hasNivol: existing ? existing.person.nivol !== null : linked !== undefined,
       stored: existing ? sensitive.get(existing.personId) : undefined,
-      birthUnknown: existing ? unknown.has(existing.personId) : false,
+      unknownBirth: existing ? unknown.get(existing.personId) : undefined,
     };
     const birthCell = cell(cells, "Date de naissance");
     const desiredSensitive: ImportedSensitive = {
@@ -1004,7 +1011,7 @@ async function importProspects(
       out.conflict(S, row, id, [...candidacyDiff, ...personDiff, ...sensitiveDiff]);
       continue;
     }
-    warnMinorReplaced(out, S, row, id, sensitiveDiff, desiredSensitive, holder, ctx);
+    warnMaybeMinor(out, S, row, id, sensitiveDiff, desiredSensitive, holder, ctx);
     if (ctx.apply) {
       if (candidacyDiff.length > 0) {
         const data = Object.fromEntries(
