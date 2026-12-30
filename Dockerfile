@@ -20,6 +20,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# Lint and types were checked by the CI: again here, they exceed the server's memory.
+ENV CHECKED_BY_CI=1
 RUN pnpm exec prisma generate && pnpm build
 
 # --- Runtime -------------------------------------------------------------------
