@@ -261,7 +261,8 @@ test.describe("Candidats (bureau)", () => {
     await page.getByRole("link", { name: /^Gaia/ }).click();
     await expect(page.getByRole("heading", { name: "Création Gaia" })).toBeVisible();
     await expectNoSeriousViolation(page);
-    await candidateRows(page).first().click();
+    // Somebody of the seed: another test may be integrating its own « Fictif » meanwhile.
+    await candidateRows(page).filter({ hasNotText: "Fictif" }).first().click();
     await page.waitForURL(/voir=arrivee/);
     await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: "Finaliser l'intégration" }).click();
