@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import type { GuideInline } from "@/lib/guideMarkdown";
@@ -16,6 +17,14 @@ function Text({ parts }: { parts: GuideInline[] }) {
           <strong key={i} className="font-semibold text-ink">
             {p.text}
           </strong>
+        ) : p.href ? (
+          <Link
+            key={i}
+            href={p.href}
+            className="rounded-field font-medium text-ink underline underline-offset-4 focus-ring"
+          >
+            {p.text}
+          </Link>
         ) : (
           <span key={i}>{p.text}</span>
         ),

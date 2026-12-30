@@ -772,13 +772,13 @@ describe("mail log (/admin/courriels)", () => {
     await logMail(db, null).send({
       to: "lu@exemple.test",
       subject: "Sans jeton",
-      text: "Pour corriger : https://binivole.exemple.org/alertes",
+      text: "Pour corriger : https://binivole.exemple.org/?voir=corriger",
     });
 
     const texts = async (demo: boolean) =>
       (await listOutboundMails(db, who("topaze"), { demo, limit: 4 })).map((m) => m.text ?? "");
     const hidden = await texts(false);
-    expect(hidden).toContain("Pour corriger : https://binivole.exemple.org/alertes");
+    expect(hidden).toContain("Pour corriger : https://binivole.exemple.org/?voir=corriger");
     expect(hidden.filter((t) => t.includes("\nlien masqué\n"))).toHaveLength(3);
     expect(hidden.join("\n")).not.toContain(token);
     expect((await texts(true)).filter((t) => t.includes(`#${token}`))).toHaveLength(3);

@@ -27,7 +27,7 @@ export function QualificationPills({
       {extra > 0 && (
         <li className="inline-flex h-6 items-center px-1 text-small text-muted">
           <span aria-hidden="true">+{extra}</span>
-          <span className="sr-only">et {extra} autres</span>
+          <span className="sr-only">{`et ${String(extra)} autre${extra > 1 ? "s" : ""}`}</span>
         </li>
       )}
     </ul>

@@ -1,36 +1,44 @@
 # Guide ACTION (missions de secours)
 
-Tu suis les bénévoles PSC et PSE. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
+Tu suis les bénévoles PSC et PSE, les postes de secours et les réseaux.
 
 ![Aujourd'hui, fonction ACTION](../captures/accueil-action-1440.png)
 
-## Se connecter
+## Chaque jour
 
-Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
-demande un nouveau lien à un autre responsable.
+1. Ouvre [Aujourd'hui](/). Les présences à confirmer et les résultats à saisir de tes bénévoles y sont.
+2. **Confirmer** ouvre la mission. Pour chaque personne, choisis **Présent** ou **Absent**, puis touche le
+   bouton du bas. Rien n'est enregistré avant.
+3. Regarde **À corriger** : les formations expirées ou qui expirent bientôt.
 
-## Tâches courantes
+## Bénévoles
 
-- **Trouver une équipe** : **Bénévoles**, onglet **Annuaire**, bouton « Filtres ». Choisis les
-  compétences voulues sous « Avec », et celles à écarter sous « Sans » (par exemple PSE sans ECG).
-  « Copier les e-mails » sert ensuite à leur écrire.
-- **Relancer quelqu'un** : **Bénévoles**, onglet **Suivi**. « À relancer » montre les personnes sans
-  mission ni point depuis 3 mois. « Planifier » fixe la date du prochain point.
-- **Ajouter une mission** : **Bénévoles**, onglet **Missions**, « Ajouter une mission ». Coche les
-  personnes inscrites. Dans le nom et le lieu, ne mets aucun nom de personne.
-- **Un stagiaire sur un poste** : sur un poste de secours, une personne suivie dans **Parcours** est notée
-  « Stagiaire » d'office. Laisse ce rôle : sa présence confirmée valide son étape « Poste ».
-- **Confirmer les présences** : à partir du jour de la mission, ouvre-la, choisis « Présent » ou
-  « Absent » pour chaque personne, puis confirme en bas. Rien n'est enregistré avant.
-- **Qui fait quoi** : **Chiffres**, onglet **Activité** : missions, heures, et qui n'est pas venu depuis
-  6 mois. Touche un chiffre pour voir la liste.
-- **Échéances** : **Chiffres**, onglet **Effectifs**. Sous « Secouristes », touche « expirent sous 60 jours »
-  (délai réglable). Pour les inscrire : **Formations**, onglet **À inscrire**. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.
-- **Nommer à une fonction** (chef de poste…) : ouvre la fiche, onglet Formations, partie « Fonctions », « Nommer ». Un
-  mineur ne peut pas être nommé à une fonction interdite aux mineurs.
-- **Aujourd'hui** : tes tâches, les présences à confirmer et les résultats à saisir. **À corriger** montre les
-  formations qu'ACTION suit, « Toutes » celles de toute l'unité.
+- Trouver des personnes pour un poste : [Annuaire](/benevoles), **Filtres**. Choisis les compétences
+  voulues sous **Avec**, celles à écarter sous **Sans**. **Copier les e-mails** sert à leur écrire.
+- Relancer : [Suivi](/benevoles/suivi), partie **À relancer**. Ce sont les personnes sans mission ni point
+  depuis 3 mois. **Planifier** fixe la date du prochain point.
+- Voir qui sait faire quoi : [Compétences](/benevoles/competences).
+- Nommer un chef de poste : ouvre la fiche, **Toutes les actions**, **Nommer à une fonction**. Un mineur ne
+  peut pas recevoir une fonction interdite aux mineurs.
+
+## Missions
+
+- [Missions](/benevoles/missions), **Ajouter une mission**. Choisis le type, la date et les personnes, puis
+  **Enregistrer la mission**. Ne mets aucun nom de personne dans le nom ni dans le lieu.
+- À partir du jour de la mission, confirme les présences. **Heures ou rôle** corrige une ligne.
+- Un stagiaire vient sur un poste : son rôle est déjà **Stagiaire**. Laisse-le. Quand tu confirmes sa
+  présence, son étape **Poste** est faite.
+
+## Formations
+
+- [À inscrire](/formations/a-inscrire) montre qui attend une formation ou doit se recycler.
+- L'unité note qui est inscrit et à quelle date. Elle ne gère pas la formation elle-même.
+
+## Chiffres
+
+- [Activité](/chiffres/activite) : les missions, les heures, et qui n'est pas venu depuis 6 mois.
+- [Effectifs](/chiffres) : les secouristes, et ceux dont la formation expire bientôt.
 
 ## Qui contacter
 
-FORMAT pour une formation à organiser ; TOPAZE pour une décision.
+FORMAT pour une formation, TOPAZE pour une décision.

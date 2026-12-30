@@ -48,6 +48,7 @@ export function digestMail(input: {
   appUrl: string;
 }): MailText {
   const shown = input.lines.length;
+  const rest = input.total - shown;
   const text = [
     `Bonjour ${input.name},`,
     "",
@@ -55,15 +56,18 @@ export function digestMail(input: {
     input.counts.map((c) => `${c.label} : ${String(c.count)}`).join("\n"),
     "",
     input.lines.map((l) => `[${l.priority}] ${l.subject} : ${l.label}. ${l.message}`).join("\n"),
-    ...(input.total > shown
-      ? ["", `Et ${String(input.total - shown)} autres, à voir dans Binivole.`]
+    ...(rest > 0
+      ? ["", `Et ${String(rest)} autre${rest > 1 ? "s" : ""}, à voir dans Binivole.`]
       : []),
     "",
-    `Pour corriger : ${input.appUrl}/alertes`,
+    `Pour corriger : ${input.appUrl}/?voir=corriger`,
     "",
     "Binivole",
   ].join("\n");
-  return mail(`Binivole : ${String(input.total)} alertes à regarder`, text);
+  return mail(
+    `Binivole : ${String(input.total)} alerte${input.total > 1 ? "s" : ""} à regarder`,
+    text,
+  );
 }
 
 /** Prévenance du pôle Urgence: one e-mail for a whole group entry. */

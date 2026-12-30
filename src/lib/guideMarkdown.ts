@@ -1,13 +1,19 @@
 /**
  * A tiny Markdown subset for the guides shown on /aide (step 15): titles,
- * paragraphs, bullet and numbered lists, **bold**. Images are left out of the
- * page (they illustrate the files in docs/guides). Pure.
+ * paragraphs, bullet and numbered lists, **bold**, links to a page of Binivole
+ * (`[Suivi](/benevoles/suivi)`). Images are left out of the page (they
+ * illustrate the files in docs/guides). Pure.
  */
 
 export interface GuideInline {
   text: string;
   bold: boolean;
+  /** A page of Binivole: never another site. */
+  href?: string;
 }
+
+/** The address starts with one slash: « //site » would leave Binivole. */
+const LINK = /^\[([^\]]+)\]\((\/(?!\/)[^)\s]*)\)$/;
 export type GuideBlock =
   | { type: "h1" | "h2" | "p"; content: GuideInline[] }
   | { type: "ul" | "ol"; items: GuideInline[][] };
@@ -15,13 +21,15 @@ export type GuideBlock =
 export function inline(text: string): GuideInline[] {
   return text
     .replace(/`([^`]+)`/g, "$1")
-    .split(/(\*\*[^*]+\*\*)/)
+    .split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(\/(?!\/)[^)\s]*\))/)
     .filter(Boolean)
-    .map((part) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? { text: part.slice(2, -2), bold: true }
-        : { text: part, bold: false },
-    );
+    .map((part) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return { text: part.slice(2, -2), bold: true };
+      }
+      const [, text, href] = LINK.exec(part) ?? [];
+      return text && href ? { text, bold: false, href } : { text: part, bold: false };
+    });
 }
 
 export function parseGuide(markdown: string): GuideBlock[] {

@@ -1,59 +1,73 @@
 # Guide DIAMANT (animation des équipes)
 
-Tu accueilles les candidats et suis les nouveaux bénévoles (moins de 12 mois) et les filleuls. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
+Tu accueilles les candidats et tu suis les nouveaux bénévoles, pendant leurs 12 premiers mois.
 
 ![Aujourd'hui, fonction DIAMANT](../captures/accueil-diamant-1440.png)
 
-## Se connecter
+## Chaque jour
 
-Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
-demande un nouveau lien à un autre responsable.
+1. Ouvre [Aujourd'hui](/). Tes candidats à rappeler, les dossiers à contresigner et les points de suivi
+   sont là.
+2. **Appeler** ou **Relancer** : appelle la personne, note la prochaine étape et la date de relance. Elle
+   revient dans ta liste ce jour-là.
+3. **Noter** : écris en deux phrases ce qui s'est dit, choisis le prochain point, puis
+   **Enregistrer le point**.
 
-## Tâches courantes
+## Un candidat, du premier contact à Gaia
 
-1. **Nouveau candidat** : **Parcours**, onglet **Candidats**, « Nouveau candidat ». Il apparaît au « Premier contact ».
-2. **Faire avancer** : ouvre la fiche (clique sur son nom), onglet Dossier, partie « Arrivée », et change d'étape
-   (rencontre, engagement confirmé…). Une date de relance est proposée ; si elle est passée, la fiche affiche « En retard ».
-3. **Envoyer le dossier** : ouvre la fiche, onglet Dossier, partie « Arrivée », « Créer un lien de dossier », puis
-   « Copier le lien » et transmets-le toi-même : il ne sera plus affiché. Le bouton « Envoyer par
-   e-mail » n'est là que quand l'envoi d'e-mails est activé. Le candidat remplit le dossier sur son
-   téléphone et le signe depuis le même lien (sans code).
-4. **Contresigner** : quand le dossier est signé, « Contresigner », puis la fiche Gaia à copier. Si
-   la page dit qu'aucun e-mail n'est parti, télécharge les documents et remets-les au bénévole : les
-   documents signés dans l'onglet Dossier de sa fiche, partie « Documents », le règlement du bénévolat et le code de conduite sur la
-   page de fin. Le bloc « Dossier » affiche alors « E-mail non envoyé ». Quand l'envoi est activé,
-   « Renvoyer l'e-mail » envoie les documents de tout dossier complet.
-5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son point à
-   3 mois est planifié. Sans PSE valide, elle passe dans **Parcours**, onglet **Stagiaires**. Si la fenêtre
-   annonce que l'adresse et la naissance seront effacées, vérifie bien le NIVOL : c'est définitif. Une
-   erreur se corrige avec « Annuler la clôture », puis en ressaisissant l'adresse et la naissance.
-6. **Suivre un stagiaire** : **Parcours**, onglet **Stagiaires**. Chaque ligne montre où il en est et un bouton
-   pour la prochaine étape : tronc commun, découverte du matériel, poste de secours, puis PSE. L'inscription
-   au PSE est refusée tant qu'il manque une étape. « Ne vise pas le PSE », sur sa page, le retire de la liste.
-   Pour ajouter un bénévole déjà là : sa fiche, « Toutes les actions », « Suivre jusqu'au PSE ».
-7. **Points de suivi** : **Bénévoles**, onglet **Suivi**. Clique sur la personne, puis « Compléter
-   le point » : date, court compte rendu (jamais affiché dans une liste), prochain point (par défaut
-   l'anniversaire d'entrée).
-8. **Journal** : sur la fiche, « Toutes les actions », « Écrire dans le journal ». Ton nom et la date
-   s'ajoutent seuls. N'écris rien sur la santé ni le casier judiciaire, ni le nom d'une autre personne.
-   **N'écris jamais une adresse ni une date de naissance** dans le journal, un compte rendu ou une note :
-   elles y resteraient après leur effacement de la fiche.
-9. **Retour d'un ancien** : sur la fiche d'une personne partie, « Retour d'un ancien », avec le
-   motif.
+1. [Candidats](/parcours/candidats), **Nouveau candidat**. Note ses coordonnées et une date de relance.
+2. Touche son nom. Sa fiche s'ouvre sur **Dossier**, partie **Arrivée**. Un bouton le fait passer à
+   l'étape suivante : rencontre, engagement, dossier, Gaia.
+3. À l'étape **Dossier**, touche **Créer un lien de dossier**, **Créer le lien**, puis **Copier le lien**.
+   Donne-le-lui tout de suite : le lien ne sera plus affiché. **Remplir sur place** ouvre le dossier sur
+   ton appareil.
+4. Il remplit et signe le dossier depuis son téléphone.
+5. Le dossier est envoyé : relis-le avec **Voir le dossier**. Coche les réponses justes, et reporte-les
+   dans la fiche avec le bouton du bas. Le dossier signé arrive aussi dans ta liste : **Contresigner**, puis
+   signe dans le cadre.
+6. Touche **Afficher la fiche Gaia** et crée la personne dans Gaia. Coche la **Liste à cocher**.
+7. Touche **Finaliser l'intégration** et saisis le NIVOL donné par Gaia. La personne devient bénévole
+   active et son point à 3 mois est prévu.
 
-## Rappels
+Si une fenêtre annonce que l'adresse et la naissance seront effacées, relis bien le NIVOL avant
+**Ajouter et effacer** : on ne peut pas revenir en arrière. C'est le cas seulement si le réglage est
+activé.
 
-Quand les rappels automatiques sont activés, la cloche signale chaque matin les candidatures sans
-action, les dossiers non signés, les points de suivi et les reprises de pause. Les plus anciens sont
-aussi dans la cloche. Le guide TOPAZE dit comment vérifier s'ils sont activés.
+Tu t'es trompé ? **Annuler la clôture** marche pendant 7 jours. Si l'adresse et la naissance ont été
+effacées, il faut les ressaisir : **Ressaisir l'adresse et la naissance**.
 
-Ne compte pas seulement sur eux :
+## Les documents signés
 
-- **Aujourd'hui** montre toujours les candidats à rappeler, les points de suivi et les retours de pause, en
-  retard ou de la semaine.
-- Un dossier non signé ne donne pas d'alerte à lui seul. Garde une date de relance à jour (« Modifier
-  le suivi ») : ce jour-là, la personne est dans ta liste.
+- Ils sont sur la fiche, **Dossier**, partie **Documents**.
+- Si l'envoi d'e-mails n'est pas activé, aucun document ne part. Télécharge-les et remets-les au
+  bénévole.
+
+## Un stagiaire, jusqu'au PSE
+
+[Stagiaires](/parcours/stagiaires) montre qui n'a pas encore son PSE. Deux parcours avancent en même
+temps, dans l'ordre que tu veux :
+
+- **Tronc commun** : CRB, GQS, TCAU et TCAS ;
+- **Terrain** : la découverte du matériel, puis un poste de secours comme stagiaire.
+
+Le PSE s'ouvre quand le terrain est terminé et que chaque module du tronc commun est fait ou a une date.
+Avant, l'inscription est refusée et le message dit ce qui manque.
+
+- Le bouton de chaque ligne fait la prochaine étape : **Inscrire**, **Fixer**, **Placer**,
+  **Inscrire au PSE**.
+- **Commenter** écrit dans son journal.
+- Une personne ne veut pas passer le PSE : ouvre sa page, **Ne vise pas le PSE**.
+- Un bénévole déjà là veut le passer : sur sa fiche, **Toutes les actions**, **Suivre jusqu'au PSE**.
+
+## Bénévoles
+
+- [Suivi](/benevoles/suivi) : les points en retard, ceux du mois, et les personnes à relancer. **Faire**
+  note le point. **Planifier** fixe une date.
+- Écrire une nouvelle : sur la fiche, **Toutes les actions**, **Écrire dans le journal**. Ton nom et la date
+  s'ajoutent seuls. Tout le monde le lit : ni santé, ni adresse, ni naissance, ni nom d'une autre
+  personne.
+- Une personne partie revient : sur sa fiche, **Toutes les actions**, **Retour d'un ancien**.
 
 ## Qui contacter
 
-TOPAZE (DLUS) pour une décision ; Léandre pour un problème technique.
+TOPAZE pour une décision, FORMAT pour une date de formation.

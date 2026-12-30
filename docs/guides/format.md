@@ -1,38 +1,47 @@
 # Guide FORMAT (formation interne)
 
-Tu organises les dates de formation et saisis les résultats pour tous les bénévoles. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
+Tu notes les dates de formation, les inscrits et les résultats de tous les bénévoles. L'unité ne gère ni les
+sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle date.
 
 ![Aujourd'hui, fonction FORMAT](../captures/accueil-format-1440.png)
 
-## Se connecter
+## Chaque jour
 
-Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
-demande un nouveau lien à un autre responsable.
+1. Ouvre [Aujourd'hui](/). Un résultat à saisir a un bouton **Valider**.
+2. Choisis **Obtenue**, **Pas obtenue**, **Absence** ou **Changer la date**, puis enregistre.
+3. Regarde **À corriger** : les formations expirées, celles qui expirent bientôt, le tronc commun
+   incomplet.
 
-## Tâches courantes
+## Formations
 
-1. **Ajouter une date** : **Formations**, onglet **Inscriptions**, « Ajouter une date ». Choisis la
-   formation et le jour, coche les personnes. Il n'y a pas de nombre de places. Un avertissement ne
-   bloque pas : « Enregistrer quand même » le garde dans l'historique. Une exception, le PSE : un candidat ou
-   un stagiaire qui n'a pas fini son parcours est refusé. Le message dit ce qui manque.
-2. **Saisir un résultat** : même page, partie « Résultats à saisir », bouton « Valider » : obtenue, pas
-   obtenue, absent, ou changer la date. Pour plusieurs personnes, ouvre la date, puis « Saisir
-   plusieurs résultats ».
-3. **Voir qui attend** : onglet **À inscrire**. La liste se fait seule : demande, échec, absence, date
-   annulée, formation expirée ou bientôt. Pour un stagiaire, les modules du tronc commun qui lui manquent,
-   puis le PSE quand il est prêt. Coche les personnes, choisis une date, « Inscrire ».
-4. **Changer ou annuler une date** : ouvre-la. Les inscrits suivent le nouveau jour. Avec « Annuler cette
-   date », une personne active qui en a encore besoin revient dans « À inscrire ». Avec un résultat déjà saisi,
-   le jour ne change plus et la date ne s'annule plus. Si un inscrit au PSE perd ainsi un module, son
-   inscription au PSE reste : le message te demande de vérifier son parcours (**Parcours**, **Stagiaires**).
-5. **Référentiel** : **Formations**, onglet **Référentiel** (codes, validité, prérequis). « Ajouter une
-   formation » en crée une nouvelle.
-6. **Qui sait faire quoi** : **Bénévoles**, onglet **Compétences**. Sous « En tableau », clique une case pour corriger une formation,
-   ou « Exporter la vue (CSV) ».
-7. **Récapitulatif TCAU** : bouton en haut de **Formations**. Il part par e-mail au pôle Urgence quand
-   l'envoi est activé. Si la page dit qu'aucun e-mail n'est parti, copie-le depuis **Administration**,
-   **E-mails**, et transmets-le.
+- Ajouter une date : [Inscriptions](/formations), **Ajouter une date**. Choisis la formation et le jour,
+  coche les personnes.
+- Valider une formation prévue : dans la même page, **Valider** sur la ligne de la personne. Pour plusieurs
+  personnes, ouvre la date, partie **Saisir plusieurs résultats**.
+- Changer une date : ouvre-la, puis **Modifier la date**. Les inscrits suivent le nouveau jour. Quand un
+  résultat est saisi, le jour ne change plus.
+- Annuler une date : ouvre-la, puis **Annuler cette date**. Un message dit qui revient dans À inscrire.
+- [À inscrire](/formations/a-inscrire) se remplit tout seul : demande notée, échec, absence, date annulée,
+  formation à recycler, module du tronc commun qui manque à un stagiaire. Coche les personnes, choisis une
+  date, puis **Inscrire**.
+- [Référentiel](/formations/referentiel) : la liste des formations, leur durée de validité et ce qu'il faut
+  avoir avant. **Ajouter une formation** en crée une.
+- « Récapitulatif TCAU », en haut de la page, prépare la liste pour le pôle Urgence. Si la page dit
+  qu'aucun e-mail n'est parti, transmets-la toi-même.
+
+## Avertissement ou refus
+
+- Un avertissement ne bloque pas. **Enregistrer quand même** le garde dans l'historique.
+- Le PSE est le seul refus. Un candidat ou un stagiaire doit avoir terminé le terrain, et avoir chaque
+  module du tronc commun fait ou avec une date. Le message dit ce qui manque.
+- Une date de tronc commun bouge après l'inscription au PSE ? L'inscription reste. Vérifie son parcours
+  dans [Stagiaires](/parcours/stagiaires).
+
+## Bénévoles
+
+[Compétences](/benevoles/competences) dit qui sait faire quoi. **En tableau**, touche une case pour corriger
+une formation. **Exporter la vue (CSV)** donne un fichier pour Excel.
 
 ## Qui contacter
 
-TOPAZE pour une décision ; Léandre pour un problème technique.
+TOPAZE pour une décision. Pegass fait foi pour les diplômes.

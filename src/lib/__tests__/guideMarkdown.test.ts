@@ -24,4 +24,20 @@ describe("guide markdown", () => {
       { type: "ul", items: [[{ text: "puce", bold: false }]] },
     ]);
   });
+
+  it("a link opens a page of Binivole, never another site", () => {
+    expect(parseGuide("Ouvre [Suivi](/benevoles/suivi).")[0]).toEqual({
+      type: "p",
+      content: [
+        { text: "Ouvre ", bold: false },
+        { text: "Suivi", bold: false, href: "/benevoles/suivi" },
+        { text: ".", bold: false },
+      ],
+    });
+    for (const elsewhere of ["[x](//site.test)", "[x](https://site.test)", "[x](javascript:a)"]) {
+      expect(parseGuide(elsewhere)).toEqual([
+        { type: "p", content: [{ text: elsewhere, bold: false }] },
+      ]);
+    }
+  });
 });

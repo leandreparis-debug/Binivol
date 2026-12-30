@@ -1,68 +1,67 @@
 # Guide TOPAZE (DLUS)
 
-Tu suis toute l'unité : toutes les alertes sont pour toi. Les autres responsables ont les mêmes droits que toi. **Chiffres** montre l'effectif de l'unité et ce que chacun fait.
-**Aujourd'hui** montre ce qui est à faire, puis ce qui est à corriger.
+Tu suis toute l'unité : toutes les alertes et tous les candidats arrivent chez toi.
 
 ![Aujourd'hui, fonction TOPAZE](../captures/accueil-topaze-1440.png)
 
-## Se connecter
+## Chaque jour
 
-1. Ouvre Binivole et saisis ton identifiant et ton mot de passe.
-2. Seuls les comptes invités entrent. Pour ajouter un responsable : menu du compte,
-   **Administration**, **Comptes**, puis **Inviter**. Transmets-lui le lien affiché (usage unique, 7
-   jours). Mot de passe oublié : **Lien de nouveau mot de passe** sur sa ligne (24 h).
-   La personne est prévenue par la cloche.
+1. Ouvre [Aujourd'hui](/) et traite **En retard**.
+2. Passe à **À corriger**. Ouvre un groupe : chaque personne a son bouton. Elle quitte la liste dès que la
+   donnée est juste.
+3. Regarde la cloche en haut.
+
+## Bénévoles
+
+- Changer un statut : ouvre la fiche, **Toutes les actions**, **Changer le statut**. Au départ d'une
+  personne, ses nominations se terminent, sauf si tu décoches la case.
+- Une personne revient : sur sa fiche, **Toutes les actions**, **Retour d'un ancien**.
+- Vérifier un B3 : dans **À corriger**, groupe **B3 à vérifier cette année**, bouton **Vérifier**. Note la
+  date et l'issue. Ne garde jamais de copie du casier.
+- Répondre à une demande d'accès : sur la fiche, **Toutes les actions**, **Exporter les données (RGPD)**.
 
 ## Chiffres
 
-Tous les responsables voient les mêmes. Touche un chiffre : la liste de ce qu'il compte s'ouvre.
+- [Effectifs](/chiffres) compte les secouristes, les bénurs, les formateurs et les stagiaires. Touche un
+  chiffre pour voir les personnes.
+- [Activité](/chiffres/activite) compte les missions et les heures. Une présence compte quand elle est
+  confirmée. Choisis la période en haut, par exemple **12 mois glissants**.
+- Les définitions se règlent dans **Paramètres de l'unité locale**, partie **Chiffres**.
 
-- **Effectifs** : secouristes, bénurs, formateurs, stagiaires, avec la variation sur un an et les
-  formations qui expirent bientôt (60 jours par défaut, réglable). Plus bas : arrivées et départs,
-  intégration, fidélisation, ancienneté, nominations.
-- **Activité** : missions et heures par type et par mois, qui les fait, et qui n'est pas venu depuis
-  6 mois. Seules les présences confirmées comptent.
-- Choisis la période en haut. « 12 mois glissants » commence toujours le 1er d'un mois.
-- Les définitions des effectifs se règlent dans **Administration**, « Paramètres de l'unité locale », partie
-  « Chiffres » (« Aperçu » avant d'enregistrer).
+## Les comptes
 
-## Tâches courantes
+Menu du compte, **Administration**, puis [Comptes](/admin/comptes).
 
-Les pages d'administration sont dans le menu du compte, **Administration**.
+- Inviter un responsable : remplis son adresse e-mail et son nom, coche ses fonctions, puis **Inviter**.
+  Copie le lien et donne-le-lui. Il sert une fois et dure 7 jours.
+- Mot de passe oublié : sur sa ligne, **Lien de nouveau mot de passe**. Il dure 24 heures.
+- Un responsable s'en va : **Désactiver** sur sa ligne, le jour même. Les tâches qu'on lui a confiées
+  reviennent à leurs auteurs. Ses tâches privées restent cachées : demande-lui avant de les confier.
 
-- **Créer un compte responsable** : **Comptes**, « Inviter un responsable ». Coche ses fonctions, ou
-  aucune : il pourra tout ouvrir dans les deux cas.
-- **Un responsable s'en va** : **Comptes**, « Désactiver » sur sa ligne, le jour même. Il n'a plus
-  accès à rien. Les tâches qu'on lui a confiées reviennent à leurs auteurs, ses projets passent à un
-  autre membre. Ses tâches privées restent cachées, personne ne les voit : avant son départ,
-  demande-lui de les confier à quelqu'un ou de les ranger dans un projet. Réactiver le compte ne
-  rend pas les tâches confiées.
-- **Corriger les fiches** : **Aujourd'hui**, carte **À corriger**. Ouvre un groupe : chaque personne a un
-  bouton. « Toutes » montre celles de tout le monde. Une ligne disparaît dès que la donnée est corrigée.
-- **Vérifier un B3 (bulletin n° 3 du casier judiciaire)** : **Aujourd'hui**, **À corriger**,
-  groupe « B3 à vérifier cette année », bouton « Vérifier » (date et issue, jamais de copie du casier).
-- **Changer un statut** (pause, départ, retour) : sur la fiche, « Changer le statut ». Au départ,
-  les nominations se terminent (case cochée par défaut).
-- **Purger** : **Purge RGPD**, coche les fiches, tape **PURGER**.
-- **Exporter** : **Exporter vers Excel** (préfecture : à vérifier dans Pegass avant envoi). Pour une
-  demande d'accès, sur la fiche, « Exporter les données (RGPD) ».
-- **Régler** : « Paramètres de l'unité locale » (délais, textes, Gaia) et « Alertes, rappels et
-  e-mails ».
-- **Contrôler** : « Journaux » (audit, consultations sensibles, consultations répétées en 24 h).
+## Administration
 
-## Vérifier les envois automatiques
+- [Paramètres de l'unité locale](/admin/parametres) : les délais, les textes, Gaia et les définitions des
+  chiffres. **Effacer l'adresse et la naissance à l'ajout du NIVOL** est désactivé au départ. Attends
+  l'avis du délégué à la protection des données avant de l'activer : l'effacement est définitif.
+- [Alertes, rappels et e-mails](/admin/reglages) : ce qui part tout seul, et vers qui.
+- [Importer le classeur](/admin/import) : dépose le fichier, puis **Lancer la simulation**. Lis d'abord
+  **Ignorées pour conflit** : ce sont des fiches déjà modifiées dans Binivole. L'import n'y touche pas, même
+  si le classeur est plus récent. Corrige-les à la main si besoin. Touche ensuite **Importer**, dans les 30 minutes.
+- [Exporter vers Excel](/admin/exports) : l'export de la préfecture. Vérifie-le dans Pegass avant
+  l'envoi.
+- [Purge RGPD](/admin/purge) : les fiches arrivées au bout de leur durée. Coche-les, tape PURGER, puis
+  **Purger**. On ne peut pas revenir en arrière.
+- [Journaux](/admin/journaux) : qui a changé quoi, et qui a ouvert des données sensibles.
 
-Les rappels du matin et les e-mails ne partent que si le serveur est réglé pour cela. Vérifie dans
-**Administration** :
+## Vérifier les envois
 
-- **Les rappels** : « Alertes, rappels et e-mails », partie « Tâche quotidienne ». Si elle dit « Pas
-  encore exécutée », aucun rappel n'arrive dans la cloche. Sinon, regarde la date de la dernière
-  exécution : si elle n'est pas d'aujourd'hui ou d'hier, les rappels se sont arrêtés. **Aujourd'hui** et
-  **Suivi** (dans **Bénévoles**) restent toujours à jour.
-- **Les e-mails** : si la ligne « E-mails » existe dans **Administration**, aucun e-mail ne
-  part. Les messages y sont seulement gardés. Transmets toi-même les liens et les documents.
+- Les rappels : dans [Alertes, rappels et e-mails](/admin/reglages), lis **Tâche quotidienne**. Si elle dit
+  « Pas encore exécutée », ou si la dernière date a plus d'un jour, aucun rappel n'arrive dans la cloche.
+  Les listes d'Aujourd'hui et de Suivi restent justes.
+- Les e-mails : si **E-mails** existe dans **Administration**, aucun e-mail ne part. Les messages y sont
+  seulement gardés. Donne toi-même les liens et les documents.
 
 ## Qui contacter
 
-Le DPO de la Croix-Rouge française pour toute question sur les données personnelles ; Léandre pour
-un problème technique.
+Le délégué à la protection des données de la Croix-Rouge française pour les données personnelles. La
+personne qui s'occupe du site pour un problème technique.

@@ -1,21 +1,30 @@
 # Guide FORMAT GP (formation grand public)
 
-Tu suis les formateurs et assistants de formation grand public. Tu as les mêmes droits que les autres responsables. Ta fonction choisit seulement les alertes et les rappels qui t'arrivent.
+Tu suis les formateurs et les assistants de formation grand public.
 
 ![Aujourd'hui, fonction FORMAT GP](../captures/accueil-format-gp-1440.png)
 
-## Se connecter
+## Chaque jour
 
-Ton identifiant et ton mot de passe, choisis en ouvrant ton lien d'invitation. Mot de passe oublié :
-demande un nouveau lien à un autre responsable.
+1. Ouvre [Aujourd'hui](/). Les résultats à saisir pour tes formateurs y sont.
+2. Regarde **À corriger** : leurs formations expirées ou qui expirent bientôt.
 
-## Tâches courantes
+## Bénévoles
 
-- **Recyclages** : **Formations**, onglet **À inscrire**, montre les FCPSE et FCCI à refaire : ceux qui sont
-  échus et ceux qui expirent bientôt (60 jours par défaut, réglable).
-- **Nommer un assistant** : ouvre la fiche, onglet Formations, partie « Fonctions », « Nommer ».
-- **Trouver des formateurs** : **Bénévoles**, onglet **Compétences**, puis FPSE ou FPSC.
+- Trouver un formateur : [Compétences](/benevoles/competences), puis FPSC ou FPSE. **Voir dans l'annuaire**
+  ouvre la liste, puis **Copier les e-mails** sert à leur écrire.
+- Nommer un assistant : ouvre la fiche, **Toutes les actions**, **Nommer à une fonction**.
+
+## Formations
+
+[À inscrire](/formations/a-inscrire) montre qui doit se recycler. Coche les personnes, choisis une date, puis
+**Inscrire**.
+
+## Chiffres
+
+[Effectifs](/chiffres) compte les formateurs PSC et les initiateurs. Touche un chiffre pour voir les
+personnes.
 
 ## Qui contacter
 
-FORMAT pour une date de formation ; TOPAZE pour une décision.
+FORMAT pour une date de formation, TOPAZE pour une décision.

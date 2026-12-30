@@ -14,7 +14,7 @@ const FILES: Record<Profile, string> = {
   DIAMANT: "diamant.md",
 };
 
-/** Guides about everybody's work (« À faire », step 16). */
+/** The guide about what everybody does, « Aujourd'hui ». */
 const COMMON_FILES = ["a-faire.md"] as const;
 
 async function readGuide(file: string): Promise<GuideBlock[]> {

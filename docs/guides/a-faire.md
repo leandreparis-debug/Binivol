@@ -1,54 +1,86 @@
-# Aujourd'hui (tous les responsables)
+# Aujourd'hui (pour tous les responsables)
 
-**Aujourd'hui** rassemble ce que tu as à faire : tes tâches, et ce que tes fonctions suivent (candidats à
-rappeler, points de suivi, résultats, présences, pauses, stagiaires). Tu peux aussi confier une tâche à un
-autre responsable, la partager à plusieurs, ou monter un projet d'équipe.
-Une tâche pour toi seul reste privée. Confiée ou dans un projet, tous les responsables la voient.
+Ce guide dit ce qui est commun à tous. Les autres guides disent ce que chaque fonction suit.
 
-## Ta liste
+## Chaque jour
 
-- **Trois groupes** : En retard, Aujourd'hui, Cette semaine (jusqu'à dimanche).
-- **Un bouton par ligne** la règle : Terminer, Noter, Appeler, Valider, Confirmer. La ligne part dès que
-  c'est fait, par toi ou par un autre responsable.
-- **Les cartes du haut** comptent. Touche une carte pour voir ses lignes seules, touche-la encore pour tout
-  revoir. Le nombre affiché dans le menu est celui de « En retard ».
-- **À corriger** : ce qui manque ou n'est plus juste dans les fiches (NIVOL, B3, formation expirée). Ce n'est
-  jamais en retard. « Toutes » montre aussi ce que suivent les autres.
-- **À venir** : les missions et formations des 14 prochains jours.
-- **« Recharge la page »** : quelqu'un a changé la même chose avant toi. Touche « Recharger » : ce que tu as
-  tapé reste, vérifie et enregistre.
+1. Ouvre [Aujourd'hui](/). Le chiffre à côté du menu compte tes lignes en retard.
+2. Commence par **En retard**, puis **Aujourd'hui**, puis **Cette semaine**.
+3. Chaque ligne a un bouton. Il fait la prochaine chose : **Terminer**, **Noter**, **Appeler**,
+   **Valider**, **Confirmer**, **Contresigner**. La ligne part dès que c'est fait, par toi ou par un autre.
+4. Regarde ensuite **À corriger** : ce qui manque ou n'est plus juste dans les fiches. Ce n'est jamais
+   en retard.
+
+- Touche une carte du haut pour voir ses lignes seules. **Tout revoir** remet la liste entière.
+- **Filtrer ou tout voir** ouvre toutes les fiches à corriger. **Pour moi** montre les tiennes, **Toutes**
+  montre aussi celles que les autres suivent.
+- **À venir** montre les missions et les formations des deux prochaines semaines.
+- Si un message te demande de recharger, quelqu'un a changé la même chose avant toi. Touche
+  **Recharger**, vérifie, puis enregistre.
+
+## Le menu
+
+- **Aujourd'hui** : ce que tu as à faire.
+- **Bénévoles** : l'annuaire, les fiches, le suivi, les compétences et les missions.
+- **Parcours** : les candidats, puis les stagiaires jusqu'au PSE.
+- **Formations** : les dates, les inscriptions et les résultats.
+- **Chiffres** : l'effectif et l'activité de l'unité.
+- Le menu du compte, avec tes initiales, ouvre **Aide** et **Administration**.
 
 ## Tes tâches
 
-- **Ajouter** : bouton **Ajouter**, tape la tâche, puis **Entrée**.
-- **Raccourcis** (facultatifs) : « demain », « lundi », « 12/11 » posent l'échéance ; « @Prénom » la
-  met dans la liste de ce responsable (plusieurs @ = tâche partagée) ; « #projet » la range dans un
-  projet. Le jour compris s'affiche avant l'envoi, sous « Pour quand ? » : touche-le pour l'enlever.
-- Depuis la fiche d'une personne, **Ajouter une tâche** relie la tâche à cette personne.
-- **Terminer** : « Annuler » reste proposé 5 secondes.
-- **Ouvrir une tâche** (clic sur son titre) : note, échéance, personne liée, responsables, commentaires,
+- **Ajouter** ouvre **Nouvelle tâche**. Écris ce qu'il y a à faire, choisis le jour et la personne.
+- Tu peux aussi tout écrire dans le texte : « demain », « lundi » ou « 12/11 » pour le jour,
+  « @Prénom » pour un responsable, « #projet » pour un projet.
+- Touche le titre d'une tâche pour l'ouvrir. Tu y trouves la note, les commentaires,
   **Reporter à demain** et **Confier**.
-- **Plus tard et sans date** est replié sous la liste. Le menu « … » y change l'ordre (Monter, Descendre).
-- **Supprimer** archive la tâche : son auteur peut la restaurer pendant 30 jours (« Supprimées
-  récemment »).
+- Pour relier une tâche à une personne, ouvre sa fiche, **Toutes les actions**, **Créer une tâche**.
+- **Plus tard et sans date** et **Terminées** sont repliés en bas de la liste.
+- Une tâche supprimée peut revenir pendant 30 jours : **Supprimées récemment**, puis **Restaurer**.
 
-## Confier, partager, projets
+## Confier et partager
 
-- **Confiées** (onglet d'Aujourd'hui) : ce que tu as mis dans la liste des autres, avec leur état.
-- Une tâche **partagée** (plusieurs responsables) est faite dès que l'un d'eux la coche.
-- Si une tâche ne te concerne pas : ouvre-la, **Ce n'est pas pour moi**. Son auteur est prévenu ; si
-  plus personne ne l'a, elle revient dans sa liste.
-- **Projets** (onglet d'Aujourd'hui) : tous les projets, les tiens en premier. Chaque responsable peut
-  les ouvrir, y ajouter une tâche, changer les membres, renommer et archiver. Une tâche de projet se
-  confie à un membre du projet. Il reste toujours au moins un responsable du projet.
+- [Confiées](/confiees) montre ce que tu as mis dans la liste des autres.
+- Une tâche confiée à plusieurs personnes est faite dès que l'une d'elles la termine.
+- Une tâche n'est pas pour toi ? Ouvre-la, puis **Ce n'est pas pour moi**. Son auteur est prévenu.
+- [Projets](/projets) range les tâches d'un même sujet. **Nouveau projet** en crée un. Une tâche de projet
+  se confie à un membre du projet.
 
-## À savoir
+## Qui voit quoi
 
-- La cloche te prévient quand on te confie une tâche, qu'on t'ajoute à un projet, qu'on commente une
-  tâche où tu es, ou qu'une tâche que tu as confiée est faite, refusée ou supprimée.
-- Le matin, elle signale aussi les tâches du jour, mais seulement quand les rappels automatiques sont
-  activés. Ne compte pas dessus : ouvre **Aujourd'hui** chaque jour.
-- **N'écris pas de donnée de santé ni d'information sensible** dans une tâche, une note ou un
-  commentaire.
-- Si la personne liée à une tâche n'est plus accessible, la tâche affiche « Personne non
-  accessible ».
+- Tous les responsables voient tout et peuvent tout changer. Tes fonctions servent seulement à
+  répartir les alertes et les rappels.
+- Une seule exception : une tâche pour toi seul reste privée. Confiée ou rangée dans un projet, tout le
+  monde la voit.
+- Chaque changement garde ton nom. Ouvrir les données sensibles d'une fiche est enregistré aussi :
+  fais-le seulement si tu en as besoin.
+
+## Ce que tu n'écris jamais
+
+Tous les responsables lisent le journal d'une fiche. Dans le journal, une tâche, une note ou un compte
+rendu, n'écris jamais :
+
+- une information de santé ou de casier judiciaire ;
+- une adresse ou une date de naissance ;
+- le nom d'une autre personne.
+
+## L'adresse et la naissance
+
+Elles servent à créer la personne dans Gaia. Ensuite, tout dépend d'un réglage,
+**Effacer l'adresse et la naissance à l'ajout du NIVOL**, dans **Paramètres de l'unité locale**.
+
+- Si le réglage est activé, elles sont effacées de la fiche et du dossier quand tu ajoutes le NIVOL.
+  C'est définitif. Avant 18 ans, la naissance reste jusqu'aux 18 ans. Les PDF signés ne changent pas.
+- Si le réglage est désactivé, rien n'est effacé à ce moment-là. C'est le cas au départ.
+
+## Se connecter
+
+- Un responsable t'invite et te donne un lien. Tu y choisis ton identifiant et ton mot de passe.
+- Mot de passe oublié : demande un nouveau lien à un autre responsable.
+
+## La cloche
+
+- Elle te prévient quand on te confie une tâche, quand on t'ajoute à un projet ou quand on commente une
+  tâche où tu es.
+- Elle peut aussi porter des rappels le matin, si la tâche quotidienne tourne. Le guide TOPAZE dit
+  comment le vérifier. Ne compte pas dessus : ouvre [Aujourd'hui](/) chaque jour.
