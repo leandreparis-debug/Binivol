@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoadedAlert } from "@/server/alerts/load";
-import { ALERT_RULES, type AlertCode } from "@/server/alerts/rules";
+import { ALERT_PRIORITIES, ALERT_RULES, type AlertCode } from "@/server/alerts/rules";
 import {
   arrivalReason,
   buildLines,
@@ -18,12 +18,7 @@ import {
   type TodoFact,
   type TraineeStep,
 } from "@/server/today";
-import {
-  awaitsPresence,
-  traineeSteps,
-  type TraineeInput,
-  type TraineePost,
-} from "@/server/trainees";
+import { traineeSteps, type TraineeInput, type TraineePost } from "@/server/trainees";
 
 /** A Thursday: Sunday is the 8th. */
 const TODAY = "2026-11-05";
@@ -493,7 +488,6 @@ const trainee = (
   return {
     ...person,
     ownerId: null,
-    presenceAwaited: awaitsPresence(input.posts ?? [], d(TODAY)),
     steps: traineeSteps(
       {
         modules: [core("CRB", [passed("a")]), core("TCAS", tcas)],
@@ -728,6 +722,46 @@ describe("corrections: trainees", () => {
     expect(rows(gearToo).map((r) => [r.code, r.action.label])).toEqual([
       ["CORE_INCOMPLETE", "Inscrire"],
       ["TRAINEE", "Fixer"],
+    ]);
+  });
+
+  it("an expired module gives its priority to the row, and the row says it", () => {
+    const lost = { ...passed("b"), expiresAt: d("2026-10-31") };
+    const expired = alert("TRAINING_EXPIRED", { referenceId: "ref_tcas" });
+    const groupsOf = (alerts: LoadedAlert[], ...steps: TraineeStep[]) =>
+      corrections(alerts, [], steps);
+    const [group] = groupsOf([core, expired], trainee({ tcas: [lost] }));
+    expect(group).toMatchObject({ code: "TRAINEE", priority: "HIGH" });
+    expect(group?.rows).toMatchObject([{ priority: "HIGH", message: "Formation expirée : TCAS." }]);
+    // Without a pass that expired: as « Tronc commun incomplet ».
+    expect(groupsOf([core], trainee())[0]).toMatchObject({
+      priority: "MEDIUM",
+      rows: [{ priority: "MEDIUM", message: "Manque : TCAS." }],
+    });
+    // Registered for the PSE: both are said.
+    expect(
+      groupsOf([expired], trainee({ tcas: [lost], pse: [registered("2026-11-25")] }))[0]?.rows[0]
+        ?.message,
+    ).toBe("Formation expirée : TCAS. Son inscription au PSE est à vérifier.");
+  });
+
+  it("the trainees come with the priority of their most urgent row, that row first", () => {
+    const lost = { ...passed("b"), expiresAt: d("2026-10-31") };
+    const urgent = { ...trainee({ tcas: [lost] }), personId: "p2", ref: "P-00002" };
+    const groups = corrections(
+      [
+        alert("TRAINING_EXPIRED", { personId: "p2", referenceId: "ref_tcas" }),
+        alert("NIVOL_INVALID"),
+        alert("PROFILE_INCOMPLETE"),
+      ],
+      [],
+      [trainee(), urgent],
+    );
+    const order = groups.map((g) => ALERT_PRIORITIES.indexOf(g.priority));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(groups.find((g) => g.code === "TRAINEE")?.rows.map((r) => r.personId)).toEqual([
+      "p2",
+      "p1",
     ]);
   });
 

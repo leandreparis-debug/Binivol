@@ -5,7 +5,13 @@ import { personHref } from "@/lib/personTabs";
 import { todoHref } from "@/lib/todayAddresses";
 import { addDaysIso, isoDay, todoGroup, type TodoGroup } from "@/lib/todos";
 import type { LoadedAlert } from "./alerts/load";
-import { ALERT_CODES, ALERT_RULES, type AlertCode, type AlertPriority } from "./alerts/rules";
+import {
+  ALERT_CODES,
+  ALERT_PRIORITIES,
+  ALERT_RULES,
+  type AlertCode,
+  type AlertPriority,
+} from "./alerts/rules";
 import { DEFAULT_NEXT_ACTIONS } from "./candidacy/rules";
 import { missingNames, nextStep, type NextStep, type TraineeSteps } from "./trainees";
 
@@ -435,6 +441,8 @@ export type CorrectionAction =
 export interface CorrectionRow {
   key: string;
   code: CorrectionCode;
+  /** Of its alert; a trainee takes the highest one she replaces. */
+  priority: AlertPriority;
   /** Null for an alert on the reference list. */
   personId: string | null;
   referenceId: string | null;
@@ -450,6 +458,7 @@ export interface CorrectionRow {
 export interface CorrectionGroup {
   code: CorrectionCode;
   label: string;
+  /** The highest of its rows. */
   priority: AlertPriority;
   rows: CorrectionRow[];
 }
@@ -462,11 +471,9 @@ export interface TraineeStep {
   /** Owner of her open candidacy, or of the latest one (« Mes candidats »). */
   ownerId: string | null;
   steps: TraineeSteps;
-  /** A post is over and she is still « Inscrit »: nothing to find before its presence. */
-  presenceAwaited: boolean;
 }
 
-/** Priority of a trainee: that of the alert she replaces. */
+/** Priority of a trainee, unless a module of hers has expired. */
 const TRAINEE_PRIORITY: AlertPriority = ALERT_RULES.CORE_INCOMPLETE.priority;
 
 /** Words of lot 6. The other steps have a date, or a result to enter. */
@@ -504,6 +511,7 @@ const alertKey = (a: { personId: string | null; code: AlertCode; referenceId: st
 const alertRow = (alert: LoadedAlert): CorrectionRow => ({
   key: alertKey(alert),
   code: alert.code,
+  priority: alert.priority,
   personId: alert.personId,
   referenceId: alert.referenceId,
   ownerId: alert.ownerId,
@@ -516,29 +524,34 @@ const alertRow = (alert: LoadedAlert): CorrectionRow => ({
 /**
  * The next step of a trainee without a date; null when nothing waits for
  * somebody, or when her arrival, all that is left, is told in `told`.
- * `modules`: those the row names; none when it is about another step.
+ * `modules`: those the row names; none when it is about another step. One that
+ * an alert of `shown` says expired gives the row its priority, and is said so.
  */
 function traineeRow(
-  { personId, ref, name, ownerId, steps, presenceAwaited }: TraineeStep,
+  { personId, ref, name, ownerId, steps }: TraineeStep,
   told: ReadonlySet<string>,
+  shown: ReadonlySet<string>,
 ): { row: CorrectionRow; modules: string[] } | null {
   // A declared diploma may be a result that one of my lines already asks for.
   const missing = steps.missing.flatMap((m) =>
     m.kind === "MODULE" && !told.has(resultKey(personId, m.referenceId)) ? [m] : [],
   );
-  const post = presenceAwaited ? { ...steps.post, state: "PLANNED" as const } : steps.post;
-  const step = nextStep({ ...steps, post }, missing.length === 0);
+  const step = nextStep(steps, missing.length === 0);
   const label = TRAINEE_WORDS[step];
   if (!label || (step === "ARRIVAL" && told.has(arrivalKey(personId)))) return null;
   const href = traineeHref(ref);
+  const isExpired = ({ referenceId }: { referenceId: string }) =>
+    shown.has(alertKey(tell(personId, "TRAINING_EXPIRED", referenceId)));
+  const expired = step === "MODULE" ? missing.filter(isExpired) : [];
   const row: CorrectionRow = {
     key: `TRAINEE|${personId}`,
     code: "TRAINEE",
+    priority: expired.length > 0 ? ALERT_RULES.TRAINING_EXPIRED.priority : TRAINEE_PRIORITY,
     personId,
     referenceId: null,
     ownerId,
     subject: name,
-    message: traineeMessage(step, missing, steps),
+    message: traineeMessage(step, missing, expired, steps),
     href,
     action: {
       type: "link",
@@ -557,15 +570,26 @@ const moduleAlerts = (personId: string, referenceId: string) =>
     tell(personId, "TRAINING_EXPIRING", referenceId),
   ].map(alertKey);
 
+type MissingModule = Extract<TraineeSteps["missing"][number], { kind: "MODULE" }>;
+
 function traineeMessage(
   step: NextStep,
-  missing: Extract<TraineeSteps["missing"][number], { kind: "MODULE" }>[],
+  missing: MissingModule[],
+  expired: readonly MissingModule[],
   { modules, pse }: TraineeSteps,
 ): string {
   if (step === "GEAR") return "Découverte du matériel, sans date.";
   if (step === "POST") return "Poste de secours à trouver.";
   if (step === "ARRIVAL") return "Arrivée à finir avant le PSE.";
   if (step === "PSE") return "Tout est fait. Reste l'inscription au PSE.";
+  if (expired.length > 0) {
+    const others = missingNames(missing.filter((m) => !expired.includes(m))).join(", ");
+    return [
+      `Formation${expired.length > 1 ? "s expirées" : " expirée"} : ${missingNames([...expired]).join(", ")}.`,
+      ...(others ? [`Manque : ${others}.`] : []),
+      ...(pse.state === "REGISTERED" ? ["Son inscription au PSE est à vérifier."] : []),
+    ].join(" ");
+  }
   const names = missingNames(missing).join(", ");
   if (pse.state === "REGISTERED")
     return `${names} ${missing.length > 1 ? "n'ont" : "n'a"} plus de date. Son inscription au PSE est à vérifier.`;
@@ -599,22 +623,34 @@ const modulesSettled = (
       resultTold.has(resultKey(personId, m.referenceId)),
   );
 
-/** Same day, same group: the order the alerts came in (`sortAlerts`), by name. */
+const rank = (priority: AlertPriority) => ALERT_PRIORITIES.indexOf(priority);
+const byPriority = (a: { priority: AlertPriority }, b: { priority: AlertPriority }) =>
+  rank(a.priority) - rank(b.priority);
+
+/** The groups with the rows that `keep` accepts; an empty group goes. */
+export const keptRows = (
+  groups: readonly CorrectionGroup[],
+  keep: (row: CorrectionRow) => boolean,
+): CorrectionGroup[] => grouped(groups.flatMap((g) => g.rows).filter(keep));
+
+/**
+ * By rule, in the order of priority; same rule: the order the alerts came in
+ * (`sortAlerts`), by name, and the most urgent trainees first.
+ */
 function grouped(rows: readonly CorrectionRow[]): CorrectionGroup[] {
   const byCode = Map.groupBy(rows, (r) => r.code);
   // The rules are declared by priority; the trainees come where they replace an alert.
   const order = ALERT_CODES.flatMap((code): CorrectionCode[] =>
     code === "CORE_INCOMPLETE" ? [code, "TRAINEE"] : [code],
   );
-  return order.flatMap((code): CorrectionGroup[] => {
-    const found = byCode.get(code);
-    if (!found) return [];
-    const { label, priority } =
-      code === "TRAINEE"
-        ? { label: "Stagiaires, prochaine étape", priority: TRAINEE_PRIORITY }
-        : ALERT_RULES[code];
-    return [{ code, label, priority, rows: found }];
-  });
+  return order
+    .flatMap((code): CorrectionGroup[] => {
+      const found = byCode.get(code)?.toSorted(byPriority);
+      if (!found?.[0]) return [];
+      const label = code === "TRAINEE" ? "Stagiaires, prochaine étape" : ALERT_RULES[code].label;
+      return [{ code, label, priority: found[0].priority, rows: found }];
+    })
+    .sort(byPriority);
 }
 
 const toldBy = (lines: readonly TodayLine[]) =>
@@ -634,14 +670,15 @@ export function corrections(
   today: string,
 ): CorrectionGroup[] {
   const told = toldBy(lines);
+  const shown = new Set(alerts.map(alertKey));
   const arrivals = new Set([...told, ...lateArrivals(alerts)]);
-  const steps = trainees.flatMap((t) => traineeRow(t, arrivals) ?? []);
+  const steps = trainees.flatMap((t) => traineeRow(t, arrivals, shown) ?? []);
   const byRows = new Set(
     steps.flatMap(({ row, modules }) =>
       modules.flatMap((id) => (row.personId ? moduleAlerts(row.personId, id) : [])),
     ),
   );
-  const results = new Set([...told, ...alerts.map(alertKey)]);
+  const results = new Set([...told, ...shown]);
   const settled = new Set(
     trainees
       .filter((t) => modulesSettled(t, results, today))
@@ -662,7 +699,7 @@ export function matchingCorrections(
 ): CorrectionGroup[] {
   const shown = new Set(alerts.map(alertKey));
   const steps = trainees.flatMap((t) => {
-    const step = traineeRow(t, new Set(lateArrivals(alerts)));
+    const step = traineeRow(t, new Set(lateArrivals(alerts)), shown);
     if (!step) return [];
     const { row, modules } = step;
     const told = (id: string) => moduleAlerts(t.personId, id).some((key) => shown.has(key));

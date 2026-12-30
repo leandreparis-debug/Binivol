@@ -49,6 +49,7 @@ vi.mock("../AddTodo", () => ({ AddTodoButton: () => <button>Ajouter</button> }))
 const row = (i: number) => ({
   key: `r${String(i)}`,
   code: "TRAINING_EXPIRED",
+  priority: "HIGH",
   personId: `p${String(i)}`,
   referenceId: null,
   ownerId: null,

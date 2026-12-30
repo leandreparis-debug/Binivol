@@ -13,6 +13,7 @@ import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { personJournal } from "@/server/services/journal";
 import { lookupPerson, personHeader, personTrainings } from "@/server/services/personProfile";
+import { postToFind } from "@/server/trainees";
 import { traineePage } from "@/server/services/trainees";
 import { JournalCard } from "../../../benevoles/[ref]/JournalCard";
 import { PersonHeader } from "../../../benevoles/[ref]/PersonHeader";
@@ -57,7 +58,7 @@ export default async function TraineeDetailPage({
       actor,
       {
         dates: !onJournal && steps.modules.some((m) => m.state === "MISSING"),
-        posts: !onJournal && steps.gear.state === "DONE" && steps.post.state === "MISSING",
+        posts: !onJournal && postToFind(steps),
         pse: !onJournal && steps.ready && steps.pse.state === "MISSING",
       },
       day,

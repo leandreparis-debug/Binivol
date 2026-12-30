@@ -82,6 +82,11 @@ export interface PostStep {
   on: Date | null;
   missionId: string | null;
   name: string | null;
+  /**
+   * Missing, but she is still « Inscrit » on this post, which is over: its
+   * presence is to confirm before looking for another one.
+   */
+  awaitsPresence?: boolean;
 }
 
 export interface PseStep {
@@ -168,12 +173,6 @@ const livePosts = (posts: readonly TraineePost[]) =>
     )
     .sort((a, b) => byTime(a.mission.date, b.mission.date));
 
-/** Still « Inscrit » on a post that is over: its presence is to confirm first. */
-export const awaitsPresence = (posts: readonly TraineePost[], day: Date): boolean =>
-  livePosts(posts).some(
-    (p) => p.state === "REGISTERED" && p.mission.date.getTime() < day.getTime(),
-  );
-
 function postStep(posts: readonly TraineePost[], day: Date): PostStep {
   const lines = livePosts(posts);
   const step = (state: StepState, line: TraineePost): PostStep => ({
@@ -190,6 +189,8 @@ function postStep(posts: readonly TraineePost[], day: Date): PostStep {
     (p) => p.state === "REGISTERED" && p.mission.date.getTime() >= day.getTime(),
   );
   if (planned) return step("PLANNED", planned);
+  const over = lines.findLast((p) => p.state === "REGISTERED");
+  if (over) return { ...step("MISSING", over), awaitsPresence: true };
   return { state: "MISSING", on: null, missionId: null, name: null };
 }
 
@@ -208,6 +209,10 @@ function pseStep(records: readonly StepRecord[], day: Date): PseStep {
   };
 }
 
+/** « Placer »: the gear is done, and no post is taken nor waits for its presence. */
+export const postToFind = ({ gear, post }: Pick<TraineeSteps, "gear" | "post">): boolean =>
+  gear.state === "DONE" && post.state === "MISSING" && !post.awaitsPresence;
+
 /** What to do next, once told whether every module is done or dated. */
 export function nextStep(
   { gear, post, pse, missing, ready }: Omit<TraineeSteps, "modules" | "next">,
@@ -216,7 +221,7 @@ export function nextStep(
   if (!modulesInOrder) return "MODULE";
   if (gear.state === "MISSING") return "GEAR";
   // The post comes after the gear.
-  if (gear.state === "DONE" && post.state === "MISSING") return "POST";
+  if (postToFind({ gear, post })) return "POST";
   if (pse.awaitsResult) return "PSE_RESULT";
   if (missing.some((m) => m.kind === "ARRIVAL")) return "ARRIVAL";
   if (ready && pse.state === "MISSING") return "PSE";

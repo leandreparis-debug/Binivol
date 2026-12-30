@@ -51,6 +51,14 @@ const steps = (data: Partial<TraineeSteps> = {}): TraineeSteps => ({
   next: "PSE",
   ...data,
 });
+/** On a post that is over, still « Inscrit ». */
+const awaiting: TraineeSteps["post"] = {
+  state: "MISSING",
+  on: PAST,
+  missionId: "m2",
+  name: "Marché",
+  awaitsPresence: true,
+};
 const registered = (data: Partial<TraineeSteps["pse"]> = {}): TraineeSteps["pse"] => ({
   state: "REGISTERED",
   on: SOON,
@@ -92,6 +100,14 @@ describe("a step of the page", () => {
       expect(postText(steps({ post: noPost, gear: { state, on: SOON } }), day)).toBe(
         "Après la découverte du matériel",
       );
+  });
+
+  it("a past post still to confirm is not a post to find", () => {
+    expect(postText(steps({ post: awaiting }), day)).toBe("Présence à confirmer");
+    expect(nextAction(steps({ post: awaiting, next: "VIEW" }), "POST")).toEqual({
+      kind: "VIEW",
+      label: "Voir",
+    });
   });
 
   it("a post done or planned is said, whatever the gear", () => {
@@ -165,6 +181,7 @@ describe("a row of the list", () => {
     [{ gear: { state: "PLANNED", on: PAST } } as const, "Matériel à valider"],
     [{ post: noPost }, "Poste à trouver"],
     [{ post: { ...noPost, state: "PLANNED", on: SOON } } as const, "Sur un poste le 20 novembre"],
+    [{ post: awaiting }, "Présence à confirmer"],
     [{}, "Terminé"],
   ])("terrain %#: « %s »", (data, text) => {
     expect(fieldText(steps(data), day)).toBe(text);

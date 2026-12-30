@@ -12,9 +12,9 @@ import { visibleSql } from "../policy/visibility";
 import { numericSettings } from "../settings";
 import { heldSql, SKILL_HELD_BY } from "../skillSql";
 import {
-  awaitsPresence,
   coreCodesFor,
   gearStep,
+  postToFind,
   traineeSteps,
   type PseBlock,
   type StepRecord,
@@ -363,8 +363,6 @@ interface TraineeState {
   gearPlannedOn: Date | null;
   gearDoneOn: Date | null;
   steps: TraineeSteps;
-  /** `awaitsPresence`. */
-  presenceAwaited: boolean;
 }
 
 /**
@@ -392,12 +390,7 @@ export async function loadTracks(
     select: { id: true, code: true, label: true, active: true },
   });
   const [tracks, records, posts] = await Promise.all([
-    db.$queryRaw<
-      (Omit<TraineeState, "steps" | "presenceAwaited"> & {
-        personId: string;
-        arrivalOpen: boolean;
-      })[]
-    >`
+    db.$queryRaw<(Omit<TraineeState, "steps"> & { personId: string; arrivalOpen: boolean })[]>`
       SELECT p.id AS "personId", tt.started_on AS "startedOn",
         tt.gear_planned_on AS "gearPlannedOn", tt.gear_done_on AS "gearDoneOn",
         ${comesBackSql(day)} AS "arrivalOpen"
@@ -451,7 +444,6 @@ export async function loadTracks(
   return new Map(
     tracks.map(({ personId, arrivalOpen, ...track }) => {
       const linesOf = (referenceId: string) => recordsBy.get(`${personId}:${referenceId}`) ?? [];
-      const herPosts = postsBy.get(personId) ?? [];
       const steps = traineeSteps(
         {
           ...track,
@@ -462,12 +454,12 @@ export async function loadTracks(
             const { id: referenceId, label, active } = reference;
             return [{ referenceId, code, label, active, records: linesOf(referenceId) }];
           }),
-          posts: herPosts,
+          posts: postsBy.get(personId) ?? [],
           pse: references.filter((r) => PSE_CODES.includes(r.code)).flatMap((r) => linesOf(r.id)),
         },
         day,
       );
-      return [personId, { ...track, steps, presenceAwaited: awaitsPresence(herPosts, day) }];
+      return [personId, { ...track, steps }];
     }),
   );
 }
@@ -520,12 +512,12 @@ const FILTERS: Record<TraineeFilter, (steps: TraineeSteps) => boolean> = {
   /** « Matériel, à découvrir » */
   GEAR: ({ gear }) => gear.state === "MISSING",
   /** « Poste, à trouver »: once the gear is done. */
-  POST: ({ gear, post }) => gear.state === "DONE" && post.state === "MISSING",
+  POST: postToFind,
   /** « PSE, prêts ou inscrits » */
   PSE: ({ ready, pse }) => ready || pse.state === "REGISTERED",
 };
 
-export interface TraineeRow extends Omit<TraineeState, "presenceAwaited"> {
+export interface TraineeRow extends TraineeState {
   personId: string;
   ref: string;
   name: string;
@@ -604,7 +596,7 @@ export async function traineeBoard(
   };
 }
 
-export interface TraineePage extends Omit<TraineeState, "presenceAwaited"> {
+export interface TraineePage extends TraineeState {
   /** An open request for the PSE: it stays after « Ne vise pas le PSE ». */
   pseWish: boolean;
 }

@@ -1,6 +1,6 @@
 import { formatDayInWords } from "@/lib/dates";
 import { skillLabel } from "@/lib/skillLabel";
-import { missingNames, type ModuleStep, type TraineeSteps } from "@/server/trainees";
+import { missingNames, postToFind, type ModuleStep, type TraineeSteps } from "@/server/trainees";
 import type { TraineeFilter } from "@/server/services/trainees";
 
 /**
@@ -46,6 +46,7 @@ export function gearText({ state, on }: TraineeSteps["gear"], day: Date): string
 export function postText({ post, gear }: TraineeSteps, day: Date): string {
   if (post.state === "DONE") return done(post.on, day);
   if (post.state === "PLANNED") return planned(post.on, day);
+  if (post.awaitsPresence) return "Présence à confirmer";
   return gear.state === "DONE" ? "À faire" : "Après la découverte du matériel";
 }
 
@@ -108,6 +109,7 @@ export function fieldText({ gear, post }: TraineeSteps, day: Date): string {
       : `Matériel le ${formatDayInWords(gear.on, day)}`;
   if (post.state === "PLANNED" && post.on)
     return `Sur un poste le ${formatDayInWords(post.on, day)}`;
+  if (post.awaitsPresence) return "Présence à confirmer";
   return post.state === "DONE" ? "Terminé" : "Poste à trouver";
 }
 
@@ -145,10 +147,10 @@ const LABELS = {
 
 /** The one button of a row: her next step, or the step of the card opened. */
 export function nextAction(steps: TraineeSteps, filter?: TraineeFilter): RowAction {
-  const { gear, post, modules } = steps;
+  const { gear, modules } = steps;
   let next = steps.next;
   if (filter === "GEAR" && gear.state === "MISSING") next = "GEAR";
-  if (filter === "POST" && gear.state === "DONE" && post.state === "MISSING") next = "POST";
+  if (filter === "POST" && postToFind(steps)) next = "POST";
   if (next !== "MODULE") return { kind: next, label: LABELS[next] };
   const missing = modules.find((m) => m.state === "MISSING");
   return missing

@@ -244,6 +244,28 @@ describe("post", () => {
       expect(stateOf([line])).toBe("MISSING");
   });
 
+  it("a past registration waits for its presence: no other post to find before", () => {
+    const steps = (posts: TraineePost[]) => traineeSteps(input({ posts }), day);
+    const awaiting = steps([post({ state: "REGISTERED" }, { date: PAST })]);
+    expect(awaiting.post).toEqual({
+      state: "MISSING",
+      on: PAST,
+      missionId: "m1",
+      name: "Poste fictif",
+      awaitsPresence: true,
+    });
+    expect(awaiting.missing).toEqual([{ kind: "POST" }]);
+    expect(awaiting.next).toBe("VIEW");
+    // Not a registration that waits for anything.
+    for (const line of [
+      post({ state: "ABSENT" }, { date: PAST }),
+      post({ state: "REGISTERED", removedAt: PAST }, { date: PAST }),
+      post({ state: "REGISTERED", role: "VOLUNTEER" }, { date: PAST }),
+      post({ state: "REGISTERED" }, { date: PAST, cancelledAt: PAST }),
+    ])
+      expect(steps([line]).next).toBe("POST");
+  });
+
   it("registered from today on is planned, the first one shown, and still missing", () => {
     const steps = traineeSteps(
       input({

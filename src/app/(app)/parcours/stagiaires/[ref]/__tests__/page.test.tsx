@@ -243,6 +243,21 @@ describe("the steps", () => {
     );
   });
 
+  it("a past post still to confirm leads to its mission, and offers no other post", async () => {
+    show({
+      post: { state: "MISSING", on: PAST, missionId: "m2", name: "Cross", awaitsPresence: true },
+      ready: false,
+      missing: [{ kind: "POST" }],
+      next: "VIEW",
+    });
+    await open();
+    const post = within(lineOf("Terrain", "Stagiaire sur"));
+    expect(post.getByText("Présence à confirmer, Cross")).toBeInTheDocument();
+    expect(post.getByRole("link", { name: "Voir la mission Cross" })).toBeInTheDocument();
+    expect(post.queryByRole("button")).toBeNull();
+    expect(m.comingPosts).not.toHaveBeenCalled();
+  });
+
   it("a planned module is validated with its line", async () => {
     m.lines.current = [line("r_TCAS", SOON)];
     show({ modules: [moduleStep("TCAS", "PLANNED")] });

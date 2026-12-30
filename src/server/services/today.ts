@@ -22,6 +22,7 @@ import { numericSettings, type NumericSettings } from "../settings";
 import {
   buildLines,
   corrections,
+  keptRows,
   matchingCorrections,
   type ArrivalFacts,
   type CorrectionGroup,
@@ -334,7 +335,7 @@ async function traineeStepsOf(
   ctx: VisibilityContext,
   coreTrainingCodes: readonly string[],
 ): Promise<TraineeStep[]> {
-  const people = await db.$queryRaw<Omit<TraineeStep, "steps" | "presenceAwaited">[]>`
+  const people = await db.$queryRaw<Omit<TraineeStep, "steps">[]>`
     SELECT p.id AS "personId", p.ref, ${NAME} AS name,
       (SELECT c.owner_id FROM candidacies c WHERE c.person_id = p.id
         ORDER BY (c.closed_at IS NULL) DESC, c.created_at DESC LIMIT 1) AS "ownerId"
@@ -350,7 +351,7 @@ async function traineeStepsOf(
   );
   return people.flatMap((p) => {
     const track = tracks.get(p.personId);
-    return track ? [{ ...p, steps: track.steps, presenceAwaited: track.presenceAwaited }] : [];
+    return track ? [{ ...p, steps: track.steps }] : [];
   });
 }
 
@@ -404,12 +405,7 @@ export async function todayCorrections(
     everybody || filters.code || filters.personRef
       ? matchingCorrections(alerts, everybody ? trainees : myTrainees)
       : mine;
-  const groups = shown.flatMap((group) => {
-    const rows = group.rows.filter((row) =>
-      matchesFilters({ ...row, priority: group.priority }, filters, actor, person),
-    );
-    return rows.length > 0 ? [{ ...group, rows }] : [];
-  });
+  const groups = keptRows(shown, (row) => matchesFilters(row, filters, actor, person));
   return { groups, mine: rowsOf(mine), shown: rowsOf(groups), personName: person?.name ?? null };
 }
 

@@ -23,6 +23,7 @@ const row = (
 ): CorrectionRow => ({
   key: id,
   code: "TRAINING_EXPIRED",
+  priority: "HIGH",
   personId: id,
   referenceId: null,
   ownerId: null,

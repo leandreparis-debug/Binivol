@@ -16,6 +16,7 @@ vi.mock("../../benevoles/[ref]/followUpActions", () => ({}));
 const row = (name: string): CorrectionRow => ({
   key: name,
   code: "TRAINING_EXPIRED",
+  priority: "HIGH",
   personId: name,
   referenceId: null,
   ownerId: null,
