@@ -29,7 +29,7 @@ function When({ line, today }: Pick<TodayRowProps, "line" | "today">) {
   if (line.group === "overdue") {
     const days = daysBetween(dateOf(line.day), dateOf(today));
     return (
-      <p>
+      <p className="flex">
         <StatusDot
           status="todo-late"
           label={`${String(days)} jour${days > 1 ? "s" : ""} de retard`}

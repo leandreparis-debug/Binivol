@@ -187,22 +187,28 @@ test("le même espace sous chaque titre, sur une ligne ou deux ; axe sans erreur
   );
   await loginAs(page, "action");
   await expect(page.getByTestId("today-line").first()).toBeVisible();
+  // From the letters of the title to those of the line under it, whatever that line is.
   const titles = await page.getByTestId("line-title").evaluateAll((all) =>
     all.flatMap((title) => {
+      const words = (of: Element) => {
+        const text = document.createTreeWalker(of, NodeFilter.SHOW_TEXT).nextNode();
+        const range = document.createRange();
+        if (text) range.selectNodeContents(text);
+        return range.getBoundingClientRect();
+      };
       const next = title.nextElementSibling;
       if (!next) return [];
-      const text = document.createRange();
-      text.selectNodeContents(title);
       return [
         {
-          gap: Math.round(next.getBoundingClientRect().top - text.getBoundingClientRect().bottom),
+          gap: words(next).top - words(title).bottom,
           tall: title.getBoundingClientRect().height > 50,
         },
       ];
     }),
   );
   expect(titles.length).toBeGreaterThan(1);
-  expect(new Set(titles.map((t) => t.gap)).size).toBe(1);
+  const gaps = titles.map((t) => t.gap);
+  expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
   if (isMobileProject(info)) expect(titles.some((t) => t.tall)).toBe(true);
   await expectNoHorizontalScroll(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
