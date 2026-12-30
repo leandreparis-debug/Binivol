@@ -12,11 +12,9 @@ import { BarChart } from "@/components/ui/BarChart";
 import { Button, type ButtonVariant } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
-import { DotMatrix } from "@/components/ui/DotMatrix";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/Field";
 import { FlowChart } from "@/components/ui/FlowChart";
-import { HatchedBarChart } from "@/components/ui/HatchedBarChart";
 import { IconButton } from "@/components/ui/IconButton";
 import { MonthChart } from "@/components/ui/MonthChart";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -111,11 +109,6 @@ export default function DesignPage() {
               className="h-10 w-32 rounded-inner bg-hatch-track"
               role="img"
               aria-label="Hachures fines : sans donnée"
-            />
-            <span
-              className="h-10 w-32 rounded-inner bg-accent-gradient"
-              role="img"
-              aria-label="Dégradé d'accent"
             />
           </Row>
         </Section>
@@ -360,22 +353,6 @@ export default function DesignPage() {
           title="Visualisations"
           description="Sans librairie. Tout repère est noir, rayé de noir ou cerné de noir : les verts seuls seraient trop pâles."
         >
-          <Row label="HatchedBarChart">
-            <HatchedBarChart
-              className="w-full max-w-xl"
-              title="Heures de bénévolat par mois (fictif)"
-              primaryLabel="Postes de secours"
-              secondaryLabel="Formations"
-              data={[
-                { label: "Jan", primary: 120, secondary: 30 },
-                { label: "Fév", primary: 90, secondary: 45 },
-                { label: "Mar", primary: 150, secondary: 20 },
-                { label: "Avr", primary: 110, secondary: 60 },
-                { label: "Mai", primary: 170, secondary: 35 },
-                { label: "Juin", primary: 140, secondary: 50 },
-              ]}
-            />
-          </Row>
           <Row label="BarChart">
             <BarChart
               className="w-full max-w-xl"
@@ -466,26 +443,6 @@ export default function DesignPage() {
             <DeadlineBar
               className="w-full max-w-md"
               counts={{ ok: 5, soon: 2, expired: 1, none: 2 }}
-            />
-          </Row>
-          <Row label="DotMatrix">
-            <DotMatrix
-              title="Présences de la semaine (fictif)"
-              columns={["L", "M", "M", "J", "V", "S", "D"]}
-              rows={[
-                {
-                  label: "Camille D.",
-                  cells: ["filled", "filled", "empty", "hatched", "filled", "empty", "empty"],
-                },
-                {
-                  label: "Noa E.",
-                  cells: ["empty", "hatched", "filled", "filled", "empty", "filled", "empty"],
-                },
-                {
-                  label: "Sacha F.",
-                  cells: ["filled", "empty", "empty", "empty", "hatched", "hatched", "filled"],
-                },
-              ]}
             />
           </Row>
           <Row label="ProgressBar">

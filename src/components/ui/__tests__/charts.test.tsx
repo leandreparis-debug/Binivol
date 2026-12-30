@@ -1,26 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BarChart } from "@/components/ui/BarChart";
-import { HatchedBarChart } from "@/components/ui/HatchedBarChart";
 import { DeadlineBar } from "@/components/person/DeadlineBar";
-import { DotMatrix } from "@/components/ui/DotMatrix";
-import { FlowChart } from "@/components/ui/FlowChart";
+import { FlowChart, niceMax } from "@/components/ui/FlowChart";
 import { MonthChart, type MonthChartProps } from "@/components/ui/MonthChart";
 
 describe("charts: every mark is visible on white (ink fill, ink stripes or ink outline)", () => {
-  it("DotMatrix outlines the pale dots in ink", () => {
-    render(
-      <DotMatrix
-        title="Présences"
-        columns={["L", "M", "M"]}
-        rows={[{ label: "Camille", cells: ["empty", "hatched", "filled"] }]}
-      />,
-    );
-    expect(screen.getByRole("img", { name: "Absent" })).toHaveClass("border-ink");
-    expect(screen.getByRole("img", { name: "Partiel" })).toHaveClass("border-ink");
-    expect(screen.getByRole("img", { name: "Présent" })).toHaveClass("bg-ink");
-  });
-
   it("BarChart stripes the secondary series in ink, apart from its pale track", () => {
     const { container } = render(
       <BarChart
@@ -39,11 +24,6 @@ describe("charts: every mark is visible on white (ink fill, ink stripes or ink o
     const labels = { title: "Fidélisation", primaryLabel: "restés", secondaryLabel: "partis" };
     const bars = render(<BarChart {...labels} data={data} />);
     expect(bars.container.querySelector("[data-gap]")).toHaveClass("fill-surface");
-    const stacked = render(<HatchedBarChart {...labels} data={data} />);
-    expect(stacked.container.querySelector(".rounded-t-bar.bg-hatch-accent")).toHaveClass(
-      "border-b-2",
-      "border-surface",
-    );
   });
 
   it("DeadlineBar parts its segments with ink lines, late ones in salmon", () => {
@@ -52,6 +32,13 @@ describe("charts: every mark is visible on white (ink fill, ink stripes or ink o
     expect(segments).toHaveLength(3);
     for (const s of segments) expect(s).toHaveClass("border-r", "border-ink", "last:border-r-0");
     expect(segments[2]).toHaveClass("bg-danger-soft");
+  });
+
+  it("FlowChart rounds its axis to a nice maximum", () => {
+    expect(niceMax(0)).toBe(1);
+    expect(niceMax(205)).toBe(250);
+    expect(niceMax(7)).toBe(8);
+    expect(niceMax(100)).toBe(100);
   });
 
   it("FlowChart outlines the current month in ink", () => {

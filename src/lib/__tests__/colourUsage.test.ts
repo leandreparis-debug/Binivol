@@ -38,11 +38,9 @@ const match = (pattern: string) => new RegExp(`^${pattern}${ALPHA}$`);
 const ACCENT_TEXT = match("text-(accent|action|ok|warn)");
 const WHITE_TEXT = match("text-white");
 const PALE_BACKGROUND = match(
-  "bg-(accent|accent-2|accent-soft|accent-gradient|action|action-hover|ok|ok-soft|warn|warn-soft|danger-soft|band|veil|line|lilac|sky)",
+  "bg-(accent|action|action-hover|ok|ok-soft|warn|warn-soft|danger-soft|band|veil|line|lilac|sky)",
 );
-const PALE_RING = match(
-  "ring-(accent|accent-2|accent-soft|action|ok|warn|band|veil|line|lilac|sky)",
-);
+const PALE_RING = match("ring-(accent|action|ok|warn|band|veil|line|lilac|sky)");
 /** Opaque only: a translucent ink does not carry white text. */
 const DARK_BACKGROUND = /^bg-(ink|danger)$/;
 
@@ -85,7 +83,7 @@ describe("colour usage rules", () => {
     expect(accentText("size-10 text-ok")).toBe(true);
     expect(accentText("text-ok-ink text-accent-ink")).toBe(false);
     expect(paleRing("focus-visible:ring-accent")).toBe(true);
-    for (const background of ["bg-veil", "bg-line", "bg-accent-gradient"]) {
+    for (const background of ["bg-veil", "bg-line"]) {
       expect(whiteOnPale(`${background} text-white`), background).toBe(true);
     }
     for (const ring of ["ring-veil", "ring-line", "ring-lilac", "ring-sky"]) {
