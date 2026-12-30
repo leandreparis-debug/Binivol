@@ -10,8 +10,8 @@ Référentiel visé : **WCAG 2.1 AA**.
   dossier) et de relecture du dossier sont auditées par leurs propres parcours (`dossier`,
   `signature`, `candidates`).
 - **axe dans chaque parcours** (dialogues ouverts compris) : candidats, Gaia, formations, suivi,
-  alertes, réglages, tableaux de bord, matrice, purge, journaux, paramètres, confidentialité.
-- **Clavier** : la matrice défile au clavier (zone focusable, en-têtes figés), la cloche s'ouvre
+  alertes, réglages, chiffres, tableau des compétences, purge, journaux, paramètres, confidentialité.
+- **Clavier** : le tableau des compétences défile au clavier (zone focusable, en-têtes figés), la cloche s'ouvre
   et se ferme au clavier, les dialogues gardent le focus (Radix) ; cibles de 44 px au moins
   (test de l'accueil).
 - **Mouvement réduit** : les tests tournent avec `prefers-reduced-motion: reduce` ; les

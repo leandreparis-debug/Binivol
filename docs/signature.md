@@ -1,4 +1,4 @@
-# Signature électronique et documents officiels (étape 8)
+# Signature électronique et documents officiels
 
 Après l'envoi du dossier en ligne (`docs/dossier.md`), le candidat signe les trois documents
 officiels depuis son téléphone ; pour un mineur, son représentant légal signe aussi ; un
@@ -115,7 +115,7 @@ empreinte, et la comparaison avec la preuve la révèle (`sha256sum` du fichier 
 ## Copies et versions
 
 - **Copie UL** : les 3 PDF finaux et la preuve, rangés dans le stockage comme `Document`
-  (`DOSSIER`, `CHARTE`, `APTITUDE`, `OTHER`), copie `UL`, téléchargés depuis l'onglet Documents
+  (`DOSSIER`, `CHARTE`, `APTITUDE`, `OTHER`), copie `UL`, téléchargés depuis « Documents », onglet Dossier
   (droits vérifiés, `AccessLog`, `Content-Disposition` avec `filename*`).
 - **Copie bénévole** : les mêmes 3 PDF, envoyés en pièces jointes ; ils ne sont **pas stockés une
   seconde fois** (ADR-048) : leur empreinte est dans la preuve.
@@ -165,14 +165,13 @@ signé côté unité locale ».
 
 ## Captures
 
-| Écran                                                                               | Fichier                                                                                                     |
-| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Au tour du parent ou tuteur, sur place (390)                                        | `docs/captures/signature-parent-390.png`                                                                    |
-| Signature au clavier, nom en police manuscrite (390)                                | `docs/captures/signature-clavier-390.png`                                                                   |
-| Confirmation avant « Signer » (390)                                                 | `docs/captures/signature-confirmation-390.png`                                                              |
-| Dossier signé (390)                                                                 | `docs/captures/signature-signe-390.png`                                                                     |
-| Bloc « Dossier » : en attente du parent, à contresigner                             | `signature-bloc-parent-1440.png`, `signature-bloc-acontresigner-1440.png`                                   |
-| Contresignature, puis dossier complet                                               | `contresignature-1440.png`, `contresignature-faite-1440.png`                                                |
-| Onglet Documents (copie UL)                                                         | `signature-documents-1440.png`                                                                              |
-| PDF finaux du seed : dossier (p. 2), charte d'un mineur (p. 3), attestation, preuve | `pdf-final-dossier.png`, `pdf-final-charte-mineur.png`, `pdf-final-attestation.png`, `pdf-final-preuve.png` |
-| Lecture des champs des modèles                                                      | `pdf-champs-dossier-1.png` à `-3.png`, `pdf-champs-charte.png`, `pdf-champs-attestation.png`                |
+| Écran                                                   | Fichier                                                                                                                                   |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Au tour du parent ou tuteur, sur place (390)            | `docs/captures/signature-parent-390.png`                                                                                                  |
+| Signature au clavier, nom en police manuscrite (390)    | `docs/captures/signature-clavier-390.png`                                                                                                 |
+| Confirmation avant « Signer » (390)                     | `docs/captures/signature-confirmation-390.png`                                                                                            |
+| Dossier signé (390)                                     | `docs/captures/signature-signe-390.png`                                                                                                   |
+| Bloc « Dossier » : en attente du parent, à contresigner | `signature-bloc-parent-1440.png`, `signature-bloc-acontresigner-1440.png`                                                                 |
+| Contresignature, puis dossier complet                   | `contresignature-1440.png`, `contresignature-faite-1440.png`                                                                              |
+| « Documents », onglet Dossier (copie UL)                | `signature-documents-1440.png`                                                                                                            |
+| Lecture des champs des modèles                          | `pdf-champs-dossier-1.png`, `pdf-champs-dossier-2.png`, `pdf-champs-dossier-3.png`, `pdf-champs-charte.png`, `pdf-champs-attestation.png` |

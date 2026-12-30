@@ -100,8 +100,8 @@ pnpm import:classeur chemin/vers/classeur.xlsx
 - [ ] Les prospects sont en candidats, et celui qui a un « NIVOL attribué » est rattaché au
       bénévole, sans doublon.
 - [ ] Quelques formations et nominations : code, date, résultat, annulations.
-- [ ] Les périmètres : dans l'annuaire, le filtre « Périmètre » donne une personne titulaire du PSE
-      avec ACTION et avec LASER, et une personne « Formateur » avec FORMAT GP.
+- [ ] Les périmètres : `/benevoles?perimetre=ACTION`, puis `LASER`, donnent une personne titulaire du PSE,
+      et `/benevoles?perimetre=FORMAT_GP` une personne « Formateur ».
 - [ ] Les téléphones : affichés `06 12 34 56 78` sur les fiches (le 0 de tête a été rétabli).
 - [ ] Les nominations sans date de début apparaissent « actives » sur les fiches.
 - [ ] Le journal importé : quelques lignes, avec les valeurs sensibles masquées et les dates

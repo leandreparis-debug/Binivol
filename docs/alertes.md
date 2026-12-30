@@ -1,4 +1,4 @@
-# Alertes et rappels (étape 12)
+# Alertes et rappels
 
 Deux mécanismes complémentaires, à ne pas confondre :
 
@@ -69,8 +69,7 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
   tête d'une fiche.
 - **Rien ne se perd** : une alerte qu'aucun compte actif ne suit par ses fonctions est « pour moi »
   chez tout le monde. **Comptes** signale les fonctions que personne n'a.
-- Un compte sans fonction a une page « Pour moi » vide (« Rien pour toi en ce moment. »), sauf dans
-  ces deux cas.
+- Un compte sans fonction n'a rien « Pour moi » (« Rien à corriger pour toi »), sauf dans ces deux cas.
 
 ## Affichage
 

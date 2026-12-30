@@ -1,8 +1,8 @@
-# Dossier bénévole en ligne (étape 7)
+# Dossier bénévole en ligne
 
 Le candidat remplit son dossier sur son téléphone, sans compte, depuis un lien sécurisé. Un responsable
-le relit, puis reporte dans la fiche les champs choisis. La signature (étape 8) et Gaia (étape 9)
-ne sont pas traitées ici.
+le relit, puis reporte dans la fiche les champs choisis. La signature est dans `docs/signature.md`, Gaia
+dans `docs/integration.md`.
 
 ## Parcours
 
@@ -177,12 +177,12 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
   niveau, qui est alors déclaré.
 - Une activité sous son ancien et son nouveau libellé compte pour la même.
 - Le **NIVOL** et l'**e-mail Croix-Rouge** déclarés ne sont **jamais** reportés : ils sont
-  affichés « Pour information » (étape 9). Un NIVOL déclaré déjà présent dans Binivol est
+  affichés « Pour information » (fiche Gaia). Un NIVOL déclaré déjà présent dans Binivole est
   signalé (« Ce NIVOL est déjà attribué à… »).
 - La comparaison ne figure pas dans le rendu initial : elle se charge par une action
   (`readDossierReviewAction`) qui écrit un `AccessLog` `SENSITIVE_VIEW`, contexte « dossier ».
 
-## Adresses proposées pendant la saisie (étape 16, ADR-068)
+## Adresses proposées pendant la saisie (ADR-068)
 
 - Champs concernés : « Numéro et voie », « Code postal », « Ville » de « Te joindre », et
   « Adresse », « Code postal », « Ville » de la personne à prévenir. Après 3 caractères et
@@ -213,7 +213,7 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
 - La notice d'information (brouillon `RGPD_NOTICE`) et l'aide sous les champs d'adresse disent
   que le texte tapé est transmis au service public Base Adresse Nationale.
 
-## Diplômes déclarés (étape 16)
+## Diplômes déclarés
 
 - Le champ « Diplômes » (5 au plus) se choisit dans une liste avec recherche, groupée (grand
   public, secourisme en équipe, encadrement opérationnel, aquatique, formateurs, autres), puis
@@ -235,7 +235,7 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
 - PDF : les cases `Diplome 1` à `Diplome 5` reçoivent le libellé, suivi de l'année entre
   parenthèses quand elle est connue.
 
-## Copier le dossier reçu (étape 16)
+## Copier le dossier reçu
 
 - Sur la relecture (`dossier.manage`), après « Afficher le dossier » (consultation journalisée,
   contexte « dossier ») : un bouton « Copier » par valeur (nom accessible « Copier <champ> »,
@@ -246,10 +246,10 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
   mémorisés dans le navigateur (simple confort).
 - Avant l'affichage, aucune valeur ni bouton : rien n'est copiable tant que c'est masqué.
   Copier ne charge rien de plus et n'écrit rien en base.
-- Mêmes composants que la fiche Gaia (étape 9) : `CopyField` et `CopyAllButton`
+- Mêmes composants que la fiche Gaia : `CopyField` et `CopyAllButton`
   (`src/components/ui/CopyField.tsx`), formats dans `src/lib/copyFormat.ts`.
 
-## Correspondance avec les PDF (étape 8)
+## Correspondance avec les PDF
 
 La correspondance est dans `src/server/pdf/mappings.ts` (un objet par modèle, nom exact du champ
 vers valeur) ; un test charge chaque modèle et vérifie que tous ses champs sont remplis, signés
@@ -258,7 +258,8 @@ ou notés « volontairement vides ». Les cases valent `/Oui` ou `/Off`. Les dat
 bénévole. Les PDF finaux sont **aplatis** : plus aucun champ modifiable (ADR-045).
 
 Lecture des modèles : chaque champ a été rempli avec son propre nom, puis les pages converties
-en images (`pdftoppm`). Images : `docs/captures/pdf-champs-dossier-1.png` à `-3.png`,
+en images (`pdftoppm`). Images : `docs/captures/pdf-champs-dossier-1.png`,
+`pdf-champs-dossier-2.png`, `pdf-champs-dossier-3.png`,
 `pdf-champs-charte.png`, `pdf-champs-attestation.png`.
 
 ### Dossier-Bénévole (89 champs : 85 remplis, 1 signature, aucun vide)
@@ -336,24 +337,24 @@ Lecture sur le PDF (page 3, `docs/captures/pdf-champs-charte.png`) :
 | `Nom_3`, `Prénom_3`                    | le **représentant légal** (mineur), vide sinon                           |
 | `Signature parent`                     | **signature du représentant légal** (mineur)                             |
 
-La charte limite le bloc parent aux « moins de 16 ans » ; Binivol fait signer le représentant
+La charte limite le bloc parent aux « moins de 16 ans » ; Binivole fait signer le représentant
 légal de **tout mineur** (moins de 18 ans), comme le demande le cahier : point à confirmer.
 
 ### Attestation-d_Aptitude (8 champs : 6 remplis, 1 signature, 1 volontairement vide)
 
 Lecture : la ligne « Date » à côté de la signature réutilise les trois champs de la date de
-naissance (chaque champ a **deux widgets**). Binivol détache le second widget de chacun et y
+naissance (chaque champ a **deux widgets**). Binivole détache le second widget de chacun et y
 écrit la date de signature : sinon la date de naissance s'afficherait comme date de signature.
 
-| Champ AcroForm                                          | Donnée                                                                                |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `Prénom et nom du bénévole`                             | `identity.firstName` + `lastName`                                                     |
-| `Jour/Mois/Année de naissance du bénévole` (1er widget) | `identity.birthDate`                                                                  |
-| mêmes champs, 2e widget (ligne « Date »)                | date de la signature du bénévole                                                      |
-| `Lieu de naissance du bénévole`                         | `identity.birthCity` (département)                                                    |
-| `Nom et ville de la structure`                          | « Croix-Rouge française, » + `UL_NAME`                                                |
-| `NIVOL`                                                 | **volontairement vide** : le NIVOL n'existe pas encore ; l'étape 9 (Gaia) le complète |
-| `Signature`                                             | **signature du bénévole**                                                             |
+| Champ AcroForm                                          | Donnée                                                                                           |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Prénom et nom du bénévole`                             | `identity.firstName` + `lastName`                                                                |
+| `Jour/Mois/Année de naissance du bénévole` (1er widget) | `identity.birthDate`                                                                             |
+| mêmes champs, 2e widget (ligne « Date »)                | date de la signature du bénévole                                                                 |
+| `Lieu de naissance du bénévole`                         | `identity.birthCity` (département)                                                               |
+| `Nom et ville de la structure`                          | « Croix-Rouge française, » + `UL_NAME`                                                           |
+| `NIVOL`                                                 | **volontairement vide** : le NIVOL n'existe pas encore ; il est complété à la création dans Gaia |
+| `Signature`                                             | **signature du bénévole**                                                                        |
 
 ### Noms des fichiers
 
@@ -403,4 +404,4 @@ au hasard et jetés : aucun n'est connu. Les tests créent leurs liens par le se
 - Le texte `RGPD_NOTICE` du seed est un **brouillon à faire valider par le DPO**.
 - La liste des activités proposées (`ACTIVITY_OPTIONS`, `src/lib/dossierForms.ts`) est à
   confirmer avec l'unité locale.
-- La charte réserve le bloc parent aux moins de 16 ans ; Binivol le fait signer pour tout mineur.
+- La charte réserve le bloc parent aux moins de 16 ans ; Binivole le fait signer pour tout mineur.

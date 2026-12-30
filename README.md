@@ -9,12 +9,23 @@ fonctions (TOPAZE, ACTION, LASER, FORMAT, FORMAT GP, DIAMANT) répartissent les 
 **Les bénévoles n'ont pas de compte.** Les candidats remplissent leur dossier depuis un lien sécurisé,
 sur téléphone.
 
-Fonctions : candidatures et intégration (dossier signé en ligne, assistant Gaia), annuaire et fiche,
-formations, compétences et nominations, missions et présences, points de suivi, parrainage, B3, pauses et départs, alertes et
-rappels, « À faire », tableaux de bord, matrice et exports, RGPD.
+Le menu a cinq rubriques :
+
+| Rubrique        | Ce qu'elle rassemble                                                             |
+| --------------- | -------------------------------------------------------------------------------- |
+| **Aujourd'hui** | ce qui est à faire, ce qui est à corriger, les tâches confiées, les projets      |
+| **Bénévoles**   | annuaire et fiches, points de suivi, compétences, missions et présences          |
+| **Parcours**    | candidats (dossier signé en ligne, assistant Gaia), puis stagiaires jusqu'au PSE |
+| **Formations**  | dates et inscriptions, personnes à inscrire, référentiel                         |
+| **Chiffres**    | effectifs et activité                                                            |
+
+Les comptes, les réglages, l'import, les exports, la purge RGPD et les journaux sont dans **Administration**,
+depuis le menu du compte.
+
+Tous les responsables voient et changent tout. Une seule exception : une tâche pour soi seul reste privée.
 
 **Ce dépôt ne contient aucune donnée réelle** : les données de démonstration sont synthétiques et
-marquées « Données fictives ». La production, https://binivole.fr, contient de vraies personnes.
+marquées « Données fictives ».
 
 ## Où lire quoi
 
@@ -34,9 +45,9 @@ marquées « Données fictives ». La production, https://binivole.fr, contient 
 | Modèle de données                               | [docs/data-model.md](docs/data-model.md)                                       |
 | Décisions (ADR)                                 | [docs/decisions.md](docs/decisions.md)                                         |
 | Aspect                                          | [docs/design-system.md](docs/design-system.md)                                 |
-| Guides par fonction, affichés sur `/aide`       | [docs/guides/](docs/guides)                                                    |
+| Guides des responsables, affichés sur `/aide`   | [docs/guides/](docs/guides)                                                    |
 
-Les autres fichiers de `docs/` décrivent une fonctionnalité chacun. `docs/plan/`, `docs/nuit/` et
+Les écrans ont été refaits en douze lots : ADR-073 à ADR-084. Les autres fichiers de `docs/` décrivent une fonctionnalité chacun. `docs/plan/`, `docs/nuit/` et
 `docs/superpowers/` sont des documents de travail passés : ils ne décrivent pas l'état actuel.
 
 ## Prérequis
@@ -106,6 +117,7 @@ une invitation par lien (ADR-070) ; le guide complet est dans `docs/auth.md`, le
 | `pnpm db:seed`            | Alias de `db:seed:demo`                                                                                 |
 | `pnpm import:classeur`    | Import de l'ancien classeur (`<fichier.xlsx> [--dry-run]`), voir `docs/import.md`                       |
 | `pnpm purge:dates`        | Complète les dates de purge manquantes (`[--write]`), voir `docs/rgpd.md`                               |
+| `pnpm sensitive:erase`    | Efface adresses et naissances en attente : **définitif**, voir `docs/rgpd.md`                           |
 | `pnpm dossier:mail-dates` | Compte (`--write` : vide) les dates d'envoi des e-mails seulement consignés (`docs/mise-en-service.md`) |
 | `pnpm fixtures:classeur`  | Régénère les classeurs fictifs de `tests/fixtures/`                                                     |
 | `pnpm db:studio`          | Prisma Studio, pour parcourir les tables                                                                |
@@ -154,7 +166,7 @@ les messages chiffrés se lisent dans **Administration**, **E-mails**), `smtp` p
 ## Base de données
 
 PostgreSQL standard, accès uniquement par Prisma 7 (adaptateur `pg`) via `src/server/`. Le modèle
-est décrit dans `docs/data-model.md`.
+(50 tables) est décrit dans `docs/data-model.md`.
 
 Deux URL sont lues : `DATABASE_URL` (l'application, un pooler est possible) et `DIRECT_URL` (les
 migrations, jamais par un pooler). En local et en production, ce sont les mêmes. Si le compte de la base
@@ -193,7 +205,8 @@ prisma/                    schema.prisma, migrations/, seed.ts, seed/ (données 
 scripts/                   commandes pnpm (comptes, base, sauvegarde, import, icônes…)
 tests/fixtures/            classeurs .xlsx 100 % fictifs (les seuls .xlsx du dépôt)
 src/app/                   App Router
-  (app)/                   coquille connectée : accueil, a-faire, alertes, rappels, benevoles, parcours, formations, chiffres, aide, moi, admin, design
+  (app)/                   coquille connectée : (aujourdhui), benevoles, parcours, formations, chiffres, aide, moi, admin, design
+                           a-faire, alertes, rappels et candidats ne font que rediriger (src/lib/oldAddresses.ts)
   (auth)/                  /connexion et /acces (liens d'accès aux comptes)
   (public)/                parcours candidat sans connexion : /dossier ; /confidentialite
   (onsite)/                mode sur place du dossier, hors coquille : /benevoles/[ref]/dossier/sur-place

@@ -1,4 +1,4 @@
-# « À faire » : listes, tâches confiées, projets (étape 16)
+# Aujourd'hui : listes, tâches confiées, projets
 
 Chaque responsable connecté a sa propre liste de travail. Il peut aussi mettre une tâche dans la
 liste d'un autre, la partager à plusieurs, ou monter un projet commun. Guide utilisateur :

@@ -22,7 +22,7 @@ Une seule route, `POST /api/taches/quotidienne` (ou `GET`), appelle `runDailyTas
 4. les effacements en attente, seulement si `SENSITIVE_ERASURE` est sur ON (ci-dessous) ;
 5. le récapitulatif des alertes, le 1er du mois par défaut ;
 6. la purge : elle prévient en mode manuel, elle **supprime** en mode automatique (`docs/rgpd.md`) ;
-7. les tâches « À faire » dues aujourd'hui. Une tâche déjà en retard ne prévient personne.
+7. les tâches dues aujourd'hui. Une tâche déjà en retard ne prévient personne.
 
 Règles de la route :
 

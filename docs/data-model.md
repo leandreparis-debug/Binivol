@@ -1,7 +1,7 @@
 # Modèle de données
 
 Source de vérité : `prisma/schema.prisma` et `prisma/migrations/`. Ce document en donne la
-lecture métier. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 et l'adaptateur
+lecture métier : 50 tables. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 et l'adaptateur
 `pg`, via la couche `src/server/`.
 
 ## Diagramme
@@ -264,7 +264,7 @@ jamais supprimé, seulement désactivé.
 | ------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `reference_items`              | Formations et fonctions (21 codes du classeur + 6 ajouts) | `code` unique, `category`, `kind`, `validity_months`, `expires_end_of_year`, `forbidden_for_minors`, **`perimeters`**, **`managed_by`** | N     |
 | `reference_item_prerequisites` | Prérequis (n–n réflexive)                                 | `(item_id, prerequisite_id)`                                                                                                            | N     |
-| `training_sessions`            | Date de formation (« session » dans le code)              | dates, lieu, `pegass_url`, annulation ; `capacity` ne sert plus (ADR-075)                                                               | N     |
+| `training_sessions`            | Date de formation (« session » dans le code)              | dates, lieu, `pegass_url`, annulation ; `capacity` conservée, sans écran (ADR-075)                                                      | N     |
 | `training_records`             | Formation suivie (feuille « Sessions »)                   | `ref` S-, `result`, `date` (souvent inconnue), `expires_at` calculé, annulation                                                         | N     |
 | `training_wishes`              | Demande de formation (« souhait » dans le code)           | `status`, `priority`, date prévue                                                                                                       | N     |
 | `appointments`                 | Nomination à une fonction (feuille « Fonctions »)         | `ref` F-, dates, `authorized_by`, `decision_ref`, annulation                                                                            | N     |
@@ -284,7 +284,7 @@ d'après `reference_items.perimeters`.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `candidacies`      | Candidature (une seule ouverte) ; passages par la machine de `src/server/candidacy/machine.ts` (`docs/integration.md`) | `stage`, `source`, `owner_id`, `follow_up_at`, `meeting_at`, `notes`, `abandon_reason` (enum, obligatoire si abandon, CHECK `candidacies_abandon_reason`), `abandoned_reason` (note d'abandon), `closed_at` | N     |
 | `candidacy_events` | Historique des étapes, un par passage, dans la transaction du passage                                                  | `from_stage`, `to_stage`, `at`, `author_id`, `note`                                                                                                                                                         | N     |
-| `mentorships`      | Parrainage                                                                                                             | `mentee_id`, `mentor_id`, dates                                                                                                                                                                             | N     |
+| `mentorships`      | Parrainage, conservé, sans écran (ADR-079)                                                                             | `mentee_id`, `mentor_id`, dates                                                                                                                                                                             | N     |
 | `follow_ups`       | Points de suivi (3 mois, annuel)                                                                                       | `kind`, `scheduled_at`, `done_at`, `conducted_by_id`, `next_date`                                                                                                                                           | N     |
 | `trainee_tracks`   | Parcours d'un stagiaire, du NIVOL au PSE ; un seul ouvert par personne                                                 | `started_on`, `gear_planned_on`, `gear_done_on`, `ended_on`, `end_reason` (PSE_OBTAINED, NOT_AIMING, LEFT, INTEGRATION_UNDONE)                                                                              | N     |
 
@@ -344,7 +344,7 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
 | `rate_limits`        | Limite d'appels des actions publiques                 | `key` (SHA-256, jamais l'adresse IP), `window_start`, `count`                        | N     |
 | `settings`           | Paramètres de l'outil                                 | `key` unique, `value` JSONB                                                          | N     |
 
-### À faire (étape 16, `/a-faire`)
+### Tâches et projets (`/`, `/confiees`, `/projets`)
 
 Listes de travail des responsables : tâches personnelles, confiées ou partagées, et projets
 communs. Une tâche est **privée** à son auteur (`owner_id`) quand elle n'est dans aucun projet et n'a

@@ -328,7 +328,7 @@ Ces points s'ajoutent à la partie « Avant » de `docs/deploy.md`.
    essais ratés, le formulaire lui conseille de copier ses dernières réponses et de recharger. Préviens
    ceux qui sont en train de remplir leur dossier.
 8. **Un tour dans l'application** (DLUS). Ouvre la fiche d'une personne dont le dossier est complet, onglet
-   Intégration : le bloc « Dossier » s'affiche. N'invente pas de candidat d'essai : une fiche se purge, elle
+   Dossier, partie « Arrivée » : le bloc « Dossier » s'affiche. N'invente pas de candidat d'essai : une fiche se purge, elle
    ne s'efface pas d'un clic.
 9. **Dates d'envoi des documents** (Léandre), avec l'accord du DLUS et la sauvegarde du point 2. Seulement si
    des dossiers ont été contresignés avec `MAIL_DRIVER=log` : leur date d'envoi correspond alors à un e-mail

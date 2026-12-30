@@ -36,6 +36,8 @@ ni nombre de mineurs, ni commentaire de départ.
 
 ## Effectifs
 
+![Effectifs](captures/chiffres-1440.png)
+
 | Chiffre                               | Qui est compté                                                                                                     | Sa liste (`/chiffres/liste?voir=`, sauf mention) |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | Indicateurs (secouristes, bénurs…)    | actifs avec une formation valide, ou inscrits (paramètre `DASHBOARD_INDICATORS`, plus bas)                         | `/benevoles?indicateur=CLÉ`                      |
@@ -89,6 +91,8 @@ les demandes, ni les inscriptions à une date annulée.
 
 ## Activité
 
+![Activité](captures/chiffres-activite-1440.png)
+
 `?type=` (`poste`, `reseau`, `urgence`, `autre`) et `?tri=` (`missions`, `heures`, `moins`).
 
 | Chiffre                           | Ce qui est compté                                                                        | Sa liste (`/chiffres/activite/liste?voir=`) |
@@ -124,7 +128,7 @@ tout le monde, et non les seules personnes que la fonction suivait.
 | DIAMANT : entonnoir, fidélisation            | Effectifs, « Intégration » et « Fidélisation »                                                                  |
 | ACTION : PSE valides                         | **Bénévoles**, onglet **Compétences**, ou `/benevoles?qualification=PSE`                                        |
 | ACTION : PSE qui expirent                    | Effectifs, sous « Secouristes » ; **Formations**, onglet **À inscrire**                                         |
-| ACTION : tronc commun incomplet              | `/alertes?pour=tous&regle=CORE_INCOMPLETE`                                                                      |
+| ACTION : tronc commun incomplet              | `/?voir=corriger&pour=tous&regle=CORE_INCOMPLETE`                                                               |
 | ACTION : équipiers disponibles               | `/benevoles?statut=ACTIVE&perimetre=ACTION`                                                                     |
 | LASER : TCAU valides                         | **Bénévoles**, onglet **Compétences**, ou `/benevoles?qualification=TCAU`                                       |
 | LASER : CI et CI SDIS nommés                 | Effectifs, « Nominations »                                                                                      |

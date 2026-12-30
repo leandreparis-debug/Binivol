@@ -1,6 +1,6 @@
-# Formations, compétences et nominations (étape 10)
+# Formations, compétences et nominations
 
-**Pegass fait foi** pour les diplômes et l'aptitude : Binivol reflète ce qui y figure, il ne
+**Pegass fait foi** pour les diplômes et l'aptitude : Binivole reflète ce qui y figure, il ne
 délivre rien. Le code est dans `src/server/qualification.ts` (états), `src/server/warnings.ts`
 (avertissements), `src/server/services/trainings.ts` (écritures et lectures) et les écrans
 `/formations` et l'onglet Formations de la fiche, fonctions comprises.
@@ -171,7 +171,7 @@ Dans l'annuaire (`/benevoles`), bouton « Filtres ».
 - **Par compétence** : combien de personnes peuvent le faire, combien sont à recycler ou expirées.
   `?competence=PSE` montre ces personnes, avec appel, e-mail et « Voir dans l'annuaire ». Le total de
   ceux qui peuvent le faire est celui de l'annuaire (testé).
-- **En tableau** (`?vue=tableau&categorie=SECOURS`) : la matrice ci-dessous.
+- **En tableau** (`?vue=tableau&categorie=SECOURS`) : le tableau ci-dessous.
 
 ### Tableau
 
@@ -194,10 +194,10 @@ Dans l'annuaire (`/benevoles`), bouton « Filtres ».
   commentaire), « Terminer » (date de fin), « Annuler » (motif). Toutes les fonctions
   actives sont proposées à tous. « Nommée par » (`managedBy`, dans le référentiel) est un repère, plus
   un droit (ADR-074).
-- Une nomination importée qui viole la règle des mineurs reste (le seed en montre une) ;
-  l'étape 12 la signalera.
+- Une nomination importée qui viole la règle des mineurs reste (le seed en montre une) : l'alerte
+  `MINOR_FORBIDDEN_FUNCTION` la signale.
 
 ## Captures
 
 `docs/captures/formations-1440.png`, `formations-a-inscrire-1440.png`, `formations-date-1440.png`,
-`competences-1440.png`, `matrice-1440.png`, `annuaire-filtres-1440.png`, `fiche-formations-1440.png`, et les mêmes en 834 et 390.
+`competences-1440.png`, `competences-tableau-1440.png`, `annuaire-filtres-1440.png`, `fiche-formations-1440.png`.

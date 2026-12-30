@@ -1,13 +1,15 @@
-# Suivi des bénévoles (étape 11)
+# Suivi des bénévoles
 
-Points de suivi, parrainages, attestation B3 (bulletin n° 3 du casier judiciaire), pauses, départs et retours. Les règles pures sont
+Points de suivi, journal, attestation B3 (bulletin n° 3 du casier judiciaire), pauses, départs et retours. Les règles pures sont
 dans `src/server/statusRules.ts` (testées par `src/server/__tests__/statusRules.test.ts`), les
 services dans `src/server/services/followUps.ts`, `personWrites.ts` (`changePersonStatus`) et
 `src/server/sensitive.ts` (B3).
 
 ## Points de suivi
 
-- Le **point à 3 mois** est planifié à la clôture Gaia (étape 9).
+![Suivi](captures/suivi-liste-1440.png)
+
+- Le **point à 3 mois** est planifié quand le NIVOL est ajouté.
 - **Compléter un point** (onglet Activité de la fiche, `followUp.manage`) : date,
   mené par (la personne connectée), compte rendu court (2 000 caractères au plus) et prochaine
   date, par défaut **l'anniversaire de la date d'entrée** qui suit le point (`nextAnniversary`,
@@ -76,8 +78,8 @@ dans l'export RGPD et partent avec la purge (`mentorshipKept.db.test.ts`).
 
 ## Pauses, départs et retours
 
-Le changement de statut de l'étape 5 est réutilisé (« Changer le statut » de la fiche) ; ses
-transitions sont décidées par `decideStatusChange` :
+« Changer le statut », dans « Toutes les actions » de la fiche. Les transitions sont décidées par
+`decideStatusChange` :
 
 | Transition          | Exigences                                                                                                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

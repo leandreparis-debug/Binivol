@@ -9,8 +9,7 @@ coquille dans `src/components/layout/`, la géométrie du logo dans `src/compone
 La page `/design` montre le design system (toujours en développement, en production seulement
 avec `ENABLE_DESIGN_PAGE=true`).
 
-La refonte avance par lots. Ce document décrit le lot 1 : l'aspect, le nom et le menu. Des
-écrans gardent leur ancienne disposition jusqu'à leur lot.
+Tous les écrans suivent ce document.
 
 ## Nom
 
@@ -217,9 +216,9 @@ les pages existantes sous chaque rubrique.
 | Formations  | Inscriptions, À inscrire, Référentiel  |
 | Chiffres    | Effectifs (`/chiffres`), Activité      |
 
-- Les onglets que la spec prévoit sans page existante arrivent avec leur lot.
-- Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une
-  rubrique ouvre sa première page permise.
+- Une rubrique ouvre sa première page. Tout compte actif a les mêmes (ADR-074). Si une restriction
+  revenait dans la matrice, l'onglet d'une page interdite disparaîtrait, et la rubrique avec lui si elle
+  n'en a plus.
 - Une rubrique avec une seule page n'affiche pas d'onglets.
 - « Parcours » dessine ses onglets elle-même (`ownTabs`) : chacun porte le nombre de personnes.
 - Un seul onglet est ouvert : celui dont l'adresse correspond le plus longuement à la page
@@ -228,7 +227,7 @@ les pages existantes sous chaque rubrique.
 - Le titre d'une page de rubrique est le nom de la rubrique ; l'onglet dit le reste. Le titre
   de l'onglet du navigateur garde le nom de la page. Fiches, dates de formation et projets gardent leur
   propre titre.
-- `/` rassemble tout ce qui est à faire (`docs/a-faire.md`). Les tableaux de bord sont sur `/chiffres`.
+- `/` rassemble tout ce qui est à faire (`docs/a-faire.md`). Les chiffres sont sur `/chiffres`.
 - La pastille d'**Aujourd'hui** est le compteur « En retard » de la page, jamais un autre calcul.
 - Titre d'une rangée d'**Aujourd'hui** : `rowTitleClasses`. Un lien de 44 px qui ne prend que la place de son
   texte : l'espace avant la deuxième ligne est le même, que le titre tienne sur une ligne ou deux.
@@ -262,7 +261,10 @@ jargon. Les PDF officiels de la Croix-Rouge ne sont pas réécrits.
 
 ## Captures
 
-Produites par `pnpm captures` (`scripts/captures/captures.spec.ts`, seed fictif), en trois
-largeurs, dans `docs/captures/`.
+Produites par `pnpm captures` (`scripts/captures/captures.spec.ts`, seed fictif), dans `docs/captures/`.
+Une capture n'y est que si un document ou un guide la montre (`src/test/architecture/captures.test.ts`).
+Le nom finit par la largeur : 1440 px pour les responsables, 390 px pour le téléphone.
 
-![Aujourd'hui 1440](captures/accueil-1440.png)
+![Aujourd'hui, ordinateur](captures/accueil-topaze-1440.png)
+
+![Aujourd'hui, téléphone](captures/accueil-topaze-390.png)

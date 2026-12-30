@@ -1,6 +1,6 @@
 # Déploiement (VPS)
 
-Binivole tourne sur **https://binivole.fr**, sur un VPS loué en Allemagne (ADR-078). **Cette base contient de vraies personnes.** L'adresse du serveur et la façon de
+Binivole tourne sur **https://binivole.fr**, sur un VPS loué en Allemagne (ADR-078). **Traite toujours sa base comme une base de vraies données.** L'adresse du serveur et la façon de
 s'y connecter sont dans `VPS-README.md`, hors dépôt.
 
 ## Ce qui tourne où

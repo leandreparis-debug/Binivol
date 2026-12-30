@@ -137,7 +137,7 @@ Si `SENSITIVE_ERASURE` est sur ON, l'adresse et la naissance sont ensuite effac�
 avant, et le serveur refuse si ce qu'elle annonçait a changé (`docs/rgpd.md`). Après une clôture annulée,
 « Ressaisir l'adresse et la naissance » est nécessaire avant de recommencer.
 
-## Assistant Gaia (étape 9)
+## Assistant Gaia
 
 Binivole **n'appelle jamais Gaia**, l'outil national (ADR-050) : il aide à la saisie, puis
 enregistre le résultat. La partie « Gaia » du bloc « Arrivée » (`candidacy.manage`) apparaît
@@ -174,7 +174,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
 
 ## Parrainage
 
-Aucun écran n'en parle plus (ADR-079) : on n'attribue ni ne termine de parrainage. Les données
+Conservé, sans écran (ADR-079) : on n'attribue ni ne termine de parrainage. Les données
 restent, et un départ clôt les parrainages en cours (`docs/suivi.md`).
 
 ## Droits
@@ -189,12 +189,16 @@ n'y sont pas.
 
 ## La page des candidats
 
+![Candidats](captures/candidats-1440.png)
+
 `/parcours/candidats` montre tout le monde, les relances en retard d'abord. « Où en sont-ils ? » filtre par
 étape (`?etape=`), « Seulement avec moi » par responsable (`?responsable=moi`), « Relances en retard »
 (`?retard=1`). Gaia, abandons et source sont sous « Plus de filtres ». Une ligne ouvre « Arrivée ».
 `/candidats` y mène avec les mêmes paramètres ; l'ancien `relance=1` devient `retard=1`.
 
 ## Stagiaires
+
+![Stagiaires](captures/stagiaires-1440.png)
 
 Du NIVOL au PSE (ADR-082). Règles pures dans `src/server/trainees.ts` (les cas de `trainees.test.ts` font foi),
 base de données dans `src/server/services/trainees.ts`, écrans sous `/parcours/stagiaires`.
