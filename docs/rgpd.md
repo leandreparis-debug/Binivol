@@ -14,7 +14,7 @@
 | Personnes concernées   | Candidats, bénévoles, anciens bénévoles, personnes à prévenir.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Catégories de données  | Identité, coordonnées, NIVOL, parcours (formations, nominations, missions et présences, suivi, commentaires du journal) ; **données sensibles** séparées (`PersonSensitive`, contacts d'urgence, documents) : naissance, adresse, vérification du B3 (date et issue, **jamais de copie du casier**), autorisation parentale.                                                                                                                                                                                                                                                                                        |
 | Destinataires          | Tous les responsables de l'UL qui ont un compte actif, sans distinction de fonction (« Qui accède à quoi », plus bas) ; le pôle Urgence (prévenance TCAU, noms seulement) ; la préfecture (export annuel, après vérification dans Pegass).                                                                                                                                                                                                                                                                                                                                                                          |
-| Durées de conservation | Bénévole parti : `RETENTION_YEARS_AFTER_LEAVE` ans après le départ (5 par défaut) ; candidature abandonnée : `ABANDONED_RETENTION_MONTHS` mois (12) ; journaux : anonymisés à la purge de la personne, conservés sinon.                                                                                                                                                                                                                                                                                                                                                                                             |
+| Durées de conservation | Bénévole parti : `RETENTION_YEARS_AFTER_LEAVE` ans après le départ (5 par défaut) ; candidature abandonnée : `ABANDONED_RETENTION_MONTHS` mois (12) ; journaux : anonymisés à la purge de la personne, conservés sinon ; adresse et naissance : « Effacer l'adresse et la naissance », plus bas.                                                                                                                                                                                                                                                                                                                    |
 | Mesures de sécurité    | Connexion des seuls responsables, par identifiant et mot de passe argon2id après invitation, tentatives limitées ; comptes ouverts sur invitation et désactivés avec effet immédiat ; mêmes droits pour tous les comptes actifs (politique unique, testée) ; données sensibles lues à la demande et **journalisées** ; fichiers jamais publics ; journaux en ajout seul (déclencheur) ; sauvegarde quotidienne de la base, gardée 7 jours, copies à chiffrer avant toute sortie du serveur (`docs/sauvegarde.md`) ; VPS loué en Allemagne (hébergeur à nommer au registre), HTTPS, base sans accès depuis Internet. |
 | Transferts hors UE     | Aucun prévu : le serveur est en Allemagne, dans l'Union européenne. Le contrat de sous-traitance avec l'hébergeur est à joindre au registre.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
@@ -116,6 +116,55 @@ quitte l'équipe doit être désactivé le jour même.
 binivol.allow_purge = 'on'` peut les modifier (migration `20261104090200_constraints_and_triggers`) ; la purge est la seule.
 - Testé : plus aucune ligne en base qui nomme la personne (toutes les tables ayant
   `person_id`, `mentee_id`, `mentor_id` ou `entity_id`), journaux cohérents, trace présente.
+
+## Effacer l'adresse et la naissance
+
+**Désactivé par défaut. À faire vérifier par le délégué à la protection des données avant de
+l'activer** : ce qui est effacé, ce qui est gardé, et le cas des personnes déjà là. Le réglage est
+`SENSITIVE_ERASURE`, dans **Administration**, **Paramètres de l'unité locale** (ADR-084).
+
+**Sur OFF** (« Désactivé »), rien n'est effacé et rien ne change.
+
+**Sur ON** (« Activé »), quand un NIVOL est ajouté, l'adresse et la naissance ont servi à créer le compte Gaia.
+Binivole les efface :
+
+- **Quand** : dès que l'attestation au NIVOL est rangée et que son fichier a été relu. Sans dossier en
+  ligne, tout de suite. S'il manque quelque chose, l'effacement attend et une alerte le dit.
+- **Où** : dans la fiche et dans les réponses de tous ses dossiers.
+- **Personne mineure** : son adresse est effacée. Sa date et son lieu de naissance sont gardés jusqu'à
+  ses 18 ans, puis effacés par la tâche quotidienne (`docs/taches.md`).
+- **Date illisible** : rien n'est effacé, une alerte demande de regarder.
+- **Trace** : le journal d'audit dit « adresse » ou « naissance », la date et l'auteur, jamais la valeur.
+- **Ensuite** : ni l'import ni « Reporter dans la fiche » ne les ramènent. L'export d'une personne dit
+  « Effacée le… », différent de « non renseignée ».
+
+**Ce qui reste** :
+
+- les PDF signés, versions archivées comprises : ils contiennent l'adresse et la naissance, et servent
+  de preuve. Chaque téléchargement est journalisé ;
+- la vérification du B3 et l'autorisation parentale ;
+- les personnes à prévenir et le parent, avec leur adresse ;
+- la date d'envoi des messages d'anniversaire déjà partis ;
+- les textes libres (journal, comptes rendus) : Binivole ne les relit pas. N'y écris jamais une adresse
+  ni une naissance ;
+- **les sauvegardes**, jusqu'à leur suppression (`docs/sauvegarde.md`).
+
+**Un dossier signé mais jamais terminé** attend : rien n'est effacé tant qu'il est en cours.
+
+### Les personnes déjà là
+
+Activer le réglage ne touche à aucune personne arrivée avant. Pour elles, il y a une commande, que
+rien ne lance automatiquement. **Elle est définitive** : la procédure est dans `docs/mise-en-service.md`,
+« Le jour de l'accord ».
+
+```bash
+docker compose run --rm migrate pnpm sensitive:erase
+```
+
+Sans option, elle **n'écrit rien** et affiche des nombres. Elle ne touche jamais aux personnes mineures,
+adresse comprise, ni à celles dont la date est illisible, le dossier ou la candidature en cours, ou
+l'attestation introuvable : elle les compte à part. Avec l'écriture, elle masque aussi les naissances
+illisibles citées dans les anciens rapports d'import.
 
 ## Journaux
 

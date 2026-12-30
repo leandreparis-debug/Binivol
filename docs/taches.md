@@ -5,6 +5,7 @@ un appel de la route chaque jour. Sans elle, il n'y a :
 
 - aucun rappel et aucune notification de tâche due dans la cloche ;
 - aucun récapitulatif, aucune relance de dossier, aucun message d'anniversaire ;
+- aucune reprise des effacements en attente, si `SENSITIVE_ERASURE` est sur ON ;
 - aucun avis de fiche à purger, et aucune purge automatique.
 
 Les alertes (`/alertes`) ne sont pas concernées : elles sont calculées à l'ouverture de la page. La
@@ -17,10 +18,11 @@ Une seule route, `POST /api/taches/quotidienne` (ou `GET`), appelle `runDailyTas
 
 1. les rappels des règles actives, dans la cloche ;
 2. la relance par e-mail des dossiers non signés ;
-3. le récapitulatif des alertes, le 1er du mois par défaut ;
-4. les messages d'anniversaire, désactivés par défaut ;
-5. la purge : elle prévient en mode manuel, elle **supprime** en mode automatique (`docs/rgpd.md`) ;
-6. les tâches « À faire » dues aujourd'hui. Une tâche déjà en retard ne prévient personne.
+3. les messages d'anniversaire, désactivés par défaut ;
+4. les effacements en attente, seulement si `SENSITIVE_ERASURE` est sur ON (ci-dessous) ;
+5. le récapitulatif des alertes, le 1er du mois par défaut ;
+6. la purge : elle prévient en mode manuel, elle **supprime** en mode automatique (`docs/rgpd.md`) ;
+7. les tâches « À faire » dues aujourd'hui. Une tâche déjà en retard ne prévient personne.
 
 Règles de la route :
 
@@ -32,6 +34,22 @@ Règles de la route :
   doublons.
 - Si l'application s'arrête en pleine exécution, la ligne reste « en cours » et ce jour-là ne se
   relance pas. Le lendemain, la tâche repart normalement.
+
+### Les effacements en attente
+
+Sur **OFF**, la valeur par défaut, cette étape ne lit aucune donnée sensible et ne dit rien.
+
+Sur **ON**, elle reprend l'effacement de l'adresse et de la naissance des seules personnes déjà dans la
+file (ADR-084) : une attestation rangée après coup, une personne qui a 18 ans aujourd'hui.
+
+- Elle passe après les anniversaires, pour que le message des 18 ans parte, et avant le récapitulatif,
+  pour qu'il n'annonce pas en retard ce qu'elle vient d'effacer.
+- Elle essaie au plus 100 effacements par jour, les plus anciens d'abord. Un échec n'arrête ni les
+  suivants, ni le reste de la tâche.
+- Elle n'ajoute personne à la file et ne lance jamais `pnpm sensitive:erase`.
+- Sa réponse donne trois nombres : `erased`, `waiting`, `failed`. Jamais un nom ni une date.
+- Après le passage sur ON, rien ne se passe avant la prochaine exécution, sauf pour les arrivées
+  finalisées entre-temps.
 
 ## Avant la première exécution
 

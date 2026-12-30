@@ -24,7 +24,9 @@ demande un nouveau lien à un autre responsable.
    page de fin. Le bloc « Dossier » affiche alors « E-mail non envoyé ». Quand l'envoi est activé,
    « Renvoyer l'e-mail » envoie les documents de tout dossier complet.
 5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son point à
-   3 mois est planifié. Sans PSE valide, elle passe dans **Parcours**, onglet **Stagiaires**.
+   3 mois est planifié. Sans PSE valide, elle passe dans **Parcours**, onglet **Stagiaires**. Si la fenêtre
+   annonce que l'adresse et la naissance seront effacées, vérifie bien le NIVOL : c'est définitif. Une
+   erreur se corrige avec « Annuler la clôture », puis en ressaisissant l'adresse et la naissance.
 6. **Suivre un stagiaire** : **Parcours**, onglet **Stagiaires**. Chaque ligne montre où il en est et un bouton
    pour la prochaine étape : tronc commun, découverte du matériel, poste de secours, puis PSE. L'inscription
    au PSE est refusée tant qu'il manque une étape. « Ne vise pas le PSE », sur sa page, le retire de la liste.
@@ -34,6 +36,8 @@ demande un nouveau lien à un autre responsable.
    l'anniversaire d'entrée).
 8. **Journal** : sur la fiche, « Toutes les actions », « Écrire dans le journal ». Ton nom et la date
    s'ajoutent seuls. N'écris rien sur la santé ni le casier judiciaire, ni le nom d'une autre personne.
+   **N'écris jamais une adresse ni une date de naissance** dans le journal, un compte rendu ou une note :
+   elles y resteraient après leur effacement de la fiche.
 9. **Retour d'un ancien** : sur la fiche d'une personne partie, « Retour d'un ancien », avec le
    motif.
 

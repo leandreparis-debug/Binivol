@@ -1485,3 +1485,60 @@ pouvait inscrire au PSE quelqu'un qui n'avait rien fait de tout cela.
 **Conséquences.** Une migration, qui ajoute une table vide. Une pause ou une suspension laisse le parcours
 ouvert ; les personnes suspendues ou inactives sont comptées à part. Un PSE qui expire ne rouvre rien. Le
 retour en arrière est décrit dans `docs/deploy.md`.
+
+## ADR-084 — Adresse et naissance : effacées après le NIVOL, réglage désactivé par défaut
+
+**Contexte.** L'adresse et la naissance servent à créer le compte Gaia. Une fois le NIVOL donné, Gaia les
+garde et Binivole n'en a plus besoin. Un effacement est définitif : une erreur ne se rattrape que par une
+sauvegarde.
+
+**Décision.**
+
+- **Un réglage, `SENSITIVE_ERASURE`, sur OFF par défaut.** Seule la valeur exacte « ON » active. Ni la
+  migration, ni le seed, ni un déploiement, ni une tâche ne le change ; un test d'architecture le vérifie.
+  Sur OFF, tout se passe comme avant ce lot.
+- **Une marque, puis l'effacement.** `person_sensitive.erasure_due_at` dit qu'un effacement est dû. Trois
+  choses la posent : l'ajout du NIVOL, l'abandon de la candidature d'un ancien qui revient, et l'import
+  pour une personne qu'il crée ou qui a déjà été effacée une fois. La commande pose la sienne. Une seule
+  fonction efface, `eraseIfReady`, et elle relit tout sous verrou.
+- **L'attestation d'abord.** L'effacement a lieu quand l'attestation au NIVOL est rangée et que son fichier
+  a été relu avec la bonne empreinte. Sans dossier complet, il n'y a rien à ranger : tout de suite.
+- **Une personne mineure garde sa naissance jusqu'à ses 18 ans**, date et lieu. Une seule source qui la dit
+  mineure suffit. Une naissance effacée veut dire « majeure ».
+- **La tâche quotidienne reprend ce qui attend**, après les anniversaires et avant le récapitulatif. Elle ne
+  marque personne.
+- **Les personnes déjà là : une commande**, `pnpm sensitive:erase`, qui compte par défaut. Pour écrire, il
+  faut le réglage sur ON, le nombre exact en option et ce même nombre tapé dans un terminal. Aucun écran
+  ne la lance.
+
+**Écarts avec la demande de départ.**
+
+- L'effacement n'est pas dans la transaction du NIVOL quand il y a un dossier, mais dans celle qui range
+  l'attestation : une panne du stockage ne doit pas annuler le NIVOL.
+- Le lieu de naissance suit la date, pour une personne mineure : l'attestation a besoin des deux.
+- L'attestation n'est pas refaite après l'effacement, même si le NIVOL est corrigé : elle garde l'ancien.
+
+**Précisions.**
+
+- **Dans le doute, garder.** Une date illisible, un dossier signé et jamais terminé, une attestation perdue :
+  rien n'est effacé, et une alerte le dit. Un dossier signé par une personne mineure et jamais par son
+  parent attend donc sans fin.
+- **« Classer ce dossier »** débloque un dossier envoyé que personne n'a signé, seulement sur ON et quand un
+  effacement l'attend. Ses réponses restent jusqu'à l'effacement.
+- **Un retour abandonné n'efface que ce que cette candidature a apporté.** Une personne arrivée avant le
+  passage sur ON n'est jamais touchée par ce chemin.
+- **Une marque plus vieille qu'une autre candidature ne couvre plus rien.** Après un retour en arrière,
+  `--old-marks` les retire avant de remettre ON.
+- **La commande ne touche pas aux personnes mineures**, adresse comprise, et ne les marque pas : une date
+  corrigée plus tard ferait partir une naissance sans que personne ne l'ait compté.
+- **Sur ON, une date valide du classeur remplace une naissance douteuse** ou celle d'une personne mineure.
+- **Les journaux du serveur** disent où une requête a échoué, plus jamais le texte de l'erreur : il peut
+  citer une valeur. Le texte entier reste affiché en développement.
+
+**Ce qui reste.** Les PDF signés et leurs versions, le B3, l'autorisation parentale, les personnes à
+prévenir, les textes libres, les sauvegardes jusqu'à leur suppression (`docs/rgpd.md`).
+
+**Conséquences.** Une migration, trois colonnes vides, aucune donnée modifiée. Une personne effacée n'a plus
+d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblige à ressaisir. Une panne est
+plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
+(`docs/mise-en-service.md`).
