@@ -29,11 +29,6 @@ export function relevesOf(person: PersonFacts, profile: Profile): boolean {
   return person.status !== "CANDIDATE" && person.perimeters.has(perimeter);
 }
 
-/** Profiles of whom the person relève (for display). */
-export function profilesInCharge(person: PersonFacts): Profile[] {
-  return (["ACTION", "LASER", "FORMAT_GP", "DIAMANT"] as const).filter((p) => relevesOf(person, p));
-}
-
 /**
  * A private task: without project and without any active assignee other than
  * its author. Only its author sees it, on every screen.

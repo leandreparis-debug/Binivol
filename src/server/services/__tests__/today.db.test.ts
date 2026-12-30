@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
 import { statusChangeSchema } from "@/lib/personForms";
 import { addDaysIso, isoDay } from "@/lib/todos";
@@ -9,8 +10,7 @@ import { createDb, type Db } from "@/server/db";
 import { dossierSignedDays } from "@/server/dossier/signing";
 import { dossiersToCountersign } from "@/server/dossier/store";
 import type { Actor } from "@/server/policy/types";
-import { b3ToCheck } from "@/server/sensitive";
-import { alertsFor, alertsPage, parseAlertFilters } from "@/server/services/alerts";
+import { alertsFor, parseAlertFilters } from "@/server/services/alerts";
 import { changeStage, planCandidacyReminder } from "@/server/services/candidacies";
 import { completeFollowUp, followUpBoard, planFollowUp } from "@/server/services/followUps";
 import { cancelMission, listMissions, saveAttendance } from "@/server/services/missions";
@@ -19,8 +19,6 @@ import { comingUp, todayCorrections, todayLines } from "@/server/services/today"
 import {
   archiveTodo,
   createTodo,
-  listMyTodos,
-  listRestorableTodos,
   myTodoLists,
   setTodoCompleted,
   updateTodo,
@@ -42,6 +40,7 @@ import {
   makeUser,
   testNivol,
 } from "@/test/db/factories";
+import { formerAlerts, peopleWithoutB3 } from "@/test/db/formerLists";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -503,7 +502,7 @@ describe("what is mine", () => {
 
 describe("same people as before", () => {
   it.each(KEYS)("%s: the tasks of « À faire », up to Sunday", async (key) => {
-    const { open } = await listMyTodos(db, who(key), { now: day });
+    const { open } = await myTodoLists(db, who(key), day);
     const lines = (await linesOf(who(key))).filter((l) => l.kind === "TODO");
     const due = open.filter((t) => t.dueDate !== null && t.dueDate <= SUNDAY);
     expect(lines.map((l) => l.key)).toEqual(
@@ -532,10 +531,19 @@ describe("same people as before", () => {
     for (const { id } of await Promise.all(gone)) await archiveTodo(db, actor, { todoId: id });
     const now = new Date();
     const { open, done, restorable } = await myTodoLists(db, actor, now);
-    expect({ open, done }).toEqual(await listMyTodos(db, actor, { now }));
+    const ids = async (where: Prisma.TodoWhereInput) =>
+      (await db.todo.findMany({ where, select: { id: true } })).map((t) => t.id).sort();
+    const month = { gte: new Date(now.getTime() - 30 * 86_400_000) };
+    const own = {
+      archivedAt: null,
+      assignees: { some: { userId: actor.userId, removedAt: null } },
+    };
+    expect(open.map((t) => t.id).sort()).toEqual(await ids({ ...own, completedAt: null }));
+    expect(done.map((t) => t.id).sort()).toEqual(await ids({ ...own, completedAt: month }));
     expect(restorable.length).toBeGreaterThanOrEqual(2);
-    const byId = (list: typeof open) => [...list].sort((a, b) => a.id.localeCompare(b.id));
-    expect(byId(restorable)).toEqual(byId(await listRestorableTodos(db, actor, now)));
+    expect(restorable.map((t) => t.id).sort()).toEqual(
+      await ids({ ownerId: actor.userId, archivedAt: month }),
+    );
   });
 
   it("the trainees are those of the board, with the same steps", async () => {
@@ -551,9 +559,9 @@ describe("same people as before", () => {
   it("the B3 group is « B3 à vérifier »", async () => {
     const { groups } = await todayCorrections(db, who("topaze"), [], NO_FILTER, day);
     const b3 = groups.find((g) => g.code === "B3_DUE");
-    const before = await b3ToCheck(db, who("topaze"), day);
+    const before = await peopleWithoutB3(db, day);
     expect(before.length).toBeGreaterThan(0);
-    expect(b3?.rows.map((r) => r.personId).sort()).toEqual(before.map((p) => p.personId).sort());
+    expect(b3?.rows.map((r) => r.personId).sort()).toEqual(before);
   });
 
   it.each(KEYS)("%s: « Toutes » has everybody that « Suivi » showed for the B3", async (key) => {
@@ -561,8 +569,8 @@ describe("same people as before", () => {
     const all = parseAlertFilters({ pour: "tous" });
     const { groups } = await todayCorrections(db, actor, await linesOf(actor), all, day);
     const rows = groups.find((g) => g.code === "B3_DUE")?.rows ?? [];
-    const before = await b3ToCheck(db, actor, day);
-    expect(rows.map((r) => r.personId).sort()).toEqual(before.map((p) => p.personId).sort());
+    const before = await peopleWithoutB3(db, day);
+    expect(rows.map((r) => r.personId).sort()).toEqual(before);
     expect(rows.map((r) => r.message).join()).not.toMatch(/mention/i);
   });
 
@@ -947,10 +955,10 @@ describe("« À corriger » with its filters", () => {
       const actor = who(key);
       const lines = await linesOf(actor);
       const seen = await todayCorrections(db, actor, lines, filters, day);
-      const page = await alertsPage(db, actor, filters, day);
+      const page = await formerAlerts(db, actor, raw, day);
       const alerts = rows(seen.groups).filter((r) => r.code !== "TRAINEE");
-      expect(alerts.map((r) => r.key).sort()).toEqual((page?.alerts ?? []).map(factKey).sort());
-      expect(seen.personName).toBe(page?.personName ?? null);
+      expect(alerts.map((r) => r.key).sort()).toEqual(page.alerts.map(factKey).sort());
+      expect(seen.personName).toBe(page.personName);
       expect(seen.shown).toBe(rows(seen.groups).length);
       // The counter never depends on the filters.
       const plain = await todayCorrections(db, actor, lines, NO_FILTER, day);

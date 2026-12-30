@@ -28,18 +28,6 @@ export const GUARDIAN_QUALITIES = [
   "Autre représentant légal",
 ] as const;
 
-export const SKILL_LEVEL_LABELS = {
-  BEGINNER: "Débutant",
-  CONFIRMED: "Confirmé",
-  EXPERT: "Expert",
-} as const;
-
-export const LANGUAGE_LEVEL_LABELS = {
-  NOTIONS: "Notions",
-  FLUENT: "Courant",
-  BILINGUAL: "Bilingue",
-} as const;
-
 /**
  * Pieces a candidate may attach. No copy of a diploma (ADR-049): Pegass is the
  * reference for diplomas, and a copy would be personal data kept for nothing.

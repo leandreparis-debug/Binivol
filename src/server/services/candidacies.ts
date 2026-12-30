@@ -7,10 +7,8 @@ import type {
   PersonStatus,
 } from "@/generated/prisma/enums";
 import type {
-  assignMentorSchema,
   candidacyReminderSchema,
   candidacyUpdateSchema,
-  endMentorshipSchema,
   finalizeSchema,
   newCandidateSchema,
   reengageSchema,
@@ -31,7 +29,6 @@ import {
   followUpState,
   groupSources,
   idleDays,
-  rankMentors,
   type FollowUpState,
 } from "../candidacy/rules";
 import type { Db, DbOrTx, Tx } from "../db";
@@ -45,7 +42,6 @@ import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { addMonthsUtc } from "../reference";
 import {
-  agesOf,
   attestationBirthErased,
   checkAnnounced,
   eraseIfReady,
@@ -728,162 +724,6 @@ export async function finalizeCandidacy(
   } catch (error) {
     throw translateDbError(error);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Mentorship
-// ---------------------------------------------------------------------------
-
-export interface MentorSuggestion {
-  id: string;
-  ref: string;
-  firstName: string;
-  lastName: string;
-  activeMentees: number;
-}
-
-async function activeMenteeCounts(db: DbOrTx, day: Date): Promise<Map<string, number>> {
-  const rows = await db.mentorship.groupBy({
-    by: ["mentorId"],
-    where: { startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] },
-    _count: { _all: true },
-  });
-  return new Map(rows.map((r) => [r.mentorId, r._count._all]));
-}
-
-/**
- * Proposed mentors for `menteeId`: active, adult, not archived, not the
- * mentee, not already her current mentor; fewest current mentees first, then
- * seniority. Directory fields only.
- */
-export async function mentorSuggestions(
-  db: DbOrTx,
-  menteeId: string,
-  day: Date = toParisDay(),
-  limit = 30,
-): Promise<MentorSuggestion[]> {
-  const [people, counts, current] = await Promise.all([
-    db.person.findMany({
-      where: { status: "ACTIVE", archivedAt: null, id: { not: menteeId } },
-      select: { id: true, ref: true, firstName: true, lastName: true, entryDate: true },
-    }),
-    activeMenteeCounts(db, day),
-    db.mentorship.findMany({
-      where: { menteeId, OR: [{ endDate: null }, { endDate: { gte: day } }] },
-      select: { mentorId: true },
-    }),
-  ]);
-  const ages = await agesOf(
-    db,
-    people.map((p) => p.id),
-    day,
-  );
-  const excluded = new Set(current.map((c) => c.mentorId));
-  const eligible = people.filter((p) => {
-    const age = ages.get(p.id) ?? null;
-    return age !== null && age >= 18 && !excluded.has(p.id);
-  });
-  return rankMentors(eligible.map((p) => ({ ...p, activeMentees: counts.get(p.id) ?? 0 })))
-    .slice(0, limit)
-    .map(({ id, ref, firstName, lastName, activeMentees }) => ({
-      id,
-      ref,
-      firstName,
-      lastName,
-      activeMentees,
-    }));
-}
-
-export type AssignMentor = z.output<typeof assignMentorSchema>;
-
-/** Starts a mentorship. The caller authorised `mentorship.manage` on the mentee. */
-export async function assignMentor(
-  db: Db,
-  actor: Actor,
-  input: AssignMentor,
-  day: Date = toParisDay(),
-): Promise<string> {
-  if (input.mentorId === input.menteeId) {
-    throw new DomainError(
-      "MENTOR_INVALID",
-      "Le parrain doit être une autre personne que le filleul.",
-    );
-  }
-  const mentor = await db.person.findUnique({
-    where: { id: input.mentorId },
-    select: { id: true, status: true, archivedAt: true },
-  });
-  if (mentor?.status !== "ACTIVE" || mentor.archivedAt !== null) {
-    throw new DomainError("MENTOR_INVALID", "Le parrain doit être un bénévole actif.");
-  }
-  const age = (await agesOf(db, [mentor.id], day)).get(mentor.id) ?? null;
-  if (age === null || age < 18) {
-    throw new DomainError(
-      "MENTOR_INVALID",
-      age === null
-        ? "Le parrain doit être majeur : sa date de naissance n'est pas connue."
-        : "Le parrain doit être majeur.",
-    );
-  }
-  try {
-    return await withAudit(db, auditActor(actor), async (tx, audit) => {
-      const existing = await tx.mentorship.count({
-        where: {
-          menteeId: input.menteeId,
-          mentorId: input.mentorId,
-          OR: [{ endDate: null }, { endDate: { gte: day } }],
-        },
-      });
-      if (existing > 0) {
-        throw new DomainError("MENTOR_INVALID", "Ce parrainage est déjà en cours.");
-      }
-      const row = await tx.mentorship.create({
-        data: {
-          menteeId: input.menteeId,
-          mentorId: input.mentorId,
-          startDate: input.startDate,
-          note: input.note,
-          createdById: actor.userId,
-          updatedById: actor.userId,
-        },
-      });
-      audit.created("Mentorship", row.id, row);
-      return row.id;
-    });
-  } catch (error) {
-    throw translateDbError(error);
-  }
-}
-
-export type EndMentorship = z.output<typeof endMentorshipSchema>;
-
-export async function endMentorship(db: Db, actor: Actor, input: EndMentorship): Promise<void> {
-  await withAudit(db, auditActor(actor), async (tx, audit) => {
-    const before = await tx.mentorship.findUniqueOrThrow({ where: { id: input.mentorshipId } });
-    if (before.endDate !== null)
-      throw new DomainError("INVALID_DATA", "Ce parrainage est déjà terminé.");
-    if (input.endDate.getTime() < before.startDate.getTime()) {
-      throw new DomainError("INVALID_DATA", "La date de fin précède le début du parrainage.");
-    }
-    const after = await tx.mentorship.update({
-      where: { id: before.id },
-      data: {
-        endDate: input.endDate,
-        note: input.note ? [before.note, input.note].filter(Boolean).join("\n") : before.note,
-        updatedById: actor.userId,
-      },
-    });
-    audit.updated("Mentorship", before.id, before, after);
-  });
-}
-
-/** Mentee of a mentorship (resource of the end action). */
-export async function mentorshipMentee(db: DbOrTx, mentorshipId: string): Promise<string | null> {
-  const row = await db.mentorship.findUnique({
-    where: { id: mentorshipId },
-    select: { menteeId: true },
-  });
-  return row?.menteeId ?? null;
 }
 
 /** Person of a candidacy (resource of the candidacy actions). */

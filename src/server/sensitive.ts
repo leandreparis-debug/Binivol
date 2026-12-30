@@ -45,7 +45,7 @@ import type {
   DocumentCopy,
   DocumentKind,
 } from "@/generated/prisma/enums";
-import { authorize, can, canSome, ForbiddenError } from "./policy/can";
+import { authorize, can, ForbiddenError } from "./policy/can";
 import { b3Due } from "./statusRules";
 import { getStorage, type StorageService } from "./storage";
 import { loadPersonFacts } from "./policy/facts";
@@ -628,51 +628,6 @@ export async function recordB3Check(
       newValue: { checkedAt: input.checkedAt.toISOString().slice(0, 10) },
     });
   });
-}
-
-export interface B3ToCheck {
-  personId: string;
-  ref: string;
-  firstName: string;
-  lastName: string;
-  lastCheckedAt: Date | null;
-}
-
-/**
- * « B3 à vérifier cette année »: present regular supervisors of
- * minors without a check in the current civil year. Dates only, never the
- * outcome.
- */
-export async function b3ToCheck(db: DbOrTx, actor: Actor, day: Date): Promise<B3ToCheck[]> {
-  if (!canSome(actor, "b3.manage")) authorize(actor, "b3.manage");
-  const startOfYear = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-  const rows = await db.person.findMany({
-    where: {
-      regularMinorSupervisor: true,
-      status: { in: ["ACTIVE", "PAUSED"] },
-      archivedAt: null,
-      OR: [
-        { sensitive: null },
-        { sensitive: { b3CheckedAt: null } },
-        { sensitive: { b3CheckedAt: { lt: startOfYear } } },
-      ],
-    },
-    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-    select: {
-      id: true,
-      ref: true,
-      firstName: true,
-      lastName: true,
-      sensitive: { select: { b3CheckedAt: true } },
-    },
-  });
-  return rows.map((r) => ({
-    personId: r.id,
-    ref: r.ref,
-    firstName: r.firstName,
-    lastName: r.lastName,
-    lastCheckedAt: r.sensitive?.b3CheckedAt ?? null,
-  }));
 }
 
 // ---------------------------------------------------------------------------

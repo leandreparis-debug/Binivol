@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
-import { can } from "@/server/policy/can";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { deadlineSql } from "@/server/services/directory";
@@ -13,7 +12,6 @@ import {
   cancelTrainingRecord,
   createAppointment,
   endAppointment,
-  findTeam,
   recordTrainingGroup,
   sessionDetail,
   setTrainingResults,
@@ -192,135 +190,6 @@ describe("dates and requests", () => {
       (await db.trainingSession.findUniqueOrThrow({ where: { id: sessionId } })).cancelReason,
     ).toBe("Formateur absent (fictif)");
     expect(await status()).toBe("OPEN");
-  });
-});
-
-describe("Trouver", () => {
-  it("AND of valid competences, present people only (never suspended), visibility in SQL", async () => {
-    const pse = await ref("PSE");
-    const psc = await ref("PSC");
-    const [x, y] = await activePeople(2, 33);
-    // z: a present person without any PSC line.
-    const z = await db.person.findFirst({
-      where: {
-        status: "ACTIVE",
-        archivedAt: null,
-        id: { notIn: [x?.id ?? "", y?.id ?? ""] },
-        trainingRecords: { none: { reference: { code: "PSC" } } },
-      },
-    });
-    if (!x || !y || !z) throw new Error("people");
-    for (const p of [x, y, z]) {
-      await recordTrainingGroup(
-        db,
-        who("topaze"),
-        {
-          referenceId: pse.id,
-          date: new Date("2025-01-10T00:00:00Z"),
-          result: "PASSED",
-          personIds: [p.id],
-          acceptedWarnings: null,
-        },
-        day,
-      ).then(async (r) => {
-        if (!r.saved)
-          await recordTrainingGroup(
-            db,
-            who("topaze"),
-            {
-              referenceId: pse.id,
-              date: new Date("2025-01-10T00:00:00Z"),
-              result: "PASSED",
-              personIds: [p.id],
-              acceptedWarnings: r.warningsKey,
-            },
-            day,
-          );
-      });
-    }
-    for (const p of [x, y]) {
-      const r = await recordTrainingGroup(
-        db,
-        who("topaze"),
-        {
-          referenceId: psc.id,
-          date: new Date("2025-02-10T00:00:00Z"),
-          result: "PASSED",
-          personIds: [p.id],
-        },
-        day,
-      );
-      if (!r.saved)
-        await recordTrainingGroup(
-          db,
-          who("topaze"),
-          {
-            referenceId: psc.id,
-            date: new Date("2025-02-10T00:00:00Z"),
-            result: "PASSED",
-            personIds: [p.id],
-            acceptedWarnings: r.warningsKey,
-          },
-          day,
-        );
-    }
-    await db.person.update({ where: { id: y.id }, data: { status: "SUSPENDED" } });
-    const found = await findTeam(db, who("topaze"), { codes: ["PSE", "PSC"], q: "" }, day);
-    const ids = found.people.map((p) => p.id);
-    expect(ids).toContain(x.id);
-    expect(ids).not.toContain(y.id); // suspended
-    expect(ids).not.toContain(z.id); // no PSC
-    expect(found.total).toBe(found.people.length);
-    expect(found.people.find((p) => p.id === x.id)?.states.map((s) => s.code)).toEqual([
-      "PSE",
-      "PSC",
-    ]);
-    await db.person.update({ where: { id: y.id }, data: { status: "ACTIVE" } });
-    // ACTION sees only the people of its perimeter (directory rule).
-    const forAction = await findTeam(db, who("action"), { codes: ["PSE"], q: "" }, day);
-    expect(forAction.total).toBeLessThanOrEqual(
-      (await findTeam(db, who("topaze"), { codes: ["PSE"], q: "" }, day)).total,
-    );
-  });
-});
-
-describe("Trouver: without a competence", () => {
-  it("returns the present people lacking it, complement of « with », within training.read", async () => {
-    const present = await db.person.count({
-      where: { status: { in: ["ACTIVE", "PAUSED"] }, archivedAt: null },
-    });
-    const withPse = await findTeam(db, who("topaze"), { codes: ["PSE"], q: "" }, day);
-    const withoutPse = await findTeam(db, who("topaze"), { codes: [], q: "", without: "PSE" }, day);
-    expect(withoutPse.total).toBeGreaterThan(0);
-    expect(withPse.total + withoutPse.total).toBe(present);
-    const withIds = new Set(withPse.people.map((p) => p.id));
-    expect(withoutPse.people.some((p) => withIds.has(p.id))).toBe(false);
-    // Combined: PSC holders without PSE.
-    const psc = await findTeam(db, who("topaze"), { codes: ["PSC"], q: "" }, day);
-    const pscNotPse = await findTeam(
-      db,
-      who("topaze"),
-      { codes: ["PSC"], q: "", without: "PSE" },
-      day,
-    );
-    expect(pscNotPse.people.map((p) => p.id).sort()).toEqual(
-      psc.people
-        .filter((p) => !withIds.has(p.id))
-        .map((p) => p.id)
-        .sort(),
-    );
-    // A profile only finds people whose trainings it may read.
-    for (const key of ["action", "laser", "diamant"]) {
-      const found = await findTeam(db, who(key), { codes: [], q: "", without: "PSE" }, day);
-      const facts = await loadPersonFactsMany(
-        db,
-        found.people.map((p) => p.id),
-        day,
-      );
-      for (const person of facts.values()) {
-        expect(can(who(key), "training.read", { person }).allowed).toBe(true);
-      }
-    }
   });
 });
 

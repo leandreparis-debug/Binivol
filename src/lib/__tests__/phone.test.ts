@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPhone, normalizePhone, parsePhone, phoneHref } from "../phone";
+import { formatPhone, parsePhone, phoneHref } from "../phone";
 
 describe("parsePhone", () => {
   it("restores the leading 0 of a 9-digit number", () => {
@@ -33,7 +33,7 @@ describe("parsePhone", () => {
   it("returns null for an empty value", () => {
     expect(parsePhone(null)).toEqual({ value: null, normalized: true });
     expect(parsePhone("   ")).toEqual({ value: null, normalized: true });
-    expect(normalizePhone(undefined)).toBeNull();
+    expect(parsePhone(undefined)).toEqual({ value: null, normalized: true });
   });
 });
 

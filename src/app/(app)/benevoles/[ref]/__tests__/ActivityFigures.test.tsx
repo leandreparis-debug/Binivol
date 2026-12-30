@@ -117,7 +117,15 @@ describe("figures of the year", () => {
 
 describe("« Dernières missions »", () => {
   const show = (missions: PersonMission[], more = false, all = false) => {
-    render(<LastMissions missions={missions} more={more} all={all} moreHref="/plus" />);
+    render(
+      <LastMissions
+        missions={missions}
+        more={more}
+        all={all}
+        moreHref="/plus"
+        today={day("2026-11-06")}
+      />,
+    );
   };
 
   it("the name leads to the mission, with its day, her hours and her role", () => {
@@ -134,13 +142,24 @@ describe("« Dernières missions »", () => {
 
   it("registered and absent, in words; no hours for an absence", () => {
     show([
-      mission({ missionId: "a", state: "REGISTERED" }),
+      mission({ missionId: "a", state: "REGISTERED", date: day("2026-11-07") }),
       mission({ missionId: "b", state: "ABSENT" }),
     ]);
     const [registered, absent] = screen.getAllByRole("listitem");
     expect(registered).toHaveTextContent("Inscrit");
     expect(absent).toHaveTextContent("Absent");
     expect(absent).not.toHaveTextContent("8 h");
+  });
+
+  it("still « Inscrit » once the day has come: her presence is to confirm", () => {
+    show([
+      mission({ missionId: "a", state: "REGISTERED", date: day("2026-11-06") }),
+      mission({ missionId: "b", state: "REGISTERED", date: day("2026-11-05") }),
+    ]);
+    for (const item of screen.getAllByRole("listitem")) {
+      expect(item).toHaveTextContent("Présence à confirmer");
+      expect(item).not.toHaveTextContent("Inscrit");
+    }
   });
 
   it("« Voir plus » while there are older ones, then says where it stops", () => {

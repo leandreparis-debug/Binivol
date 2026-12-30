@@ -9,15 +9,6 @@
  * Pegass » (never automatically).
  */
 
-export const DIPLOMA_GROUPS = [
-  "Grand public",
-  "Secourisme en équipe",
-  "Encadrement opérationnel",
-  "Aquatique",
-  "Formateurs",
-  "Autres",
-] as const;
-
 export interface DiplomaCatalogItem {
   code: string;
   label: string;

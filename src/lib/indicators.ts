@@ -9,11 +9,6 @@
 export const INDICATOR_KINDS = ["valid", "enrolled"] as const;
 export type IndicatorKind = (typeof INDICATOR_KINDS)[number];
 
-export const INDICATOR_KIND_LABELS: Record<IndicatorKind, string> = {
-  valid: "qualification valide",
-  enrolled: "inscription en cours",
-};
-
 export interface DashboardIndicator {
   /** Key in the directory address (`?indicateur=BENURS`). */
   key: string;

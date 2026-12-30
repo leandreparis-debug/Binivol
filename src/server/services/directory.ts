@@ -456,15 +456,6 @@ export async function directoryEmails(
   return { emails: emails.slice(0, MAX_EMAILS), without: people.length - emails.length };
 }
 
-/** Training codes offered by the « Qualification » filter (active trainings). */
-export async function qualificationOptions(db: DbOrTx): Promise<{ code: string; label: string }[]> {
-  return db.referenceItem.findMany({
-    where: { kind: "TRAINING", active: true },
-    orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    select: { code: true, label: true },
-  });
-}
-
 /** True when the actor sees archived people in the directory, from `can()`. */
 export function directoryShowsArchived(actor: Pick<Actor, "profiles">): boolean {
   return can(actor, "person.directory.read", {

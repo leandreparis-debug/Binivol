@@ -59,6 +59,7 @@ export async function ActivityTab({
             more={activity.more}
             all={all}
             moreHref={personHref(person.ref, "missions")}
+            today={day}
           />
         </>
       )}

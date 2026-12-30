@@ -177,9 +177,7 @@ const permissions = {
   readFollowUp: true,
   readDocuments: true,
   uploadDocuments: true,
-  readArchivedDocuments: true,
   readCandidacy: true,
-  readMentorships: true,
 };
 
 beforeEach(() => {

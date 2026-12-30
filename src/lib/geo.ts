@@ -35,19 +35,6 @@ export function normalizePostalCode(raw: string): string | null {
   return null;
 }
 
-/**
- * The department of a postal code: 2 digits in mainland France; Corsica
- * (20…) is 2A below 20200 and 2B from 20200; overseas (97…, 98…) is 3 digits.
- * The INSEE code, when known, decides (2A004 → 2A).
- */
-export function departmentOf(postalCode: string, insee?: string | null): string | null {
-  if (insee && /^(2A|2B)/.test(insee)) return insee.slice(0, 2);
-  if (!/^\d{5}$/.test(postalCode)) return null;
-  if (postalCode.startsWith("20")) return Number(postalCode) < 20200 ? "2A" : "2B";
-  if (postalCode.startsWith("97") || postalCode.startsWith("98")) return postalCode.slice(0, 3);
-  return postalCode.slice(0, 2);
-}
-
 const SMALL_WORDS = new Set([
   "en",
   "de",

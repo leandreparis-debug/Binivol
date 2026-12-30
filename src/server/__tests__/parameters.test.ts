@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { gaiaToLines, parameterDef, parseParameter, PARAMETERS } from "../parameters";
+import {
+  gaiaToLines,
+  parameterDef,
+  parseParameter,
+  PARAMETER_THEME_LABELS,
+  PARAMETERS,
+} from "../parameters";
 
 const def = (key: string) => {
   const d = parameterDef(key);
@@ -13,6 +19,15 @@ describe("UL parameters", () => {
       expect(p.label.length).toBeGreaterThan(3);
       expect(p.help.length).toBeGreaterThan(10);
     }
+  });
+
+  it("names the screens of today, never one that is gone", () => {
+    expect(PARAMETER_THEME_LABELS.tableau).toBe("Chiffres");
+    const texts = [
+      ...Object.values(PARAMETER_THEME_LABELS),
+      ...PARAMETERS.flatMap((p) => [p.label, p.help]),
+    ].join(" ");
+    expect(texts).not.toMatch(/tableau de bord|matrice|alertes|parrain|marraine|\bÉquipe\b/i);
   });
 
   it("numbers within their bounds", () => {

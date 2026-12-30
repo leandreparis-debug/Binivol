@@ -73,6 +73,45 @@ it("tells which lines wait for « Valider », with the last day of their date", 
   ]);
 });
 
+it("a registration has the first day of its date, a result the day it was given", async () => {
+  const session = { startDate: day("2026-12-12"), endDate: day("2026-12-13"), cancelledAt: null };
+  const line = (id: string, patch: object) => ({
+    id,
+    ref: id,
+    referenceId: "t1",
+    result: "REGISTERED",
+    date: null,
+    expiresAt: null,
+    place: null,
+    cancelledAt: null,
+    createdAt: day("2026-01-01"),
+    sessionId: "s1",
+    session,
+    reference: { active: true, code: "PSE", label: "PSE", category: "SECOURS", sortOrder: 1 },
+    ...patch,
+  });
+  const rows = [
+    line("no-day-of-its-own", {}),
+    line("moved-date", { date: day("2026-11-01"), result: "TO_CONFIRM" }),
+    line("without-date", { sessionId: null, session: null, date: day("2026-11-01") }),
+    line("passed", { result: "PASSED", date: day("2026-12-13") }),
+  ];
+  const db = {
+    trainingRecord: { findMany: () => Promise.resolve(rows) },
+    trainingWish: { findMany: () => Promise.resolve([]) },
+  } as unknown as DbOrTx;
+  const facts = { status: "ACTIVE", archived: false } as PersonFacts;
+  const { groups } = await personTrainings(db, {} as Actor, "p1", facts, 60, day("2026-12-29"));
+  expect(
+    groups.flatMap((g) => g.lines).map((l) => [l.id, l.date?.toISOString().slice(0, 10)]),
+  ).toEqual([
+    ["no-day-of-its-own", "2026-12-12"],
+    ["moved-date", "2026-12-12"],
+    ["without-date", "2026-11-01"],
+    ["passed", "2026-12-13"],
+  ]);
+});
+
 it("says whether a failure or an absence puts the person back in « À inscrire »", async () => {
   const record = (id: string, code: string, patch: object) => ({
     id,

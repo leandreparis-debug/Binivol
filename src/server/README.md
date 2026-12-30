@@ -5,16 +5,14 @@ appellent cette couche ; ils n'importent jamais `@/generated/prisma/client` dire
 
 ## Base commune
 
-| Fichier                               | Rôle                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `db.ts`                               | client Prisma partagé (`getDb()`, adaptateur `pg`), types `Db`, `Tx`, `DbOrTx`, `inTransaction()`       |
-| `audit.ts`                            | `withAudit(db, actor, fn)` : différentiel champ par champ, même transaction, valeurs sensibles masquées |
-| `errors.ts`                           | `DomainError` et `translateDbError()` : contraintes → message français                                  |
-| `sequences.ts`                        | numéros lisibles `P-`, `S-`, `F-` (`nextRef()`, `formatRef()`, `parseRef()`)                            |
-| `reference.ts`                        | `computeExpiresAt()` : échéance d'une formation (mois ou 31/12)                                         |
-| `perimeter.ts`                        | `computePerimeters()` (pur) et `perimetersOf()` (requête) : périmètres ACTION, LASER, FORMAT_GP         |
-| `repositories/personRepository.ts`    | `findByRef()`, `search()` (sans accents, pagination par curseur), écritures techniques                  |
-| `repositories/referenceRepository.ts` | `list({ kind, active })`, `findByCode()`                                                                |
+| Fichier                            | Rôle                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `db.ts`                            | client Prisma partagé (`getDb()`, adaptateur `pg`), types `Db`, `Tx`, `DbOrTx`, `inTransaction()`       |
+| `audit.ts`                         | `withAudit(db, actor, fn)` : différentiel champ par champ, même transaction, valeurs sensibles masquées |
+| `errors.ts`                        | `DomainError` et `translateDbError()` : contraintes → message français                                  |
+| `reference.ts`                     | `computeExpiresAt()` : échéance d'une formation (mois ou 31/12)                                         |
+| `perimeter.ts`                     | `computePerimeters()` (pur) et `perimetersOf()` (requête) : périmètres ACTION, LASER, FORMAT_GP         |
+| `repositories/personRepository.ts` | `findByRef()`, `search()` (sans accents, pagination par curseur), écritures techniques                  |
 
 ## Connexion et droits
 
@@ -35,7 +33,7 @@ appellent cette couche ; ils n'importent jamais `@/generated/prisma/client` dire
 | `policy/concern.ts`             | quelles alertes, quels rappels et quels chiffres suivent quelle fonction (ADR-074)  |
 | `actions/defineAction.ts`       | seul moyen d'écrire une action serveur                                              |
 | `sensitive.ts`                  | **seul chemin** vers les données sensibles, avec `access_logs`                      |
-| `projections/person.ts`         | vues annuaire et complète, jamais de champ sensible                                 |
+| `projections/person.ts`         | vues réduite et complète, jamais de champ sensible                                  |
 | `services/accounts.ts`          | comptes : ajout, fonctions, activation ; le dernier compte actif reste              |
 
 ## Annuaire et fiche
@@ -56,12 +54,12 @@ appellent cette couche ; ils n'importent jamais `@/generated/prisma/client` dire
 
 ## Candidats et intégration
 
-| Fichier                   | Rôle                                                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `candidacy/machine.ts`    | machine de passage pure : passages permis, champs exigés, boutons (`docs/integration.md`)                                |
-| `candidacy/rules.ts`      | relances, jours sans action, regroupement des sources, classement des parrains (pur)                                     |
-| `services/candidacies.ts` | création avec doublons, réengagement, passages (étape attendue), finalisation, parrainage, tableau `/parcours/candidats` |
-| `services/parcours.ts`    | nombre de candidats et de stagiaires (onglets de « Parcours »), postes à venir                                           |
+| Fichier                   | Rôle                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `candidacy/machine.ts`    | machine de passage pure : passages permis, champs exigés, boutons (`docs/integration.md`)                    |
+| `candidacy/rules.ts`      | relances, jours sans action, regroupement des sources (pur)                                                  |
+| `services/candidacies.ts` | création avec doublons, réengagement, passages (étape attendue), finalisation, tableau `/parcours/candidats` |
+| `services/parcours.ts`    | nombre de candidats et de stagiaires (onglets de « Parcours »), postes à venir                               |
 
 ## Autres dossiers
 

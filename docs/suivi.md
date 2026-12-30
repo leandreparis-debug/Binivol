@@ -54,11 +54,10 @@ Onglet Dossier de la fiche (`journal.write`, ADR-079, `src/server/services/journ
 
 ## Parrainages
 
-Ni la fiche (ADR-079) ni la page « Suivi » ne les montrent plus. Les données restent.
+Conservés, sans écran (ADR-079) : on n'en attribue plus, on n'en termine plus. Les données restent
+dans l'export RGPD et partent avec la purge (`mentorshipKept.db.test.ts`).
 
-- Un parrain ne peut pas être son propre filleul et doit être actif et majeur (`assignMentor`,
-  `src/server/services/candidacies.ts`).
-- Aucun écran ne termine un parrainage. Un départ clôt ceux qui sont en cours.
+- Un départ clôt ceux qui sont en cours.
 - Un parrainage en cours place le filleul dans le périmètre DIAMANT pendant `NEW_VOLUNTEER_MONTHS`
   mois (12 par défaut) après son début, pas au-delà.
 

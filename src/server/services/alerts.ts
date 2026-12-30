@@ -1,11 +1,4 @@
-import { toParisDay } from "@/lib/dates";
-import {
-  alertCounts,
-  alertsFor,
-  canSeeAlerts,
-  type AlertScope,
-  type LoadedAlert,
-} from "../alerts/load";
+import { alertsFor, canSeeAlerts, type AlertScope } from "../alerts/load";
 import { ALERT_PRIORITIES, isAlertCode, type AlertCode, type AlertPriority } from "../alerts/rules";
 import type { DbOrTx } from "../db";
 import type { Actor } from "../policy/types";
@@ -73,32 +66,5 @@ export const matchesFilters = (
   (filters.code === null || row.code === filters.code) &&
   (!filters.ownCandidates || row.ownerId === actor.userId) &&
   (filters.personRef === null || (person !== null && row.personId === person.id));
-
-/** Alerts of the former page /alertes, filtered; `null` when the actor may see no alert at all. */
-export async function alertsPage(
-  db: DbOrTx,
-  actor: Actor,
-  filters: AlertFilters,
-  day: Date = toParisDay(),
-): Promise<{ alerts: LoadedAlert[]; total: number; personName: string | null } | null> {
-  if (!canSeeAlerts(actor)) return null;
-  const person = await personOfFilter(db, filters);
-  const all = await alertsFor(db, actor, {
-    day,
-    scope: filters.scope,
-    ...(filters.personRef ? { personIds: person ? [person.id] : [] } : {}),
-  });
-  const alerts = all.filter((a) => matchesFilters(a, filters, actor, person));
-  return { alerts, total: all.length, personName: person?.name ?? null };
-}
-
-/** Number of alerts per person, whoever follows them (directory badge, person header). */
-export function alertCountsFor(
-  db: DbOrTx,
-  actor: Actor,
-  personIds: readonly string[],
-): Promise<Map<string, number>> {
-  return alertCounts(db, actor, personIds);
-}
 
 export { alertsFor, canSeeAlerts };

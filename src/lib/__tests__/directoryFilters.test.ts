@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activeFilters,
   directoryHref,
-  findRedirect,
-  followUpRedirect,
   hasFilters,
-  matrixRedirect,
   parseDirectoryQuery,
   parseSelection,
   parseSkillFilters,
@@ -185,39 +182,5 @@ describe("the selection of an export", () => {
   it("given but unreadable is an empty selection, never « everybody »", () => {
     expect(parseSelection("")).toEqual([]);
     expect(parseSelection("x,';--")).toEqual([]);
-  });
-});
-
-describe("former addresses", () => {
-  it("sends « Trouver » to the directory", () => {
-    expect(findRedirect({ c1: "PSE", c2: "", c3: "CI", sans: "ECG", q: "le goff" })).toBe(
-      "/benevoles?q=le+goff&avec=PSE,CI&sans=ECG",
-    );
-    expect(findRedirect({})).toBe("/benevoles");
-    expect(findRedirect({ c1: "PSE", c2: "PSE" })).toBe("/benevoles?avec=PSE");
-    expect(findRedirect({ c1: ["PSE", "OPR"], c2: "x y", other: "1", statut: "LEFT" })).toBe(
-      "/benevoles?avec=PSE",
-    );
-  });
-
-  it("sends the follow-ups to their tab", () => {
-    expect(followUpRedirect({})).toBe("/benevoles/suivi");
-    expect(followUpRedirect({ responsable: "moi" })).toBe("/benevoles/suivi?responsable=moi");
-    expect(followUpRedirect({ responsable: ["moi", "all"], x: "1" })).toBe(
-      "/benevoles/suivi?responsable=moi",
-    );
-    expect(followUpRedirect({ responsable: "" })).toBe("/benevoles/suivi");
-    expect(followUpRedirect({ responsable: "../x" })).toBe("/benevoles/suivi");
-  });
-
-  it("sends the matrix to the table of the skills", () => {
-    const table = "/benevoles/competences?vue=tableau";
-    expect(matrixRedirect({})).toBe(table);
-    expect(matrixRedirect({ categorie: "SECOURS" })).toBe(`${table}&categorie=SECOURS`);
-    expect(matrixRedirect({ categorie: ["SECOURS", "AUTRE"], x: "1" })).toBe(
-      `${table}&categorie=SECOURS`,
-    );
-    expect(matrixRedirect({ categorie: "" })).toBe(table);
-    expect(matrixRedirect({ categorie: "NOPE" })).toBe(table);
   });
 });

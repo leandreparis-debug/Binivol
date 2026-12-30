@@ -272,14 +272,6 @@ const CATEGORY_BY_KEY = new Map<string, ReferenceCategory>([
   ]),
 ]);
 
-/** Category and kind of a Referentiel row, from codes or legacy labels (exported for tests). */
-export function legacyCategory(text: string): ReferenceCategory | undefined {
-  return CATEGORY_BY_KEY.get(valueKey(text));
-}
-export function legacyKind(text: string): ReferenceKind | undefined {
-  return KIND_BY_KEY[valueKey(text)];
-}
-
 async function importReference(
   db: Tx,
   audit: AuditRecorder,

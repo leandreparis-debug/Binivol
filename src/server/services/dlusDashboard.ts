@@ -148,11 +148,6 @@ export interface DlusDashboard {
 
 export type EnrolmentStatus = "REGISTERED" | "CONFIRMED";
 
-export const ENROLMENT_STATUS_LABELS: Record<EnrolmentStatus, string> = {
-  REGISTERED: "Inscrit",
-  CONFIRMED: "Confirmé",
-};
-
 export interface RecentEnrolment {
   id: string;
   at: Date;

@@ -82,6 +82,32 @@ describe("loadTrainingNeeds", () => {
     ]);
   });
 
+  it("sorts by the name in use, accents and capitals set aside", async () => {
+    for (const [lastName, usageName] of [
+      ["Aubin", "Zola"],
+      ["Zimmer", "Émeri"],
+      ["dupont", null],
+      ["Faure", null],
+    ] as const) {
+      const p = await makePerson(db, {
+        status: "ACTIVE",
+        nivol: testNivol(),
+        firstName: "Alix",
+        lastName,
+        usageName,
+      });
+      // Same day, same priority: only the name is left to tell them apart.
+      await wish(p.id, { createdAt: d("2026-10-01") });
+    }
+    const [group] = await loadTrainingNeeds(db, actor, day);
+    expect(group?.people.map((p) => p.name)).toEqual([
+      "Alix dupont",
+      "Alix Émeri",
+      "Alix Faure",
+      "Alix Zola",
+    ]);
+  });
+
   it("reads the date from the session and its cancellation", async () => {
     const at = new Date("2026-10-01T09:00:00.000Z");
     const cancelled = await db.trainingSession.create({

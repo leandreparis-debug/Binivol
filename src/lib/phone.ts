@@ -41,11 +41,6 @@ export function parsePhone(input: string | number | null | undefined): PhonePars
   return national ? { value: national, normalized: true } : { value: written, normalized: false };
 }
 
-/** Normalised digits, or the trimmed input when it is not a French number. */
-export function normalizePhone(input: string | number | null | undefined): string | null {
-  return parsePhone(input).value;
-}
-
 /** True when the value is a 10-digit French number (`0` + 9 digits). */
 export function isNationalPhone(value: string): boolean {
   return /^0[1-9]\d{8}$/.test(value);

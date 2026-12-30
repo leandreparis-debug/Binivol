@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import { niceMax } from "./HatchedBarChart";
 
 export interface FlowDatum {
   label: string;
@@ -11,6 +10,15 @@ export interface FlowDatum {
   /** The lists behind the two figures, opened from the table. */
   arrivalsHref?: string;
   departuresHref?: string;
+}
+
+/** Picks a round upper bound for the axis (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 × 10ⁿ). */
+export function niceMax(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  const normalized = value / magnitude;
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => normalized <= s) ?? 10;
+  return step * magnitude;
 }
 
 /** A value of the table; with its list, a link that says the whole figure. */

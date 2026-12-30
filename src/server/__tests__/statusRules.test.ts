@@ -3,8 +3,6 @@ import {
   b3Due,
   decideStatusChange,
   followUpBucket,
-  mentorProblem,
-  mentorshipEndSuggested,
   nextAnniversary,
   purgeEligibleAt,
 } from "../statusRules";
@@ -56,18 +54,7 @@ describe("dates", () => {
   });
 });
 
-describe("mentorship and B3", () => {
-  it("suggests (never imposes) the end after 12 months", () => {
-    expect(mentorshipEndSuggested(d("2025-10-01"), 12, d("2026-11-06"))).toBe(true);
-    expect(mentorshipEndSuggested(d("2026-01-01"), 12, d("2026-11-06"))).toBe(false);
-  });
-
-  it("a mentor is present and not the mentee", () => {
-    expect(mentorProblem({ id: "a" }, { id: "a", status: "ACTIVE" })).toMatch(/propre filleul/);
-    expect(mentorProblem({ id: "a" }, { id: "b", status: "LEFT" })).toMatch(/présent/);
-    expect(mentorProblem({ id: "a" }, { id: "b", status: "PAUSED" })).toBeNull();
-  });
-
+describe("B3", () => {
   it("one B3 check per civil year", () => {
     const day = d("2026-11-06");
     expect(b3Due(null, day)).toBe(true);

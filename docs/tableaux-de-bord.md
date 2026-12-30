@@ -79,8 +79,8 @@ ni nombre de mineurs, ni commentaire de départ.
 - **Actif** : ni en pause, ni suspendu. **Inscription en cours** : non annulée, à une date non annulée dont
   la fin (ou le début) est aujourd'hui ou plus tard. Une inscription n'a pas de passé, donc pas de
   variation : son résultat la remplace.
-- Réglage : menu du compte, **Administration**, « Paramètres de l'unité locale », partie « Tableau de bord
-  DLUS ». Une ligne par indicateur : « CLÉ | libellé | valide ou inscription | codes requis | codes exclus |
+- Réglage : menu du compte, **Administration**, « Paramètres de l'unité locale », partie
+  « Chiffres ». Une ligne par indicateur : « CLÉ | libellé | valide ou inscription | codes requis | codes exclus |
   dont X=CODES ». **Aperçu** donne le nombre de chaque ligne avant d'enregistrer. « dont PSE2 : n »
   n'apparaît que si le référentiel a `PSE2`.
 

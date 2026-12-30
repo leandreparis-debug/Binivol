@@ -187,5 +187,3 @@ export function personRepository(db: DbOrTx) {
     },
   };
 }
-
-export type PersonRepository = ReturnType<typeof personRepository>;

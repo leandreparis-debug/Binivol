@@ -3,7 +3,6 @@
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatDate } from "@/lib/dates";
-import { formatNivol } from "@/lib/nivol";
 import type { VolunteerStatus } from "@/lib/status";
 
 interface DemoRow extends Record<string, unknown> {
@@ -42,7 +41,7 @@ const ROWS: DemoRow[] = [
 
 const COLUMNS: DataTableColumn<DemoRow>[] = [
   { key: "name", header: "Nom" },
-  { key: "nivol", header: "NIVOL", mono: true, cell: (row) => formatNivol(row.nivol) },
+  { key: "nivol", header: "NIVOL", mono: true, cell: (row) => row.nivol },
   { key: "status", header: "Statut", cell: (row) => <StatusDot status={row.status} /> },
   {
     key: "lastTraining",

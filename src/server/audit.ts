@@ -16,8 +16,6 @@ export interface Actor {
 }
 
 export const SYSTEM_ACTOR: Actor = { userId: null, label: "Système" };
-export const IMPORT_ACTOR: Actor = { userId: null, label: "Import" };
-
 /** Placeholder written instead of a sensitive value. */
 export const SENSITIVE_MASK = "[sensible]";
 

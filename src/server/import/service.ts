@@ -4,7 +4,7 @@ import type { Db } from "../db";
 import { DomainError, translateDbError, translateWriteConflict } from "../errors";
 import { checkXlsxFile, sha256Hex } from "./file";
 import { importWorkbook, type ImportContext } from "./importer";
-import { emptyCounts, totals, type ImportReport, type Issue } from "./report";
+import { emptyCounts, totals, type ImportReport } from "./report";
 import { readWorkbook } from "./workbook";
 
 /**
@@ -267,9 +267,4 @@ export function storedReport(value: Prisma.JsonValue): ImportReport | null {
   if (!value || typeof value !== "object" || Array.isArray(value) || !("file" in value))
     return null;
   return value as unknown as ImportReport;
-}
-
-/** Issues of a given level, for display. */
-export function issuesOf(report: ImportReport, level: Issue["level"]): Issue[] {
-  return report.issues.filter((i) => i.level === level);
 }

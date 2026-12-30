@@ -1,9 +1,7 @@
 "use server";
 
 import {
-  assignMentorSchema,
   candidacyUpdateSchema,
-  endMentorshipSchema,
   finalizeSchema,
   newCandidateSchema,
   reengageSchema,
@@ -20,13 +18,10 @@ import { attestationState, completeAttestation } from "@/server/dossier/signing"
 import { refreshToday } from "@/server/refreshToday";
 import { getStorage } from "@/server/storage";
 import {
-  assignMentor,
   candidacyPerson,
   changeStage,
   createCandidate,
-  endMentorship,
   finalizeCandidacy,
-  mentorshipMentee,
   reengagePerson,
   updateCandidacy,
 } from "@/server/services/candidacies";
@@ -114,27 +109,5 @@ export const finalizeAction = defineAction({
     }
     refreshToday();
     return { ...result, attestation };
-  },
-});
-
-export const assignMentorAction = defineAction({
-  action: "mentorship.manage",
-  input: assignMentorSchema,
-  resource: (input) => personResource(input.menteeId),
-  handler: async ({ input, actor }) => {
-    const id = await assignMentor(getDb(), actor, input);
-    refreshToday();
-    return { id };
-  },
-});
-
-export const endMentorshipAction = defineAction({
-  action: "mentorship.manage",
-  input: endMentorshipSchema,
-  resource: async (input) => personResource(await mentorshipMentee(getDb(), input.mentorshipId)),
-  handler: async ({ input, actor }) => {
-    await endMentorship(getDb(), actor, input);
-    refreshToday();
-    return null;
   },
 });

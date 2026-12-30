@@ -1,7 +1,6 @@
 /**
- * Addresses of « Aujourd'hui »: the only place that builds them, and that
- * translates the former ones (`/a-faire`, `/rappels`, `/alertes`), kept for good:
- * e-mails and stored notifications lead there. Client-safe.
+ * Addresses of « Aujourd'hui »: the only place that builds them. The former
+ * ones are in `oldAddresses.ts`. Client-safe.
  */
 
 import type { TodoGroup } from "./todos";
@@ -19,7 +18,7 @@ export interface CorrectionFilters {
 }
 
 /** The first value of each named parameter; empty and unknown ones are dropped. */
-function pick(query: Query, names: readonly string[]): Record<string, string> {
+export function pick(query: Query, names: readonly string[]): Record<string, string> {
   return Object.fromEntries(
     names.flatMap((name) => {
       const [value] = [query[name]].flat();
@@ -28,7 +27,8 @@ function pick(query: Query, names: readonly string[]): Record<string, string> {
   );
 }
 
-function address(path: string, params: Record<string, string> = {}): string {
+/** A path with its parameters. */
+export function address(path: string, params: Record<string, string> = {}): string {
   const query = new URLSearchParams(params).toString();
   return query ? `${path}?${query}` : path;
 }
@@ -88,33 +88,4 @@ const ALERT_FILTERS = ["pour", "priorite", "regle", "responsable"] as const;
 export function correctionsQuery(query: Query): Record<string, string> {
   const { fiche, ...filters } = pick(query, [...ALERT_FILTERS, "fiche"]);
   return { ...filters, ...(fiche && { personne: fiche }) };
-}
-
-/** `/a-faire`: a list filtered by project becomes my tasks on the page of the project. */
-export function todoListRedirect(query: Query, actorId: string): string {
-  const { projet, ...rest } = pick(query, ["projet", "tache", "personne"]);
-  return projet ? projectHref(projet, { ...rest, membre: actorId }) : address("/", rest);
-}
-
-/** `/a-faire/confiees`. */
-export const confidedRedirect = (query: Query) => address("/confiees", pick(query, ["tache"]));
-
-/** `/a-faire/projets` and `/a-faire/projets/[id]`. */
-export function projectRedirect(id: string | null, query: Query): string {
-  return id === null ? address("/projets", pick(query, ["tache"])) : projectHref(id, query);
-}
-
-/** `/alertes`: with a filter, the same alerts; without any (the digest), Ma liste. */
-export function alertsRedirect(
-  query: Query,
-  parse: (raw: Record<string, string>) => CorrectionFilters,
-): string {
-  const raw = pick(query, [...ALERT_FILTERS, "personne"]);
-  return Object.keys(raw).length > 0 ? correctionsHref(parse(raw)) : "/";
-}
-
-/** `/?periode=`: the figures are on /chiffres. Null without a period. */
-export function periodRedirect(query: Query): string | null {
-  const period = pick(query, ["periode"]);
-  return period.periode ? address("/chiffres", period) : null;
 }

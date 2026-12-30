@@ -4,7 +4,8 @@ import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TodayBadge } from "@/components/layout/TodayBadge";
 import { formatDayWithWeekday } from "@/lib/dates";
-import { correctionsQuery, listView, periodRedirect, type Query } from "@/lib/todayAddresses";
+import { OLD_ADDRESSES } from "@/lib/oldAddresses";
+import { correctionsQuery, listView, type Query } from "@/lib/todayAddresses";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
@@ -33,7 +34,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage({ searchParams }: { searchParams: Promise<Query> }) {
   const actor = await requirePageAccess("todo.read");
   const query = await searchParams;
-  const figures = periodRedirect(query);
+  const figures = OLD_ADDRESSES["/"](query);
   if (figures) redirect(figures);
   const view = listView(query);
   const withAlerts = canSeeAlerts(actor);

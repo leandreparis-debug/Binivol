@@ -56,22 +56,21 @@ page ouverte porte aussi `aria-current="page"`.
 
 ## Couleurs
 
-| Token                     | Valeur    | Usage                                                        |
-| ------------------------- | --------- | ------------------------------------------------------------ |
-| `canvas`, `surface`       | `#ffffff` | Pages, cartes, menus                                         |
-| `band`                    | `#d6f2e5` | Bandeau, cartes vertes, boutons secondaires                  |
-| `veil`, `line`            | `#d6f2e5` | Rails, blocs calmes, filets                                  |
-| `ink`, `ink-2`, `muted`   | `#000000` | Texte                                                        |
-| `action`, `accent`, `ok`  | `#78d2aa` | Action principale, élément choisi, remplissage des données   |
-| `action-hover`            | `#66c79b` | Survol de l'action principale                                |
-| `accent-2`, `accent-soft` | `#d6f2e5` | Fonds doux                                                   |
-| `ok-soft`                 | `#d6f2e5` | Fond doux d'un état bon                                      |
-| `warn`, `warn-soft`       | `#fff787` | Bientôt, aujourd'hui                                         |
-| `danger-soft`             | `#f8cbc0` | En retard, expiré, message d'erreur                          |
-| `danger`                  | `#e30613` | Point du logo, bord d'un champ en erreur, pastille à compter |
-| `lilac`                   | `#e9e5ff` | Repères d'icône                                              |
-| `sky`                     | `#bee8f9` | Repères d'icône                                              |
-| `accent-ink`, `ok-ink`…   | `#000000` | Texte sur les fonds doux                                     |
+| Token                    | Valeur    | Usage                                                        |
+| ------------------------ | --------- | ------------------------------------------------------------ |
+| `canvas`, `surface`      | `#ffffff` | Pages, cartes, menus                                         |
+| `band`                   | `#d6f2e5` | Bandeau, cartes vertes, boutons secondaires                  |
+| `veil`, `line`           | `#d6f2e5` | Rails, blocs calmes, filets                                  |
+| `ink`, `ink-2`, `muted`  | `#000000` | Texte                                                        |
+| `action`, `accent`, `ok` | `#78d2aa` | Action principale, élément choisi, remplissage des données   |
+| `action-hover`           | `#66c79b` | Survol de l'action principale                                |
+| `ok-soft`                | `#d6f2e5` | Fond doux d'un état bon                                      |
+| `warn`, `warn-soft`      | `#fff787` | Bientôt, aujourd'hui                                         |
+| `danger-soft`            | `#f8cbc0` | En retard, expiré, message d'erreur                          |
+| `danger`                 | `#e30613` | Point du logo, bord d'un champ en erreur, pastille à compter |
+| `lilac`                  | `#e9e5ff` | Repères d'icône                                              |
+| `sky`                    | `#bee8f9` | Repères d'icône                                              |
+| `accent-ink`, `ok-ink`…  | `#000000` | Texte sur les fonds doux                                     |
 
 La palette par défaut de Tailwind est désactivée : seuls ces noms existent, avec `white`,
 `black`, `transparent` et `current`.
@@ -169,9 +168,9 @@ Pas de petites capitales décoratives.
 | `DataTable`, `ScrollRegion`                      | cartes sur téléphone ; un tableau large défile dans la page                                                             |
 | `EmptyState`                                     | carte vert pâle, icône dans un rond vert                                                                                |
 | `ProgressBar`                                    | remplissage vert cerné de noir, `role="progressbar"`                                                                    |
-| `BarChart`, `HatchedBarChart`, `FlowChart`       | séries distinguées par le noir et les hachures, avec un résumé ou un tableau lisible                                    |
+| `BarChart`, `FlowChart`                          | séries distinguées par le noir et les hachures, avec un résumé ou un tableau lisible                                    |
 | `MonthChart`                                     | une colonne par mois, 1 à 4 séries empilées ; `patterns` et `snapshot` (« Graphiques », plus bas)                       |
-| `DotMatrix`, `CopyField`, `Toast`, `Avatar`      | matrice de points, « Copier », confirmation avec « Annuler », initiales sur vert                                        |
+| `CopyField`, `Toast`, `Avatar`                   | « Copier », confirmation avec « Annuler », initiales sur vert                                                           |
 
 ### Fiche d'une personne
 

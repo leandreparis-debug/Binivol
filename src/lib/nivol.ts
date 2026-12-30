@@ -7,8 +7,6 @@
  * same rule with the CHECK constraint `persons_nivol_format`.
  */
 
-export const NIVOL_LENGTH = 12;
-
 /** Validated, normalised form: 11 digits + 1 upper-case letter. */
 export const NIVOL_PATTERN = /^\d{11}[A-Z]$/;
 
@@ -23,23 +21,4 @@ export function normalizeNivol(value: string | null | undefined): string | null 
   if (typeof value !== "string") return null;
   const compact = value.replace(/\s+/g, "").toUpperCase();
   return NIVOL_PATTERN.test(compact) ? compact : null;
-}
-
-/**
- * True when the value is a NIVOL once spaces are removed and letters are
- * upper-cased. Does not check that the identifier exists in Gaia.
- */
-export function isValidNivolFormat(value: string | null | undefined): boolean {
-  return normalizeNivol(value) !== null;
-}
-
-/**
- * Returns the NIVOL as it should be displayed (normalised when valid,
- * trimmed otherwise). Rendering in a monospace cell is the component's job.
- * Returns « — » when the value is missing.
- */
-export function formatNivol(value: string | null | undefined): string {
-  const trimmed = value?.trim() ?? "";
-  if (trimmed === "") return "—";
-  return normalizeNivol(trimmed) ?? trimmed;
 }

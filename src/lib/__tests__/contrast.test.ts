@@ -49,7 +49,7 @@ describe("light green charter", () => {
   it("has the exact token values in globals.css", () => {
     const table: [string, string[]][] = [
       ["#ffffff", ["canvas", "surface"]],
-      ["#d6f2e5", ["band", "veil", "line", "accent-2", "accent-soft", "ok-soft"]],
+      ["#d6f2e5", ["band", "veil", "line", "ok-soft"]],
       ["#000000", ["ink", "ink-2", "muted", "accent-ink", "ok-ink", "warn-ink", "danger-ink"]],
       ["#78d2aa", ["action", "accent", "ok"]],
       ["#66c79b", ["action-hover"]],

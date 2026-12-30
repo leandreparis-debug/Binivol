@@ -7,8 +7,6 @@ import { cn } from "@/lib/cn";
 /** Thin wrappers over Radix Dropdown Menu, styled with Binivol tokens. */
 export const DropdownMenu = RadixDropdown.Root;
 export const DropdownMenuTrigger = RadixDropdown.Trigger;
-export const DropdownMenuGroup = RadixDropdown.Group;
-
 export const DropdownMenuContent = forwardRef<
   React.ComponentRef<typeof RadixDropdown.Content>,
   React.ComponentPropsWithoutRef<typeof RadixDropdown.Content>

@@ -11,8 +11,6 @@ export const COLOR_TOKENS = [
   { name: "action", value: "#78D2AA", usage: "Action et élément choisi" },
   { name: "action-hover", value: "#66C79B", usage: "Survol d'une action" },
   { name: "accent", value: "#78D2AA", usage: "Données : progression, repères" },
-  { name: "accent-2", value: "#D6F2E5", usage: "Haut du dégradé" },
-  { name: "accent-soft", value: "#D6F2E5", usage: "Fond doux" },
   { name: "accent-ink", value: "#000000", usage: "Texte sur fond doux" },
   { name: "lilac", value: "#E9E5FF", usage: "Repère d'icône" },
   { name: "sky", value: "#BEE8F9", usage: "Repère d'icône" },

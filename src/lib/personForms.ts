@@ -107,8 +107,6 @@ export const identitySchema = z.object({
   /** « Ne pas recevoir les messages d'anniversaire » (step 12). */
   greetingOptOut: z.boolean().default(false),
 });
-export type IdentityInput = z.input<typeof identitySchema>;
-
 export const STATUS_CHOICES = ["ACTIVE", "PAUSED", "SUSPENDED", "INACTIVE", "LEFT"] as const;
 export const LEFT_REASONS = [
   "MOVED",
@@ -187,8 +185,6 @@ export const nivolCorrectionSchema = z.object({
   }),
   reason: requiredText("Le motif", 500),
 });
-export type NivolCorrectionInput = z.input<typeof nivolCorrectionSchema>;
-
 /** One item of the person's lists (`person.update`). `id` absent → creation. */
 export const personListItemSchema = z.discriminatedUnion("list", [
   z.object({

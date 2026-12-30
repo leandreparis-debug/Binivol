@@ -81,9 +81,7 @@ export interface PersonPermissions {
   readFollowUp: boolean;
   readDocuments: boolean;
   uploadDocuments: boolean;
-  readArchivedDocuments: boolean;
   readCandidacy: boolean;
-  readMentorships: boolean;
 }
 
 export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissions {
@@ -100,9 +98,7 @@ export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissio
     readFollowUp: on("followUp.manage"),
     readDocuments: on("document.read"),
     uploadDocuments: on("document.upload"),
-    readArchivedDocuments: on("document.archived.read"),
     readCandidacy: on("candidacy.manage"),
-    readMentorships: on("mentorship.manage"),
   };
 }
 
@@ -408,7 +404,11 @@ export async function personTrainings(
           code: r.reference.code,
           label: r.reference.label,
           result: r.result,
-          date: r.date,
+          // Registered on a date: its first day, whatever the line says.
+          date:
+            r.result === "REGISTERED" || r.result === "TO_CONFIRM"
+              ? (r.session?.startDate ?? r.date)
+              : r.date,
           lastDay: r.session ? (r.session.endDate ?? r.session.startDate) : r.date,
           pending,
           comesBackAfterMiss: pending && comesBackAfterMiss(r),

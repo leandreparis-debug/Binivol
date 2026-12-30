@@ -21,7 +21,6 @@ import { directoryExport, matrixExport } from "@/server/services/exports";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
 import { lookupPerson } from "@/server/services/personProfile";
 import { traineeBoard } from "@/server/services/trainees";
-import { findTeam } from "@/server/services/trainings";
 import { qualificationsOf } from "@/server/trainingSummary";
 import { makeMission, makePerson, makeReference, testNivol } from "@/test/db/factories";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
@@ -295,9 +294,6 @@ describe("archived people", () => {
     const person = await db.person.findFirstOrThrow({
       where: { status: "ACTIVE", archivedAt: null },
     });
-    const team = async (actor: Actor) =>
-      (await findTeam(db, actor, { codes: [], q: person.lastName }, day)).people.map((p) => p.ref);
-    expect(await team(noFunction)).toContain(person.ref);
     await db.person.update({ where: { id: person.id }, data: { archivedAt: day } });
     try {
       for (const actor of [...Object.values(actors), noFunction]) {
@@ -315,7 +311,6 @@ describe("archived people", () => {
         expect(await csv(query(search))).not.toContain(person.ref);
         expect(await csv(query({ ...search, archives: "1" }))).toContain(person.ref);
         expect((await matrixExport(db, actor, null, day)).csv).not.toContain(person.ref);
-        expect(await team(actor)).not.toContain(person.ref);
       }
     } finally {
       await db.person.update({ where: { id: person.id }, data: { archivedAt: null } });
