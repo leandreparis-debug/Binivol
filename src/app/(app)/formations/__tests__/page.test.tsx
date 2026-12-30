@@ -16,7 +16,6 @@ const m = vi.hoisted(() => ({
   loadTrainingNeeds: vi.fn(),
   entryCandidates: vi.fn(),
   replace: vi.fn(),
-  back: vi.fn(),
   recordGroup: vi.fn(),
   cancelRecord: vi.fn(),
   cancelDate: vi.fn(),
@@ -29,7 +28,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("notFound");
   },
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: m.replace, back: m.back }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: m.replace }),
   unstable_rethrow: vi.fn(),
 }));
 vi.mock("@/lib/dates", async (original) => ({
@@ -674,22 +673,6 @@ describe("the actions beside the list", () => {
       await show({ date: "autre" });
       await close();
       expect(title("Toutes les dates")).toHaveFocus();
-    });
-
-    it("opened from the list, closing goes back: no page twice in the history", async () => {
-      lists({ toEnter: [over, later] });
-      const view = render(await page());
-      const row = list().getByRole("link", { name: /^PSE/ });
-      row.addEventListener("click", (event) => {
-        event.preventDefault();
-      });
-      await userEvent.click(row);
-      view.rerender(await page({ date: "sess0" }));
-      await close();
-      expect(m.back).toHaveBeenCalledOnce();
-      expect(m.replace).not.toHaveBeenCalled();
-      view.rerender(await page());
-      expect(list().getByRole("link", { name: /^PSE/ })).toHaveFocus();
     });
   });
 

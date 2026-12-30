@@ -46,8 +46,6 @@ export function DatePanel({
   const place = useRef<(Place & { id: string }) | null>(null);
   /** Where the focus was last, among what may go away: a row, or the rest. */
   const held = useRef<Place | "date" | null>(null);
-  /** The date opened by a row on a phone: « back » closes it. */
-  const opened = useRef<string | null>(null);
 
   useEffect(() => {
     const onFocus = ({ target }: FocusEvent) => {
@@ -69,16 +67,6 @@ export function DatePanel({
       document.removeEventListener("pointerdown", onPointer);
     };
   }, []);
-  useEffect(() => {
-    const onClick = ({ target }: MouseEvent) => {
-      const row = target instanceof Element && target.closest<HTMLElement>("[data-date-key]");
-      if (row) opened.current = narrow ? (row.dataset.dateKey ?? null) : null;
-    };
-    document.addEventListener("click", onClick, true);
-    return () => {
-      document.removeEventListener("click", onClick, true);
-    };
-  }, [narrow]);
   // After each new list: what had the focus may be gone with it.
   useEffect(() => {
     const order = dateKeys();
@@ -109,10 +97,8 @@ export function DatePanel({
           title={title}
           label={label}
           onClose={() => {
-            if (opened.current === id) {
-              opened.current = null;
-              router.back();
-            } else router.replace(backHref, { scroll: false });
+            // Not « back »: it comes late, and would undo a tap made meanwhile.
+            router.replace(backHref, { scroll: false });
           }}
           onClosed={() => {
             focusDate(place.current?.id === id ? place.current : { key: shown.rowKey, order: [] });
