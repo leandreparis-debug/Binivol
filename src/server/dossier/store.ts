@@ -1045,7 +1045,15 @@ export async function dossiersForGdprExport(db: DbOrTx, actor: Actor, personId: 
       completedAt: true,
       data: true,
       attachments: { select: { kind: true, fileName: true } },
-      signatures: { select: { signerRole: true, signerName: true, method: true, signedAt: true } },
+      signatures: {
+        select: {
+          signerRole: true,
+          signerName: true,
+          signerQuality: true,
+          method: true,
+          signedAt: true,
+        },
+      },
     },
   });
   await db.accessLog.create({
