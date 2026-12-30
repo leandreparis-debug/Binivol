@@ -144,7 +144,11 @@ export const moveRegistrationAction = defineAction({
   input: moveRegistrationSchema,
   resource: recordPerson,
   handler: async ({ input, actor }) => {
-    await moveRegistration(getDb(), actor, { recordId: input.id, day: input.day });
+    await moveRegistration(getDb(), actor, {
+      recordId: input.id,
+      day: input.day,
+      seenDate: input.seenDate,
+    });
     refresh();
     return null;
   },

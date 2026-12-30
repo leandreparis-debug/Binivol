@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ValidateTraining } from "../ValidateTraining";
 
 const { validateTrainingAction, moveRegistrationAction, refresh } = vi.hoisted(() => ({
@@ -207,7 +207,11 @@ it("« Changer la date » asks for the new day and moves the registration", asyn
   expect(screen.getByText("Indique la nouvelle date.")).toHaveAttribute("role", "alert");
   await userEvent.type(screen.getByLabelText(/Nouvelle date/), "2027-02-01");
   await save();
-  expect(moveRegistrationAction).toHaveBeenCalledWith({ id: "r1", day: "2027-02-01" });
+  expect(moveRegistrationAction).toHaveBeenCalledWith({
+    id: "r1",
+    day: "2027-02-01",
+    seenDate: "2026-12-12",
+  });
   expect(validateTrainingAction).not.toHaveBeenCalled();
 });
 
@@ -301,5 +305,58 @@ it("keeps the focus in the list once saved", async () => {
   await save();
   await waitFor(() => {
     expect(screen.getByRole("region")).toHaveFocus();
+  });
+});
+
+describe("opened by a line of another list", () => {
+  const show = () => {
+    const [onOpenChange, onSaved, onReloaded] = [vi.fn(), vi.fn(), vi.fn()];
+    render(
+      <ValidateTraining
+        recordId="r1"
+        code="PSE"
+        name="Anne Exemple"
+        start="2026-12-12"
+        day="2026-12-12"
+        comesBack
+        today="2026-12-29"
+        control={{ open: true, onOpenChange, onCloseAutoFocus: vi.fn() }}
+        onSaved={onSaved}
+        onReloaded={onReloaded}
+      />,
+    );
+    return { onOpenChange, onSaved, onReloaded };
+  };
+
+  it("has no button of its own, and tells the list what was saved", async () => {
+    const { onOpenChange, onSaved } = show();
+    expect(screen.queryByRole("button", { name: /^Valider/ })).toBeNull();
+    await choose("Obtenue");
+    await save();
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith("Résultat enregistré pour Anne Exemple.");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("says that a date was changed, not a result", async () => {
+    const { onSaved } = show();
+    await choose("Changer la date");
+    await userEvent.type(screen.getByLabelText(/Nouvelle date/), "2027-02-01");
+    await save();
+    expect(onSaved).toHaveBeenCalledWith("Nouvelle date enregistrée pour Anne Exemple.");
+  });
+
+  it("after « Recharger », lets the list decide", async () => {
+    validateTrainingAction.mockResolvedValue({
+      ok: false,
+      error: "Ce résultat est déjà saisi. Recharge la page.",
+    });
+    const { onSaved, onReloaded } = show();
+    await choose("Obtenue");
+    await save();
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+    await waitFor(() => {
+      expect(onReloaded).toHaveBeenCalledOnce();
+    });
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });

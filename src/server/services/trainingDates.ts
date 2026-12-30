@@ -44,6 +44,7 @@ const auditActor = (actor: Actor): AuditActor => ({ userId: actor.userId, label:
 const invalid = (message: string) => new DomainError("INVALID_DATA", message);
 
 export const LINE_NOT_FOUND = "Ligne introuvable. Recharge la page.";
+const MOVED = "La date de cette personne a changé. Recharge la page.";
 const ALREADY_ENTERED = "Ce résultat est déjà saisi. Recharge la page.";
 export const DATE_CANCELLED = "Cette date est annulée.";
 export const DATE_CHANGED = "Cette date a changé. Recharge la page.";
@@ -786,12 +787,18 @@ async function pendingLine(tx: Tx, seen: Awaited<ReturnType<typeof writableLine>
 export async function moveRegistration(
   db: Db,
   actor: Actor,
-  input: { recordId: string; day: Date },
+  input: {
+    recordId: string;
+    day: Date;
+    /** Given: refused when the line is no longer on the day the page displayed. */
+    seenDate?: Date | null | undefined;
+  },
   today: Date = toParisDay(),
 ): Promise<void> {
   const seen = await writableLine(db, actor, input.recordId, today);
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
+    if (input.seenDate !== undefined && hasMoved(row, input.seenDate)) throw invalid(MOVED);
     // Still without a result: nothing to write before the rule.
     await assertPseAllowed(tx, await newPlaces(tx, [{ row, day: input.day }]), today);
     await placeOnDate(tx, audit, actor, row, input.day, { mustMove: true });
@@ -820,8 +827,7 @@ export async function validateTraining(
   const seen = await writableLine(db, actor, input.recordId, today);
   const done = await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
-    if (hasMoved(row, input.seenDate))
-      throw invalid("La date de cette personne a changé. Recharge la page.");
+    if (hasMoved(row, input.seenDate)) throw invalid(MOVED);
     await attachLines(tx, audit, actor, [row]);
     // The old version, during a deploy, does not take our lock: claim the line first.
     const { count } = await tx.trainingRecord.updateMany({

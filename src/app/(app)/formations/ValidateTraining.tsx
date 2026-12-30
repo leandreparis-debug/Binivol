@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import type { ActionResult } from "@/server/actions/defineAction";
+import { type DialogControl, useDialogState } from "../benevoles/[ref]/dialogControl";
 import { moveRegistrationAction, validateTrainingAction } from "./actions";
 import { isRecent } from "./dateText";
 import { Message, refusal, useFieldsAction, useFocusAfter, useReload } from "./formTools";
@@ -41,34 +42,43 @@ export interface ValidateTrainingProps {
   today: string;
   /** The server says that a failure or an absence puts the person in « À inscrire ». */
   comesBack: boolean;
+  /** Opened by a line of another list: no button here, the list holds the dialog. */
+  control?: DialogControl;
+  /** What was saved, to say on the page: the line may be gone. */
+  onSaved?: (message: string) => void;
+  /** The page is up to date after « Recharger »: the line may be gone. */
+  onReloaded?: () => void;
 }
 
 /** « Valider »: the result of one planned training, or its new date. */
-export function ValidateTraining(props: ValidateTrainingProps) {
-  const [open, setOpen] = useState(false);
+export function ValidateTraining({ control, onSaved, ...props }: ValidateTrainingProps) {
+  const [open, setOpen] = useDialogState(control);
   const { code, name, day } = props;
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          ref={trigger}
-          size="sm"
-          aria-label={`Valider ${code}, ${name}`}
-          leftIcon={<Check className="size-4" aria-hidden="true" />}
-        >
-          Valider
-        </Button>
-      </DialogTrigger>
+      {!control && (
+        <DialogTrigger asChild>
+          <Button
+            ref={trigger}
+            size="sm"
+            aria-label={`Valider ${code}, ${name}`}
+            leftIcon={<Check className="size-4" aria-hidden="true" />}
+          >
+            Valider
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         title="Valider la formation"
         description={`${code}, ${name}. ${day ? `Prévue le ${formatDate(day)}.` : "Date inconnue."}`}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={control?.onCloseAutoFocus ?? onCloseAutoFocus}
       >
         <ValidateForm
           {...props}
-          onSaved={() => {
+          onSaved={(message) => {
             markSaved();
+            onSaved?.(message);
             setOpen(false);
           }}
         />
@@ -79,12 +89,14 @@ export function ValidateTraining(props: ValidateTrainingProps) {
 
 function ValidateForm({
   recordId,
+  name,
   start,
   day,
   today,
   comesBack,
   onSaved,
-}: ValidateTrainingProps & { onSaved: () => void }) {
+  onReloaded,
+}: ValidateTrainingProps & { onSaved: (message: string) => void }) {
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
   const [note, setNote] = useState<FormFeedback | null>(null);
   const message = feedback ?? note;
@@ -103,6 +115,7 @@ function ValidateForm({
     reset();
     setSeenDate(start);
     setNote({ tone: "ok", text: "La page est à jour. Vérifie avant d'enregistrer." });
+    onReloaded?.();
   });
   const notYet = start !== null && start > today;
   const missed = outcome === "FAILED" || outcome === "ABSENT";
@@ -117,9 +130,9 @@ function ValidateForm({
 
   const dateError = () => {
     if (!field) return null;
-    const name = { PASSED: "la date d'obtention", MOVE: "la nouvelle date" };
+    const names = { PASSED: "la date d'obtention", MOVE: "la nouvelle date" };
     const what =
-      outcome === "PASSED" || outcome === "MOVE" ? name[outcome] : "la date de la formation";
+      outcome === "PASSED" || outcome === "MOVE" ? names[outcome] : "la date de la formation";
     if (!field.value) return `Indique ${what}.`;
     return field.max && field.value > field.max
       ? `L${what.slice(1)} ne peut pas être dans le futur.`
@@ -133,7 +146,7 @@ function ValidateForm({
     if (refused || !outcome) return refused ?? { ok: false, error: "Choisis un résultat." };
     const result =
       outcome === "MOVE"
-        ? await moveRegistrationAction({ id: recordId, day: newDay })
+        ? await moveRegistrationAction({ id: recordId, day: newDay, seenDate })
         : await validateTrainingAction({
             id: recordId,
             outcome,
@@ -163,7 +176,12 @@ function ValidateForm({
         event.preventDefault();
         if (pending) return;
         setNote(null);
-        run(send, { onSuccess: onSaved });
+        const what = outcome === "MOVE" ? "Nouvelle date enregistrée" : "Résultat enregistré";
+        run(send, {
+          onSuccess: () => {
+            onSaved(`${what} pour ${name}.`);
+          },
+        });
       }}
     >
       {day && day > today && (

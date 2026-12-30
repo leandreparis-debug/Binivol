@@ -16,6 +16,7 @@ import {
   useFocusAfter,
   useReload,
 } from "../../formations/formTools";
+import { type DialogControl, useDialogState } from "../../benevoles/[ref]/dialogControl";
 import { setGearAction } from "./actions";
 
 type Step = "PLANNED" | "DONE";
@@ -32,43 +33,52 @@ export interface GearDialogProps {
   today: string;
   /** The button of a row of the list: « Fixer ». */
   short?: boolean;
+  /** Opened by a line of another list: no button here, the list holds the dialog. */
+  control?: DialogControl;
+  /** What was saved, to say on the page: the line may be gone. */
+  onSaved?: (message: string) => void;
+  /** The page is up to date after « Recharger »: the line may be gone. */
+  onReloaded?: () => void;
 }
 
 /** « Découverte du matériel »: its day to come, the day it was done, or neither. */
-export function GearDialog(props: GearDialogProps) {
+export function GearDialog({ control, onSaved, ...props }: GearDialogProps) {
   const { name, gear, short = false } = props;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useDialogState(control);
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const label = short
     ? "Fixer"
     : { MISSING: "Fixer une date", PLANNED: "Valider", DONE: "Corriger" }[gear.state];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          ref={trigger}
-          size="sm"
-          variant={gear.state === "DONE" ? "ghost" : "primary"}
-          aria-label={
-            gear.state === "MISSING" && !short
-              ? `Fixer une date pour la découverte du matériel, ${name}`
-              : `${label} la découverte du matériel, ${name}`
-          }
-        >
-          {label}
-        </Button>
-      </DialogTrigger>
+      {!control && (
+        <DialogTrigger asChild>
+          <Button
+            ref={trigger}
+            size="sm"
+            variant={gear.state === "DONE" ? "ghost" : "primary"}
+            aria-label={
+              gear.state === "MISSING" && !short
+                ? `Fixer une date pour la découverte du matériel, ${name}`
+                : `${label} la découverte du matériel, ${name}`
+            }
+          >
+            {label}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         title="Découverte du matériel"
         description={name}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={control?.onCloseAutoFocus ?? onCloseAutoFocus}
       >
         <Form
           // Changed by somebody else: the window starts afresh from what is saved.
           key={`${gear.state} ${gear.on ?? ""}`}
           {...props}
-          onSaved={() => {
+          onSaved={(message) => {
             markSaved();
+            onSaved?.(message);
             setOpen(false);
           }}
         />
@@ -77,10 +87,20 @@ export function GearDialog(props: GearDialogProps) {
   );
 }
 
-function Form({ personId, gear, today, onSaved }: GearDialogProps & { onSaved: () => void }) {
+function Form({
+  personId,
+  name,
+  gear,
+  today,
+  onSaved,
+  onReloaded,
+}: GearDialogProps & { onSaved: (message: string) => void }) {
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
   const form = useRefusalFocus(feedback, !pending);
-  const { reload, reloading } = useReload(reset);
+  const { reload, reloading } = useReload(() => {
+    reset();
+    onReloaded?.();
+  });
   const [step, setStep] = useState<Step>(gear.state === "MISSING" ? "PLANNED" : "DONE");
   // A day to come is proposed as today once done, a day past is no longer planned.
   const proposed = (next: Step) => {
@@ -106,7 +126,15 @@ function Form({ personId, gear, today, onSaved }: GearDialogProps & { onSaved: (
           async () =>
             refusal({ on: wrong() }) ??
             (await setGearAction({ personId, step, on: day, seen: gear })),
-          { onSuccess: onSaved },
+          {
+            onSuccess: () => {
+              onSaved(
+                step === "DONE"
+                  ? `Découverte du matériel faite, ${name}.`
+                  : `Nouvelle date enregistrée pour ${name}.`,
+              );
+            },
+          },
         );
       }}
     >
@@ -162,7 +190,9 @@ function Form({ personId, gear, today, onSaved }: GearDialogProps & { onSaved: (
             disabled={pending}
             onClick={() => {
               run(() => setGearAction({ personId, step: "CLEARED", seen: gear }), {
-                onSuccess: onSaved,
+                onSuccess: () => {
+                  onSaved(`Date effacée pour ${name}.`);
+                },
               });
             }}
           >

@@ -113,8 +113,12 @@ export const validateTrainingSchema = z.discriminatedUnion("outcome", [
   z.object({ id, outcome: z.literal("ABSENT"), date: optionalDay, seenDate }),
 ]);
 
-/** « Changer la date »: `id` is the training line. */
-export const moveRegistrationSchema = z.object({ id, day: isoDay });
+/** « Changer la date »: `id` is the training line, `seenDate` the day the page displayed. */
+export const moveRegistrationSchema = z.object({
+  id,
+  day: isoDay,
+  seenDate: seenDate.optional(),
+});
 
 export const cancelSchema = z.object({ id, reason });
 

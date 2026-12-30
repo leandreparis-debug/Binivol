@@ -781,6 +781,18 @@ describe("moving", () => {
     ).rejects.toThrow("Cette personne est déjà inscrite à cette date.");
   });
 
+  it("refuses when the date is no longer the one the page displayed", async () => {
+    const { recordId } = await registered("2026-12-12");
+    const move = (seenDate: Date | null) =>
+      moveRegistration(db, actor, { recordId, day: d("2027-01-09"), seenDate }, today);
+    for (const seen of [d("2026-12-05"), null])
+      await expect(move(seen)).rejects.toThrow(
+        "La date de cette personne a changé. Recharge la page.",
+      );
+    await move(d("2026-12-12"));
+    expect(iso((await line(recordId)).date)).toBe("2027-01-09");
+  });
+
   it("a line to confirm becomes a registration; a result does not move", async () => {
     const reference = await makeReference(db);
     const p = await person();
