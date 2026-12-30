@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
+import { documentFileName } from "@/lib/fileNames";
 import { loadActor } from "@/server/auth/loadActor";
 import { withAudit } from "@/server/audit";
 import type { Actor } from "@/server/policy/types";
@@ -302,6 +303,109 @@ describe("GDPR purge", () => {
       SELECT id FROM audit_logs WHERE strpos(audit_logs::text, ${id}) > 0`;
     for (const id of [target.id, ended.id, open.id]) expect(await naming(id)).toEqual([]);
     expect(await naming(kept.id)).toHaveLength(1);
+  });
+
+  describe("the logged e-mails", () => {
+    /** Purges somebody who left, with a dossier signed by a parent; what is left of the mails. */
+    async function purgeAfterMails(options: {
+      mails: string[];
+      sibling?: "code" | "answers" | "contact";
+    }) {
+      const parent = `parent.${String(Math.random()).slice(2)}@exemple.test`;
+      const hers = `enfant.${String(Math.random()).slice(2)}@exemple.test`;
+      const signedAt = new Date("2020-01-10T00:00:00.000Z");
+      const { id } = await makePerson(db, {
+        email: hers,
+        lastName: "Fictive-Purge",
+        firstName: "Élodie",
+        status: "LEFT",
+        leftAt: new Date("2020-02-01T00:00:00.000Z"),
+        purgeEligibleAt: new Date("2023-02-01T00:00:00.000Z"),
+      });
+      await db.dossierSubmission.create({
+        data: {
+          personId: id,
+          status: "COMPLETE",
+          signatures: {
+            create: {
+              signerRole: "PARENT",
+              signerName: "Parent Fictif",
+              imageKey: `purge/${id}`,
+              method: "OTP_EMAIL",
+              verifiedEmail: parent,
+              signedAt,
+            },
+          },
+        },
+      });
+      if (options.sibling) {
+        const sibling = await makePerson(db);
+        if (options.sibling === "contact")
+          await db.emergencyContact.create({
+            data: { personId: sibling.id, lastName: "Fictif", email: parent.toUpperCase() },
+          });
+        else
+          await db.dossierSubmission.create({
+            data: {
+              personId: sibling.id,
+              ...(options.sibling === "answers" && {
+                data: { guardian: { email: ` ${parent.toUpperCase()}` } },
+              }),
+              ...(options.sibling === "code" && {
+                otpChallenges: {
+                  create: { codeHash: "c".repeat(64), email: parent.toUpperCase(), expiresAt: day },
+                },
+              }),
+            },
+          });
+      }
+      const sent: string[] = [];
+      for (const to of options.mails) {
+        const mail = await db.outboundMail.create({
+          data: {
+            to: to.replace("PARENT", parent).replace("HERS", hers),
+            subject: "Bonjour",
+            payload: "chiffre",
+            attachments: [
+              { filename: documentFileName("Fictive-Purge", "Élodie", "FI"), size: 1 },
+              { filename: "Charte.pdf", size: 1 },
+            ],
+          },
+        });
+        sent.push(mail.id);
+      }
+      await purgePeople(db, storage(), who("topaze"), { personIds: [id] }, day);
+      const left = await db.outboundMail.findMany({
+        where: { id: { in: sent } },
+        orderBy: { createdAt: "asc" },
+      });
+      return left.map((m) => ({
+        to: m.to.replace(parent, "PARENT").replace(hers, "HERS"),
+        files: (m.attachments as { filename: string }[]).map((a) => a.filename),
+      }));
+    }
+
+    it("deletes a mail when every recipient is hers alone", async () => {
+      expect(await purgeAfterMails({ mails: ["HERS", "PARENT", "HERS, PARENT"] })).toEqual([]);
+    });
+
+    it.each(["code", "answers", "contact"] as const)(
+      "keeps the mail of a parent shared with a sibling whose dossier is not signed (%s)",
+      async (sibling) => {
+        const left = await purgeAfterMails({ mails: ["PARENT"], sibling });
+        expect(left.map((m) => m.to)).toEqual(["PARENT"]);
+      },
+    );
+
+    it("keeps « a@, b@ » when b@ is not hers, and masks only what is certainly hers", async () => {
+      const files = ["effacé_FI.pdf", "Charte.pdf"];
+      expect(await purgeAfterMails({ mails: ["HERS, autre.fictif@exemple.test"] })).toEqual([
+        { to: "effacé, autre.fictif@exemple.test", files },
+      ]);
+      expect(await purgeAfterMails({ mails: ["HERS, PARENT"], sibling: "answers" })).toEqual([
+        { to: "effacé, PARENT", files },
+      ]);
+    });
   });
 
   it("waits for a line being added to her, then anonymises its entry too", async () => {

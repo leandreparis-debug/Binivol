@@ -123,6 +123,8 @@ const text = (what: string) => `${MARK}${String((marks += 1)).padStart(3, "0")} 
 const STAYS = ["todos", "audit_logs", "access_logs"];
 const KEYS = ["temoin/document", "temoin/piece", "temoin/trace"];
 const HER_NIVOL = testNivol();
+/** Who ticked an item of Gaia: about the responsible, never in the export. */
+const TICKED_BY = { byId: "compteFictifCoche", by: "Responsable Coche" };
 
 type Row = Record<string, unknown>;
 
@@ -312,7 +314,7 @@ async function someoneWithEverything() {
       abandonNote: text("abandon"),
       notes: text("candidature"),
       closedAt: date(),
-      gaiaChecklist: { fait: text("gaia") },
+      gaiaChecklist: { [text("gaia")]: { at: "2026-11-02T09:00:00.000Z", ...TICKED_BY } },
       events: {
         create: { at: date(), fromStage: "GAIA", toStage: "ABANDONED", note: text("passage") },
       },
@@ -487,6 +489,8 @@ describe("one person with something in every table", () => {
     expect(JSON.parse(json)).toMatchObject({ fichiers_absents: [] });
     expect([...files.keys()].filter((f) => f.startsWith("documents/"))).toHaveLength(1);
 
+    for (const value of Object.values(TICKED_BY)) expect(json).not.toContain(value);
+
     const labels = Object.values(ENUM_LABELS).flatMap((l) => Object.entries(l));
     const shown = (value: unknown): boolean => {
       if (typeof value === "string") {
@@ -499,7 +503,10 @@ describe("one person with something in every table", () => {
         );
       }
       if (typeof value === "object" && value !== null)
-        return Object.values(value).every((v) => shown(v));
+        return Object.entries(value).every(
+          ([k, v]) =>
+            (k in TICKED_BY && !shown(v)) || (shown(v) && (!k.startsWith(MARK) || shown(k))),
+        );
       return json.includes(String(value));
     };
     const forgotten: string[] = [];
@@ -562,6 +569,10 @@ describe("one person with something in every table", () => {
       rows.filter((row) => about(row) || KEYS.some((key) => row.includes(key))).map(() => table),
     );
     expect(left).toEqual([]);
+    // The parent's address is in no dossier here: nobody can say that it is hers alone.
+    expect(
+      await db.outboundMail.findMany({ where: { to: { contains: "parent.fictif" } } }),
+    ).toEqual([expect.objectContaining({ to: "effacé, parent.fictif@exemple.test" })]);
     // The others, row by row: the same, but for the task that stays and the trace that is added.
     for (const [table, rows] of before) {
       const others = rows.filter((row) => !about(row));
