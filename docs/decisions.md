@@ -1621,8 +1621,8 @@ vaut aussi pour son PSE. Binivole ne connaissait pas ce code et réclamait une F
 - **`seed:base` ajoute le code sans rien réécrire.** S'il existe déjà avec d'autres réglages, ils restent et
   le déploiement le signale.
 
-**Conséquences.** La vue `binivol_share.qualifications` montre aussi une ligne FCPSE pour une FCFPSE
-(`docs/binivol-share.md`). Si l'entrée FCFPSE est désactivée, « À inscrire » demande la FCPSE.
+**Conséquences.** Dans `binivol_share.qualifications`, la FCFPSE qui compte donne la ligne FCPSE et remplace
+celles de la personne (`docs/binivol-share.md`). Si l'entrée FCFPSE est désactivée, « À inscrire » demande la FCPSE.
 
 ## ADR-095 — Tronc commun pour tous, tronc commun PSE, et FCPSE sans PSE
 

@@ -35,11 +35,17 @@ saisit sur le serveur, jamais dans une conversation.
 | `qualifications` | Formations réussies (`VALID` ou `EXPIRED` selon `expires_at`, en Europe/Paris) ou en cours (`IN_PROGRESS`)                              |
 | `accounts`       | Comptes de responsables : `id`, `email`, `name`, `active`, `username`, `profiles` (tableau des fonctions, vide si le compte n'en a pas) |
 
-`qualifications` a une ligne de plus depuis l'ADR-094 (migration `20270105100000_fcfpse_counts_as_fcpse`) : une
-FCFPSE réussie y donne aussi une ligne **FCPSE**, avec l'échéance de la FCFPSE et un `id` qui finit par
-`:FCPSE`. Seulement pour qui a un PSE réussi. Les lignes enregistrées ne changent pas, et une FCPSE sans PSE
-y reste telle qu'elle est écrite. Aucune colonne ne change : Binitenue n'a rien à faire. Une personne peut
-donc avoir deux lignes FCPSE ; la meilleure échéance compte.
+Depuis l'ADR-094 (migration `20270105100000_fcfpse_counts_as_fcpse`), une FCFPSE réussie compte aussi comme
+**FCPSE** dans `qualifications`, pour qui a un PSE réussi :
+
+- La FCFPSE va plus loin que la FCPSE de la personne, ou il n'y a pas de FCPSE : une seule ligne FCPSE, avec la
+  date et l'échéance de la FCFPSE et un `id` qui finit par `:FCPSE`. Elle **remplace** les FCPSE réussies de cette
+  personne, donc jamais une FCPSE expirée à côté d'une valide venue d'une FCFPSE.
+- La FCPSE va aussi loin ou plus loin : rien ne change.
+
+Les colonnes et leurs types ne changent pas. Comme avant, une personne peut avoir plusieurs lignes pour un même
+code : plusieurs réussites enregistrées sans FCFPSE qui compte, ou une inscription (`IN_PROGRESS`) à côté d'une
+réussite. Une FCPSE sans PSE reste telle qu'elle est écrite. Le code de Binitenue n'a pas été relu ici.
 
 `volunteers.last_activity_at` est la date la plus récente entre la fiche, une formation réussie,
 un point de suivi fait et une nomination.
