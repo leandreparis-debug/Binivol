@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formatDate, toParisDay } from "../src/lib/dates";
+import { formatDayInWords, toParisDay } from "../src/lib/dates";
 import { isoDay } from "../src/lib/todos";
 import {
   createCandidate,
@@ -7,7 +7,13 @@ import {
   fictitious,
   finishArrival,
 } from "./dossierFlow";
-import { expectNoHorizontalScroll, isMobileProject, loginAs, openAction } from "./helpers";
+import {
+  chooseDate,
+  expectNoHorizontalScroll,
+  isMobileProject,
+  loginAs,
+  openAction,
+} from "./helpers";
 
 /*
  * Lot 6, the whole way on one person: candidate, NIVOL, trainee, PSE. At
@@ -48,7 +54,7 @@ async function setGear(page: Page, button: RegExp, save: "Enregistrer" | "Efface
 test("candidat, NIVOL, stagiaire, puis PSE", async ({ page, context }, info) => {
   test.setTimeout(180_000);
   const mobile = isMobileProject(info);
-  // Dates of its own: cancelling one touches nobody else.
+  // Dates of its own: cancelling one touches nobody else, nor the CRB of day 9 of `formations.spec.ts`.
   const own = mobile ? 1 : 0;
   const who = fictitious("Parcours");
   const name = `${who.firstName} ${who.lastName}`;
@@ -79,7 +85,7 @@ test("candidat, NIVOL, stagiaire, puis PSE", async ({ page, context }, info) => 
   await test.step("quatre modules datés", async () => {
     const core = region(page, "Tronc commun");
     for (const [code, on] of [
-      ["CRB", day(9 + own * 10)],
+      ["CRB", day(8 + own * 10)],
       ["GQS", day(10 + own * 10)],
       ["TCAU", day(11 + own * 10)],
       ["TCAS", tcas],
@@ -142,12 +148,14 @@ test("candidat, NIVOL, stagiaire, puis PSE", async ({ page, context }, info) => 
   const toCheck = "Inscription au PSE à vérifier. Il manque : TCAS.";
   await test.step("un module annulé ensuite : l'inscription reste, à vérifier", async () => {
     await page.goto("/formations");
-    await region(page, "Dates à venir")
-      .getByRole("listitem")
-      .filter({ hasText: name })
-      .filter({ hasText: formatDate(tcas) })
-      .getByRole("link", { name: /^TCAS — / })
-      .click();
+    const shown = await chooseDate(
+      page,
+      "TCAS",
+      formatDayInWords(tcas, toParisDay(), { weekday: true }),
+      test.info(),
+    );
+    await expect(shown.getByRole("listitem").filter({ hasText: name })).toBeVisible();
+    await shown.getByRole("link", { name: /^Ouvrir cette date/ }).click();
     await page.getByRole("button", { name: "Annuler cette date" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel(/^Motif/).fill("Salle prise (fictif)");

@@ -57,6 +57,20 @@ export function sectionNav(page: Page) {
   return page.getByRole("navigation", { name: "Dans cette rubrique" });
 }
 
+/** « Inscriptions »: chooses the date `text` of a training; its people are beside the list, or in a window. */
+export async function chooseDate(page: Page, code: string, text: string, info: TestInfo) {
+  await page
+    .getByRole("region", { name: "Toutes les dates" })
+    .getByRole("link", { name: new RegExp(`^${code} .*${text}`, "i") })
+    .click();
+  await expect(page).toHaveURL(/[?&]date=/);
+  const shown = isMobileProject(info)
+    ? page.getByRole("dialog", { name: code, exact: true, includeHidden: true })
+    : page.getByRole("region", { name: new RegExp(`^${code} `) });
+  await expect(shown).toContainText(text, { ignoreCase: true });
+  return shown;
+}
+
 /** The dialog « Nouvelle tâche », opened by « Ajouter ». */
 export async function openAddTodo(page: Page) {
   await page.getByRole("button", { name: "Ajouter", exact: true }).click();

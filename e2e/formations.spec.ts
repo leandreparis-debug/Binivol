@@ -1,8 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { formatDate, toParisDay } from "../src/lib/dates";
+import { formatDate, formatDayInWords, toParisDay } from "../src/lib/dates";
 import { isoDay } from "../src/lib/todos";
-import { expectNoHorizontalScroll, isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
+import {
+  chooseDate,
+  expectNoHorizontalScroll,
+  isMobileProject,
+  loginAs,
+  mainNav,
+  sectionNav,
+} from "./helpers";
 
 /*
  * Lot 3: a date from its creation to « À inscrire », on desktop and at
@@ -25,6 +32,8 @@ async function expectNoSeriousViolation(page: Page) {
 
 /** Paris day, `offset` days from today. */
 const day = (offset: number) => new Date(toParisDay().getTime() + offset * 86_400_000);
+
+const inWords = (date: Date) => formatDayInWords(date, toParisDay(), { weekday: true });
 
 /** « Enregistrer quand même », when the seed gives a reason to warn. */
 async function acceptWarnings(page: Page, done: () => Promise<void>) {
@@ -72,23 +81,36 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
   await acceptWarnings(page, () => expect(dialog).toBeHidden({ timeout: 1000 }));
 
   // One has it, the other was absent.
-  const toEnter = page.getByRole("region", { name: "Résultats à saisir" });
+  const shown = await chooseDate(page, code, inWords(day(-3)), info);
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousViolation(page);
+  const result = page.getByRole("dialog", { name: "Valider la formation" });
   const validate = async (name: string, choose: () => Promise<void>) => {
-    await toEnter.getByRole("button", { name: `Valider ${code}, ${name}` }).click();
+    await shown.getByRole("button", { name: `Valider ${code}, ${name}` }).click();
     await choose();
-    await dialog.getByRole("button", { name: "Enregistrer" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(toEnter.getByRole("button", { name: `Valider ${code}, ${name}` })).toHaveCount(0);
+    await result.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(result).toBeHidden();
+    await expect(shown.getByRole("button", { name: `Valider ${code}, ${name}` })).toHaveCount(0);
+    // The same date is still there, with the focus on it.
+    await expect(shown.locator(":focus").or(shown.and(page.locator(":focus")))).toHaveCount(1);
   };
   await validate(passed, async () => {
-    await dialog.getByText("Obtenue", { exact: true }).click();
-    await expect(dialog.getByLabel(/^Date d'obtention/)).toHaveValue(isoDay(day(-3)));
+    await result.getByText("Obtenue", { exact: true }).click();
+    await expect(result.getByLabel(/^Date d'obtention/)).toHaveValue(isoDay(day(-3)));
     await expectNoSeriousViolation(page);
   });
   await validate(absent, async () => {
-    await dialog.getByText("Absence", { exact: true }).click();
-    await expect(dialog.getByText("La personne revient dans À inscrire.")).toBeVisible();
+    await result.getByText("Absence", { exact: true }).click();
+    await expect(result.getByText("La personne revient dans À inscrire.")).toBeVisible();
   });
+  // Nobody waits any more: the results are unfolded, and the date is a past one.
+  await expect(shown.getByRole("listitem").filter({ hasText: passed })).toContainText("Obtenue");
+  await expect(shown.getByRole("listitem").filter({ hasText: absent })).toContainText("Absence");
+  if (isMobileProject(info)) {
+    await shown.getByRole("button", { name: "Fermer" }).click();
+    await expect(page).toHaveURL(/\/formations$/);
+    await expect(page.locator(":focus")).toContainText(code);
+  }
 
   // She waits again: another day.
   await sectionNav(page).getByRole("link", { name: "À inscrire" }).click();
@@ -114,13 +136,9 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
 
   // That date is cancelled: she waits once more.
   await sectionNav(page).getByRole("link", { name: "Inscriptions" }).click();
-  await page
-    .getByRole("region", { name: "Dates à venir" })
-    .getByRole("listitem")
-    .filter({ hasText: absent })
-    .filter({ hasText: next })
-    .getByRole("link", { name: new RegExp(`^${code} — `) })
-    .click();
+  const coming = await chooseDate(page, code, inWords(day(9)), info);
+  await expect(coming.getByRole("listitem").filter({ hasText: absent })).toBeVisible();
+  await coming.getByRole("link", { name: `Ouvrir cette date, ${code} du ${next}` }).click();
   // The page of a date keeps its own title.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^${code} — `));
   await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
@@ -139,6 +157,54 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
       .filter({ hasText: `Date du ${next} annulée` })
       .first(),
   ).toBeVisible();
+});
+
+test("les compteurs, la liste et le détail, au clavier", async ({ page }, info) => {
+  await loginAs(page, "format");
+  await page.goto("/formations");
+  const cards = page.getByRole("navigation", { name: "Choisir quoi afficher" });
+  const rows = (name: string) =>
+    page.getByRole("region", { name }).locator("a[href^='/formations?']:visible");
+  const coming = cards.getByRole("link", { name: /^À venir/ });
+  await coming.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\?voir=a-venir$/);
+  await expect(coming).toHaveAttribute("aria-current", "true");
+  // Read together: another test may add a date meanwhile.
+  await expect(async () => {
+    const count = Number(/\d+/.exec((await coming.textContent()) ?? "")?.[0]);
+    expect(count).toBeGreaterThan(1);
+    expect(await rows("Dates à venir").count()).toBe(count);
+  }).toPass();
+
+  // A date from the keyboard: beside the list, or in a window that gives the focus back.
+  const second = rows("Dates à venir").nth(1);
+  await second.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\?voir=a-venir&date=/);
+  if (isMobileProject(info)) {
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expectNoSeriousViolation(page);
+    await expectNoHorizontalScroll(page);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\?voir=a-venir$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } else {
+    await expect(second).toHaveAttribute("aria-current", "true");
+    await expectNoSeriousViolation(page);
+    const address = page.url();
+    await page.reload();
+    await expect(page).toHaveURL(address);
+    await expect(second).toHaveAttribute("aria-current", "true");
+    await second.focus();
+  }
+  await expect(second).toBeFocused();
+
+  // Chosen again, the counter gives everything back; the third one opens « À inscrire ».
+  await coming.click();
+  await expect(page.getByRole("region", { name: "Toutes les dates" })).toBeVisible();
+  await cards.getByRole("link", { name: /^À inscrire/ }).click();
+  await expect(page).toHaveURL(/\/formations\/a-inscrire$/);
 });
 
 test("les anciennes adresses mènent aux nouvelles pages", async ({ page }) => {

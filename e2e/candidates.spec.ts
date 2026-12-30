@@ -37,7 +37,7 @@ async function createCandidate(page: Page, who: ReturnType<typeof fictitious>) {
 }
 
 /** The rows of the candidates, whatever the title of the list says. */
-const candidateRows = (page: Page) => page.locator("main a[href*='voir=arrivee']");
+const candidateRows = (page: Page) => page.getByTestId("candidate-row");
 
 async function move(page: Page, button: string, note?: string) {
   await page.getByRole("button", { name: button }).click();
@@ -46,6 +46,52 @@ async function move(page: Page, button: string, note?: string) {
   await dialog.getByRole("button", { name: "Enregistrer" }).click();
   await expect(dialog).toBeHidden();
 }
+
+test("le bouton de la prochaine étape : appeler, un écran dépassé, puis envoyer le dossier", async ({
+  page,
+  context,
+}) => {
+  const who = fictitious("Etape");
+  const name = `${who.firstName} ${who.lastName}`;
+  await loginAs(page, "diamant");
+  await createCandidate(page, who);
+  const arrival = page.url();
+  await page.goto("/parcours/candidats");
+  const row = candidateRows(page).filter({ hasText: who.lastName });
+  await expect(row).toBeVisible();
+  const call = page.getByRole("button", { name: `Appeler : ${name}` });
+  const dialog = page.getByRole("dialog", { name });
+
+  // Meanwhile, somebody else moves her on: nothing is written over it.
+  await call.focus();
+  await page.keyboard.press("Enter");
+  await dialog.getByLabel("Prochaine étape").fill("Écrire jeudi (fictif)");
+  const other = await context.newPage();
+  await other.goto(arrival);
+  await move(other, "Passer à « Rencontre »");
+  await other.close();
+  await dialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("a changé entre-temps");
+  await expectNoSeriousViolation(page);
+  await dialog.getByRole("button", { name: "Recharger" }).click();
+  await expect(dialog.getByText(/La page est à jour/)).toBeVisible();
+  await expect(dialog.getByLabel("Prochaine étape")).toHaveValue("Écrire jeudi (fictif)");
+  await dialog.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "Prochaine relance le" })).toBeVisible();
+  await expect(call).toBeFocused();
+  await expect(row).toContainText("Écrire jeudi (fictif)");
+  await expect(row).toContainText("Rencontre");
+
+  // Committed, nothing due: the dossier comes next, on her page.
+  await page.goto(arrival);
+  await move(page, "Passer à « Engagement confirmé »");
+  await page.goto("/parcours/candidats?etape=CONFIRMED");
+  await page.getByRole("link", { name: `Envoyer le dossier : ${name}` }).click();
+  await page.waitForURL(/voir=arrivee/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page.getByRole("button", { name: "Créer un lien de dossier" })).toBeVisible();
+});
 
 test.describe("Candidats (mobile 390 px)", () => {
   test.beforeEach(({}, testInfo) => {

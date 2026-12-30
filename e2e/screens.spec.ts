@@ -149,7 +149,16 @@ test("noms et titres très longs : rien ne déborde, rien n'est coupé", async (
   await writeLongContent();
   await visit(page, SIGNED_OUT);
   await loginAs(page, "topaze");
-  await visit(page, [...plainRoutes().flatMap((route) => VIEWS[route] ?? [route]), ...people]);
+  // The people of a date, in a window on a phone.
+  const date = people
+    .find((a) => a.startsWith("/formations/sessions/"))
+    ?.split("/")
+    .pop();
+  await visit(page, [
+    ...plainRoutes().flatMap((route) => VIEWS[route] ?? [route]),
+    ...people,
+    `/formations?date=${date ?? ""}`,
+  ]);
 });
 
 test("chaque fenêtre : entière, sans faute axe, fermée par Échap, focus rendu", async ({
