@@ -1,9 +1,14 @@
 import { personDisplayName } from "@/components/person/PersonName";
+import { isoDay } from "@/lib/todos";
 import type { PersonHeader } from "@/server/services/personProfile";
 import type { PersonForActions } from "./PersonActions";
 
 /** What the forms of the page need to know about the person: no sensitive field. */
-export function personForActions({ person, legacyImport }: PersonHeader): PersonForActions {
+export function personForActions({
+  person,
+  legacyImport,
+  pauseUntil,
+}: PersonHeader): PersonForActions {
   return {
     id: person.id,
     ref: person.ref,
@@ -11,6 +16,7 @@ export function personForActions({ person, legacyImport }: PersonHeader): Person
     status: person.status,
     nivol: person.nivol,
     legacyImport,
+    pauseUntil: pauseUntil && isoDay(pauseUntil),
     identity: {
       civility: person.civility,
       firstName: person.firstName,

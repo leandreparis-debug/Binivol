@@ -5,6 +5,7 @@ import {
   nivolCorrectionSchema,
   personListItemSchema,
   statusChangeSchema,
+  type StatusChangeInput,
 } from "@/lib/personForms";
 import { loadActor } from "@/server/auth/loadActor";
 import { createDb } from "@/server/db";
@@ -352,7 +353,7 @@ describe("status change", () => {
           pauseReason: "Études (fictif)",
         },
       });
-    const extend = (personId: string, over: Record<string, string>) =>
+    const extend = (personId: string, over: Partial<StatusChangeInput>) =>
       changePersonStatus(
         db,
         who("topaze"),
@@ -397,7 +398,7 @@ describe("status change", () => {
         where: { id: before.id },
         data: { pauseUntil: new Date("2026-11-20T00:00:00.000Z") },
       });
-      const refused = async (over: Record<string, string>, message: string) => {
+      const refused = async (over: Partial<StatusChangeInput>, message: string) => {
         await expect(extend(before.id, over)).rejects.toMatchObject({
           code: "INVALID_DATA",
           message,
@@ -409,6 +410,74 @@ describe("status change", () => {
       for (const pauseUntil of ["2026-11-05", "2026-11-06"])
         await refused({ pauseUntil }, "Choisis une date à partir de demain.");
       expect(await db.auditLog.count({ where: { entityId: before.id } })).toBe(0);
+    });
+
+    describe("with what the window showed", () => {
+      const stale = { message: "Son statut a changé entre-temps. Recharge la page." };
+      const read = (id: string) => db.person.findUniqueOrThrow({ where: { id } });
+      const pauseFrom = (
+        personId: string,
+        seen: { status: "ACTIVE" | "PAUSED"; pauseUntil: string },
+        over: Partial<StatusChangeInput> = {},
+      ) => extend(personId, { pauseUntil: "2026-12-15", ...over, seen });
+      const PAUSE = { status: "PAUSED", pauseUntil: "2026-11-05" } as const;
+
+      it("never overwrites the end that a colleague has just set, and takes the same save twice", async () => {
+        const { id } = await paused("00055500004D");
+        await extend(id, { pauseUntil: "2026-12-01" });
+        await expect(pauseFrom(id, PAUSE)).rejects.toMatchObject(stale);
+        expect((await read(id)).pauseUntil).toEqual(new Date("2026-12-01T00:00:00.000Z"));
+        await pauseFrom(id, { ...PAUSE, pauseUntil: "2026-12-01" });
+        const saved = await read(id);
+        expect(saved.pauseUntil).toEqual(new Date("2026-12-15T00:00:00.000Z"));
+        await pauseFrom(id, { ...PAUSE, pauseUntil: "2026-12-01" });
+        expect(await read(id)).toEqual(saved);
+        // The same end with another reason is not the same save.
+        await expect(
+          pauseFrom(id, { ...PAUSE, pauseUntil: "2026-12-01" }, { pauseReason: "Autre (fictif)" }),
+        ).rejects.toMatchObject(stale);
+      });
+
+      it("a window opened while she was active does not replace the pause begun since", async () => {
+        const { id } = await paused("00055500005E");
+        await expect(pauseFrom(id, { status: "ACTIVE", pauseUntil: "" })).rejects.toMatchObject(
+          stale,
+        );
+        expect((await read(id)).pauseUntil).toEqual(new Date("2026-11-05T00:00:00.000Z"));
+      });
+
+      it("a new pause sent twice is taken once", async () => {
+        const { id } = await paused("00055500006F");
+        await db.person.update({
+          where: { id },
+          data: { status: "ACTIVE", pausedAt: null, pauseUntil: null, pauseReason: null },
+        });
+        await pauseFrom(id, { status: "ACTIVE", pauseUntil: "" });
+        const saved = await read(id);
+        expect(saved).toMatchObject({ status: "PAUSED", pausedAt: today });
+        await pauseFrom(id, { status: "ACTIVE", pauseUntil: "" });
+        expect(await read(id)).toEqual(saved);
+      });
+
+      it("back meanwhile, she is not paused again", async () => {
+        const { id } = await paused("00055500007G");
+        const active = { status: "ACTIVE", pausedAt: null, pauseUntil: null } as const;
+        await db.person.update({ where: { id }, data: active });
+        await expect(pauseFrom(id, PAUSE)).rejects.toMatchObject(stale);
+        expect(await read(id)).toMatchObject(active);
+      });
+
+      it("another change than a pause is saved as before", async () => {
+        const { id } = await paused("00055500008H");
+        await extend(id, { pauseUntil: "2026-12-01" });
+        await changePersonStatus(
+          db,
+          who("topaze"),
+          statusChangeSchema.parse({ personId: id, status: "ACTIVE", seen: PAUSE }),
+          today,
+        );
+        expect((await read(id)).status).toBe("ACTIVE");
+      });
     });
 
     it("refuses an end before the start of a pause to come", async () => {

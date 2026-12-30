@@ -60,6 +60,7 @@ const props = (patch: Partial<ActionsMenuProps> = {}): ActionsMenuProps => ({
     status: "ACTIVE",
     nivol: "00001234567A",
     legacyImport: false,
+    pauseUntil: null,
     identity: {
       civility: "MME",
       firstName: "Anne",

@@ -185,6 +185,7 @@ beforeEach(() => {
   };
   m.header = {
     legacyImport: false,
+    pauseUntil: null,
     age: 17,
     minor: true,
     perimeters: ["ACTION"],

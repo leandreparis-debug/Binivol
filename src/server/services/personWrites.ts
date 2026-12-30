@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Person } from "@/generated/prisma/client";
 import type {
   archiveListItemSchema,
   identitySchema,
@@ -28,6 +29,32 @@ import { settleTrack } from "./trainees";
 const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name });
 
 export type StatusChange = z.output<typeof statusChangeSchema>;
+
+type PauseState = Pick<Person, "status" | "pausedAt" | "pauseUntil" | "pauseReason">;
+type SeenState = NonNullable<StatusChange["seen"]>;
+
+const sameDay = (a: Date | null, b: Date | null) =>
+  (a?.getTime() ?? null) === (b?.getTime() ?? null);
+
+const sameState = (before: PauseState, seen: SeenState) =>
+  before.status === seen.status && sameDay(before.pauseUntil, seen.pauseUntil);
+
+/** The pause asked is already the one saved: the same window was sent twice. */
+function isSavedPause(
+  before: PauseState,
+  input: StatusChange,
+  seen: SeenState,
+  today: Date,
+): boolean {
+  const extending = seen.status === "PAUSED";
+  return (
+    before.status === "PAUSED" &&
+    sameDay(before.pauseUntil, input.pauseUntil) &&
+    // An extension keeps the start of the pause, and its reason unless one is given.
+    (extending || sameDay(before.pausedAt, input.pausedAt ?? today)) &&
+    ((extending && input.pauseReason === null) || before.pauseReason === input.pauseReason)
+  );
+}
 
 /** A pause already begun only gets another planned return, from tomorrow. */
 function checkNewReturn(
@@ -62,7 +89,9 @@ function checkNewReturn(
  *   `purgeEligibleAt`;
  * - her track as a trainee closes with the departure, and a return takes it up
  *   again (`settleTrack`).
- * The audit keeps the history (shown in the timeline).
+ * The audit keeps the history (shown in the timeline). With `seen` (what the
+ * window showed), a pause is refused when the status or the planned return changed
+ * meanwhile, unless it is the same save sent twice.
  */
 export async function changePersonStatus(
   db: Db,
@@ -77,6 +106,11 @@ export async function changePersonStatus(
       // Locked before the status is read: a departure and a return never cross.
       await tx.$queryRaw`SELECT id FROM persons WHERE id = ${input.personId} FOR UPDATE`;
       const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
+      if (input.status === "PAUSED" && input.seen && !sameState(before, input.seen)) {
+        if (isSavedPause(before, input, input.seen, today))
+          return { endedAppointments: 0, endedMentorships: 0 };
+        throw new DomainError("INVALID_DATA", "Son statut a changé entre-temps. Recharge la page.");
+      }
       const decision = decideStatusChange(before.status, input.status);
       if (!decision.allowed) throw new DomainError("INVALID_DATA", decision.reason);
       if (options.onlyReturn && decision.kind !== "return") {

@@ -109,6 +109,8 @@ export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissio
 export interface PersonHeader {
   person: FullView;
   legacyImport: boolean;
+  /** Planned end of her pause. */
+  pauseUntil: Date | null;
   age: number | null;
   minor: boolean;
   perimeters: Perimeter[];
@@ -128,7 +130,7 @@ export async function personHeader(
   const [row, ages, settings] = await Promise.all([
     db.person.findUniqueOrThrow({
       where: { id: personId },
-      select: { ...personFullSelect, legacyImport: true },
+      select: { ...personFullSelect, legacyImport: true, pauseUntil: true },
     }),
     agesOf(db, [personId], day),
     numericSettings(db),
@@ -138,6 +140,7 @@ export async function personHeader(
   return {
     person: toFullView(row),
     legacyImport: row.legacyImport,
+    pauseUntil: row.pauseUntil,
     age,
     minor: age !== null && age < 18,
     perimeters: order.filter((p) => facts.perimeters.has(p)),

@@ -2,15 +2,19 @@
 
 import { useState } from "react";
 import type { LeftReason, PersonStatus } from "@/generated/prisma/enums";
-import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { type FormFeedback, FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { formatDayInWords, toParisDay } from "@/lib/dates";
 import { CIVILITY_LABELS, LEFT_REASON_LABELS, PERSON_STATUS_LABELS } from "@/lib/labels";
 import { NIVOL_EXAMPLE } from "@/lib/nivol";
 import { LEFT_REASONS, STATUS_CHOICES } from "@/lib/personForms";
 import { formatPhone } from "@/lib/phone";
+import { addDaysIso, isoDay } from "@/lib/todos";
+import { Message, refusal, useFieldsAction, useReload } from "../../formations/formTools";
 import {
   changeStatusAction,
   correctNivolAction,
@@ -46,6 +50,8 @@ export interface PersonForActions {
   status: PersonStatus;
   nivol: string | null;
   legacyImport: boolean;
+  /** Planned end of the pause, `AAAA-MM-JJ`. */
+  pauseUntil: string | null;
   identity: IdentityValues;
 }
 
@@ -74,11 +80,43 @@ function FormButtons({ pending, label }: { pending: boolean; label: string }) {
   );
 }
 
-/** « Changer le statut »: pause, departure, return. */
-export function StatusDialog({ person, control }: FormProps) {
+export interface StatusDialogProps {
+  person: Pick<PersonForActions, "id" | "status" | "nivol" | "legacyImport" | "pauseUntil">;
+  control: DialogControl;
+  /** For `onSaved`. */
+  name?: string;
+  /** What was saved, to say on the page: the line may be gone. */
+  onSaved?: (message: string) => void;
+  /** The page is up to date after « Recharger »: the line may be gone. */
+  onReloaded?: () => void;
+}
+
+/** « Changer le statut »: pause and its new end, departure, return. */
+export function StatusDialog({ person, control, name, onSaved, onReloaded }: StatusDialogProps) {
   const { id: personId, status, nivol, legacyImport } = person;
   const [choice, setChoice] = useState<PersonStatus>(status === "CANDIDATE" ? "ACTIVE" : status);
-  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
+  const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const message = feedback ?? note;
+  const formRef = useRefusalFocus(message, !pending);
+  const { reload, reloading } = useReload(() => {
+    reset();
+    setNote({ tone: "ok", text: "La page est à jour. Vérifie avant d'enregistrer." });
+    onReloaded?.();
+  });
+  /** Already paused: only the end of the pause moves. */
+  const extending = status === "PAUSED" && choice === "PAUSED";
+  const today = toParisDay();
+  const tomorrow = addDaysIso(isoDay(today), 1);
+  const wrongReturn = (day: string) => {
+    if (!extending) return null;
+    if (!day) return "Choisis la nouvelle date de reprise.";
+    return day < tomorrow ? "Choisis une date à partir de demain." : null;
+  };
+  const savedText = (until: string) =>
+    extending
+      ? `Pause de ${name ?? ""} prolongée jusqu'au ${formatDayInWords(new Date(`${until}T00:00:00.000Z`), today, { weekday: true })}.`
+      : `Statut de ${name ?? ""} : ${PERSON_STATUS_LABELS[choice]}.`;
   const nivolMissing = choice === "ACTIVE" && !nivol && !legacyImport;
   return (
     <Dialog
@@ -94,12 +132,17 @@ export function StatusDialog({ person, control }: FormProps) {
         description="Le changement est enregistré dans l'historique de la fiche."
       >
         <form
+          ref={formRef}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            if (pending) return;
+            setNote(null);
             const form = new FormData(event.currentTarget);
+            const until = text(form, "pauseUntil");
             run(
-              () =>
+              async () =>
+                refusal({ pauseUntil: wrongReturn(until) }) ??
                 changeStatusAction({
                   personId,
                   status: choice,
@@ -107,13 +150,15 @@ export function StatusDialog({ person, control }: FormProps) {
                   leftReason: text(form, "leftReason") as LeftReason | "",
                   leftComment: text(form, "leftComment"),
                   pausedAt: text(form, "pausedAt"),
-                  pauseUntil: text(form, "pauseUntil"),
+                  pauseUntil: until,
                   pauseReason: text(form, "pauseReason"),
                   endAppointments: form.get("endAppointments") === "on",
                   reason: text(form, "reason"),
+                  seen: { status, pauseUntil: person.pauseUntil },
                 }),
               {
                 onSuccess: () => {
+                  onSaved?.(savedText(until));
                   control.onOpenChange(false);
                 },
               },
@@ -132,7 +177,9 @@ export function StatusDialog({ person, control }: FormProps) {
             >
               {STATUS_CHOICES.map((s) => (
                 <option key={s} value={s}>
-                  {PERSON_STATUS_LABELS[s]}
+                  {s === "PAUSED" && status === "PAUSED"
+                    ? "Prolonger la pause"
+                    : PERSON_STATUS_LABELS[s]}
                 </option>
               ))}
             </Select>
@@ -179,18 +226,34 @@ export function StatusDialog({ person, control }: FormProps) {
           )}
           {choice === "PAUSED" && (
             <>
-              <Field label="Début de la pause" htmlFor="pause-at" error={errorOf("pausedAt")}>
-                <Input id="pause-at" name="pausedAt" type="date" />
-              </Field>
+              {!extending && (
+                <Field label="Début de la pause" htmlFor="pause-at" error={errorOf("pausedAt")}>
+                  <Input id="pause-at" name="pausedAt" type="date" />
+                </Field>
+              )}
               <Field
-                label="Reprise prévue"
+                label={extending ? "Nouvelle date de reprise" : "Reprise prévue"}
                 htmlFor="pause-until"
                 hint="Un rappel sera créé à cette date."
                 error={errorOf("pauseUntil")}
+                required={extending}
               >
-                <Input id="pause-until" name="pauseUntil" type="date" />
+                <Input
+                  id="pause-until"
+                  name="pauseUntil"
+                  type="date"
+                  {...(extending && { min: tomorrow })}
+                  onChange={() => {
+                    corrected("pauseUntil");
+                  }}
+                />
               </Field>
-              <Field label="Motif" htmlFor="pause-reason" error={errorOf("pauseReason")}>
+              <Field
+                label="Motif"
+                htmlFor="pause-reason"
+                {...(extending && { hint: "Laisse vide pour garder le motif actuel." })}
+                error={errorOf("pauseReason")}
+              >
                 <Input id="pause-reason" name="pauseReason" maxLength={200} />
               </Field>
             </>
@@ -205,7 +268,7 @@ export function StatusDialog({ person, control }: FormProps) {
               <Textarea id="status-reason" name="reason" rows={2} maxLength={500} />
             </Field>
           )}
-          <FormMessage feedback={feedback} />
+          <Message feedback={message} reload={reload} reloading={reloading} />
           <FormButtons pending={pending} label="Enregistrer le statut" />
         </form>
       </DialogContent>

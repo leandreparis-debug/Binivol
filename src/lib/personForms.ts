@@ -140,6 +140,10 @@ export const statusChangeSchema = z
     endMentorships: z.boolean().optional().default(true),
     /** Return of a former volunteer (LEFT → ACTIVE), or any change: a reason for the history. */
     reason: optionalText(500),
+    /** What the window showed: a pause that changed meanwhile is never overwritten. */
+    seen: z
+      .object({ status: z.enum([...STATUS_CHOICES, "CANDIDATE"]), pauseUntil: optionalIsoDay })
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (value.pausedAt && value.pauseUntil && value.pauseUntil < value.pausedAt) {
