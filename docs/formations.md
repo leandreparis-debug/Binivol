@@ -11,18 +11,19 @@ Une seule fonction pure (`trainingState`, `functionState`) donne, pour une perso
 du référentiel, un état repris de l'ancien outil (ADR-052). Pastille et libellé (`StatusDot`,
 `qual-*` dans `src/lib/status.ts`), jamais la couleur seule.
 
-| État              | Libellé                | Règle                                                                      |
-| ----------------- | ---------------------- | -------------------------------------------------------------------------- |
-| `VALID`           | Valide                 | réussite la plus récente, datée, non expirée                               |
-| `VALID_UNDATED`   | Valide (date inconnue) | réussite sans date d'obtention, sans échéance connue dépassée              |
-| `EXPIRING`        | Expire bientôt         | valide, échéance dans le délai d'alerte (`ALERT_DAYS_BEFORE_EXPIRY`, 60 j) |
-| `EXPIRED`         | Expirée                | échéance passée                                                            |
-| `REGISTERED`      | Inscrit(e)             | inscription, sans réussite valide                                          |
-| `TO_CONFIRM`      | À confirmer            | résultat « À confirmer »                                                   |
-| `FUNCTION_ACTIVE` | Fonction en cours      | nomination qui couvre le jour                                              |
-| `FUNCTION_ENDED`  | Fonction terminée      | seulement des nominations terminées                                        |
-| `WITHOUT_PSE`     | PSE à vérifier         | FCPSE ou FCFPSE réussie, sans PSE réussi : aucune échéance                 |
-| `NONE`            | Aucune                 | rien                                                                       |
+| État              | Libellé                      | Règle                                                                                |
+| ----------------- | ---------------------------- | ------------------------------------------------------------------------------------ |
+| `VALID`           | Valide                       | réussite la plus récente, datée, non expirée                                         |
+| `VALID_UNDATED`   | Valide (date inconnue)       | réussite sans date d'obtention, sans échéance connue dépassée                        |
+| `EXPIRING`        | Expire bientôt               | valide, échéance dans le délai d'alerte (`ALERT_DAYS_BEFORE_EXPIRY`, 60 j)           |
+| `EXPIRED`         | Expirée                      | échéance passée                                                                      |
+| `REGISTERED`      | Inscrit(e)                   | inscription, sans réussite valide                                                    |
+| `TO_CONFIRM`      | À confirmer                  | résultat « À confirmer »                                                             |
+| `FUNCTION_ACTIVE` | Fonction en cours            | nomination qui couvre le jour                                                        |
+| `FUNCTION_ENDED`  | Fonction terminée            | seulement des nominations terminées                                                  |
+| `WITHOUT_BASE`    | Formation de base à vérifier | formation continue réussie, sans la formation qu'elle garde en vie : aucune échéance |
+| `DUE`             | À faire                      | FCCI à faire cette année, jamais faite ou échue                                      |
+| `NONE`            | Aucune                       | rien                                                                                 |
 
 - Les lignes **annulées** sont ignorées ; la **réussite la plus récente** compte (une
   réussite datée passe avant une non datée).
@@ -33,9 +34,9 @@ du référentiel, un état repris de l'ancien outil (ADR-052). Pastille et libel
   suivante (12 mois, puis le 31/12) ; le moteur gère les deux règles. Modifier la validité d'une entrée recalcule les lignes en cours.
 - Le SQL des échéances de l'annuaire (`deadlineSql`) est testé contre l'état pur sur le seed.
 
-## Recyclages du PSE (ADR-094, ADR-095)
+## Formations continues (ADR-094, ADR-095, ADR-099)
 
-Deux règles, écrites une fois dans `src/server/qualification.ts` (`heldState`) et une fois en SQL
+Trois règles, écrites une fois dans `src/server/qualification.ts` (`heldState`) et une fois en SQL
 (`src/server/skillSql.ts`), testées l'une contre l'autre.
 
 **Une FCFPSE vaut une FCPSE** jusqu'à sa propre échéance. FCPSE 2026 (31/12/2026) et FCFPSE 2026
@@ -59,6 +60,23 @@ suffit pas.
   FCPSE ».
 - Saisir une FCPSE ou une FCFPSE sans PSE valide donne l'avertissement « prérequis manquant », même si le
   référentiel ne le demande pas.
+
+**La FCCI est à faire chaque année par qui a la Formation chef d'intervention.** Une seule table,
+`KEEPS_ALIVE`, dit quelle formation continue garde quelle formation en vie, et si elle est réclamée.
+
+| Formation continue | Garde en vie                  | Réclamée à qui ne l'a jamais faite |
+| ------------------ | ----------------------------- | ---------------------------------- |
+| FCPSE, FCFPSE      | PSE (PSE1, PSE2)              | non                                |
+| FCCI               | Formation chef d'intervention | oui, chaque année                  |
+
+- L'année de la Formation chef d'intervention, rien à faire. À partir du 1er janvier suivant, il faut une FCCI
+  valide. Une Formation chef d'intervention sans date demande une FCCI tout de suite.
+- « FCCI à faire » est sur la fiche, dans « À inscrire » (« À faire chaque année »), dans « À corriger » et
+  dans « À recycler ». Une seule ligne par personne, jamais en retard, même si une ancienne FCCI est échue.
+- Une date prise retire la personne de « À inscrire » et de « À corriger ». Candidats, suspendus et partis ne
+  sont pas relancés.
+- Rien n'est perdu ni bloqué : la Formation chef d'intervention et la fonction CI restent.
+- Une FCCI sans Formation chef d'intervention n'a pas d'échéance, comme une FCPSE sans PSE.
 
 ## Tronc commun et tronc commun PSE (ADR-095)
 
@@ -205,7 +223,20 @@ indicateurs de « Chiffres ». La fiche lit la même réussite (`qualificationsO
 - **« Sans » est la négation exacte de « Avec »**.
 - **Équivalences** (`SKILL_HELD_BY`) : PSE1 et PSE2 valent PSE, PSE2 vaut PSE1, FCFPSE vaut FCPSE. Rien
   d'autre : PSC et GQS ne se déduisent pas de PSE.
-- **FCPSE et FCFPSE** : détenues seulement avec un PSE réussi (voir « Recyclages du PSE »).
+- **FCPSE et FCFPSE** : détenues seulement avec un PSE réussi (voir « Formations continues »). De même, la
+  FCCI demande la Formation chef d'intervention.
+
+## « Peut faire » (ADR-099)
+
+Ce que la personne peut faire sur le terrain, pas les formations suivies. Une seule fonction, `canDo`
+(`src/server/personGlance.ts`), pour la fiche et pour la colonne de l'annuaire.
+
+- **Montré** : PSE, PSE1, PSE2, OPR ; « PSE en réseau » pour qui a l'ECG et un PSE ; le droit d'enseigner
+  (FPSE, FPSC, I_GQS, I_IPS, I_IPSEN, ASSIST_FORM) ; toutes les fonctions en cours.
+- **Pas montré** : les autres formations (FCPSE, FCFPSE, FCCI, Formation chef d'intervention, Formation
+  chauffeur, TCEO, PSC, tronc commun). Elles restent dans l'onglet **Formations** et les cartes de tronc commun.
+- Un code ajouté plus tard : une fonction est montrée, une formation ne l'est pas.
+- Filtres, « avec », « sans », Compétences et exports gardent tous les codes, sous leur nom.
 
 ## Trouver une équipe
 
@@ -214,7 +245,7 @@ Dans l'annuaire (`/benevoles`), bouton « Filtres ».
 - `avec=PSE,OPR` : toutes ces compétences, ou au moins une avec `avecMode=une`. `sans=ECG,OPR` : il en
   manque au moins une, ou aucune n'est détenue avec `sansMode=aucune`. Les deux se combinent (« PSE
   sans ECG »). L'ancien `qualification=PSE` est lu comme `avec=PSE`.
-- **Raccourcis** (`raccourci=`) : « À recycler » (une formation expirée ou proche de l'échéance),
+- **Raccourcis** (`raccourci=`) : « À recycler » (une formation expirée ou proche de l'échéance, une FCCI à faire),
   « Secouristes » (l'indicateur de Chiffres), « Fiche à corriger », « Stagiaires » (la liste de **Parcours**, `docs/integration.md`).
 - **Par défaut, les personnes actives et en pause.** Suspendus, inactifs, partis et archivés sont
   dans « Autres filtres ».

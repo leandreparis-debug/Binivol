@@ -16,6 +16,8 @@ Tu suis les bénévoles TCAU et PSE, les chefs d'intervention et les missions d'
 - Savoir qui est TCAU : [Compétences](/benevoles/competences), puis TCAU. **Voir dans l'annuaire** ouvre la
   même liste, à filtrer encore si besoin.
 - Nommer un chef d'intervention : ouvre la fiche, **Toutes les actions**, **Nommer à une fonction**.
+- Un chef d'intervention refait une FCCI chaque année. « FCCI à faire » le dit sur sa fiche, sans rien bloquer.
+- « PSE en réseau » sur une fiche : la personne a le PSE et la Formation ECG.
 - Noter une urgence : [Missions](/benevoles/missions), **Ajouter une mission**, type **Urgence**.
 
 ## Formations

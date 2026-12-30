@@ -1352,7 +1352,7 @@ et signée.
   restent sur tous. Seul l'onglet ouvert est chargé.
 - **« Peut faire » montre le nom court connu** (PSE, PSC, TCAU). Un code interne, reconnu à son tiret bas
   (`F_CI`), est remplacé par le libellé du référentiel. La règle est la même dans l'annuaire et dans
-  « Compétences » (`src/lib/skillLabel.ts`).
+  « Compétences » (`src/lib/skillLabel.ts`). (ADR-099 change ce que « Peut faire » montre.)
 - **Dossier** contient, dans l'ordre : journal, coordonnées, personne à prévenir, données sensibles,
   engagement, documents, « Arrivée », « Historique complet ». Les deux derniers sont repliés et ne
   chargent rien avant d'être ouverts. Pour un candidat, « Arrivée » est en premier, et ouverte.
@@ -1648,3 +1648,24 @@ alerte. Une FCPSE pouvait « expirer » chez une personne sans PSE.
 
 **Conséquences.** Plus de lignes dans « À inscrire » et « À corriger » le premier jour. Une personne
 suspendue ou partie n'y est pas.
+
+## ADR-099 — « Peut faire » dit le terrain, et la FCCI se fait chaque année
+
+**Contexte.** « Peut faire » mélangeait ce qu'une personne fait sur le terrain et les formations qu'elle a
+suivies. La Formation chef d'intervention demande une FCCI chaque année, et Binivole ne la réclamait pas.
+
+**Décision.**
+
+- **« Peut faire » montre** le PSE, l'OPR, le droit d'enseigner et les fonctions en cours. Les formations et le
+  tronc commun n'y sont plus : ils restent dans **Formations**. La fiche et l'annuaire lisent `canDo`.
+- **L'ECG s'y lit « PSE en réseau »**, à côté du PSE. Sans PSE, il n'y ajoute rien.
+- **Un code ajouté plus tard** : une fonction est montrée, une formation ne l'est pas.
+- **Filtres, Compétences et exports ne changent pas** : on cherche toujours « avec ECG ».
+- **La FCCI est à faire chaque année** par qui a la Formation chef d'intervention, sauf l'année de celle-ci.
+  Sans date connue, elle est à faire tout de suite.
+- **Une ligne par personne, jamais en retard, rien de bloqué** (ADR-053), comme le tronc commun PSE.
+- **Une table, pas un cas de plus** : `KEEPS_ALIVE` dit ce que chaque formation continue garde en vie et si elle
+  est réclamée. La FCPSE ne l'est pas à qui ne l'a jamais faite : rien n'a été décidé pour elle.
+
+**Conséquences.** Une FCCI échue n'est plus « expirée » mais « à faire ». Elle n'est donc plus en priorité
+haute. Le premier jour, « À inscrire » a une ligne FCCI pour chaque chef d'intervention sans FCCI valide.

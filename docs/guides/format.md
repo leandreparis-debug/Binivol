@@ -28,12 +28,14 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
   dans À inscrire.
 - [À inscrire](/formations/a-inscrire) se remplit tout seul : demande notée, échec, absence, date annulée,
   formation à recycler, module du tronc commun qui manque à un stagiaire, OPR ou ECG qui manque après le
-  PSE. Coche les personnes, choisis une
+  PSE, FCCI à faire. Coche les personnes, choisis une
   date, puis **Inscrire**.
 - [Référentiel](/formations/referentiel) : la liste des formations, leur durée de validité et ce qu'il faut
   avoir avant. **Ajouter une formation** en crée une.
 - Une FCFPSE vaut aussi une FCPSE, jusqu'au 31 décembre de l'année suivante. Tu ne saisis que la FCFPSE.
-- **FCPSE sans PSE** dans « À corriger » : ajoute le PSE de la personne, ou corrige la ligne.
+- « FCPSE sans PSE » dans « À corriger » : ajoute le PSE de la personne, ou corrige la ligne.
+- Une Formation chef d'intervention demande une FCCI chaque année, à partir de l'année suivante. « FCCI à
+  faire » n'est jamais en retard et ne retire rien à la personne.
 - « Récapitulatif TCAU », en haut de la page, prépare la liste pour le pôle Urgence. Si la page dit
   qu'aucun e-mail n'est parti, transmets-la toi-même.
 
@@ -47,7 +49,8 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
 
 ## Bénévoles
 
-[Compétences](/benevoles/competences) dit qui sait faire quoi. **En tableau**, touche une case pour corriger
+[Compétences](/benevoles/competences) dit qui sait faire quoi. Sur une fiche, « Peut faire » montre
+le terrain et les fonctions ; les formations suivies sont dans **Formations**. **En tableau**, touche une case pour corriger
 une formation. **Exporter la vue (CSV)** donne un fichier pour Excel.
 
 Une personne a déclaré un diplôme dans son dossier ? Sur sa fiche, **Formations**, touche
