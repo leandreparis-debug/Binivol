@@ -339,7 +339,8 @@ describe("real import", () => {
 
   it("updates only the changed rows of a modified file", async () => {
     await simulateAndImport();
-    const outcome = await simulateAndImport(MODIFIED);
+    // A minute later: with two simulations at the same instant, « the latest » is either one.
+    const outcome = await simulateAndImport(MODIFIED, new Date(NOW.getTime() + 60_000));
     const c = outcome.report?.counts;
     expect([
       c?.Benevoles.updated,
