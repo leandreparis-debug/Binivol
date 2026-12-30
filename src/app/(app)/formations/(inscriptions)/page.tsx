@@ -122,6 +122,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
           dates={dates}
           query={query}
           chosen={chosen}
+          shown={row ? dateKey(row) : null}
           today={today}
           action={
             <AddDateDialog

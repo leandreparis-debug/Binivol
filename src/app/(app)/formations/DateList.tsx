@@ -8,6 +8,7 @@ import { dateKey, type DatesQuery, type DatesView, formationsHref } from "@/lib/
 import type { TrainingDateRow } from "@/server/services/trainingDates";
 import { isPending, periodInWords, registeredText } from "./dateText";
 import { dateLinkId } from "./dateLinkId";
+import { PastDates } from "./PastDates";
 
 export interface TrainingDates {
   toEnter: TrainingDateRow[];
@@ -48,6 +49,7 @@ export function DateList({
   dates,
   query,
   chosen,
+  shown,
   today,
   action,
 }: {
@@ -55,6 +57,8 @@ export function DateList({
   query: DatesQuery;
   /** Key of the date in the address, once found. */
   chosen: string | null;
+  /** Key of the date beside the list: the chosen one, or the first. */
+  shown: string | null;
   today: Date;
   /** « Ajouter une date ». */
   action: React.ReactNode;
@@ -71,6 +75,7 @@ export function DateList({
             {...{ row, today }}
             query={{ ...query, date: key }}
             chosen={key === chosen}
+            shown={key === shown}
           />
         );
       })}
@@ -86,12 +91,12 @@ export function DateList({
         <CardContent className="flex flex-col gap-3">
           {rows.length > 0 ? list(rows) : <p>{empty}</p>}
           {folded.length > 0 && (
-            <details open={folded.some((row) => dateKey(row) === chosen)}>
-              <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-inner text-small font-semibold text-ink underline underline-offset-4 focus-ring">
-                {`Dates passées ou annulées (${String(folded.length)})`}
-              </summary>
+            <PastDates
+              count={folded.length}
+              holdsChosen={folded.some((row) => dateKey(row) === chosen)}
+            >
               {list(folded)}
-            </details>
+            </PastDates>
           )}
         </CardContent>
       </Card>
@@ -103,11 +108,13 @@ function DateItem({
   row,
   query,
   chosen,
+  shown,
   today,
 }: {
   row: TrainingDateRow;
   query: DatesQuery;
   chosen: boolean;
+  shown: boolean;
   today: Date;
 }) {
   return (
@@ -120,6 +127,8 @@ function DateItem({
         className={cn(
           "flex min-h-11 items-center gap-2 rounded-inner px-3 py-2.5 text-ink focus-ring hover:bg-veil",
           chosen && [chosenMark, "bg-band font-normal"],
+          // Shown without a choice: only beside the list, so not on a phone.
+          shown && "lg:bg-band lg:inset-ring lg:inset-ring-ink",
         )}
       >
         <span className="flex min-w-0 flex-1 flex-col text-small wrap-anywhere">

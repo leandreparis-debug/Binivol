@@ -190,7 +190,11 @@ describe("/formations", () => {
   it("nothing chosen: the first date is beside the list, those to validate first", async () => {
     three();
     await show();
+    // Not chosen, but shown: marked where both are on screen.
     expect(list().queryByRole("link", { current: true })).toBeNull();
+    const [first, second] = list().getAllByRole("link");
+    expect(first).toHaveClass("lg:bg-band", "lg:inset-ring-ink");
+    expect(second).not.toHaveClass("lg:bg-band");
     const shown = detail("PSE Premiers secours en équipe");
     expect(shown.getByText("Samedi 12 décembre, Versailles")).toBeInTheDocument();
     expect(shown.getByText("3 inscrits")).toBeInTheDocument();
@@ -254,6 +258,24 @@ describe("/formations", () => {
     await userEvent.click(window.getByRole("button", { name: "Fermer" }));
     expect(m.replace).toHaveBeenCalledWith("/formations?voir=resultats", { scroll: false });
     expect(screen.getByRole("link", { current: true, name: /PSE/ })).toHaveFocus();
+  });
+
+  it("the past dates stay unfolded once the window of one of them is closed", async () => {
+    three();
+    const page = async (date?: string) => (
+      <>{await Page({ searchParams: Promise.resolve(date ? { date } : {}) })}</>
+    );
+    const view = render(await page());
+    const folded = () =>
+      list()
+        .getByText(/^Dates passées/)
+        .closest("details");
+    expect(folded()).not.toHaveAttribute("open");
+    view.rerender(await page("sess3"));
+    expect(folded()).toHaveAttribute("open");
+    // Its row takes the focus back: it has to be on screen.
+    view.rerender(await page());
+    expect(folded()).toHaveAttribute("open");
   });
 
   it("says what to do when there is nothing", async () => {
