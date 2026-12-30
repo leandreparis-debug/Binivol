@@ -1265,7 +1265,7 @@ une date annulée, la personne était oubliée (spec, § 7).
   d'anciens textes par des codes.
 
 **Précision (30/12/2026).** « Inscriptions » suit la maquette : trois compteurs, la liste des dates, et la date
-choisie à côté (dans l'adresse, `?date=`). Une date annulée qui garde des inscrits compte parmi ce qui attend.
+choisie à côté (dans l'adresse, `?date=`), où l'on inscrit, retire et annule sans ouvrir sa page. Une date annulée qui garde des inscrits compte parmi ce qui attend.
 
 **Conséquences.** Aucune migration. Les anciennes adresses redirigent. Le calcul lit les formations
 de toutes les personnes présentes à chaque affichage, ce qui suffit pour une unité. Le lot 6 lira

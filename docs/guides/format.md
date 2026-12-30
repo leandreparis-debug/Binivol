@@ -21,7 +21,10 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
   plusieurs résultats**.
 - Changer une date : touche-la, **Ouvrir cette date**, puis **Modifier la date**. Les inscrits suivent le
   nouveau jour. Quand un résultat est saisi, le jour ne change plus.
-- Annuler une date : touche-la, **Ouvrir cette date**, puis **Annuler cette date**. Un message dit qui revient
+- Inscrire quelqu'un : touche la date, puis **Inscrire** à côté du nom. Tu peux aussi chercher un nom. Pour
+  retirer quelqu'un avant le jour, **Retirer**.
+- Écrire à tout le monde : touche la date, puis **Copier les e-mails**.
+- Annuler une date : touche-la, puis **Cette date est annulée**, tout en bas. Un message dit qui revient
   dans À inscrire.
 - [À inscrire](/formations/a-inscrire) se remplit tout seul : demande notée, échec, absence, date annulée,
   formation à recycler, module du tronc commun qui manque à un stagiaire. Coche les personnes, choisis une

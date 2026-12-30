@@ -97,8 +97,12 @@ rediriger.
 - **La date choisie est dans l'adresse** (`?date=<id>`, ou `<formation>_<jour>` pour un jour importé sans
   page). Sur un ordinateur, elle est à côté de la liste ; sans choix, c'est la première. Sur un téléphone, elle
   s'ouvre dans une fenêtre. Les adresses s'écrivent dans `src/lib/trainingAddresses.ts` seulement.
-- **Dans une date** : d'abord les personnes à valider ; celles qui ont un résultat sont repliées. « Ouvrir
-  cette date » mène à sa page, pour inscrire, changer le jour ou annuler.
+- **Dans une date** : avant le jour, « Retirer » à côté de chaque nom ; dès le jour, « Valider ». Les résultats
+  saisis sont repliés. Puis « Copier les e-mails », « Inscrire une personne » (qui attend cette formation, ou une
+  recherche par nom) et « Cette date est annulée ». Ce sont les fenêtres et les règles de la page de la date.
+- « Ouvrir cette date » mène à cette page, pour changer le jour ou saisir plusieurs résultats.
+- **Après un enregistrement**, la date reste affichée avec un message, même quand elle quitte la liste. Changer de
+  compteur retire la date de l'adresse.
 
 ### Dates
 
