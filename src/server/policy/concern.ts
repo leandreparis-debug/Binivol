@@ -182,17 +182,20 @@ export function concernsSql(
   return Prisma.sql`(${heldBy(actor.profiles)} OR NOT ${heldBy(staffed)} OR ${owned})`;
 }
 
-/** The people whose topic concerns the actor, archived ones included: one query. */
-export async function concernedIds(
+/** For each topic, the people it concerns the actor about, archived ones included: one query. */
+export async function concernedPeople(
   db: DbOrTx,
   actor: Actor,
-  topic: PersonTopic,
   staffed: ReadonlySet<Profile>,
   ctx: VisibilityContext,
-): Promise<Set<string>> {
-  const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM persons p WHERE ${concernsSql(actor, topic, staffed, ctx)}`;
-  return new Set(rows.map((r) => r.id));
+): Promise<Record<PersonTopic, Set<string>>> {
+  const about = (topic: PersonTopic) => concernsSql(actor, topic, staffed, ctx);
+  const rows = await db.$queryRaw<({ id: string } & Record<PersonTopic, boolean>)[]>`
+    SELECT p.id, ${about("training")} AS training, ${about("integration")} AS integration,
+      ${about("admin")} AS admin
+    FROM persons p`;
+  const idsOf = (topic: PersonTopic) => new Set(rows.filter((r) => r[topic]).map((r) => r.id));
+  return { training: idsOf("training"), integration: idsOf("integration"), admin: idsOf("admin") };
 }
 
 /** The accounts holding one of the functions, or every account when nobody does. */

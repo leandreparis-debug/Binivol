@@ -39,6 +39,41 @@ export function parseAlertFilters(raw: Record<string, string | undefined>): Aler
   return { priority, code, scope, ownCandidates: raw.responsable === "moi", personRef };
 }
 
+export interface FilteredPerson {
+  id: string;
+  name: string;
+}
+
+/** The person of the filter; null without this filter, or when nobody has this number. */
+export async function personOfFilter(
+  db: DbOrTx,
+  filters: Pick<AlertFilters, "personRef">,
+): Promise<FilteredPerson | null> {
+  if (!filters.personRef) return null;
+  const person = await db.person.findUnique({
+    where: { ref: filters.personRef },
+    select: { id: true, firstName: true, lastName: true, usageName: true },
+  });
+  return (
+    person && {
+      id: person.id,
+      name: `${person.firstName} ${person.usageName ?? person.lastName}`,
+    }
+  );
+}
+
+/** The filters of the address, on an alert or a row that looks like one. */
+export const matchesFilters = (
+  row: { code: string; priority: AlertPriority; personId: string | null; ownerId: string | null },
+  filters: AlertFilters,
+  actor: Pick<Actor, "userId">,
+  person: FilteredPerson | null,
+): boolean =>
+  (filters.priority === null || row.priority === filters.priority) &&
+  (filters.code === null || row.code === filters.code) &&
+  (!filters.ownCandidates || row.ownerId === actor.userId) &&
+  (filters.personRef === null || (person !== null && row.personId === person.id));
+
 /** Alerts of /alertes, filtered; `null` when the actor may see no alert at all. */
 export async function alertsPage(
   db: DbOrTx,
@@ -47,28 +82,14 @@ export async function alertsPage(
   day: Date = toParisDay(),
 ): Promise<{ alerts: LoadedAlert[]; total: number; personName: string | null } | null> {
   if (!canSeeAlerts(actor)) return null;
-  let personIds: string[] | undefined;
-  let personName: string | null = null;
-  if (filters.personRef) {
-    const person = await db.person.findUnique({
-      where: { ref: filters.personRef },
-      select: { id: true, firstName: true, lastName: true, usageName: true },
-    });
-    personIds = person ? [person.id] : [];
-    personName = person ? `${person.firstName} ${person.usageName ?? person.lastName}` : null;
-  }
+  const person = await personOfFilter(db, filters);
   const all = await alertsFor(db, actor, {
     day,
     scope: filters.scope,
-    ...(personIds ? { personIds } : {}),
+    ...(filters.personRef ? { personIds: person ? [person.id] : [] } : {}),
   });
-  const alerts = all.filter(
-    (a) =>
-      (filters.priority === null || a.priority === filters.priority) &&
-      (filters.code === null || a.code === filters.code) &&
-      (!filters.ownCandidates || a.ownerId === actor.userId),
-  );
-  return { alerts, total: all.length, personName };
+  const alerts = all.filter((a) => matchesFilters(a, filters, actor, person));
+  return { alerts, total: all.length, personName: person?.name ?? null };
 }
 
 /** Number of alerts per person, whoever follows them (directory badge, person header). */

@@ -115,7 +115,7 @@ async function loadTrainings(
  */
 export async function loadReturns(
   db: DbOrTx,
-  lines: readonly { id: string; personId: string; referenceId: string; date: NeedDate }[],
+  lines: readonly ReturnLine[],
   day: Date,
 ): Promise<Map<string, Returns>> {
   if (lines.length === 0) return new Map();
@@ -132,9 +132,36 @@ export async function loadReturns(
       select: { id: true, code: true, active: true },
     }),
   ]);
+  return returnsOf(db, lines, { alertDays, persons, references }, day);
+}
+
+export interface ReturnLine {
+  id: string;
+  personId: string;
+  referenceId: string;
+  date: NeedDate;
+}
+
+/** Same as `loadReturns`, for a caller that has already read the people and the trainings. */
+export async function returnsOf(
+  db: DbOrTx,
+  lines: readonly ReturnLine[],
+  known: {
+    alertDays: number;
+    /** Not archived. */
+    persons: readonly { id: string; status: PersonStatus }[];
+    references: readonly { id: string; code: string; active: boolean }[];
+  },
+  day: Date,
+): Promise<Map<string, Returns>> {
+  if (lines.length === 0) return new Map();
+  const { alertDays, persons, references } = known;
   const { byPerson: trainings } = await loadTrainings(
     db,
-    { personId, referenceId },
+    {
+      personId: { in: [...new Set(lines.map((l) => l.personId))] },
+      referenceId: { in: [...new Set(lines.map((l) => l.referenceId))] },
+    },
     references,
     day,
   );

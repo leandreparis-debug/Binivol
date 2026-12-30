@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import type { TrainingResult } from "@/generated/prisma/enums";
+import type { PersonStatus, TrainingResult } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import type { Db, DbOrTx, Tx } from "../db";
@@ -7,12 +7,13 @@ import { DomainError } from "../errors";
 import { authorize } from "../policy/can";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
-import { visibleSql } from "../policy/visibility";
+import { visibleSql, type VisibilityContext } from "../policy/visibility";
 import { computeExpiresAt } from "../reference";
+import type { NumericSettings } from "../settings";
 import { awaitsConfirmation, type Returns } from "../trainingNeeds";
 import { pseRefusal } from "../trainees";
 import { PSE_CODES, pseGate, settleTrack } from "./trainees";
-import { loadReturns } from "./trainingNeeds";
+import { loadReturns, returnsOf } from "./trainingNeeds";
 import { notifyUrgence } from "./urgence";
 
 /**
@@ -837,85 +838,71 @@ export interface TrainingDateRow {
 
 const PAST_LIMIT = 50;
 
-/**
- * The known dates. `toEnter`: the last day is before today and a result is
- * missing, that is a registration whatever its age, or a line that
- * `awaitsConfirmation` (the rule « À inscrire » follows too); never cut.
- * `upcoming`: today or later, not cancelled. `past`: the others, the latest
- * 50. Archived people are left out.
- */
-export async function trainingDates(
-  db: DbOrTx,
-  actor: Actor,
-  day: Date = toParisDay(),
-): Promise<{ toEnter: TrainingDateRow[]; upcoming: TrainingDateRow[]; past: TrainingDateRow[] }> {
-  authorize(actor, "trainingSession.manage");
-  const visible = visibleSql(actor, "training.read", {
-    day,
-    newVolunteerMonths: await newVolunteerMonths(db),
-  });
-  interface Line {
-    recordId: string;
-    personId: string;
-    sessionId: string | null;
-    referenceId: string;
-    date: Date | null;
-    place: string | null;
-    result: TrainingResult;
-    ref: string;
-    firstName: string;
-    lastName: string;
-  }
-  const lines = (where: Prisma.Sql) => db.$queryRaw<Line[]>`
-    SELECT t.id AS "recordId", t.person_id AS "personId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
-      t.date, t.place, t.result::text AS result,
-      p.ref, p.first_name AS "firstName", p.last_name AS "lastName"
-    FROM training_records t JOIN persons p ON p.id = t.person_id
-    WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
-    ORDER BY p.last_name, p.first_name, t.id`;
-  const missesResult = (line: Line, session: TrainingDateRow | null) =>
+const dateInclude = { reference: { select: { code: true, label: true } } } as const;
+
+interface Line {
+  recordId: string;
+  personId: string;
+  sessionId: string | null;
+  referenceId: string;
+  code: string;
+  label: string;
+  /** Of the training, and of the person: read here for `returnsOf`. */
+  active: boolean;
+  status: PersonStatus;
+  date: Date | null;
+  place: string | null;
+  result: TrainingResult;
+  ref: string;
+  firstName: string;
+  lastName: string;
+}
+
+interface DatesQuery {
+  /** Dates to read; `orphanDays` are those of the lines without a date of their own. */
+  sessions: (
+    orphanDays: { referenceId: string; startDate: Date }[],
+  ) => Promise<Prisma.TrainingSessionGetPayload<{ include: typeof dateInclude }>[]>;
+  /** Lines without a date of their own, on `training_records t`. */
+  orphans: Prisma.Sql;
+  missesResult: (line: Line, session: TrainingDateRow | null) => boolean;
+}
+
+/** A result is missing: a registration whatever its age, or a line that `awaitsConfirmation`. */
+const missesResultOn =
+  (day: Date): DatesQuery["missesResult"] =>
+  (line, session) =>
     line.result === "REGISTERED" ||
     awaitsConfirmation({ ...line, cancelledAt: null, session }, day);
+
+/**
+ * Dates and the people on them, archived ones left out. Imported lines of the
+ * same training and day make one date, or join the one that is opened.
+ */
+async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuery) {
+  const lines = (where: Prisma.Sql) => db.$queryRaw<Line[]>`
+    SELECT t.id AS "recordId", t.person_id AS "personId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
+      r.code, r.label, r.active, p.status::text AS status, t.date, t.place, t.result::text AS result,
+      p.ref, p.first_name AS "firstName", p.last_name AS "lastName"
+    FROM training_records t JOIN persons p ON p.id = t.person_id
+    JOIN reference_items r ON r.id = t.reference_id
+    WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
+    ORDER BY p.last_name, p.first_name, t.id`;
   const orphans = (
     await lines(Prisma.sql`t.session_id IS NULL AND t.date IS NOT NULL
-      AND t.result IN ('REGISTERED'::"TrainingResult", 'TO_CONFIRM'::"TrainingResult")`)
+      AND t.result IN ('REGISTERED'::"TrainingResult", 'TO_CONFIRM'::"TrainingResult")
+      AND ${query.orphans}`)
   ).flatMap((line) =>
-    line.date && missesResult(line, null) ? [{ ...line, date: line.date }] : [],
+    line.date && query.missesResult(line, null) ? [{ ...line, date: line.date }] : [],
   );
-
-  const live: Prisma.TrainingSessionWhereInput = { cancelledAt: null };
-  const notOver: Prisma.TrainingSessionWhereInput[] = [
-    { endDate: { gte: day } },
-    { endDate: null, startDate: { gte: day } },
-  ];
-  const over: Prisma.TrainingSessionWhereInput = {
-    OR: [{ endDate: { lt: day } }, { endDate: null, startDate: { lt: day } }],
-  };
-  const waiting: Prisma.TrainingSessionWhereInput = {
-    records: { some: { cancelledAt: null, result: { in: PENDING } } },
-  };
-  const include = { reference: { select: { code: true, label: true } } } as const;
-  const orphanDays = [
+  const sessions = await query.sessions([
     ...new Map(
       orphans.map((o) => [
         `${o.referenceId}|${String(o.date.getTime())}`,
         { referenceId: o.referenceId, startDate: o.date },
       ]),
     ).values(),
-  ];
-  const [open, others] = await Promise.all([
-    db.trainingSession.findMany({
-      where: { ...live, OR: [...notOver, waiting, ...orphanDays] },
-      include,
-    }),
-    db.trainingSession.findMany({
-      where: { OR: [{ cancelledAt: { not: null } }, { ...over, NOT: waiting }] },
-      orderBy: [{ startDate: "desc" }, { id: "asc" }],
-      take: PAST_LIMIT,
-      include,
-    }),
   ]);
-  const sessions = [...new Map([...open, ...others].map((s) => [s.id, s])).values()];
   const linked =
     sessions.length === 0
       ? []
@@ -939,15 +926,8 @@ export async function trainingDates(
     const key = dayKey(s.referenceId, s.startDate);
     if (!s.cancelledAt && !byDay.has(key)) byDay.set(key, row);
   }
-  const references = new Map(
-    (
-      await db.referenceItem.findMany({
-        where: { id: { in: orphans.map((o) => o.referenceId) } },
-        select: { id: true, code: true, label: true },
-      })
-    ).map((r) => [r.id, r]),
-  );
-  const waitingRows = new Set<TrainingDateRow>();
+  /** Lines whose result is missing, by date. */
+  const waiting = new Map<TrainingDateRow, Line[]>();
   const personIds = new Map<string, string>();
   const addPerson = (row: TrainingDateRow, line: Line) => {
     row.people.push({
@@ -959,7 +939,8 @@ export async function trainingDates(
       comesBackAfterMiss: false,
     });
     personIds.set(line.recordId, line.personId);
-    if (missesResult(line, line.sessionId ? row : null)) waitingRows.add(row);
+    if (query.missesResult(line, line.sessionId ? row : null))
+      waiting.set(row, [...(waiting.get(row) ?? []), line]);
   };
   for (const line of linked) {
     const row = line.sessionId ? rows.get(line.sessionId) : undefined;
@@ -969,13 +950,11 @@ export async function trainingDates(
     const key = dayKey(line.referenceId, line.date);
     let row = byDay.get(key);
     if (!row) {
-      const reference = references.get(line.referenceId);
-      if (!reference) continue;
       row = {
         sessionId: null,
         referenceId: line.referenceId,
-        code: reference.code,
-        label: reference.label,
+        code: line.code,
+        label: line.label,
         startDate: line.date,
         endDate: null,
         place: line.place,
@@ -987,22 +966,75 @@ export async function trainingDates(
     }
     addPerson(row, line);
   }
+  return { rows: [...rows.values()], waiting, personIds };
+}
+
+const byDate = (a: TrainingDateRow, b: TrainingDateRow) =>
+  a.startDate.getTime() - b.startDate.getTime() || a.code.localeCompare(b.code);
+
+/** Not over on `day`. */
+const notOverOn = (day: Date): Prisma.TrainingSessionWhereInput[] => [
+  { endDate: { gte: day } },
+  { endDate: null, startDate: { gte: day } },
+];
+/** With a line whose result may be missing. */
+const withPending: Prisma.TrainingSessionWhereInput = {
+  records: { some: { cancelledAt: null, result: { in: PENDING } } },
+};
+
+/**
+ * The known dates. `toEnter`: the last day is before today and a result is
+ * missing, that is a registration whatever its age, or a line that
+ * `awaitsConfirmation` (the rule « À inscrire » follows too); never cut.
+ * `upcoming`: today or later, not cancelled. `past`: the others, the latest
+ * 50. Archived people are left out.
+ */
+export async function trainingDates(
+  db: DbOrTx,
+  actor: Actor,
+  day: Date = toParisDay(),
+): Promise<{ toEnter: TrainingDateRow[]; upcoming: TrainingDateRow[]; past: TrainingDateRow[] }> {
+  authorize(actor, "trainingSession.manage");
+  const visible = visibleSql(actor, "training.read", {
+    day,
+    newVolunteerMonths: await newVolunteerMonths(db),
+  });
+  const over: Prisma.TrainingSessionWhereInput = {
+    OR: [{ endDate: { lt: day } }, { endDate: null, startDate: { lt: day } }],
+  };
+  const { rows, waiting, personIds } = await datesWithPeople(db, visible, {
+    orphans: Prisma.sql`TRUE`,
+    missesResult: missesResultOn(day),
+    sessions: async (orphanDays) => {
+      const [open, others] = await Promise.all([
+        db.trainingSession.findMany({
+          where: { cancelledAt: null, OR: [...notOverOn(day), withPending, ...orphanDays] },
+          include: dateInclude,
+        }),
+        db.trainingSession.findMany({
+          where: { OR: [{ cancelledAt: { not: null } }, { ...over, NOT: withPending }] },
+          orderBy: [{ startDate: "desc" }, { id: "asc" }],
+          take: PAST_LIMIT,
+          include: dateInclude,
+        }),
+      ]);
+      return [...new Map([...open, ...others].map((s) => [s.id, s])).values()];
+    },
+  });
 
   const toEnter: TrainingDateRow[] = [];
   const upcoming: TrainingDateRow[] = [];
   const past: TrainingDateRow[] = [];
-  for (const row of rows.values()) {
+  for (const row of rows) {
     if (row.cancelledAt) past.push(row);
     else if (lastDay(row).getTime() >= day.getTime()) upcoming.push(row);
-    else if (waitingRows.has(row)) toEnter.push(row);
+    else if (waiting.has(row)) toEnter.push(row);
     else past.push(row);
   }
-  const order = (a: TrainingDateRow, b: TrainingDateRow) =>
-    a.startDate.getTime() - b.startDate.getTime() || a.code.localeCompare(b.code);
   const shown = {
-    toEnter: toEnter.sort(order),
-    upcoming: upcoming.sort(order),
-    past: past.sort((a, b) => order(b, a)).slice(0, PAST_LIMIT),
+    toEnter: toEnter.sort(byDate),
+    upcoming: upcoming.sort(byDate),
+    past: past.sort((a, b) => byDate(b, a)).slice(0, PAST_LIMIT),
   };
   const people = Object.values(shown)
     .flat()
@@ -1019,4 +1051,127 @@ export async function trainingDates(
   );
   for (const { person } of people) Object.assign(person, returns.get(person.recordId));
   return shown;
+}
+
+export interface PendingDate {
+  sessionId: string | null;
+  referenceId: string;
+  code: string;
+  startDate: Date;
+  endDate: Date | null;
+  /** Those whose result is missing, never empty. */
+  people: {
+    recordId: string;
+    personId: string;
+    ref: string;
+    name: string;
+    /** Read for a date with one person only: her result is entered on the spot. */
+    comesBackAfterMiss: boolean;
+  }[];
+}
+
+/**
+ * The dates of `toEnter`, plus those that end on `day`, with the people whose
+ * result is missing only (« Aujourd'hui »).
+ */
+export async function pendingResults(
+  db: DbOrTx,
+  actor: Actor,
+  ctx: VisibilityContext & Pick<NumericSettings, "alertDays">,
+): Promise<PendingDate[]> {
+  authorize(actor, "trainingSession.manage");
+  const { day } = ctx;
+  const missing = missesResultOn(day);
+  const { rows, waiting } = await datesWithPeople(db, visibleSql(actor, "training.read", ctx), {
+    orphans: Prisma.sql`t.date <= ${day}::date`,
+    // On the last day, a result to confirm is already missing.
+    missesResult: (line, session) =>
+      missing(line, session) ||
+      (line.result === "TO_CONFIRM" &&
+        (session ? lastDay(session) : line.date)?.getTime() === day.getTime()),
+    sessions: (orphanDays) =>
+      db.trainingSession.findMany({
+        where: { cancelledAt: null, startDate: { lte: day }, OR: [withPending, ...orphanDays] },
+        include: dateInclude,
+      }),
+  });
+  const dates = rows
+    .filter((row) => lastDay(row).getTime() <= day.getTime())
+    .sort(byDate)
+    .flatMap((row) => {
+      const lines = waiting.get(row);
+      return lines ? [{ row, lines }] : [];
+    });
+  const alone = dates.flatMap(({ row, lines: [line, other] }) =>
+    line && !other ? [{ row, line }] : [],
+  );
+  const returns = await returnsOf(
+    db,
+    alone.map(({ row, line }) => ({
+      id: line.recordId,
+      personId: line.personId,
+      referenceId: line.referenceId,
+      date: row,
+    })),
+    {
+      alertDays: ctx.alertDays,
+      persons: alone.map(({ line }) => ({ id: line.personId, status: line.status })),
+      references: [
+        ...new Map(
+          alone.map(({ line: { referenceId: id, code, active } }) => [id, { id, code, active }]),
+        ).values(),
+      ],
+    },
+    day,
+  );
+  return dates.map(({ row, lines }) => ({
+    sessionId: row.sessionId,
+    referenceId: row.referenceId,
+    code: row.code,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    people: lines.map((line) => ({
+      recordId: line.recordId,
+      personId: line.personId,
+      ref: line.ref,
+      name: `${line.firstName} ${line.lastName}`,
+      comesBackAfterMiss: returns.get(line.recordId)?.comesBackAfterMiss ?? false,
+    })),
+  }));
+}
+
+/**
+ * Dates that are not over, starting by `until`, with the number of people
+ * registered. One that ends on `day` with people on it has results to enter
+ * instead (`pendingResults`), or has them all.
+ */
+export async function comingDates(
+  db: DbOrTx,
+  actor: Actor,
+  ctx: VisibilityContext,
+  until: Date,
+): Promise<(Omit<PendingDate, "people"> & { registered: number })[]> {
+  authorize(actor, "trainingSession.manage");
+  const { day } = ctx;
+  const { rows } = await datesWithPeople(db, visibleSql(actor, "training.read", ctx), {
+    orphans: Prisma.sql`t.date > ${day}::date AND t.date <= ${until}::date
+      AND t.result = 'REGISTERED'::"TrainingResult"`,
+    missesResult: (line) => line.result === "REGISTERED",
+    sessions: () =>
+      db.trainingSession.findMany({
+        where: { cancelledAt: null, startDate: { lte: until }, OR: notOverOn(day) },
+        include: dateInclude,
+      }),
+  });
+  return rows
+    .filter((row) => lastDay(row).getTime() > day.getTime() || row.people.length === 0)
+    .sort(byDate)
+    .map((row) => ({
+      sessionId: row.sessionId,
+      referenceId: row.referenceId,
+      code: row.code,
+      startDate: row.startDate,
+      endDate: row.endDate,
+      registered: row.people.filter((p) => p.result === "REGISTERED").length,
+    }));
 }

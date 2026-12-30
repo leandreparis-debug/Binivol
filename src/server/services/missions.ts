@@ -137,6 +137,53 @@ function toRow(
   };
 }
 
+const live = { removedAt: null };
+
+/** Presences to confirm: not cancelled, today or past, somebody still « Inscrit ». */
+const toConfirmOn = (today: Date): Prisma.MissionWhereInput => ({
+  cancelledAt: null,
+  date: { lte: today },
+  attendances: { some: { ...live, state: "REGISTERED" } },
+});
+
+const reducedSelect = {
+  id: true,
+  type: true,
+  name: true,
+  date: true,
+  createdById: true,
+  _count: { select: { attendances: { where: { ...live, state: "REGISTERED" } } } },
+} satisfies Prisma.MissionSelect;
+const reduced = ({
+  _count,
+  ...mission
+}: Prisma.MissionGetPayload<{ select: typeof reducedSelect }>) => ({
+  ...mission,
+  registered: _count.attendances,
+});
+
+/** « À confirmer », whole, with the people still « Inscrit » (« Aujourd'hui »). */
+export async function missionsToConfirm(db: DbOrTx, actor: Actor, today: Date = toParisDay()) {
+  authorize(actor, "mission.manage");
+  const rows = await db.mission.findMany({ where: toConfirmOn(today), select: reducedSelect });
+  return rows.map(reduced);
+}
+
+/** Missions of `today`, when nobody is on them yet, and after, up to `until`. */
+export async function comingMissions(db: DbOrTx, actor: Actor, today: Date, until: Date) {
+  authorize(actor, "mission.manage");
+  const rows = await db.mission.findMany({
+    where: {
+      cancelledAt: null,
+      date: { lte: until },
+      OR: [{ date: { gt: today } }, { date: today, attendances: { none: live } }],
+    },
+    orderBy: [{ date: "asc" }, { startTime: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+    select: reducedSelect,
+  });
+  return rows.map(reduced);
+}
+
 /**
  * The three sections of the list. The conditions mirror `missionStatus()`; a
  * cancelled mission goes with the past or upcoming ones, by its date. Only the
@@ -155,12 +202,7 @@ export async function listMissions(
 }> {
   authorize(actor, "mission.manage");
   const type = q.type ? { type: q.type } : {};
-  const live = { removedAt: null };
-  const toConfirmWhere: Prisma.MissionWhereInput = {
-    cancelledAt: null,
-    date: { lte: today },
-    attendances: { some: { ...live, state: "REGISTERED" } },
-  };
+  const toConfirmWhere = toConfirmOn(today);
   const upcomingWhere: Prisma.MissionWhereInput = {
     OR: [
       { date: { gt: today } },

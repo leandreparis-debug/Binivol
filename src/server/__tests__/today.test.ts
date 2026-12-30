@@ -477,7 +477,7 @@ const trainee = (
   } = {},
 ): TraineeStep => {
   const { tcas = [], ...input } = over;
-  const module = (code: string, records: TraineeInput["modules"][number]["records"]) => ({
+  const core = (code: string, records: TraineeInput["modules"][number]["records"]) => ({
     referenceId: `ref_${code.toLowerCase()}`,
     code,
     label: code,
@@ -489,7 +489,7 @@ const trainee = (
     ownerId: null,
     steps: traineeSteps(
       {
-        modules: [module("CRB", [passed("a")]), module("TCAS", tcas)],
+        modules: [core("CRB", [passed("a")]), core("TCAS", tcas)],
         gearPlannedOn: null,
         gearDoneOn: null,
         posts: [],

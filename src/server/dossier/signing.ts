@@ -5,6 +5,7 @@ import { dossierAge, migrateDossierData, type DossierDraft } from "@/lib/dossier
 import { contentDisposition, documentFileName } from "@/lib/fileNames";
 import { PROFILE_LABELS } from "@/lib/labels";
 import { MAIL_NOT_SENT } from "@/lib/mailTexts";
+import { isoDay } from "@/lib/todos";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
@@ -87,6 +88,22 @@ function party(data: DossierDraft, role: SignerParty) {
         email: (g.email ?? "").trim(),
         quality: g.quality ?? "Représentant légal",
       };
+}
+
+/**
+ * The people of `dossiersToCountersign`, with the day (Paris, `AAAA-MM-JJ`)
+ * since which their dossier waits. Dates only, nothing of the dossier.
+ */
+export async function dossierSignedDays(db: DbOrTx): Promise<Map<string, string>> {
+  const rows = await db.dossierSubmission.findMany({
+    where: { status: "SIGNED" },
+    orderBy: { createdAt: "desc" },
+    select: { personId: true, signedAt: true, submittedAt: true, createdAt: true },
+  });
+  // The oldest one waits the longest: it is written last.
+  return new Map(
+    rows.map((r) => [r.personId, isoDay(toParisDay(r.signedAt ?? r.submittedAt ?? r.createdAt))]),
+  );
 }
 
 export interface SigningState {

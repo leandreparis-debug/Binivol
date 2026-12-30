@@ -53,6 +53,12 @@ export function lastActivity(dates: readonly (Date | null)[]): Date | null {
   return last;
 }
 
+/** Day of the last action on a candidacy: its last change, or the last line of its journal. */
+export function candidacyLastDay(updatedAt: Date, lastEventAt: Date | null): Date {
+  const last = lastActivity([updatedAt, lastEventAt]) ?? updatedAt;
+  return new Date(`${iso(last)}T00:00:00.000Z`);
+}
+
 /** Whether the rule fires on `day` for a calendar rule (B3 in January, greetings on 31/12). */
 export function calendarRuleDue(trigger: ReminderTrigger, day: Date): boolean {
   if (trigger === "B3_ANNUAL") return day.getUTCMonth() === 0;
@@ -76,8 +82,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
         },
       });
       return rows.flatMap((c) => {
-        const last = lastActivity([c.updatedAt, c.events[0]?.at ?? null]) ?? c.updatedAt;
-        const lastDay = new Date(`${iso(last)}T00:00:00.000Z`);
+        const lastDay = candidacyLastDay(c.updatedAt, c.events[0]?.at ?? null);
         if (addDays(lastDay, offset).getTime() > day.getTime()) return [];
         return [
           {

@@ -1,7 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import { automationSettings } from "../automationSettings";
+import { automationSettings, type AutomationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
 import { ALERT_TOPIC_ACTION, type AlertTopic } from "../policy/alerts";
 import { can, canSome } from "../policy/can";
@@ -9,7 +9,7 @@ import { concernsActor, concernsSql, staffedProfiles, type PersonTopic } from ".
 import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
 import { alertSensitiveFacts } from "../sensitive";
-import { numericSettings } from "../settings";
+import { numericSettings, type NumericSettings } from "../settings";
 import { openTraineeIds } from "../services/trainees";
 import {
   personAlerts,
@@ -42,8 +42,15 @@ export type AlertScope = "mine" | "all";
 
 const PERSON_TOPICS: readonly PersonTopic[] = ["training", "integration", "admin"];
 
-async function alertConfig(db: DbOrTx, day: Date): Promise<AlertConfig> {
-  const [numeric, auto] = await Promise.all([numericSettings(db), automationSettings(db)]);
+/** What a caller that computes more than the alerts has already read. */
+export interface AlertContext {
+  numeric: NumericSettings;
+  automation: AutomationSettings;
+  /** `staffedProfiles`. */
+  staffed: ReadonlySet<Profile>;
+}
+
+function alertConfig(numeric: NumericSettings, auto: AutomationSettings, day: Date): AlertConfig {
   return {
     day,
     alertDays: numeric.alertDays,
@@ -235,16 +242,18 @@ async function peopleByTopic(
 export async function alertsFor(
   db: DbOrTx,
   actor: Actor,
-  options: { day?: Date; personIds?: readonly string[]; scope: AlertScope },
+  options: { day?: Date; personIds?: readonly string[]; scope: AlertScope; known?: AlertContext },
 ): Promise<LoadedAlert[]> {
   const day = options.day ?? toParisDay();
   const only = options.personIds ?? null;
   if (only !== null && only.length === 0) return [];
-  const [config, numeric, staffed] = await Promise.all([
-    alertConfig(db, day),
-    numericSettings(db),
-    options.scope === "mine" ? staffedProfiles(db) : null,
+  const { known } = options;
+  const [numeric, automation, staffed] = await Promise.all([
+    known?.numeric ?? numericSettings(db),
+    known?.automation ?? automationSettings(db),
+    options.scope === "mine" ? (known?.staffed ?? staffedProfiles(db)) : null,
   ]);
+  const config = alertConfig(numeric, automation, day);
   const ctx: VisibilityContext = { day, newVolunteerMonths: numeric.newVolunteerMonths };
   const kept = await peopleByTopic(db, actor, ctx, only, staffed);
   const ids = new Set<string>();

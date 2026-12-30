@@ -349,13 +349,15 @@ interface TraineeState {
 }
 
 /** Open tracks of these people with their steps, in a fixed number of queries. */
-async function loadTracks(
+export async function loadTracks(
   db: DbOrTx,
   personIds: readonly string[],
   day: Date,
+  /** Core codes of the settings, when the caller has read them already. */
+  knownCodes?: readonly string[],
 ): Promise<Map<string, TraineeState>> {
   if (personIds.length === 0) return new Map();
-  const { coreTrainingCodes } = await automationSettings(db);
+  const coreTrainingCodes = knownCodes ?? (await automationSettings(db)).coreTrainingCodes;
   const codes = [...new Set(coreCodesFor(coreTrainingCodes, true))];
   const inList = { in: [...personIds] };
   const references = await db.referenceItem.findMany({

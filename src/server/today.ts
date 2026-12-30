@@ -438,6 +438,8 @@ export interface CorrectionRow {
   /** Null for an alert on the reference list. */
   personId: string | null;
   referenceId: string | null;
+  /** Filter « Mes candidats ». */
+  ownerId: string | null;
   subject: string;
   message: string;
   /** Where the name leads. */
@@ -463,7 +465,7 @@ export interface TraineeStep {
 }
 
 /** Priority of a trainee: that of the alert she replaces. */
-export const TRAINEE_PRIORITY: AlertPriority = ALERT_RULES.CORE_INCOMPLETE.priority;
+const TRAINEE_PRIORITY: AlertPriority = ALERT_RULES.CORE_INCOMPLETE.priority;
 
 /** Words of lot 6. The other steps have a date, or a result to enter. */
 const TRAINEE_WORDS: Partial<Record<NextStep, string>> = {
@@ -499,6 +501,7 @@ const alertRow = (alert: LoadedAlert): CorrectionRow => ({
   code: alert.code,
   personId: alert.personId,
   referenceId: alert.referenceId,
+  ownerId: alert.ownerId,
   subject: alert.subject,
   message: alert.message,
   href: alert.href,
@@ -507,7 +510,7 @@ const alertRow = (alert: LoadedAlert): CorrectionRow => ({
 
 /** The next step of a trainee without a date; null when nothing waits for somebody. */
 function traineeRow(
-  { personId, ref, name, steps }: TraineeStep,
+  { personId, ref, name, ownerId, steps }: TraineeStep,
   told: ReadonlySet<string>,
 ): CorrectionRow | null {
   // A declared diploma may be a result that one of my lines already asks for.
@@ -523,6 +526,7 @@ function traineeRow(
     code: "TRAINEE",
     personId,
     referenceId: null,
+    ownerId,
     subject: name,
     message: traineeMessage(step, missing, steps),
     href,
