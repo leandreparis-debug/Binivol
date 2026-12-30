@@ -40,7 +40,7 @@ Les pages d'administration sont dans le menu du compte, **Administration**.
 - **Corriger les fiches** : **Aujourd'hui**, carte **À corriger**. Ouvre un groupe : chaque personne a un
   bouton. « Toutes » montre celles de tout le monde. Une ligne disparaît dès que la donnée est corrigée.
 - **Vérifier un B3 (bulletin n° 3 du casier judiciaire)** : **Aujourd'hui**, **À corriger**,
-  groupe « B3 à vérifier », bouton « Vérifier » (date et issue, jamais de copie du casier).
+  groupe « B3 à vérifier cette année », bouton « Vérifier » (date et issue, jamais de copie du casier).
 - **Changer un statut** (pause, départ, retour) : sur la fiche, « Changer le statut ». Au départ,
   les nominations se terminent (case cochée par défaut).
 - **Purger** : **Purge RGPD**, coche les fiches, tape **PURGER**.
