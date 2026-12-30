@@ -82,6 +82,9 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 - **« Pour moi » ne répète pas** ce qu'une de mes lignes dit déjà ; « Toutes » montre tout.
 - **Un stagiaire a une seule rangée** : sa prochaine étape, et ce qui manque à son tronc commun. Elle dit
   aussi un module expiré, et prend la priorité la plus haute de ce qu'elle remplace.
+- `ERASURE_PENDING` n'est ni affichée ni proposée dans le filtre tant que `SENSITIVE_ERASURE` est OFF. Son
+  bouton « Voir l'arrivée » mène à la raison et à ce qu'il faut faire. Comme les autres, elle est dans le
+  récapitulatif par e-mail, sans adresse ni date de naissance.
 - `/alertes?…` redirige ici avec ses filtres.
 - Le **nombre d'alertes** s'affiche dans l'annuaire (pastille près du nom) et en tête de la fiche.
 - Calcul à la demande en sept requêtes groupées, sans N+1 ; testé à 500 personnes sous une

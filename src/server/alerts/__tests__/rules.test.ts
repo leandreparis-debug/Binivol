@@ -492,7 +492,7 @@ describe("erasure of the address and birth (ADR-084)", () => {
       "LATE",
       { ...owed, address: false },
       "Naissance à effacer : l'effacement n'a pas encore eu lieu.",
-      "dossier",
+      "arrivee",
     ],
   ] as const)("ERASURE_PENDING %s %o", (reason, what, message, place) => {
     const overdueErasure = { reason, ...what };

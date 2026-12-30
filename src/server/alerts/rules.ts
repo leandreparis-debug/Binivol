@@ -256,35 +256,22 @@ export function shownAlertCodes(erasure: "OFF" | "ON"): AlertCode[] {
 }
 
 /**
- * Why an erasure is overdue, after « Adresse et naissance à effacer : », and
- * where it is settled. Null: nothing is wrong (yet), nobody is alerted.
+ * Why an erasure is overdue, after « Adresse et naissance à effacer : ». Each
+ * one is explained in « Arrivée ». Null: nothing is wrong (yet), nobody is alerted.
  */
-const OVERDUE_REASONS: Record<
-  OverdueErasure["reason"],
-  { text: string; place: "arrivee" | "dossier" } | null
-> = {
+const OVERDUE_REASONS: Record<OverdueErasure["reason"], string | null> = {
   OFF: null,
   NO_NIVOL: null,
   OPEN_CANDIDACY: null,
   READY: null,
-  DOSSIER_IN_PROGRESS: {
-    text: "un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
-    place: "arrivee",
-  },
-  ATTESTATION: { text: "l'attestation n'est pas rangée.", place: "arrivee" },
-  ATTESTATION_BIRTH: {
-    text: "le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
-    place: "arrivee",
-  },
-  ATTESTATION_FILE: {
-    text: "le fichier de l'attestation n'a pas pu être relu.",
-    place: "arrivee",
-  },
-  UNREADABLE: {
-    text: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
-    place: "arrivee",
-  },
-  LATE: { text: "l'effacement n'a pas encore eu lieu.", place: "dossier" },
+  DOSSIER_IN_PROGRESS:
+    "un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
+  ATTESTATION: "l'attestation n'est pas rangée.",
+  ATTESTATION_BIRTH:
+    "le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
+  ATTESTATION_FILE: "le fichier de l'attestation n'a pas pu être relu.",
+  UNREADABLE: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+  LATE: "l'effacement n'a pas encore eu lieu.",
 };
 const UNREADABLE_DRAFT =
   "un brouillon de dossier est illisible. Ouvre-le sur place et corrige la date de naissance.";
@@ -456,8 +443,7 @@ export function personAlerts(
   if (person.overdueErasure && why) {
     const { address, birth, unreadableDraft } = person.overdueErasure;
     const what = address ? (birth ? "Adresse et naissance" : "Adresse") : "Naissance";
-    const text = unreadableDraft ? UNREADABLE_DRAFT : why.text;
-    push("ERASURE_PENDING", `${what} à effacer : ${text}`, null, why.place);
+    push("ERASURE_PENDING", `${what} à effacer : ${unreadableDraft ? UNREADABLE_DRAFT : why}`);
   }
   const inactiveLinks = new Set<string>();
   for (const a of activeAppointments) {

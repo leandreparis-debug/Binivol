@@ -5,10 +5,10 @@ import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { Field, Select } from "@/components/ui/Field";
 import { correctionsHref } from "@/lib/todayAddresses";
 import {
-  ALERT_CODES,
   ALERT_PRIORITIES,
   ALERT_PRIORITY_LABELS,
   ALERT_RULES,
+  type AlertCode,
 } from "@/server/alerts/rules";
 import type { AlertFilters } from "@/server/services/alerts";
 
@@ -27,7 +27,14 @@ export const isFiltered = ({ priority, code, ownCandidates, personRef }: AlertFi
   priority !== null || code !== null || ownCandidates || personRef !== null;
 
 /** « Pour moi » or « Toutes », then the priority, the rule and « Mes candidats ». */
-export function CorrectionFilters({ filters }: { filters: AlertFilters }) {
+export function CorrectionFilters({
+  filters,
+  rules,
+}: {
+  filters: AlertFilters;
+  /** Those to choose from. */
+  rules: readonly AlertCode[];
+}) {
   return (
     <>
       <nav aria-label="Fiches à afficher" className="flex flex-wrap gap-2">
@@ -75,7 +82,7 @@ export function CorrectionFilters({ filters }: { filters: AlertFilters }) {
             <Field label="Règle" htmlFor="correction-rule" className="min-w-56">
               <Select id="correction-rule" name="regle" defaultValue={filters.code ?? ""}>
                 <option value="">Toutes</option>
-                {ALERT_CODES.map((c) => (
+                {rules.map((c) => (
                   <option key={c} value={c}>
                     {ALERT_RULES[c].label}
                   </option>

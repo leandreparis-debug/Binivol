@@ -78,6 +78,12 @@ describe("the old addresses of Aujourd'hui check the access, then lead to the ne
       "/?voir=corriger&pour=tous&regle=B3_DUE",
     ],
     [
+      "the rule on the erasure",
+      () => OldAlertsPage(search({ regle: "ERASURE_PENDING", personne: "P-00001" })),
+      "alerts",
+      "/?voir=corriger&pour=tous&regle=ERASURE_PENDING&fiche=P-00001",
+    ],
+    [
       "a rule for me",
       () => OldAlertsPage(search({ regle: "B3_DUE", pour: "moi" })),
       "alerts",

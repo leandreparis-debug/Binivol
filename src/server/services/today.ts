@@ -3,6 +3,7 @@ import type { CandidacyStage, FollowUpKind, Profile } from "@/generated/prisma/e
 import { toParisDay } from "@/lib/dates";
 import { addDaysIso, isoDay, weekdayIndex } from "@/lib/todos";
 import type { LoadedAlert } from "../alerts/load";
+import { shownAlertCodes, type AlertCode } from "../alerts/rules";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
 import { dossierSignedDays } from "../dossier/signing";
@@ -364,6 +365,8 @@ export interface TodayCorrections {
   shown: number;
   /** Name of the person of the filter; null when unknown, or without this filter. */
   personName: string | null;
+  /** The rules the filter names. */
+  rules: AlertCode[];
 }
 
 const rowsOf = (groups: readonly CorrectionGroup[]) =>
@@ -406,7 +409,13 @@ export async function todayCorrections(
       ? matchingCorrections(alerts, everybody ? trainees : myTrainees)
       : mine;
   const groups = keptRows(shown, (row) => matchesFilters(row, filters, actor, person));
-  return { groups, mine: rowsOf(mine), shown: rowsOf(groups), personName: person?.name ?? null };
+  return {
+    groups,
+    mine: rowsOf(mine),
+    shown: rowsOf(groups),
+    personName: person?.name ?? null,
+    rules: shownAlertCodes(automation.sensitiveErasure),
+  };
 }
 
 // ---------------------------------------------------------------------------

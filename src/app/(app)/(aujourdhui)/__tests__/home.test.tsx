@@ -76,6 +76,7 @@ const corrections = (count: number) => ({
   mine: count,
   shown: count,
   personName: null,
+  rules: [],
 });
 const lines = [link("m1", "Réseau, garde de jour", "overdue"), todo("t1", "Trousses du poste")];
 const day = (found: typeof lines) => ({
