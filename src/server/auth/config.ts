@@ -1,6 +1,7 @@
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import { getEnv } from "@/lib/env";
 import { getDb } from "../db";
+import { errorKind } from "../errors";
 import { createAdapter } from "./adapter";
 import { SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS, sessionCookie } from "./cookies";
 import { recordLogout } from "./events";
@@ -32,6 +33,14 @@ export function buildAuthConfig(): NextAuthConfig {
     cookies: { sessionToken: { name: cookie.name, options: cookie.options } },
     pages: { signIn: "/connexion", error: "/connexion" },
     providers: [],
+    logger: {
+      // By default Auth.js prints the message and the cause, which may quote a value.
+      error(error) {
+        const cause = (error.cause as { err?: unknown } | undefined)?.err;
+        const why = cause === undefined ? "" : ` (${errorKind(cause)})`;
+        console.error(`[binivol] Session en échec : ${errorKind(error)}${why}`);
+      },
+    },
     callbacks: {
       /** Only the id, name and e-mail reach the client; profiles are re-read server side. */
       session({ session, user }) {

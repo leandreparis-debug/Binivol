@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/env";
 import { checkCronAuthorization } from "@/server/cron";
 import { getDb } from "@/server/db";
+import { defineRoute } from "@/server/route";
 import { runDailyTask } from "@/server/services/automation";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const maxDuration = 60;
  * digests, greetings. `POST` for a system cron, `GET` for Vercel Cron, both
  * behind `Authorization: Bearer <CRON_SECRET>`. Idempotent per Paris day.
  */
-async function handle(request: Request): Promise<NextResponse> {
+const handle = defineRoute("api/taches/quotidienne", async (request) => {
   const auth = checkCronAuthorization(request.headers.get("authorization"), getEnv().CRON_SECRET);
   if (auth === "no-secret") {
     console.error(
@@ -25,7 +26,7 @@ async function handle(request: Request): Promise<NextResponse> {
   }
   const result = await runDailyTask(getDb());
   return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
-}
+});
 
 export const GET = handle;
 export const POST = handle;

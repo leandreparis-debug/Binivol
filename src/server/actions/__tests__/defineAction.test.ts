@@ -48,8 +48,9 @@ describe("an action stopped by another change of the same page", () => {
     }
   });
 
-  it("any other error is thrown again", async () => {
+  it("any other error is thrown, without its message", async () => {
     const error = new Error("Deadlock of 40P01 people");
-    for (const action of actionsThrowing(error)) await expect(action({})).rejects.toBe(error);
+    for (const action of actionsThrowing(error))
+      await expect(action({})).rejects.toThrow(/^Erreur non prévue, action .* : Error$/);
   });
 });

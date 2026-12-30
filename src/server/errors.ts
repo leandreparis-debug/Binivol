@@ -242,3 +242,15 @@ export function errorKind(error: unknown): string {
   const { code } = error as { code?: unknown };
   return typeof code === "string" ? `${error.name} ${code}` : error.name;
 }
+
+/** The stack frames of an error: where it happened, without the message that opens its stack. */
+export function errorFrames(error: unknown): string[] {
+  if (!(error instanceof Error)) return [];
+  const { message, stack = "" } = error;
+  const start = stack.indexOf(message);
+  if (start < 0) return [];
+  return stack
+    .slice(start + message.length)
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line));
+}

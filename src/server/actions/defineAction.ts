@@ -4,6 +4,7 @@ import { getActor } from "../auth/actor";
 import { DomainError, translateWriteConflict } from "../errors";
 import { authorize, ForbiddenError } from "../policy/can";
 import type { Actor, PolicyResource } from "../policy/types";
+import { rethrowUnexpected } from "../unexpected";
 
 /**
  * The only way to write a Server Action. An architecture test fails if a
@@ -13,7 +14,8 @@ import type { Actor, PolicyResource } from "../policy/types";
  * session (profiles re-read), authorises the action — with the resource
  * returned by `resource()` when the rule is about a person or a function —
  * then calls the handler. Business and permission errors become a typed
- * result, a write conflict too; anything else (including Next redirects) is re-thrown.
+ * result, a write conflict too; Next redirects are re-thrown, anything else as an
+ * error without any value (`unexpected.ts`).
  */
 
 export type ActionResult<T> =
@@ -37,12 +39,12 @@ function invalidInput(error: z.ZodError): ActionResult<never> {
   };
 }
 
-function asResult(raw: unknown): ActionResult<never> {
+function asResult(raw: unknown, place: string): ActionResult<never> {
   const error = translateWriteConflict(raw);
   if (error instanceof ForbiddenError)
     return { ok: false, error: FORBIDDEN_MESSAGE, code: "FORBIDDEN" };
   if (error instanceof DomainError) return { ok: false, error: error.message, code: error.code };
-  throw error;
+  return rethrowUnexpected(raw, place);
 }
 
 export interface ActionDefinition<S extends z.ZodType, R> {
@@ -57,16 +59,16 @@ export function defineAction<S extends z.ZodType, R>(definition: ActionDefinitio
   return async function action(raw: unknown): Promise<ActionResult<R>> {
     const parsed = definition.input.safeParse(raw);
     if (!parsed.success) return invalidInput(parsed.error);
-    const actor = await getActor();
-    if (!actor) return { ok: false, error: UNAUTHENTICATED_MESSAGE, code: "UNAUTHENTICATED" };
     try {
+      const actor = await getActor();
+      if (!actor) return { ok: false, error: UNAUTHENTICATED_MESSAGE, code: "UNAUTHENTICATED" };
       const resource = definition.resource
         ? await definition.resource(parsed.data, actor)
         : undefined;
       authorize(actor, definition.action, resource);
       return { ok: true, data: await definition.handler({ input: parsed.data, actor }) };
     } catch (error) {
-      return asResult(error);
+      return asResult(error, `action ${definition.action}`);
     }
   };
 }
@@ -85,7 +87,7 @@ export function definePublicAction<S extends z.ZodType, R>(definition: {
     try {
       return { ok: true, data: await definition.handler({ input: parsed.data }) };
     } catch (error) {
-      return asResult(error);
+      return asResult(error, "action publique");
     }
   };
 }
