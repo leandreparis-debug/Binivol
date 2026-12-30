@@ -556,6 +556,16 @@ describe("same people as before", () => {
     expect(b3?.rows.map((r) => r.personId).sort()).toEqual(before.map((p) => p.personId).sort());
   });
 
+  it.each(KEYS)("%s: « Toutes » has everybody that « Suivi » showed for the B3", async (key) => {
+    const actor = who(key);
+    const all = parseAlertFilters({ pour: "tous" });
+    const { groups } = await todayCorrections(db, actor, await linesOf(actor), all, day);
+    const rows = groups.find((g) => g.code === "B3_DUE")?.rows ?? [];
+    const before = await b3ToCheck(db, actor, day);
+    expect(rows.map((r) => r.personId).sort()).toEqual(before.map((p) => p.personId).sort());
+    expect(rows.map((r) => r.message).join()).not.toMatch(/mention/i);
+  });
+
   it("results are « Résultats à saisir », plus the dates that end today", async () => {
     await nobodyFollows();
     const actor = who(NO_FUNCTION);
