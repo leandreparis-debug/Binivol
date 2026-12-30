@@ -35,7 +35,6 @@ vi.mock("@/server/services/personProfile", () => ({
   personReducedHeader: () =>
     Promise.resolve({
       person: { id: "p1", ref: "P-00001", firstName: "Anne", lastName: "Exemple", usageName: null },
-      perimeters: [],
       alertDays: 60,
     }),
   personTrainings: () =>

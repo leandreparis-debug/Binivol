@@ -124,6 +124,14 @@ describe("mappings", () => {
     expect(fields["Diplome 1"]).toBe("PSC (2019)");
   });
 
+  it("the work contacts stay empty, even when an older dossier holds them", () => {
+    const { data } = context();
+    const contact = { ...data.contact, proPhone: "0639980004", proEmail: "pro@exemple.test" };
+    const mapping = MAPPINGS.dossier(context({ data: { ...data, contact } }));
+    expect(Object.keys(mapping.empty)).toEqual(["Téléphone professionnel", "Email professionnel"]);
+    expect(JSON.stringify(mapping.fields)).not.toMatch(/pro@exemple|39 98 00 04/);
+  });
+
   it("empty boxes of a version 4 dossier", async () => {
     const { data } = context();
     const levels = [
@@ -151,7 +159,9 @@ describe("mappings", () => {
         diplomas: [{ label: "BAFA", year: "2019" }],
       },
     };
-    const { fields } = MAPPINGS.dossier(context({ data: normalizeSubmission(typed, today) }));
+    const { fields, empty } = MAPPINGS.dossier(
+      context({ data: normalizeSubmission(typed, today) }),
+    );
     for (const box of levels) expect(fields[box], box).toBe(false);
     expect([fields["Compétence 4"], fields["Langue 3"], fields["Diplome 1"]]).toEqual([
       "Dessin",
@@ -179,7 +189,9 @@ describe("mappings", () => {
       .getForm()
       .getFields()
       .map((f) => f.getName());
-    expect([...Object.keys(fields), "Signature"].sort()).toEqual(names.sort());
+    expect([...Object.keys(fields), ...Object.keys(empty), "Signature"].sort()).toEqual(
+      names.sort(),
+    );
   });
 
   it("the charte: volunteer left, Croix-Rouge right, parent below, emergency contact", () => {

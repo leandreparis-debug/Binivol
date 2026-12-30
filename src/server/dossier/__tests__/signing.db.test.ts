@@ -355,9 +355,11 @@ describe("signature, countersignature and final documents", () => {
   it("a dossier signed before the update keeps its content", async () => {
     const s = await submitted();
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } });
-    // As sent with version 3: old activity label, level and year.
+    // As sent with version 3: work contacts, old activity label, level and year.
+    const sent = row.data as DossierDraft;
     const data = {
-      ...(row.data as Record<string, unknown>),
+      ...sent,
+      contact: { ...sent.contact, proPhone: "0639980004", proEmail: "pro@exemple.test" },
       crf: { hasNivol: false, activities: ["Formation grand public"] },
       profile: {
         skills: [{ label: "Informatique", level: "CONFIRMED" }],
@@ -376,6 +378,7 @@ describe("signature, countersignature and final documents", () => {
     if (!facts) throw new Error("facts");
     const review = await readDossierForReview(db, who("diamant"), s.personId, facts);
     expect(JSON.stringify(review?.rows)).toContain("Formation grand public");
+    expect(JSON.stringify(review?.rows)).not.toContain("pro@exemple.test");
     await countersign(db, storage, inbox(), who("diamant"), {
       submissionId: s.submissionId,
       signature: { kind: "drawn", png },
@@ -391,6 +394,8 @@ describe("signature, countersignature and final documents", () => {
     const text = await pdfText(new Uint8Array(storage.files.get(document.storageKey) ?? []));
     expect(text).toContain("Formation grand public");
     expect(text).toContain("PSC fictif (2019)");
+    // The answers keep them, the PDF leaves the place blank (ADR-090).
+    expect(text).not.toMatch(/pro@exemple\.test|39 98 00 04/);
     const { fields } = MAPPINGS.dossier({
       data: migrateDossierData(after.data, after.schemaVersion).data,
       ulName: "UL",

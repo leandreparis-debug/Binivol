@@ -43,7 +43,7 @@ Quatre étapes, cinq avant 18 ans (ADR-077). L'accueil et la relecture n'ont pas
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Accueil                 | « Bonjour <prénom> », la liste des étapes avec leur état (« À remplir », « 2 à compléter », « Complet », « Facultatif »)                                                |
 | 1. Ton identité         | Civilité, prénom, nom, naissance ; repliés : nom de naissance, nom d'usage, second prénom                                                                               |
-| 2. Te joindre           | Téléphone, e-mail, adresse, pays ; repliés : complément, contacts professionnels                                                                                        |
+| 2. Te joindre           | Téléphone, e-mail, adresse, pays ; replié : complément d'adresse                                                                                                        |
 | 3. Personne à prévenir  | Prénom, nom, lien, téléphone ; repliés : civilité, autre téléphone, e-mail, adresse                                                                                     |
 | 4. Ton parent ou tuteur | **Avant 18 ans seulement** : qualité, prénom, nom, téléphone, e-mail, autorisation parentale                                                                            |
 | 4 ou 5. Ton profil      | **Tout est facultatif** : 4 activités, déjà bénévole (puis NIVOL et e-mail Croix-Rouge), 5 diplômes, 4 permis, profession, 3 langues, 4 compétences, demande d'adhésion |
@@ -54,9 +54,9 @@ Quatre étapes, cinq avant 18 ans (ADR-077). L'accueil et la relecture n'ont pas
   liste des points et leur étape.
 - **Champs repliés** : affichés d'office s'ils ont déjà une valeur.
 - **NIVOL et e-mail Croix-Rouge** : affichés après « Oui », ou si le brouillon en contient un.
-- **Plus demandés** : niveaux des compétences et des langues, année et organisme des diplômes, « As-tu
-  un NIVOL ? », « As-tu un e-mail Croix-Rouge ? ». « Structure de rattachement » n'est plus affichée,
-  mais reste remplie dans le PDF.
+- **Plus demandés** : téléphone et e-mail professionnels, niveaux des compétences et des langues,
+  année et organisme des diplômes, « As-tu un NIVOL ? », « As-tu un e-mail Croix-Rouge ? ». «
+  Structure de rattachement » n'est plus affichée, mais reste remplie dans le PDF.
 - Le B3 et le permis de conduire ne sont **jamais** demandés : seulement les catégories de permis.
   Les deux champs de fichier le rappellent.
 
@@ -262,7 +262,7 @@ en images (`pdftoppm`). Images : `docs/captures/pdf-champs-dossier-1.png`,
 `pdf-champs-dossier-2.png`, `pdf-champs-dossier-3.png`,
 `pdf-champs-charte.png`, `pdf-champs-attestation.png`.
 
-### Dossier-Bénévole (89 champs : 85 remplis, 1 signature, aucun vide)
+### Dossier-Bénévole (89 champs : 86 remplis, 1 signature, 2 vides)
 
 Lecture : la page 1 (couverture) porte `Nom`, `Prénom` et `Structure de rattachement`. En page
 2, la ligne « Prénom* » est le champ **`Prénom - 2`** (pas un second prénom) et la ligne « Nom
@@ -281,7 +281,7 @@ correspondent bien à leur libellé (vérifié sur l'image).
 | `Numéro et voie résidence`, `Complément adresse résidence`        | `contact.street`, `contact.addressComplement`                    |
 | `Code postal et ville résidence`, `Pays résidence`                | `contact.postalCode` + `city`, `contact.country`                 |
 | `Téléphone personnel`, `Email personnel`                          | `contact.phone` (formaté), `contact.email`                       |
-| `Téléphone professionnel`, `Email professionnel`                  | `contact.proPhone`, `contact.proEmail`                           |
+| `Téléphone professionnel`, `Email professionnel`                  | rien : plus demandés, toujours vides (ADR-090)                   |
 | `Déjà bénévole - OUI` / `- NON`                                   | `crf.alreadyVolunteer`                                           |
 | `NIVOL - Oui` / `- Non`, `NIVOL`                                  | `crf.hasNivol`, `crf.nivol` (déclaré par le candidat)            |
 | `Mail CRf - OUI` / `- NON`, `Mail CRf`                            | `crf.hasCrfEmail`, `crf.crfEmail` (déclaré)                      |
@@ -309,7 +309,7 @@ correspondent bien à leur libellé (vérifié sur l'image).
 
 **Un dossier déjà envoyé n'est jamais converti** : les PDF définitifs sont produits à la
 contresignature, après la signature du candidat. Ils gardent ses anciens libellés, ses niveaux et
-ses années.
+ses années. Seule exception : un téléphone ou un e-mail professionnel n'y est plus écrit (ADR-090).
 
 ### Charte-du-Bénévolat (18 champs : 15 remplis, 3 signatures)
 

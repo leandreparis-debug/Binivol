@@ -245,12 +245,19 @@ describe("secondary fields", () => {
   });
 
   it("are shown when one holds a value, and stay while it is cleared", async () => {
-    show({ identity, contact: { ...contact, proEmail: "faux" } });
+    show({ identity, contact: { ...contact, addressComplement: "Bâtiment B" } });
     await click(/^Te joindre/);
-    const field = screen.getByLabelText("E-mail professionnel");
+    const field = screen.getByLabelText("Complément d'adresse");
     await userEvent.clear(field);
     expect(field).toBeInTheDocument();
     expect(field).toHaveFocus();
+  });
+
+  it("the work contacts of an older draft are neither shown nor asked", async () => {
+    show({ identity, contact: { ...contact, proPhone: "12", proEmail: "faux" } });
+    await click(/^Te joindre/);
+    await click("Ajouter un complément d'adresse");
+    expect(screen.queryByLabelText(/professionnel/)).not.toBeInTheDocument();
   });
 
   it("the country is required, so never folded", async () => {

@@ -59,8 +59,7 @@ vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/services/personProfile", () => ({
   lookupPerson: () => Promise.resolve(m.lookup),
   personHeader: () => Promise.resolve({ ...m.header, person: m.person }),
-  personReducedHeader: () =>
-    Promise.resolve({ person: m.person, perimeters: ["ACTION"], alertDays: 60 }),
+  personReducedHeader: () => Promise.resolve({ person: m.person, alertDays: 60 }),
   personOverview: () =>
     Promise.resolve({
       skills: [{ id: "s1", label: "Cuisine", level: null }],
@@ -193,7 +192,6 @@ beforeEach(() => {
     pauseUntil: null,
     age: 17,
     minor: true,
-    perimeters: ["ACTION"],
     alertDays: 60,
     permissions,
   };
@@ -209,8 +207,6 @@ beforeEach(() => {
     status: "ACTIVE",
     email: "anne@exemple.test",
     phone: "0639980011",
-    proEmail: "pro@exemple.test",
-    proPhone: "0639980012",
     crfEmail: "crf@exemple.test",
     entryDate: new Date("2022-09-05T00:00:00.000Z"),
     leftAt: null,
@@ -631,15 +627,10 @@ describe("nothing of the seven tabs is lost", () => {
   it("Dossier: contacts, commitment, note, journal, sensitive data, documents", async () => {
     await show({ onglet: "dossier" });
     const contacts = within(screen.getByRole("region", { name: "Coordonnées" }));
-    for (const text of [
-      "anne@exemple.test",
-      "06 39 98 00 11",
-      "crf@exemple.test",
-      "pro@exemple.test",
-      "06 39 98 00 12",
-    ]) {
+    for (const text of ["anne@exemple.test", "06 39 98 00 11", "crf@exemple.test"]) {
       expect(contacts.getAllByText(text).length).toBeGreaterThan(0);
     }
+    expect(contacts.queryByText(/professionnel/)).toBeNull();
     const commitment = within(screen.getByRole("region", { name: "Engagement" }));
     for (const text of [
       "Adhérent",
@@ -688,6 +679,7 @@ describe("nothing of the seven tabs is lost", () => {
       screen.getByRole("dialog", { name: "Modifier l'identité et les coordonnées" }),
     );
     expect(form.getByLabelText("Téléphone")).toHaveValue("06 39 98 00 11");
+    expect(form.queryByLabelText(/professionnel/)).toBeNull();
     await userEvent.click(form.getByRole("button", { name: "Annuler" }));
     await waitFor(() => {
       expect(edit).toHaveFocus();
@@ -815,8 +807,6 @@ describe("nothing of the seven tabs is lost", () => {
     await show({ onglet: "suivi" });
     expect(currentTab()).toBe("Formations");
     expect(screen.getByText("Fiche réduite aux formations.")).toBeInTheDocument();
-    // No green panel here: a white chip would have no shape.
-    expect(screen.getByText("Postes de secours (ACTION)").className).not.toContain("bg-white");
     expect(screen.queryByText("Autres compétences")).toBeNull();
     expect(document.getElementById("fonctions")).toBeNull();
     expect(screen.getByText("Secours (1)").closest("details")).toHaveAttribute("open");

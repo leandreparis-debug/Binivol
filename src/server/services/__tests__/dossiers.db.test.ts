@@ -11,6 +11,7 @@ import {
   submitDraft,
 } from "@/server/dossier/store";
 import { accessLinkUrl } from "@/server/auth/credentials";
+import { REPORT_KEYS } from "@/server/dossier/compare";
 import { dossierLinkUrl, hashDossierToken, newDossierToken } from "@/server/dossier/token";
 import { logMail, openMail } from "@/server/mail";
 import { accessLinkMail, dossierLinkMail } from "@/server/mail/templates";
@@ -562,7 +563,7 @@ describe("draft, submission and review", () => {
   async function report(
     personId: string,
     schemaVersion: number,
-    parts: Pick<DossierDraft, "crf" | "profile">,
+    parts: Pick<DossierDraft, "contact" | "crf" | "profile">,
     keys: Parameters<typeof applyDossier>[2]["keys"],
   ) {
     await createDossierLink(db, who("diamant"), { personId });
@@ -598,6 +599,20 @@ describe("draft, submission and review", () => {
     const overview = await overviewOf(personId);
     expect(overview.skills).toMatchObject([{ label: "Cuisine", level: null }]);
     expect(overview.languages).toMatchObject([{ label: "Anglais", level: null }]);
+  });
+
+  it("an older dossier with work contacts is reported without them", async () => {
+    const { personId } = await confirmedCandidate();
+    const held = { proPhone: "0639980012", proEmail: "tenu@exemple.test" };
+    await db.person.update({ where: { id: personId }, data: held });
+    const contact = {
+      ...completeDossier().contact,
+      proPhone: "0639980004",
+      proEmail: "pro@exemple.test",
+    };
+    expect(await report(personId, 4, { contact }, REPORT_KEYS)).toBeGreaterThan(0);
+    // What the page already held is neither shown nor overwritten.
+    expect(await db.person.findUniqueOrThrow({ where: { id: personId } })).toMatchObject(held);
   });
 
   it("keeps the level of an older dossier", async () => {

@@ -32,8 +32,6 @@ export interface IdentityValues {
   usageName: string | null;
   email: string | null;
   phone: string | null;
-  proEmail: string | null;
-  proPhone: string | null;
   profession: string | null;
   sector: string | null;
   company: string | null;
@@ -331,11 +329,7 @@ export function IdentityDialog({ person, control }: FormProps) {
         id={`identity-${name}`}
         name={name}
         type={type}
-        defaultValue={
-          name === "phone" || name === "proPhone"
-            ? formatPhone(identity[name])
-            : (identity[name] ?? "")
-        }
+        defaultValue={name === "phone" ? formatPhone(identity[name]) : (identity[name] ?? "")}
         autoComplete="off"
       />
     </Field>
@@ -370,8 +364,6 @@ export function IdentityDialog({ person, control }: FormProps) {
                   usageName: value("usageName"),
                   email: value("email"),
                   phone: value("phone"),
-                  proEmail: value("proEmail"),
-                  proPhone: value("proPhone"),
                   profession: value("profession"),
                   sector: value("sector"),
                   company: value("company"),
@@ -400,8 +392,6 @@ export function IdentityDialog({ person, control }: FormProps) {
           {field("usageName", "Nom d'usage")}
           {field("email", "E-mail", "email")}
           {field("phone", "Téléphone", "tel")}
-          {field("proEmail", "E-mail professionnel", "email")}
-          {field("proPhone", "Téléphone professionnel", "tel")}
           {field("profession", "Profession")}
           {field("sector", "Secteur")}
           {field("company", "Entreprise")}

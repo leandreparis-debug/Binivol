@@ -1602,3 +1602,42 @@ les personnes à prévenir, les textes libres, les sauvegardes jusqu'à leur sup
 d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblige à ressaisir. Une panne est
 plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
 (`docs/mise-en-service.md`).
+
+## ADR-090 — Téléphone et e-mail professionnels : plus demandés, plus montrés
+
+**Contexte.** Le responsable du projet n'en veut plus. Aucune fiche en ligne n'en a.
+
+**Décision.**
+
+- **Retirés partout où on les voit** : fiche, « Modifier la fiche », dossier en ligne, relecture et ses
+  copies, « Reporter dans la fiche ». Les deux cases du PDF officiel restent vides.
+- **Les colonnes restent**, sans être écrites. L'export RGPD et la purge les lisent encore.
+- **Un brouillon qui en contient les perd** à sa prochaine ouverture, et l'envoi ne les vérifie plus : une
+  valeur fausse que personne ne voit ne bloque pas.
+- **Un dossier déjà envoyé garde ses réponses** dans la base, sans les montrer. S'il n'est pas encore
+  contresigné, son PDF final laisse les deux cases vides. C'est la seule réponse signée qui n'y est plus
+  écrite.
+- **Un classeur avec ces colonnes** s'importe : « Colonne inconnue, ignorée », comme avant.
+
+**Conséquences.** Aucune migration. Un retour en arrière remontre les champs.
+
+## ADR-091 — « Assistant de formation » est une compétence, pas une fonction
+
+**Contexte.** `ASSIST_FORM` était une hypothèse de Binivole, rangée avec les nominations. Le responsable du
+projet la corrige : ce n'est pas une fonction.
+
+**Décision.** `ASSIST_FORM` devient une formation, comme « Initiateur GQS » : on la note avec « Ajouter une
+formation ». Personne n'y est plus nommé, et `managed_by` est vide. Son périmètre reste FORMAT GP : cette
+fonction suit toujours les assistants.
+
+**Migration.** `20270103100000_assistant_formation` change une ligne du référentiel et l'écrit dans le
+journal d'audit. Le seed n'ajoute que ce qui manque, il ne pouvait pas le faire.
+
+- **S'il existe une seule nomination, même annulée, elle ne touche à rien** : une nomination doit porter sur
+  une fonction.
+- Elle fonctionne pendant que l'ancienne version sert : celle-ci lit une formation de plus. Une nomination
+  saisie au même moment attend, puis est refusée.
+- Relancée, elle ne change rien.
+
+**Conséquences.** Une base de démonstration déjà remplie garde l'ancienne fonction, car elle a des
+nominations fictives : la recréer. Un retour en arrière ne défait pas le changement et n'en souffre pas.

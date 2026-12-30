@@ -6,7 +6,7 @@ import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { formatAge, formatSeniority } from "@/lib/age";
 import { formatDate, formatMonthYear } from "@/lib/dates";
-import { LEFT_REASON_LABELS, PERIMETER_LABELS } from "@/lib/labels";
+import { LEFT_REASON_LABELS } from "@/lib/labels";
 import { toVolunteerStatus } from "@/lib/status";
 import type { PersonHeader as Header, ReducedHeader } from "@/server/services/personProfile";
 import { ArchivedBanner } from "./ArchivedBanner";
@@ -87,11 +87,6 @@ export function PersonHeader({
         {header.age !== null && <Chip className={ON_PANEL}>{formatAge(header.age)}</Chip>}
         {header.minor && <Chip tone="warn">Mineur</Chip>}
         {person.isTrainer === true && <Chip tone="ink">Formateur</Chip>}
-        {header.perimeters.map((p) => (
-          <Chip key={p} className={ON_PANEL}>
-            {PERIMETER_LABELS[p]}
-          </Chip>
-        ))}
       </div>
       {person.archivedAt && <ArchivedBanner since={person.archivedAt} />}
       <div className="flex flex-wrap gap-2 lg:flex-col">
@@ -114,7 +109,7 @@ export function PersonHeader({
   );
 }
 
-/** Header of the reduced page: directory fields, perimeters, trainer. */
+/** Header of the reduced page: directory fields and the « Formateur » flag. */
 export function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
   const { person } = header;
   return (
@@ -135,9 +130,6 @@ export function ReducedPersonHeader({ header }: { header: ReducedHeader }) {
         <div className="flex flex-wrap items-center gap-2">
           <StatusDot status={toVolunteerStatus(person.status)} />
           {person.isTrainer === true && <Chip tone="ink">Formateur</Chip>}
-          {header.perimeters.map((p) => (
-            <Chip key={p}>{PERIMETER_LABELS[p]}</Chip>
-          ))}
         </div>
         <p className="text-small text-muted">Fiche réduite aux formations.</p>
       </div>

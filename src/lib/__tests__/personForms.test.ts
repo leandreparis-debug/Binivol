@@ -16,18 +16,21 @@ describe("identitySchema", () => {
       identitySchema.parse({
         ...base,
         phone: "06.12.34.56.78",
-        proPhone: "",
         email: " A.B@Exemple.TEST ",
         usageName: "  ",
         civility: "",
       }),
     ).toMatchObject({
       phone: "0612345678",
-      proPhone: null,
       email: "a.b@exemple.test",
       usageName: null,
       civility: null,
     });
+  });
+
+  it("no longer knows the work contacts: what is stored is not overwritten", () => {
+    const parsed = identitySchema.parse({ ...base, proPhone: "0639980012", proEmail: "a@b.test" });
+    expect(Object.keys(parsed).filter((key) => key.startsWith("pro"))).toEqual(["profession"]);
   });
 
   it("keeps a foreign number written with +", () => {

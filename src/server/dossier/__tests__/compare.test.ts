@@ -63,6 +63,13 @@ describe("dossier review table", () => {
     expect(rows.filter((r) => r.target === "info").every((r) => !r.reportable)).toBe(true);
   });
 
+  it("the work contacts of an older dossier are not shown to report", () => {
+    const contact = { ...draft.contact, proPhone: "0639980004", proEmail: "pro@exemple.test" };
+    expect(buildComparison({ ...draft, contact }, current())).toEqual(
+      buildComparison(draft, current()),
+    );
+  });
+
   it("shows the levels of the lists", () => {
     expect(row("languages")).toMatchObject({ current: "Anglais", proposed: "Anglais (Courant)" });
   });

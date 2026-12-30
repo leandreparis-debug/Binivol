@@ -69,8 +69,6 @@ const props = (patch: Partial<ActionsMenuProps> = {}): ActionsMenuProps => ({
       usageName: null,
       email: null,
       phone: null,
-      proEmail: null,
-      proPhone: null,
       profession: null,
       sector: null,
       company: null,

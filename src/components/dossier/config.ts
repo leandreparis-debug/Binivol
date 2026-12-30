@@ -58,7 +58,7 @@ export const STEP_INTRO: Partial<Record<DossierStep, string>> = {
 /** The button that unfolds the secondary fields of a step. */
 export const STEP_MORE: Partial<Record<DossierStep, string>> = {
   identite: "Ajouter un autre nom ou prénom",
-  coordonnees: "Ajouter un complément ou un contact professionnel",
+  coordonnees: "Ajouter un complément d'adresse",
   urgence: "Ajouter d'autres coordonnées",
 };
 
@@ -231,22 +231,6 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       hint: "Bâtiment, étage, lieu-dit…",
       autoComplete: "address-line2",
       maxLength: 100,
-      secondary: true,
-    },
-    {
-      kind: "tel",
-      section: "contact",
-      name: "proPhone",
-      label: "Téléphone professionnel",
-      maxLength: 20,
-      secondary: true,
-    },
-    {
-      kind: "email",
-      section: "contact",
-      name: "proEmail",
-      label: "E-mail professionnel",
-      maxLength: 120,
       secondary: true,
     },
   ],

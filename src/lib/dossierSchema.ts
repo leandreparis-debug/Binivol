@@ -117,6 +117,7 @@ export const dossierDraftSchema = z.object({
       country: opt(LEN.short),
       phone: opt(LEN.phone),
       email: opt(LEN.email),
+      /** No longer asked (lot 13): read in the older dossiers only, never sent again. */
       proPhone: opt(LEN.phone),
       proEmail: opt(LEN.email),
     })
@@ -318,8 +319,6 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   required("contact", "country", c.country, "Le pays de résidence");
   phone("contact", "phone", c.phone, true);
   email("contact", "email", c.email, true);
-  phone("contact", "proPhone", c.proPhone, false);
-  email("contact", "proEmail", c.proEmail, false);
 
   // Optional answers: only what is declared is checked.
   const declared = declaredCrf(draft);
@@ -481,20 +480,26 @@ const RENAMED_ACTIVITIES: ReadonlyMap<string, (typeof ACTIVITY_OPTIONS)[number]>
 
 /**
  * Draft only, any version, idempotent: old activity labels become the new
- * ones, without duplicates. **Never on a dossier already sent**: its PDFs are
+ * ones, without duplicates, and the work contacts, no longer asked, are left out. **Never on a dossier already sent**: its PDFs are
  * generated after the signature and must show what was signed, which is why
  * `migrateDossierData` does not call it.
  */
 export function modernizeDraft(draft: DossierDraft): DossierDraft {
-  const activities = draft.crf?.activities;
-  if (!activities) return draft;
-  const renamed = activities.map((label) => RENAMED_ACTIVITIES.get(label) ?? label);
-  return { ...draft, crf: { ...draft.crf, activities: [...new Set(renamed)] } };
+  const today = { ...draft };
+  if (draft.contact) {
+    const { proPhone: _phone, proEmail: _email, ...contact } = draft.contact;
+    today.contact = contact;
+  }
+  if (draft.crf?.activities) {
+    const renamed = draft.crf.activities.map((label) => RENAMED_ACTIVITIES.get(label) ?? label);
+    today.crf = { ...draft.crf, activities: [...new Set(renamed)] };
+  }
+  return today;
 }
 
 /**
  * Normalises a submitted draft (trimmed texts, phones, e-mails, NIVOL), ready
- * to store. Levels, years and issuers of an older draft are left out: no
+ * to store. Levels, years, issuers and work contacts of an older draft are left out: no
  * screen shows them any more, so the candidate would sign them unseen. Same
  * for the parent's details once the candidate is an adult on `day`, the day of
  * submission.
@@ -546,8 +551,6 @@ export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraf
       country: t(c.country),
       phone: p(c.phone),
       email: m(c.email),
-      proPhone: p(c.proPhone),
-      proEmail: m(c.proEmail),
     },
     crf: {
       alreadyVolunteer: crf.alreadyVolunteer,

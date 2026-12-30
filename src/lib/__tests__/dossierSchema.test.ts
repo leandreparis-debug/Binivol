@@ -116,6 +116,14 @@ describe("submission rules", () => {
     ).toEqual([]);
   });
 
+  it("the work contacts of an older draft, even wrong, neither block nor leave", () => {
+    const contact = complete().contact;
+    const old = complete({ contact: { ...contact, proPhone: "12", proEmail: "faux" } });
+    expect(fields(old)).toEqual([]);
+    const sent = normalizeSubmission(old, day).contact;
+    expect(Object.keys(sent ?? {}).filter((key) => key.startsWith("pro"))).toEqual([]);
+  });
+
   it("requires the birth department only for a birth in France", () => {
     const id = complete().identity;
     expect(fields(complete({ identity: { ...id, birthDepartment: "" } }))).toContain(
@@ -394,6 +402,13 @@ describe("modernizeDraft", () => {
     ).toEqual(["Formation du public", "Ancien choix", "Logistique"]);
   });
 
+  it("forgets the work contacts, asked before lot 13", () => {
+    const contact = { ...complete().contact, addressComplement: "Bâtiment B" };
+    const once = modernizeDraft({ contact: { ...contact, proPhone: "12", proEmail: "faux" } });
+    expect(once).toEqual({ contact });
+    expect(modernizeDraft(once)).toEqual(once);
+  });
+
   it("changes nothing else, and gives the same result twice", () => {
     const draft = complete({
       crf: { hasNivol: false, nivol: "123", activities: ["Formation grand public"] },
@@ -415,6 +430,7 @@ describe("modernizeDraft", () => {
 
   it("is not part of reading: a sent dossier keeps its labels, levels and years", () => {
     const sent = {
+      contact: { proPhone: "0639980004", proEmail: "pro@exemple.test" },
       crf: { activities: ["Formation grand public"] },
       profile: {
         skills: [{ label: "Informatique", level: "EXPERT" }],

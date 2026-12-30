@@ -89,6 +89,27 @@ describe("simulation", () => {
     expect(await db.importRun.count({ where: { dryRun: true, status: "SUCCEEDED" } })).toBe(1);
   });
 
+  it("a workbook with columns for the work contacts is read without them", async () => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(FIXTURE as unknown as ExcelJS.Buffer);
+    const sheet = workbook.getWorksheet("Benevoles");
+    const next = (sheet?.columnCount ?? 0) + 1;
+    for (const [i, title] of ["Téléphone professionnel", "E-mail professionnel"].entries()) {
+      const column = sheet?.getColumn(next + i);
+      if (column) column.values = [title, ...Array<string>(5).fill("pro@exemple.test")];
+    }
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+    const { report } = await simulateAndImport(buffer);
+    expect(issues(report, "blocking")).toEqual([]);
+    for (const key of ["Téléphone professionnel", "E-mail professionnel"])
+      expect(issues(report, "warning")).toContainEqual(
+        expect.objectContaining({ key, message: `Colonne inconnue « ${key} » ignorée.` }),
+      );
+    expect(await db.person.count()).toBeGreaterThan(20);
+    const held = { OR: [{ proEmail: { not: null } }, { proPhone: { not: null } }] };
+    expect(await db.person.count({ where: held })).toBe(0);
+  }, 60_000);
+
   it("produces the right outcome for each trap", async () => {
     const report = (await simulate()).report;
     const has = (level: string, key: string | null, pattern: RegExp) =>

@@ -1,7 +1,6 @@
 import type {
   FollowUpKind,
   LanguageLevel,
-  Perimeter,
   ReferenceCategory,
   SkillLevel,
   TrainingResult,
@@ -109,12 +108,11 @@ export interface PersonHeader {
   pauseUntil: Date | null;
   age: number | null;
   minor: boolean;
-  perimeters: Perimeter[];
   permissions: PersonPermissions;
   alertDays: number;
 }
 
-/** Header of the person page: full view, age, perimeters, permissions. */
+/** Header of the person page: full view, age, permissions. */
 export async function personHeader(
   db: DbOrTx,
   actor: Actor,
@@ -132,14 +130,12 @@ export async function personHeader(
     numericSettings(db),
   ]);
   const age = ages.get(personId) ?? null;
-  const order: Perimeter[] = ["ACTION", "LASER", "FORMAT_GP"];
   return {
     person: toFullView(row),
     legacyImport: row.legacyImport,
     pauseUntil: row.pauseUntil,
     age,
     minor: age !== null && age < 18,
-    perimeters: order.filter((p) => facts.perimeters.has(p)),
     permissions: permissionsOn(actor, facts),
     alertDays: settings.alertDays,
   };
@@ -147,13 +143,12 @@ export async function personHeader(
 
 export interface ReducedHeader {
   person: ReducedView;
-  perimeters: Perimeter[];
   alertDays: number;
 }
 
 /**
  * Header of the reduced page (`training.read` only): the directory
- * fields, the perimeters and the trainer flag. No age, no entry date, no action.
+ * fields and the trainer flag. No age, no entry date, no action.
  */
 export async function personReducedHeader(
   db: DbOrTx,
@@ -166,10 +161,8 @@ export async function personReducedHeader(
     db.person.findUniqueOrThrow({ where: { id: personId }, select: personReducedSelect }),
     numericSettings(db),
   ]);
-  const order: Perimeter[] = ["ACTION", "LASER", "FORMAT_GP"];
   return {
     person: toReducedView(row),
-    perimeters: order.filter((p) => facts.perimeters.has(p)),
     alertDays: settings.alertDays,
   };
 }

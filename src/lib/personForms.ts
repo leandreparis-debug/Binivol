@@ -98,8 +98,6 @@ export const identitySchema = z.object({
   usageName: optionalText(100),
   email: optionalEmail,
   phone: optionalPhone,
-  proEmail: optionalEmail,
-  proPhone: optionalPhone,
   profession: optionalText(),
   sector: optionalText(),
   company: optionalText(),
