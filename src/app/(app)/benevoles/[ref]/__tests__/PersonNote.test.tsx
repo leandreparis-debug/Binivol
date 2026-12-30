@@ -84,6 +84,29 @@ it.each(["{Control>}{Enter}{/Control}", "{Meta>}{Enter}{/Meta}"])("%s saves", as
   expect(saveNoteAction).toHaveBeenCalledWith({ personId: "p1", note: "Au clavier", seen: null });
 });
 
+it.each([
+  ["the first note", null, "Première note", "Modifier la note"],
+  ["a removed note", NOTE, null, "Ajouter une note"],
+])(
+  "%s arrives after the field closed: the focus is on the new button",
+  async (_, before, after, name) => {
+    const { rerender } = render(<PersonNote personId="p1" note={before} change={null} />);
+    await userEvent.click(screen.getByRole("button", { name: /^(Ajouter une|Modifier la) note$/ }));
+    await userEvent.clear(field());
+    if (after) await userEvent.type(field(), after);
+    await userEvent.click(save());
+    await waitFor(() => {
+      expect(screen.queryByRole("textbox")).toBeNull();
+    });
+    rerender(<PersonNote personId="p1" note={after} change={change} />);
+    expect(screen.getByRole("button", { name })).toHaveFocus();
+    // Only once: a later change by somebody else never takes the focus.
+    (document.activeElement as HTMLElement).blur();
+    rerender(<PersonNote personId="p1" note={before} change={change} />);
+    expect(document.body).toHaveFocus();
+  },
+);
+
 it("Escape and « Annuler » change nothing and give the focus back", async () => {
   render(<PersonNote personId="p1" note={NOTE} change={null} />);
   for (const leave of [

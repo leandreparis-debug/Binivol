@@ -123,13 +123,14 @@ test("le journal : écrire, relire, retirer", async ({ page }) => {
 
 test("la note de la fiche : sur tous les onglets, changée sur place, puis vidée", async ({
   page,
-}) => {
+}, info) => {
   await loginAs(page, "action");
   await page.goto("/benevoles?statut=ACTIVE");
   const hrefs = await page
     .locator('a[href^="/benevoles/P-"]')
     .evaluateAll((all) => all.map((a) => (a.getAttribute("href") ?? "").split("?")[0] ?? ""));
-  const person = hrefs[0] ?? "";
+  // The phone and the computer run together: one person each.
+  const person = [...new Set(hrefs)][isMobileProject(info) ? 1 : 0] ?? "";
   const note = page.getByRole("region", { name: "Note de la fiche" });
   const field = page.getByLabel("Note de la fiche");
   const first = `Note fictive ${String(Date.now())}`;

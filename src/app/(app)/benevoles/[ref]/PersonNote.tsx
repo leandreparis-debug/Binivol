@@ -135,10 +135,26 @@ export function PersonNote({
   const titleId = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
+  /** The saved note can arrive after the field closed: the button it replaces had the focus. */
+  const awaitingNote = useRef(false);
+  const hasNote = Boolean(note);
+  const hadNote = useRef(hasNote);
   useEffect(() => {
-    if (wasEditing.current && !editing) opener.current?.focus();
+    const swapped = hadNote.current !== hasNote;
+    if (!editing) {
+      if (wasEditing.current) {
+        opener.current?.focus();
+        awaitingNote.current = !swapped;
+      } else if (swapped) {
+        if (awaitingNote.current && document.activeElement === document.body) {
+          opener.current?.focus();
+        }
+        awaitingNote.current = false;
+      }
+    }
     wasEditing.current = editing;
-  }, [editing]);
+    hadNote.current = hasNote;
+  }, [editing, hasNote]);
   const open = () => {
     setEditing(true);
   };
