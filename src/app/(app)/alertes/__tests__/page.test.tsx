@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseAlertFilters } from "@/server/services/alerts";
 import AlertsPage from "../page";
 
-const { alertsFor } = vi.hoisted(() => ({ alertsFor: vi.fn() }));
+const { alertsFor, setting } = vi.hoisted(() => ({ alertsFor: vi.fn(), setting: vi.fn() }));
 
 vi.mock("@/server/auth/actor", () => ({
   requireActor: () => Promise.resolve({ userId: "u1", name: "Alex Démo", profiles: new Set() }),
 }));
 vi.mock("@/server/db", () => ({
   getDb: () => ({
+    setting: { findMany: setting },
     person: {
       findUnique: () => Promise.resolve({ id: "p1", firstName: "Alix", lastName: "Exemple" }),
     },
@@ -38,6 +39,26 @@ const askedScope = () => (alertsFor.mock.lastCall?.[2] as { scope: string }).sco
 
 beforeEach(() => {
   alertsFor.mockReset().mockResolvedValue([]);
+  setting.mockReset().mockResolvedValue([]);
+});
+
+describe("the rule on the erasure", () => {
+  const rules = () =>
+    within(screen.getByRole("combobox", { name: "Règle" }))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+
+  it("is not named while the setting is OFF", async () => {
+    await show();
+    expect(rules()).not.toContain("Adresse et naissance à effacer");
+    expect(rules()).toContain("Formation qui expire bientôt");
+  });
+
+  it("is in the filter once it is ON", async () => {
+    setting.mockResolvedValue([{ key: "SENSITIVE_ERASURE", value: "ON" }]);
+    await show();
+    expect(rules()).toContain("Adresse et naissance à effacer");
+  });
 });
 
 describe("scope of /alertes", () => {

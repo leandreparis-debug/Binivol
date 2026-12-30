@@ -250,6 +250,11 @@ export interface AlertConfig {
   erasureOn?: boolean;
 }
 
+/** The rules the screens name. The one on the erasure is not named while the setting is OFF. */
+export function shownAlertCodes(erasure: "OFF" | "ON"): AlertCode[] {
+  return ALERT_CODES.filter((code) => erasure === "ON" || code !== "ERASURE_PENDING");
+}
+
 /** Why an erasure is overdue, after « Adresse et naissance à effacer : ». */
 const OVERDUE_REASONS: Record<OverdueErasure["reason"], string> = {
   ATTESTATION: "l'attestation n'est pas rangée.",

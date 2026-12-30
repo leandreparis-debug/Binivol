@@ -11,12 +11,13 @@ import { Field, Select } from "@/components/ui/Field";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { alertKey } from "@/lib/status";
 import {
-  ALERT_CODES,
   ALERT_PRIORITIES,
   ALERT_PRIORITY_LABELS,
   ALERT_RULES,
+  shownAlertCodes,
 } from "@/server/alerts/rules";
 import { requireActor } from "@/server/auth/actor";
+import { automationSettings } from "@/server/automationSettings";
 import { getDb } from "@/server/db";
 import { alertsPage, parseAlertFilters, type AlertFilters } from "@/server/services/alerts";
 
@@ -62,6 +63,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
   const result = await alertsPage(getDb(), actor, filters);
   if (!result) forbidden();
   const { alerts, total, personName } = result;
+  const codes = shownAlertCodes((await automationSettings(getDb())).sensitiveErasure);
   const filtered = alerts.length !== total;
   return (
     <>
@@ -110,7 +112,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
               <Field label="Règle" htmlFor="alert-rule" className="min-w-56">
                 <Select id="alert-rule" name="regle" defaultValue={filters.code ?? ""}>
                   <option value="">Toutes</option>
-                  {ALERT_CODES.map((c) => (
+                  {codes.map((c) => (
                     <option key={c} value={c}>
                       {ALERT_RULES[c].label}
                     </option>
