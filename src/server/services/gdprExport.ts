@@ -2,7 +2,10 @@ import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 import { GDPR_PRIVATE_TODOS_NOTICE, todosForGdprExport } from "./todos";
 import { formatDate, formatDateTime, formatLongDate, toParisDay } from "@/lib/dates";
 import {
+  ABANDON_REASON_LABELS,
+  APTITUDE_LABELS,
   CANDIDACY_STAGE_LABELS,
+  DECLARED_DIPLOMA_ISSUER_LABELS,
   DOCUMENT_KIND_LABELS,
   FOLLOW_UP_KIND_LABELS,
   MISSION_ATTENDANCE_STATE_LABELS,
@@ -34,6 +37,13 @@ import { createZip, type ZipEntry } from "../zip";
  */
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+
+/** What was cancelled stays data about her: when, and why. */
+const cancelled = (row: { cancelledAt: Date | null; cancelReason: string | null }) => ({
+  annulee: row.cancelledAt !== null,
+  annulee_le: row.cancelledAt ? iso(toParisDay(row.cancelledAt)) : null,
+  motif_d_annulation: row.cancelReason,
+});
 
 /**
  * Keeps what the standard PDF font can draw (Latin-1 and common French punctuation). A control
@@ -196,6 +206,9 @@ export async function gdprExport(
       adherent: person.isMember,
       encadrant_regulier_de_mineurs: person.regularMinorSupervisor,
       formateur: person.isTrainer,
+      aptitude: person.aptitude && APTITUDE_LABELS[person.aptitude],
+      aptitude_le: iso(person.aptitudeDate),
+      autre_association_agreee: person.otherAasc,
       profession: person.profession,
       secteur: person.sector,
       entreprise: person.company,
@@ -214,7 +227,12 @@ export async function gdprExport(
       competences: person.skills.map((s) => ({ libelle: s.label, niveau: declaredLevel(s) })),
       langues: person.languages.map((l) => ({ langue: l.label, niveau: declaredLevel(l) })),
       permis: person.licenses.map((l) => l.category),
-      diplomes: person.declaredDiplomas.map((d) => d.label),
+      diplomes: person.declaredDiplomas.map((d) => ({
+        libelle: d.label,
+        code: d.code,
+        annee: d.year,
+        organisme: d.issuer && DECLARED_DIPLOMA_ISSUER_LABELS[d.issuer],
+      })),
       activites_souhaitees: person.wishedActivities.map((a) => a.label),
       annexes: person.annexes.map((a) => ({
         code: a.code,
@@ -223,24 +241,31 @@ export async function gdprExport(
       })),
     },
     formations: person.trainingRecords.map((r) => ({
+      reference: r.ref,
       code: r.reference.code,
       libelle: r.reference.label,
       resultat: TRAINING_RESULT_LABELS[r.result],
       date: iso(r.date),
       echeance: iso(r.expiresAt),
       lieu: r.place,
-      annulee: r.cancelledAt !== null,
+      lien_pegass: r.pegassUrl,
+      commentaire: r.comment,
+      ...cancelled(r),
     })),
     souhaits_de_formation: person.trainingWishes.map((w) => ({
       code: w.reference.code,
       etat: w.status,
+      commentaire: w.comment,
     })),
     nominations: person.appointments.map((a) => ({
+      reference: a.ref,
       code: a.reference.code,
       libelle: a.reference.label,
       debut: iso(a.startDate),
       fin: iso(a.endDate),
-      annulee: a.cancelledAt !== null,
+      decision: a.decisionRef,
+      commentaire: a.comment,
+      ...cancelled(a),
     })),
     missions: person.attendances.map((a) => ({
       type: MISSION_TYPE_LABELS[a.mission.type],
@@ -260,8 +285,21 @@ export async function gdprExport(
       creee_le: iso(c.createdAt),
       close_le: iso(c.closedAt),
       origine: c.source,
+      interet: c.interest,
+      premier_contact_le: iso(c.firstContactAt),
+      rencontre_le: iso(c.meetingAt),
+      prochaine_action: c.nextAction,
+      relance_le: iso(c.followUpAt),
+      creation_gaia: c.gaiaChecklist,
+      motif_d_abandon: c.abandonReason && ABANDON_REASON_LABELS[c.abandonReason],
+      precision_sur_l_abandon: c.abandonNote,
       notes: c.notes,
-      historique: c.events.map((e) => ({ le: e.at.toISOString(), vers: e.toStage, note: e.note })),
+      historique: c.events.map((e) => ({
+        le: e.at.toISOString(),
+        de: e.fromStage,
+        vers: e.toStage,
+        note: e.note,
+      })),
     })),
     parcours_stagiaire: person.traineeTracks.map((t) => ({
       debut: iso(t.startedOn),
@@ -275,6 +313,8 @@ export async function gdprExport(
       prevu_le: iso(f.scheduledAt),
       fait_le: iso(f.doneAt),
       compte_rendu: f.summary,
+      prochain_point_le: iso(f.nextDate),
+      ...cancelled(f),
     })),
     journal: person.comments.map((c) => ({
       ecrit_le: iso(toParisDay(c.createdAt)),
@@ -287,12 +327,14 @@ export async function gdprExport(
         avec: `${m.mentor.firstName} ${m.mentor.lastName}`,
         debut: iso(m.startDate),
         fin: iso(m.endDate),
+        note: m.note,
       })),
       ...person.mentorships.map((m) => ({
         role: "parrain",
         avec: `${m.mentee.firstName} ${m.mentee.lastName}`,
         debut: iso(m.startDate),
         fin: iso(m.endDate),
+        note: m.note,
       })),
     ],
     taches_liees: { _commentaire: GDPR_PRIVATE_TODOS_NOTICE, taches: todos },
@@ -306,6 +348,7 @@ export async function gdprExport(
       signatures: d.signatures.map((s) => ({
         role: s.signerRole,
         nom: s.signerName,
+        qualite: s.signerQuality,
         methode: s.method,
         le: s.signedAt.toISOString(),
       })),
@@ -315,6 +358,7 @@ export async function gdprExport(
       fichier: `documents/${d.fileName}`,
       depose_le: iso(d.createdAt),
       archive: d.archivedAt !== null,
+      archive_le: d.archivedAt ? iso(toParisDay(d.archivedAt)) : null,
     })),
     fichiers_absents: missingFiles,
   };

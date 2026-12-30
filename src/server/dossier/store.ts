@@ -993,7 +993,7 @@ export async function dossiersToCountersign(db: DbOrTx): Promise<string[]> {
 export async function dossierFootprint(
   db: DbOrTx,
   personId: string,
-): Promise<{ rowIds: string[]; storageKeys: string[] }> {
+): Promise<{ rowIds: string[]; storageKeys: string[]; emails: (string | null)[] }> {
   const submissions = await db.dossierSubmission.findMany({
     where: { personId },
     select: { id: true },
@@ -1006,15 +1006,17 @@ export async function dossierFootprint(
     }),
     db.signature.findMany({
       where: { submissionId: { in: submissionIds } },
-      select: { id: true, imageKey: true },
+      select: { id: true, imageKey: true, verifiedEmail: true },
     }),
     db.otpChallenge.findMany({
       where: { submissionId: { in: submissionIds } },
-      select: { id: true },
+      select: { id: true, email: true },
     }),
     db.dossierLink.findMany({ where: { personId }, select: { id: true } }),
   ]);
   return {
+    /** Of every signer: hers, her parent's, and the responsible who countersigned. */
+    emails: [...signatures.map((g) => g.verifiedEmail), ...challenges.map((c) => c.email)],
     rowIds: [
       ...submissionIds,
       ...[...attachments, ...signatures, ...challenges, ...links].map((r) => r.id),
@@ -1045,7 +1047,15 @@ export async function dossiersForGdprExport(db: DbOrTx, actor: Actor, personId: 
       completedAt: true,
       data: true,
       attachments: { select: { kind: true, fileName: true } },
-      signatures: { select: { signerRole: true, signerName: true, method: true, signedAt: true } },
+      signatures: {
+        select: {
+          signerRole: true,
+          signerName: true,
+          signerQuality: true,
+          method: true,
+          signedAt: true,
+        },
+      },
     },
   });
   await db.accessLog.create({

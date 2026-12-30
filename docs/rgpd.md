@@ -106,7 +106,9 @@ quitte l'équipe doit être désactivé le jour même.
      et les présences des autres restent. Le nom et le lieu d'une mission, et le motif de son
      annulation, sont du texte libre que la purge ne relit pas : n'y mets jamais de nom de personne.
      Ses commentaires du journal partent aussi, retirés compris. Un commentaire écrit sur une autre
-     personne reste : n'y écris pas le nom de quelqu'un d'autre ;
+     personne reste : n'y écris pas le nom de quelqu'un d'autre.
+     Les e-mails consignés envoyés à ses adresses sont supprimés (sauf une adresse qu'un compte ou une
+     autre personne utilise aussi), et son NIVOL est effacé des rapports d'import ;
   4. une **trace minimale** est écrite : « 1 fiche purgée, par X, règle Y » (action `PURGE`,
      sans donnée personnelle) ;
   5. après la transaction, ses fichiers (documents, pièces jointes du dossier, images de
@@ -114,8 +116,9 @@ quitte l'équipe doit être désactivé le jour même.
      `storage_orphans` et retenté (bouton « Réessayer », et chaque jour).
 - Les journaux sont en ajout seul : seule une transaction qui pose `SET LOCAL
 binivol.allow_purge = 'on'` peut les modifier (migration `20261104090200_constraints_and_triggers`) ; la purge est la seule.
-- Testé : plus aucune ligne en base qui nomme la personne (toutes les tables ayant
-  `person_id`, `mentee_id`, `mentor_id` ou `entity_id`), journaux cohérents, trace présente.
+- Testé : plus aucune ligne en base qui nomme la personne, dans aucune table, et rien de changé pour
+  les autres ; journaux cohérents, trace présente. Une nouvelle table ou une nouvelle colonne sur une
+  personne fait échouer `src/test/db/personTables.db.test.ts` tant que l'export ne la contient pas.
 
 ## Effacer l'adresse et la naissance
 

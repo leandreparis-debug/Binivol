@@ -93,7 +93,7 @@ describe("the mentorships kept without a screen", () => {
       const json = unzip(zip).get("donnees.json")?.toString("utf8") ?? "{}";
       return (JSON.parse(json) as { parrainages: unknown }).parrainages;
     };
-    const period = { debut: "2026-02-01", fin: "2026-05-01" };
+    const period = { debut: "2026-02-01", fin: "2026-05-01", note: null };
     expect(await listed(mentee.id)).toEqual([
       { role: "filleul", avec: `${mentor.firstName} Exportateur`, ...period },
     ]);
