@@ -13,8 +13,9 @@ import {
   registerPeople,
   removeFromMission,
   saveAttendance,
-  updateMission,
+  updateMission as changeMission,
   type AttendanceChange,
+  type MissionFields,
   type MissionInput,
 } from "@/server/services/missions";
 import { makeMission, makePerson, makeTrack, makeUser, testNivol } from "@/test/db/factories";
@@ -58,7 +59,9 @@ const fields = (over: Partial<MissionInput> = {}): MissionInput => ({
   name: "Poste du parc (fictif)",
   date: TODAY,
   startTime: "08:00",
-  durationMinutes: 480,
+  endTime: "16:00",
+  organizer: "UL_VERSAILLES",
+  organizerOther: null,
   place: "Parc (fictif)",
   ...over,
 });
@@ -70,6 +73,16 @@ const linesOf = (missionId: string) =>
 const auditOf = (entityId: string) =>
   db.auditLog.findMany({ where: { entityId }, orderBy: [{ at: "asc" }, { id: "asc" }] });
 const auditCount = () => db.auditLog.count();
+/** A change made on a page just opened: it has seen the mission as it is. */
+async function updateMission(
+  on: typeof db,
+  by: Actor,
+  input: MissionFields & { missionId: string },
+  today: Date,
+) {
+  const seen = await db.mission.findUnique({ where: { id: input.missionId } });
+  return changeMission(on, by, { ...input, seen: seen ?? input }, today);
+}
 
 /** A mission with one registered person, and her line. */
 async function withOne(over: Partial<MissionInput> = {}) {
@@ -89,12 +102,19 @@ const change = (attendanceId: string, over: Partial<AttendanceChange> = {}): Att
   attendanceId,
   from: "REGISTERED",
   fromRole: "VOLUNTEER",
+  fromRoleReferenceId: null,
+  fromStartTime: null,
+  fromEndTime: null,
   fromMinutes: null,
   state: "PRESENT",
   role: "VOLUNTEER",
-  minutes: null,
+  roleReferenceId: null,
+  startTime: null,
+  endTime: null,
   ...over,
 });
+/** Own hours from the start of the mission: 90 minutes, 2 hours. */
+const until = (endTime: string) => ({ startTime: "08:00", endTime });
 
 describe("createMission", () => {
   it.each([
@@ -122,13 +142,19 @@ describe("createMission", () => {
       type: "AUTRE",
       name: "Poste\tdu parc",
       date: "2026-11-07",
-      durationMinutes: "1 h 30",
+      startTime: "22:30",
+      endTime: "00:00",
+      organizer: "AUTRE",
+      organizerOther: " UL\tfictive ",
     });
     const id = await createMission(db, actor, { ...parsed, personIds: [] }, TODAY);
     expect(await db.mission.findUniqueOrThrow({ where: { id } })).toMatchObject({
       name: "Poste du parc",
+      startTime: "22:30",
+      endTime: "00:00",
       durationMinutes: 90,
-      startTime: null,
+      organizer: "AUTRE",
+      organizerOther: "UL fictive",
       place: null,
       createdById: actor.userId,
     });
@@ -223,7 +249,7 @@ describe("registerPeople", () => {
     await saveAttendance(
       db,
       actor,
-      { missionId, lines: [change(line.id, { role: "TRAINEE", minutes: 60 })] },
+      { missionId, lines: [change(line.id, { role: "TRAINEE", ...until("09:00") })] },
       TODAY,
     );
     await removeFromMission(db, actor, { missionId, attendanceId: line.id });
@@ -241,10 +267,12 @@ describe("registerPeople", () => {
     ]);
     const revived = (await auditOf(line.id)).filter((e) => e.actorId === other.userId);
     expect(revived.map((e) => e.field).sort()).toEqual([
+      "endTime",
       "minutes",
       "removedAt",
       "removedById",
       "role",
+      "startTime",
       "state",
     ]);
   });
@@ -286,23 +314,36 @@ describe("saveAttendance", () => {
       {
         missionId,
         lines: [
-          change(a.id, { role: "TRAINEE", minutes: 90 }),
-          // The duration of the mission: not an own duration.
-          change(b.id, { minutes: 480 }),
+          change(a.id, { role: "TRAINEE", startTime: "14:00", endTime: "15:30" }),
+          // The hours of the mission: not her own.
+          change(b.id, { startTime: "08:00", endTime: "16:00" }),
           // Absent: no hours.
-          change(c.id, { state: "ABSENT", minutes: 90 }),
+          change(c.id, { state: "ABSENT", ...until("09:30") }),
         ],
       },
       TODAY,
     );
     expect(saved).toBe(3);
     expect(await linesOf(missionId)).toMatchObject([
-      { state: "PRESENT", role: "TRAINEE", minutes: 90, updatedById: other.userId },
-      { state: "PRESENT", role: "VOLUNTEER", minutes: null },
-      { state: "ABSENT", minutes: null },
+      {
+        state: "PRESENT",
+        role: "TRAINEE",
+        startTime: "14:00",
+        endTime: "15:30",
+        minutes: 90,
+        updatedById: other.userId,
+      },
+      { state: "PRESENT", role: "VOLUNTEER", startTime: null, endTime: null, minutes: null },
+      { state: "ABSENT", startTime: null, endTime: null, minutes: null },
     ]);
     const entries = (await auditOf(a.id)).filter((e) => e.action === "UPDATE");
-    expect(entries.map((e) => e.field).sort()).toEqual(["minutes", "role", "state"]);
+    expect(entries.map((e) => e.field).sort()).toEqual([
+      "endTime",
+      "minutes",
+      "role",
+      "startTime",
+      "state",
+    ]);
     expect(entries.every((e) => e.actorId === other.userId)).toBe(true);
   });
 
@@ -324,7 +365,7 @@ describe("saveAttendance", () => {
 
   it("the same save sent twice succeeds and writes nothing more", async () => {
     const { missionId, line } = await withOne();
-    const input = { missionId, lines: [change(line.id, { role: "TRAINEE", minutes: 90 })] };
+    const input = { missionId, lines: [change(line.id, { role: "TRAINEE", ...until("09:30") })] };
     expect(await saveAttendance(db, actor, input, TODAY)).toBe(1);
     const [entries, [row]] = [await auditCount(), await linesOf(missionId)];
     expect(await saveAttendance(db, actor, input, TODAY)).toBe(0);
@@ -332,16 +373,17 @@ describe("saveAttendance", () => {
     expect((await linesOf(missionId))[0]).toEqual(row);
   });
 
-  it("a line sent back as loaded keeps its own hours, even equal to the new duration", async () => {
+  it("a line sent back as loaded keeps its own hours, even equal to the new ones of the mission", async () => {
     const { missionId, line } = await withOne();
-    await saveAttendance(
-      db,
-      actor,
-      { missionId, lines: [change(line.id, { minutes: 120 })] },
-      TODAY,
-    );
-    await updateMission(db, actor, { ...fields({ durationMinutes: 120 }), missionId }, TODAY);
-    const same = change(line.id, { from: "PRESENT", fromMinutes: 120, minutes: 120 });
+    await saveAttendance(db, actor, { missionId, lines: [change(line.id, until("10:00"))] }, TODAY);
+    await updateMission(db, actor, { ...fields({ endTime: "10:00" }), missionId }, TODAY);
+    const same = change(line.id, {
+      from: "PRESENT",
+      fromStartTime: "08:00",
+      fromEndTime: "10:00",
+      fromMinutes: 120,
+      ...until("10:00"),
+    });
     expect(await saveAttendance(db, other, { missionId, lines: [same] }, TODAY)).toBe(0);
     expect(await linesOf(missionId)).toMatchObject([{ minutes: 120, updatedById: actor.userId }]);
   });
@@ -379,7 +421,7 @@ describe("saveAttendance", () => {
     await saveAttendance(
       db,
       other,
-      { missionId, lines: [change(line.id, { role: "TRAINEE", minutes: 90 })] },
+      { missionId, lines: [change(line.id, { role: "TRAINEE", ...until("09:30") })] },
       TODAY,
     );
     await expect(
@@ -465,7 +507,7 @@ describe("who can be noted present", () => {
     const { missionId, person, line } = await withOne();
     await saveAttendance(db, actor, { missionId, lines: [change(line.id)] }, TODAY);
     await db.person.update({ where: { id: person.id }, data: { status: "CANDIDATE" } });
-    const hours = change(line.id, { from: "PRESENT", minutes: 90 });
+    const hours = change(line.id, { from: "PRESENT", ...until("09:30") });
     expect(await saveAttendance(db, actor, { missionId, lines: [hours] }, TODAY)).toBe(1);
   });
 
@@ -549,8 +591,10 @@ describe("two saves from the same loaded page: the second is refused", () => {
     expect(await save(actor, first)).toBe(0);
     await expect(save(other, second)).rejects.toThrow(STALE);
     expect(await auditCount()).toBe(entries);
-    const { state, role, minutes } = first;
-    expect(await linesOf(missionId)).toMatchObject([{ id: line.id, state, role, minutes }]);
+    const { state, role, startTime, endTime } = first;
+    expect(await linesOf(missionId)).toMatchObject([
+      { id: line.id, state, role, startTime, endTime },
+    ]);
   };
 
   it("two different hours for a present person", async () => {
@@ -558,8 +602,8 @@ describe("two saves from the same loaded page: the second is refused", () => {
     const loaded = { from: "PRESENT", state: "PRESENT" } as const;
     await check(
       mission,
-      change(mission.line.id, { ...loaded, minutes: 90 }),
-      change(mission.line.id, { ...loaded, minutes: 120 }),
+      change(mission.line.id, { ...loaded, ...until("09:30") }),
+      change(mission.line.id, { ...loaded, ...until("10:00") }),
     );
   });
 
@@ -595,16 +639,165 @@ describe("updateMission", () => {
     expect(await auditOf(missionId)).toHaveLength(3);
   });
 
-  it("a new duration leaves own hours as they are", async () => {
+  it("new hours are followed by everybody, and leave own hours as they are", async () => {
     const { missionId, line } = await withOne();
-    await saveAttendance(
-      db,
-      actor,
-      { missionId, lines: [change(line.id, { minutes: 90 })] },
-      TODAY,
-    );
-    await update(missionId, { durationMinutes: 90 });
-    expect((await linesOf(missionId))[0]?.minutes).toBe(90);
+    await saveAttendance(db, actor, { missionId, lines: [change(line.id, until("09:30"))] }, TODAY);
+    await update(missionId, { startTime: "20:00", endTime: "02:00" });
+    expect((await linesOf(missionId))[0]).toMatchObject({ ...until("09:30"), minutes: 90 });
+    const mission = await missionDetail(db, actor, missionId, TODAY);
+    expect(mission).toMatchObject({ startTime: "20:00", endTime: "02:00", durationMinutes: 360 });
+    const entries = (await auditOf(missionId)).filter((e) => e.action === "UPDATE");
+    expect(entries.map((e) => e.field).sort()).toEqual(["durationMinutes", "endTime", "startTime"]);
+  });
+
+  it("does not take the hours, nor for whom, away from a mission that says them", async () => {
+    const missionId = await create([]);
+    await expect(
+      updateMission(db, actor, { ...fields(), startTime: null, endTime: null, missionId }, TODAY),
+    ).rejects.toThrow("Donne l'heure de début et l'heure de fin.");
+    await expect(
+      updateMission(db, actor, { ...fields(), organizer: null, missionId }, TODAY),
+    ).rejects.toThrow("Choisis pour qui est la mission.");
+    expect(await auditOf(missionId)).toHaveLength(1);
+  });
+
+  describe("an old mission, noted by its length", () => {
+    const NONE = { startTime: null, endTime: null, organizer: null };
+    const old = (data: Partial<Prisma.MissionUncheckedCreateInput> = {}) =>
+      makeMission(db, {
+        name: "Ancienne (fictif)",
+        date: YESTERDAY,
+        durationMinutes: 300,
+        ...data,
+      });
+
+    it.each([
+      ["without a start", {}],
+      ["of more than a day", { startTime: "08:00", durationMinutes: 1500 }],
+    ])("%s: keeps its length until somebody gives the hours", async (_label, data) => {
+      const { id: missionId, durationMinutes, startTime } = await old(data);
+      const input = { ...fields({ name: "Nom corrigé (fictif)", date: YESTERDAY }), missionId };
+      await updateMission(db, actor, { ...input, ...NONE }, TODAY);
+      expect(await db.mission.findUniqueOrThrow({ where: { id: missionId } })).toMatchObject({
+        name: "Nom corrigé (fictif)",
+        startTime,
+        endTime: null,
+        durationMinutes,
+        organizer: null,
+      });
+      await updateMission(db, actor, input, TODAY);
+      expect(await db.mission.findUniqueOrThrow({ where: { id: missionId } })).toMatchObject({
+        startTime: "08:00",
+        endTime: "16:00",
+        durationMinutes: 480,
+        organizer: "UL_VERSAILLES",
+      });
+    });
+
+    it("a person's old length stays, whatever else changes, until her hours are given", async () => {
+      const { id: missionId } = await old();
+      const person = await volunteer();
+      const { id } = await db.missionAttendance.create({
+        data: { missionId, personId: person.id, state: "PRESENT", minutes: 180 },
+      });
+      const loaded = change(id, { from: "PRESENT", fromMinutes: 180 });
+      const save = (over: Partial<AttendanceChange>) =>
+        saveAttendance(db, actor, { missionId, lines: [{ ...loaded, ...over }] }, TODAY);
+      expect(await save({ role: "TRAINEE" })).toBe(1);
+      const row = async () => (await linesOf(missionId))[0];
+      expect(await row()).toMatchObject({ role: "TRAINEE", startTime: null, minutes: 180 });
+      // The mission gets its hours: hers were never said, her length does not move.
+      await updateMission(db, actor, { ...fields({ date: YESTERDAY }), missionId }, TODAY);
+      expect(await row()).toMatchObject({ startTime: null, minutes: 180 });
+      await save({ fromRole: "TRAINEE", startTime: "09:00", endTime: "11:00" });
+      expect(await row()).toMatchObject({ startTime: "09:00", endTime: "11:00", minutes: 120 });
+    });
+
+    it.each([
+      ["without its hours", {}],
+      ["with its hours", { startTime: "08:00", endTime: "13:00" }],
+    ])("a person's old length can be dropped for the time of a mission %s", async (_l, data) => {
+      const { id: missionId } = await old(data);
+      const person = await volunteer();
+      const { id } = await db.missionAttendance.create({
+        data: { missionId, personId: person.id, state: "PRESENT", minutes: 180 },
+      });
+      const line = change(id, { from: "PRESENT", fromMinutes: 180, asMission: true });
+      const save = () => saveAttendance(db, actor, { missionId, lines: [line] }, TODAY);
+      expect(await save()).toBe(1);
+      expect((await linesOf(missionId))[0]).toMatchObject({ startTime: null, minutes: null });
+      expect(await save()).toBe(0);
+    });
+
+    it("the hours of the mission given to a person with an old length: she has none of her own", async () => {
+      const { id: missionId } = await old();
+      const person = await volunteer();
+      const { id } = await db.missionAttendance.create({
+        data: { missionId, personId: person.id, state: "PRESENT", minutes: 180 },
+      });
+      await updateMission(db, actor, { ...fields({ date: YESTERDAY }), missionId }, TODAY);
+      const line = change(id, { from: "PRESENT", fromMinutes: 180, ...until("16:00") });
+      await saveAttendance(db, actor, { missionId, lines: [line] }, TODAY);
+      expect((await linesOf(missionId))[0]).toMatchObject({ startTime: null, minutes: null });
+    });
+  });
+
+  describe("changed by somebody else since the page was opened", () => {
+    const seen = fields();
+    const save = (missionId: string, by: Actor, over: Partial<MissionInput>) =>
+      changeMission(db, by, { ...fields(over), missionId, seen }, TODAY);
+
+    it("writes nothing, and answers with the mission as it is and who changed it", async () => {
+      const missionId = await create([]);
+      expect(await save(missionId, other, { endTime: "18:00" })).toEqual({ status: "saved" });
+      const entries = await auditCount();
+      expect(await save(missionId, actor, { name: "Nom corrigé (fictif)" })).toEqual({
+        status: "changed",
+        mission: { ...fields({ endTime: "18:00" }), durationMinutes: 600 },
+        by: "Camille Démo",
+      });
+      expect(await db.mission.findUniqueOrThrow({ where: { id: missionId } })).toMatchObject({
+        name: "Poste du parc (fictif)",
+        endTime: "18:00",
+      });
+      expect(await auditCount()).toBe(entries);
+    });
+
+    it.each<[string, Partial<MissionInput>]>([
+      ["type", { type: "RESEAU" }],
+      ["date", { date: YESTERDAY }],
+      ["start", { startTime: "07:00" }],
+      ["organizer", { organizer: "DT78" }],
+      ["text of « Autre »", { organizer: "AUTRE", organizerOther: "UL fictive" }],
+      ["place", { place: null }],
+    ])("sees another %s", async (_label, over) => {
+      const missionId = await create([]);
+      await save(missionId, other, over);
+      expect(await save(missionId, actor, { name: "Autre (fictif)" })).toMatchObject({
+        status: "changed",
+        mission: over,
+      });
+    });
+
+    it("the same save sent twice is saved", async () => {
+      const missionId = await create([]);
+      await save(missionId, actor, { endTime: "18:00" });
+      expect(await save(missionId, actor, { endTime: "18:00" })).toEqual({ status: "saved" });
+    });
+
+    it("an old mission given its hours meanwhile is changed too", async () => {
+      const { id: missionId } = await makeMission(db, {
+        ...fields(),
+        startTime: null,
+        endTime: null,
+        durationMinutes: 300,
+      });
+      const none = { ...fields(), startTime: null, endTime: null };
+      await changeMission(db, other, { ...fields(), missionId, seen: none }, TODAY);
+      expect(
+        await changeMission(db, actor, { ...none, name: "Autre", missionId, seen: none }, TODAY),
+      ).toMatchObject({ status: "changed", mission: { endTime: "16:00", durationMinutes: 480 } });
+    });
   });
 
   it("a mission with confirmed lines does not move to the future", async () => {
@@ -733,6 +926,10 @@ describe("reading", () => {
         archived: false,
         state: "ABSENT",
         role: "VOLUNTEER",
+        precise: null,
+        roles: [],
+        startTime: null,
+        endTime: null,
         minutes: null,
         canBePresent: true,
       },
@@ -829,6 +1026,20 @@ describe("reading", () => {
       expect(list.toConfirm.every((m) => m.status === "TO_CONFIRM")).toBe(true);
       expect(list.upcoming.every((m) => ["UPCOMING", "CANCELLED"].includes(m.status))).toBe(true);
       expect(list.past.every((m) => ["DONE", "CANCELLED"].includes(m.status))).toBe(true);
+    });
+
+    it("keeps the missions of one organizer, with or without a type", async () => {
+      const id = ids.tomorrow ?? "";
+      await db.mission.update({ where: { id }, data: { organizer: "DT78" } });
+      const of = async (type: "POSTE" | "RESEAU" | null) => {
+        const q = { type, organizer: "DT78" as const, pastLimit: 50 };
+        const list = await listMissions(db, actor, q, TODAY);
+        return names([...list.toConfirm, ...list.upcoming, ...list.past]);
+      };
+      expect(await of(null)).toEqual(["tomorrow"]);
+      expect(await of("POSTE")).toEqual(["tomorrow"]);
+      expect(await of("RESEAU")).toEqual([]);
+      await db.mission.update({ where: { id }, data: { organizer: null } });
     });
 
     it("counts neither the removed lines nor those of a cancelled mission", async () => {

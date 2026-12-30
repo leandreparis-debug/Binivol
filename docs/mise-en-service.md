@@ -469,7 +469,8 @@ Ouvre `psql` comme pour le lot 2.
 
 ## Passage au lot 11
 
-Le lot 11 sait effacer l'adresse et la naissance une fois le NIVOL ajouté (ADR-084). **La mise en ligne
+Le lot 11 sait effacer l'adresse et la naissance une fois le NIVOL ajouté (ADR-084). Depuis le lot 13, les
+personnes à prévenir partent avec elles (ADR-093). **La mise en ligne
 n'efface rien et ne change rien** : le réglage `SENSITIVE_ERASURE` est sur OFF.
 
 ### Mettre en ligne
@@ -485,21 +486,75 @@ n'efface rien et ne change rien** : le réglage `SENSITIVE_ERASURE` est sur OFF.
    ```
 
 3. **Le réglage est sur OFF** (Léandre). **Administration**, **Paramètres de l'unité locale**, « Délais et
-   conservation » : « Effacer l'adresse et la naissance à l'ajout du NIVOL » est sur « Désactivé » (OFF).
+   conservation » : « Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL » est sur « Désactivé » (OFF).
    Laisse-le ainsi.
 
 ### Le jour de l'accord
 
+**Le lot 13 doit être en ligne** : avant lui, les personnes à prévenir restent.
+
 Dans cet ordre, et en t'arrêtant dès qu'une étape ne donne pas ce qui est écrit. **Ce qui est effacé ne
 revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol`.
 
-1. **L'avis du délégué à la protection des données** (DLUS), par écrit, sur `docs/rgpd.md`, « Effacer
-   l'adresse et la naissance ».
-2. **Une sauvegarde neuve** (Léandre), base et documents, faite juste avant (`docs/sauvegarde.md`). Il en
-   faut une **avant chaque commande qui écrit** (points 3 et 9), jamais celle d'avant. Pour chacune :
+**Réglage encore sur OFF : rien n'est effacé**
 
-   - vérifie qu'elle se lit : la commande affiche la liste des tables, dont `person_sensitive` et
-     `dossier_submissions`. Remplace le chemin par celui de la copie :
+1. **La version est en ligne** (Léandre). La migration du lot 13 est passée (« Passage au lot 13 », point 3) et
+   le réglage est sur « Désactivé » (OFF).
+2. **Les marques anciennes** (Léandre). Il doit y en avoir **0** :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --old-marks
+   ```
+
+   Un autre nombre : une version précédente a traité des arrivées sans tenir la file. Fais une sauvegarde
+   (point 5), puis relance avec ce nombre. Cela n'efface aucune donnée :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --old-marks --write --count=NOMBRE
+   ```
+
+3. **Compter les personnes déjà là** (Léandre). Rien n'est écrit. Choisis **une** des deux commandes, et garde
+   la même jusqu'au bout. Tout ce qui est prévu :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase
+   ```
+
+   Ou **seulement les naissances** (adresses et personnes à prévenir restent) :
+
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --births-only
+   ```
+
+   - « Base : … » : tu dois lire **le nom de ta base**, celui de `POSTGRES_DB` dans ton `.env`. Un autre nom :
+     arrête-toi.
+   - « À effacer » : pour chaque sorte de donnée, combien de personnes, puis combien sur la fiche et combien
+     dans un dossier en ligne. Une personne peut compter dans les deux.
+   - « Rapports d'import qui citent une naissance » : elles seront masquées aussi, avec les deux commandes.
+   - « Fichier de l'attestation introuvable » élevé : le service `migrate` ne lit sans doute pas les
+     documents. Il lui faut les mêmes `STORAGE_DRIVER` et `STORAGE_LOCAL_DIR`, et le même volume, que le
+     service `app`. Corrige puis recompte : ces personnes ne seraient pas effacées.
+   - « Naissance inconnue » : ces personnes ont encore une donnée, et la commande n'y touche pas, même
+     majeures. Ajoute leur date dans le classeur, importe-le, puis recompte. Si personne ne la connaît, décide
+     à part avec le responsable du projet.
+
+4. **Les accords, par écrit.** Sans eux, arrête-toi ici.
+
+   - **Le responsable du projet**, sur les nombres du point 3, **chaque ligne** : combien de personnes, quelles
+     données, fiche ou dossier. **Un seul nombre différent ensuite : il faut un nouvel accord.**
+   - **Le responsable du projet**, sur les **prochaines arrivées**. Sur ON, tout NIVOL ajouté efface l'adresse, la
+     naissance et les personnes à prévenir. L'accord sur les personnes déjà là ne le couvre pas.
+   - **Le délégué à la protection des données** (demandé par le DLUS), sur `docs/rgpd.md`, « Effacer l'adresse, la
+     naissance et les personnes à prévenir ». Un avis donné avant le lot 13 ne couvre pas les
+     personnes à prévenir : redemande-le.
+
+**Réglage sur ON : l'effacement devient possible**
+
+5. **Une sauvegarde neuve** (Léandre), base et documents, quand personne ne saisit (`docs/sauvegarde.md`). Il en
+   faut une **avant chaque commande qui écrit**, jamais celle d'avant. Pour chacune :
+
+   - vérifie qu'elle se lit : la commande affiche la liste des tables, dont `person_sensitive`,
+     `emergency_contacts` et `dossier_submissions`. Remplace le chemin par celui de la copie :
 
      ```bash
      docker compose exec -T db pg_restore -l < CHEMIN_DE_LA_COPIE | grep 'TABLE DATA'
@@ -507,83 +562,110 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
 
    - **mets-la de côté sous un autre nom**, chiffrée : le script de sauvegarde supprime les anciennes ;
    - note sa date de suppression : **30 jours** après l'effacement, sauf autre durée écrite dans l'avis du
-     point 1. Jusque-là, elle contient encore ce qui a été effacé. Ensuite, supprime-la.
+     délégué. Jusque-là, elle contient encore ce qui a été effacé. Ensuite, supprime-la.
 
-3. **Après un retour en arrière seulement** (Léandre), réglage encore sur OFF. Une ancienne version a pu
-   traiter des arrivées sans tenir la file. Cette commande compte les entrées devenues trop vieilles :
-
-   ```bash
-   docker compose run --rm migrate pnpm sensitive:erase --old-marks
-   ```
-
-   Si « Marques anciennes à retirer » n'est pas 0, relance avec ce nombre. Elle n'efface ni adresse ni
-   naissance :
-
-   ```bash
-   docker compose run --rm migrate pnpm sensitive:erase --old-marks --write --count=NOMBRE
-   ```
-
-4. **Le réglage sur « Activé » (ON)** (DLUS), dans **Paramètres de l'unité locale**. Les prochaines arrivées sont
-   concernées, pas les personnes déjà là. S'il reste des personnes dans la file, elles sont traitées à
-   la prochaine tâche quotidienne.
-5. **Une arrivée vérifiée** (DLUS et Léandre) : la prochaine vraie arrivée d'une personne **majeure**, avec
+6. **Le réglage sur « Activé » (ON)** (DLUS), dans **Paramètres de l'unité locale**. Les personnes déjà là ne sont pas
+   touchées par ce changement.
+7. **Une arrivée vérifiée** (DLUS et Léandre) : la prochaine vraie arrivée d'une personne **majeure**, avec
    un **dossier en ligne** complet. Une personne mineure garde sa naissance, et sans dossier en ligne il n'y
    a pas d'attestation : ces arrivées ne prouvent rien. Vérifie dans l'ordre :
 
-   - avant d'ajouter le NIVOL, la fenêtre dit « Pour (son prénom), l'adresse et la naissance seront
-     effacées pour de bon. » ;
+   - **les personnes à prévenir sont bien dans Gaia** : ensuite, seuls Gaia et les PDF signés les ont ;
+   - avant d'ajouter le NIVOL, la fenêtre dit « Pour (son prénom), l'adresse, la naissance et les personnes à
+     prévenir seront effacées pour de bon. » ;
    - l'attestation au NIVOL s'ouvre dans les documents, avec la bonne date de naissance ;
-   - la fiche dit « Adresse et naissance effacées le (date du jour). ».
+   - la fiche dit « Adresse, naissance et personnes à prévenir effacées le (date du jour). ».
 
-   N'invente personne pour essayer. Tant que ce n'est pas vérifié, ne va pas plus loin.
+   N'invente personne pour essayer. Tant que ce n'est pas vérifié, ne va pas plus loin, sauf si le
+   responsable du projet **renonce par écrit** à cette vérification. S'il s'est passé du temps depuis le point 5,
+   refais une sauvegarde neuve.
 
-6. **Compter les personnes déjà là** (Léandre). Rien n'est écrit :
-
-   ```bash
-   docker compose run --rm migrate pnpm sensitive:erase
-   ```
-
-   Lis d'abord la première ligne, « Base : … ». Tu dois y lire **le nom de ta base**, celui de
-   `POSTGRES_DB` dans ton `.env`. Un autre nom : arrête-toi. Puis lis chaque nombre.
-
-   « Fichier de l'attestation introuvable » élevé : le service `migrate` ne lit sans doute pas les
-   documents. Il lui faut les mêmes `STORAGE_DRIVER` et `STORAGE_LOCAL_DIR`, et le même volume, que le
-   service `app`. Corrige puis recompte : ces personnes ne seraient pas effacées.
-
-   « Naissance inconnue » : la commande ne touche pas à ces personnes, même majeures. Ajoute leur date dans
-   le classeur, importe-le, puis recompte. Si personne ne la connaît, décide à part avec le responsable du
-   projet.
-
-7. **L'accord du responsable du projet sur ce nombre**, le jour même. Sans lui, arrête-toi ici.
-8. **Refaire une sauvegarde neuve**, même si celle du point 2 est du jour, avec les mêmes vérifications.
-9. **Effacer** (Léandre), quand personne ne saisit, avec le nombre du point 6 :
+8. **Compter une deuxième fois** (Léandre), avec la commande du point 3. **Les nombres « À effacer » doivent être
+   ceux de l'accord.** Sinon, retour au point 4.
+9. **Effacer** (Léandre), quand personne ne saisit, avec ce nombre de fiches. Tout :
 
    ```bash
    docker compose run --rm migrate pnpm sensitive:erase --write --count=NOMBRE
    ```
 
-   Elle redit la base et les nombres, puis demande de **taper le nombre**. Elle refuse sans rien écrire
-   si le réglage est sur OFF, si le nombre est faux, si les fiches ont changé depuis, ou si quelqu'un
-   enregistre à ce moment-là.
+   Ou seulement les naissances :
 
-10. **Vérifier** (Léandre). « Fiches effacées : x sur y. » Relance la commande sans option : il doit rester
+   ```bash
+   docker compose run --rm migrate pnpm sensitive:erase --births-only --write --count=NOMBRE
+   ```
+
+   Elle redit la base et les nombres, puis demande de **taper le nombre**. Relis-les avant. Elle refuse sans
+   rien écrire si le réglage est sur OFF, si le nombre est faux, si les fiches, ce qu'elles contiennent
+   ou le nombre de rapports d'import à masquer ont changé depuis, ou si quelqu'un enregistre à ce moment-là.
+
+10. **Vérifier** (Léandre). « Fiches effacées : x sur y. » Relance la commande du point 3 : il doit rester
     0 fiche à modifier. Ouvre deux ou trois fiches, puis leur attestation.
+11. **Laisser sur ON ou non** (DLUS). Sur ON seulement si l'accord couvre les prochaines arrivées. Sinon, remets
+    **OFF** : ce qui est effacé le reste, et l'import ne le ramène pas.
 
 À savoir :
 
 - **Si elle s'arrête en route**, elle dit combien de fiches sont faites. Celle qui a échoué est intacte.
-  **Recompte toujours** : relance-la sans option, puis recommence au point 7 avec le nouveau nombre. Celui
+  **Recompte toujours** : relance-la sans option, puis recommence au point 4 avec les nouveaux nombres. Celui
   d'avant ne vaut plus, et la commande le refuse.
 - **« Laissées, elles ont changé entre-temps »** : intactes aussi. Même suite.
+- **Plus de personne à prévenir dans Binivole** : en mission, il faut la chercher dans Gaia. Préviens l'équipe
+  avant, pas après.
 - **Plus d'âge ni de message d'anniversaire** pour les personnes effacées : Binivole ne connaît plus leur
   date de naissance. Préviens l'équipe.
 - **Personnes mineures** : la commande n'y touche pas et ne les met pas dans la file. Relance-la quand
-  elles ont 18 ans, avec un nouvel accord. Pareil si le point 3 a retiré la marque d'une personne mineure :
+  elles ont 18 ans, avec un nouvel accord. Pareil si le point 2 a retiré la marque d'une personne mineure :
   la tâche quotidienne ne s'en occupera plus à ses 18 ans.
 - **Candidature ou dossier en cours** : termine-les, puis recompte.
 - **Revenir sur OFF** arrête tout de suite les effacements. Ce qui est effacé le reste.
 - **Retour en arrière** : mets d'abord le réglage sur **OFF**, puis remets l'image
-  `binivol-app:avant-lot11`. Tant qu'il dure, **n'ajoute aucun NIVOL et ne fais aucun import** : l'ancienne
+  `binivol-app:avant-lot13`, jamais une plus ancienne. Tant qu'il dure, **n'ajoute aucun NIVOL et ne fais aucun import** : l'ancienne
   version ferait une attestation sans naissance, ou reprendrait des naissances effacées. Au retour du
-  lot 11, refais les points 2, 3, 4 et 6.
+  lot 13, reprends au point 1.
 - **Binitenue** ne change pas : `binivol_share` ne contient ni adresse ni naissance.
+
+## Passage au lot 13
+
+La mise en ligne n'efface ni adresse, ni naissance, ni personne à prévenir : `SENSITIVE_ERASURE` n'est pas changé.
+Elle vide une seule chose, **l'issue des B3** (« vierge » ou « à signaler »), qui n'est plus gardée (ADR-092).
+
+1. **Avant de déployer, regarde le réglage** `SENSITIVE_ERASURE` (Léandre). S'il est sur « Désactivé », laisse-le
+   ainsi et lis « Le jour de l'accord », plus haut. S'il est sur « Activé », les prochaines arrivées perdront aussi
+   leurs personnes à prévenir dès la mise en ligne : il faut l'avis du délégué sur ce point **avant** de
+   déployer, ou passer d'abord sur OFF.
+2. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+   `binivol-app:avant-lot13`.
+3. **Les 8 migrations passées** (Léandre). Résultat attendu : **8**. `docs/deploy.md`, « Lot 13 », dit ce que font
+   les autres.
+
+   ```sql
+   SELECT count(*) AS migrations_lot13_passees FROM _prisma_migrations
+   WHERE migration_name BETWEEN '20270103100000' AND '20270107'
+     AND finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+   Plus aucune issue de B3. Résultat attendu : **0**.
+
+   ```sql
+   SELECT count(*) AS issues_de_b3 FROM person_sensitive WHERE b3_status IS NOT NULL;
+   ```
+
+4. **Anciens fichiers de B3** (Léandre). Binivole n'en accepte plus. Ce nombre doit être **0** ; sinon, retire ces
+   documents depuis les fiches.
+
+   ```sql
+   SELECT count(*) AS fichiers_de_b3 FROM documents
+   WHERE kind = 'B3_ATTESTATION' AND archived_at IS NULL;
+   ```
+
+5. **Qui encadre des mineurs** (DLUS). Le B3 n'est demandé que si « Encadre des mineurs » est coché sur la fiche,
+   onglet **Aperçu**. Coche-le pour chaque personne concernée.
+
+À savoir :
+
+- **Retour en arrière** : mets d'abord le réglage sur **OFF**, puis remets l'image `binivol-app:avant-lot13`. Tant
+  qu'il dure, ne fais **aucune purge et aucun export RGPD** : l'ancienne version ne connaît pas les cases de
+  l'année. Un B3 vérifié avec l'ancienne version garde sa date, jamais son issue.
+- **Binitenue** peut montrer une FCPSE de plus, ou une autre échéance : une FCFPSE réussie y compte maintenant
+  comme une FCPSE, pour qui a un PSE. Une ligne de `binivol_share.qualifications` est ajoutée ou remplacée. Les
+  colonnes ne changent pas (`docs/binivol-share.md`).

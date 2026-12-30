@@ -1,7 +1,7 @@
 # Modèle de données
 
 Source de vérité : `prisma/schema.prisma` et `prisma/migrations/`. Ce document en donne la
-lecture métier : 50 tables. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 et l'adaptateur
+lecture métier : 51 tables. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 et l'adaptateur
 `pg`, via la couche `src/server/`.
 
 ## Diagramme
@@ -207,10 +207,18 @@ migrations futures.
 | `todo_assignees_one_active`, `todo_project_members_one_active`       | (index partiels)             | une seule assignation / adhésion active (`removed_at` nul) par couple   |
 | `missions_name_length`, `missions_place_length`                      | missions                     | nom 1 à 120 caractères, non vide après `btrim` ; lieu ≤ 120             |
 | `missions_start_time_format`                                         | missions                     | heure nulle ou `HH:MM`, de 00:00 à 23:59                                |
-| `missions_duration_range`                                            | missions                     | durée de 1 à 10 080 minutes (7 jours)                                   |
+| `missions_end_time_format`, `missions_end_needs_start`               | missions                     | fin nulle ou `HH:MM` ; pas de fin sans début                            |
+| `missions_duration_range`                                            | missions                     | temps d'engagement de 1 à 10 080 minutes (7 jours)                      |
+| `missions_engagement`                                                | missions                     | avec une fin, `duration_minutes` est exactement l'écart des deux heures |
+| `missions_organizer_other`                                           | missions                     | texte de 1 à 60 caractères avec `AUTRE`, nul sinon                      |
 | `missions_cancelled_complete`                                        | missions                     | date, auteur et motif d'annulation tous nuls ou tous remplis            |
 | `mission_attendances_mission_id_person_id_key` (unique)              | mission_attendances          | une ligne par personne et par mission, même retirée                     |
 | `mission_attendances_minutes`                                        | mission_attendances          | `minutes` nul, ou état PRESENT et 1 à 10 080                            |
+| `mission_attendances_time_format`, `_hours_complete`                 | mission_attendances          | heures `HH:MM` ; début et fin nuls ou remplis ensemble                  |
+| `mission_attendances_engagement`                                     | mission_attendances          | avec ses heures, `minutes` est exactement leur écart                    |
+| `mission_attendances_precise_role`                                   | mission_attendances          | pas de rôle précis avec `TRAINEE`                                       |
+| `mission_attendances_role_follows`                                   | (déclencheur)                | devenir stagiaire ou revenir sur la liste retire le rôle précis         |
+| `missions_end_follows`, `mission_attendances_hours_follow`           | (déclencheurs)               | durée écrite seule : fin de la mission déduite, heures propres vidées   |
 | `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
 | `person_comments_body_length`                                        | person_comments              | commentaire 1 à 2 000 caractères, non vide après `btrim`                |
 | `person_comments_archived_complete`                                  | person_comments              | `archived_at` et `archived_by_id` nuls ou remplis ensemble              |
@@ -250,6 +258,7 @@ jamais supprimé, seulement désactivé.
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `persons`                  | Candidat **et** bénévole (un seul modèle) ; `is_trainer` (colonne « Formateur », nul = inconnu, vrai → périmètre FORMAT_GP) et `legacy_drive_folder_id` (colonne « Dossier Drive ») | `ref`, `nivol`, identité, contacts, `status`, départ, aptitude, `legacy_import`, `archived_at`, `purge_eligible_at`                                   | N     |
 | `person_sensitive`         | Naissance, adresse, B3, autorisation parentale (1–1)                                                                                                                                | `person_id` unique ; `address_erased_at`, `birth_erased_at` (effacées ce jour-là), `erasure_due_at` (effacement à faire), nuls par défaut (ADR-084)   | S     |
+| `yearly_checks`            | « B3 vu » et « Autorisation de conduite » : une ligne par année civile, annulée si on la décoche (ADR-092)                                                                          | `kind`, `year`, `checked_on`, `checked_by_id`, `cancelled_at` ; une seule valable par `(person_id, kind, year)`                                       | N     |
 | `emergency_contacts`       | Personnes à prévenir, ordonnées (`position`)                                                                                                                                        | civilité, nom, lien, adresse, 2 téléphones, e-mail                                                                                                    | S     |
 | `person_skills`            | Compétences et niveau ; `level_declared` faux : aucun niveau déclaré, ne pas l'afficher (ADR-077) ; archivage `archived_at`                                                         | `label`, `level`, `level_declared`                                                                                                                    | N     |
 | `person_languages`         | Langues et niveau ; `level_declared` faux : aucun niveau déclaré, ne pas l'afficher (ADR-077) ; archivage `archived_at`                                                             | `label`, `level`, `level_declared`                                                                                                                    | N     |
@@ -303,20 +312,32 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
   avec la purge.
 - `body` est masqué dans le journal d'audit. L'auteur garde son nom même si son compte est
   désactivé (`ON DELETE RESTRICT`).
-- `persons.notes` est autre chose : une seule note, sans auteur ni date.
+- `persons.notes` est autre chose : la note de la fiche, un seul texte qu'on change sur place, en haut de
+  tous les onglets (`src/server/services/personNote.ts`). `notes_updated_at` et `notes_updated_by_id`
+  disent qui l'a changée en dernier ; ils sont vides pour une note importée. 500 caractères au plus à
+  l'écriture ; une note importée plus longue reste entière. Masquée elle aussi dans le journal d'audit.
 
 ### Missions et présences
 
-| Table                 | Rôle                                    | Champs clés                                                                                                                                              | Sens. |
-| --------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `missions`            | Mission passée ou à venir               | `type` (`POSTE`, `RESEAU`, `URGENCE`, `AUTRE`), `name`, `date`, `start_time` (`HH:MM`, heure de Paris), `duration_minutes`, `place`, annulation          | N     |
-| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `minutes`, `removed_at`, `removed_by_id` | N     |
+| Table                 | Rôle                                    | Champs clés                                                                                                                                                                                                                                | Sens. |
+| --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `missions`            | Mission passée ou à venir               | `type` (`POSTE`, `RESEAU`, `URGENCE`, `AUTRE`), `name`, `date`, `start_time` et `end_time` (`HH:MM`, heure de Paris), `duration_minutes` (calculé), `organizer` (`UL_VERSAILLES`, `DT78`, `AUTRE`), `organizer_other`, `place`, annulation | N     |
+| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `role_reference_id` (rôle précis), `start_time`, `end_time`, `minutes` (calculé), `removed_at`, `removed_by_id`            | N     |
 
 - **Toute lecture ignore les lignes retirées (`removed_at` rempli) et les missions annulées
   (`cancelled_at` rempli)** : elles ne comptent nulle part. Seuls l'export RGPD et la purge les
   prennent.
 - Le statut d'une mission (à venir, à confirmer, faite, annulée) est **calculé**, jamais stocké.
-- `minutes` n'est rempli que si la durée de la personne diffère de celle de la mission.
+- **Le temps d'engagement est calculé** par `engagementMinutes()` (`src/lib/missions.ts`) et par rien
+  d'autre ; la base refuse une autre valeur. Une fin plus tôt que le début est le lendemain. Ce sont les
+  heures de l'horloge : de 22:00 à 06:00, 8 h, même la nuit d'un changement d'heure (ADR-096).
+- `start_time`, `end_time` et `minutes` d'une présence ne sont remplis que si les heures de la personne
+  diffèrent de celles de la mission.
+- **Rôle précis** (ADR-100) : `role_reference_id` désigne ce que la personne a fait, parmi ce qu'elle pouvait
+  faire ce jour-là (`preciseRolesOn()`, `src/server/missionRoles.ts`). L'ECG s'y lit « PSE en réseau ». `role`
+  garde son sens : lui seul compte pour les chiffres et pour le parcours des stagiaires.
+- **Ancienne mission** : `end_time` et `organizer` peuvent être nuls. Sa durée notée reste comptée tant que
+  personne ne donne ses heures. De même, `minutes` sans heures est une ancienne durée : on ne sait pas quand la personne est venue (ADR-096).
 - Retirer une personne remplit `removed_at` ; la remettre réutilise la même ligne.
 - La purge d'une personne supprime ses lignes ; la mission et les autres lignes restent.
 
@@ -384,8 +405,9 @@ jamais réutilisés comme `ref`.
 
 Les 21 premiers codes reprennent **exactement** l'onglet « Referentiel » de l'ancien classeur
 (pas de donnée personnelle) : libellés, catégories, type, interdiction aux mineurs et échéance au
-31/12. Aucun code n'a de validité en mois (`validity_months` nul partout) ni de prérequis dans le
-classeur. PSC, FPSC, ASSIST_FORM, I_GQS, I_IPS et I_IPSEN sont des ajouts de Binivole, absents du classeur, à confirmer.
+31/12. Une exception : ECG s'appelle « Formation ECG », sans « (réseau de secours) ». L'import garde ce libellé
+et signale l'écart avec le classeur. Aucun de ces 21 codes n'a de validité en mois (`validity_months` nul) ni de prérequis dans le
+classeur. PSC, FPSC, ASSIST_FORM, I_GQS, I_IPS, I_IPSEN et FCFPSE sont des ajouts de Binivole, absents du classeur, à confirmer.
 Source : `prisma/seed/referenceData.ts`.
 
 | Ordre | Code        | Libellé                                                    | Catégorie    | Type     | Interdite aux mineurs | Échéance 31/12 | Périmètres    | `managed_by`  | Note                                   |
@@ -395,7 +417,7 @@ Source : `prisma/seed/referenceData.ts`.
 | 3     | F_CI        | Formation chef d'intervention                              | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 4     | F_CH        | Formation chauffeur                                        | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 5     | OPR         | Opérateur radio                                            | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
-| 6     | ECG         | Formation ECG (réseau de secours)                          | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
+| 6     | ECG         | Formation ECG                                              | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 7     | GQS         | Gestes qui sauvent                                         | TRONC_COMMUN | TRAINING | non                   | non            | —             | —             | —                                      |
 | 8     | CRB         | Croix-Rouge Bienvenue (eCRB)                               | TRONC_COMMUN | TRAINING | non                   | non            | —             | —             | —                                      |
 | 9     | TCAU        | Tronc commun des acteurs de l'urgence (eTCAU)              | TRONC_COMMUN | TRAINING | non                   | non            | LASER         | —             | —                                      |
@@ -413,10 +435,11 @@ Source : `prisma/seed/referenceData.ts`.
 | 21    | TCEO        | Tronc commun des encadrants opérationnels                  | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 22    | PSC         | Prévention et secours civiques de niveau 1                 | TRONC_COMMUN | TRAINING | non                   | non            | ACTION        | —             | Hypothèse, absent de l'ancien classeur |
 | 23    | FPSC        | Formateur PSC                                              | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse, absent de l'ancien classeur |
-| 24    | ASSIST_FORM | Assistant de formation                                     | FORMATION_GP | FUNCTION | non                   | non            | FORMAT_GP     | FORMAT_GP     | Hypothèse, absent de l'ancien classeur |
+| 24    | ASSIST_FORM | Assistant de formation                                     | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse, absent de l'ancien classeur |
 | 25    | I_GQS       | Initiateur GQS                                             | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
 | 26    | I_IPS       | Initiateur IPS (initiation aux premiers secours)           | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
 | 27    | I_IPSEN     | Initiateur IPSEN (premiers secours enfants et nourrissons) | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
+| 28    | FCFPSE      | Formation continue formateur PSE                           | FORMATION_IS | TRAINING | non                   | **oui**        | —             | —             | Validité 12 mois, vaut FCPSE (ADR-094) |
 
 Les notes « Interprétation à valider » portent le texte complet « Interprétation à valider
 (équipage d'évacuation interdit aux mineurs, permis requis) ».
@@ -424,8 +447,7 @@ Les notes « Interprétation à valider » portent le texte complet « Interpré
 - **Périmètres** (`perimeters` : quelles personnes une fonction suit, sans effet sur les droits, ADR-074) : ajout de Binivole, inchangé depuis
   l'étape 2. La case « Formateur » d'une personne (`is_trainer`) ajoute aussi FORMAT_GP.
 - **Qui nomme à quelle fonction** (`managed_by`) : **répartition par défaut, à confirmer**.
-  CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER ;
-  ASSIST_FORM par FORMAT GP. Cette répartition est indicative : tout
+  CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER. Cette répartition est indicative : tout
   compte actif peut nommer à toutes les fonctions (ADR-074). Vide pour les
   formations (contrainte `reference_items_managed_by_functions_only`).
 - **Échéance au 31/12** : le 31 décembre de l'année d'obtention, même pour une obtention en
@@ -465,27 +487,27 @@ TO_CONFIRM, avec avertissement si autre). Étape (Premier contact → FIRST_CONT
 
 ### Onglet « Benevoles » → `persons` + `person_sensitive` (clé : NIVOL)
 
-| Colonne                    | Sort                                                      | Remarque                                                                                                |
-| -------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| NIVOL                      | importée → `persons.nivol`                                | clé ; invalide ou en double dans l'onglet → ligne rejetée                                               |
-| Prénom, Nom                | importées → `first_name`, `last_name`                     | manquants → ligne rejetée                                                                               |
-| E-mail, Téléphone          | importées → `email`, `phone`                              |                                                                                                         |
-| Date de naissance          | importée → `person_sensitive.birth_date`                  | sensible, masquée dans l'audit                                                                          |
-| Statut                     | importée → `status`                                       | inconnu → ligne rejetée                                                                                 |
-| Date d'entrée              | importée → `entry_date`                                   |                                                                                                         |
-| Date de départ             | importée → `left_at`                                      | Parti(e) sans date → « Modifié le », sinon jour de l'import, + avertissement ; `left_reason` reste vide |
-| Adhérent                   | importée → `is_member`                                    | Oui/Non, vide = inconnu                                                                                 |
-| Aptitude (Pegass)          | importée → `aptitude`                                     |                                                                                                         |
-| Date aptitude              | importée → `aptitude_date`                                |                                                                                                         |
-| Autre AASC                 | importée → `other_aasc`                                   | Oui/Non, vide = inconnu                                                                                 |
-| Formateur                  | importée → `is_trainer`                                   | vrai → périmètre FORMAT_GP                                                                              |
-| Encadrant régulier mineurs | importée → `regular_minor_supervisor`                     | Oui/Non, vide = inconnu                                                                                 |
-| Date vérif. B3             | importée → `person_sensitive.b3_checked_at`               | sensible ; `b3_status` reste vide (le résultat n'est pas dans le classeur)                              |
-| Autorisation parentale     | importée → `person_sensitive.parental_authorization`      | sensible, vide = inconnu                                                                                |
-| Date autorisation          | importée → `person_sensitive.parental_authorization_date` | sensible                                                                                                |
-| Notes                      | importée → `notes`                                        |                                                                                                         |
-| Modifié le, Modifié par    | audit                                                     | dans l'entrée `IMPORT` (`legacy`), pas dans `updated_at`                                                |
-| Dossier Drive              | importée → `legacy_drive_folder_id`                       | pour la reprise des fichiers                                                                            |
+| Colonne                    | Sort                                                      | Remarque                                                                                                                            |
+| -------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| NIVOL                      | importée → `persons.nivol`                                | clé ; invalide ou en double dans l'onglet → ligne rejetée                                                                           |
+| Prénom, Nom                | importées → `first_name`, `last_name`                     | manquants → ligne rejetée                                                                                                           |
+| E-mail, Téléphone          | importées → `email`, `phone`                              |                                                                                                                                     |
+| Date de naissance          | importée → `person_sensitive.birth_date`                  | sensible, masquée dans l'audit                                                                                                      |
+| Statut                     | importée → `status`                                       | inconnu → ligne rejetée                                                                                                             |
+| Date d'entrée              | importée → `entry_date`                                   |                                                                                                                                     |
+| Date de départ             | importée → `left_at`                                      | Parti(e) sans date → « Modifié le », sinon jour de l'import, + avertissement ; `left_reason` reste vide                             |
+| Adhérent                   | importée → `is_member`                                    | Oui/Non, vide = inconnu                                                                                                             |
+| Aptitude (Pegass)          | importée → `aptitude`                                     |                                                                                                                                     |
+| Date aptitude              | importée → `aptitude_date`                                |                                                                                                                                     |
+| Autre AASC                 | importée → `other_aasc`                                   | Oui/Non, vide = inconnu                                                                                                             |
+| Formateur                  | importée → `is_trainer`                                   | vrai → périmètre FORMAT_GP                                                                                                          |
+| Encadrant régulier mineurs | importée → `regular_minor_supervisor`                     | Oui/Non, vide = inconnu                                                                                                             |
+| Date vérif. B3             | importée → `person_sensitive.b3_checked_at`               | sensible ; `b3_status` est toujours vide (ADR-092) ; `contacts_erased_at` : jour de l'effacement des personnes à prévenir (ADR-093) |
+| Autorisation parentale     | importée → `person_sensitive.parental_authorization`      | sensible, vide = inconnu                                                                                                            |
+| Date autorisation          | importée → `person_sensitive.parental_authorization_date` | sensible                                                                                                                            |
+| Notes                      | importée → `notes`                                        |                                                                                                                                     |
+| Modifié le, Modifié par    | audit                                                     | dans l'entrée `IMPORT` (`legacy`), pas dans `updated_at`                                                                            |
+| Dossier Drive              | importée → `legacy_drive_folder_id`                       | pour la reprise des fichiers                                                                                                        |
 
 Toute personne importée porte `legacy_import = true`.
 

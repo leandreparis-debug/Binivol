@@ -30,7 +30,6 @@ vi.mock("../journalActions", () => ({ addCommentAction: vi.fn(), archiveCommentA
 vi.mock("../followUpActions", () => ({
   planFollowUpAction: m.planFollowUpAction,
   completeFollowUpAction: vi.fn(),
-  recordB3Action: vi.fn(),
 }));
 vi.mock("../../../formations/actions", () => ({
   addWishAction: vi.fn(),
@@ -48,7 +47,7 @@ const ALL = {
   update: true,
   changeStatus: true,
   returnFormer: false,
-  recordB3: true,
+  seeB3: true,
   correctNivol: true,
   gdprExport: true,
 };
@@ -69,12 +68,9 @@ const props = (patch: Partial<ActionsMenuProps> = {}): ActionsMenuProps => ({
       usageName: null,
       email: null,
       phone: null,
-      proEmail: null,
-      proPhone: null,
       profession: null,
       sector: null,
       company: null,
-      notes: null,
       greetingOptOut: false,
     },
   },
@@ -120,7 +116,7 @@ it("one row per action, in order", async () => {
     "Modifier la fiche",
     "Changer le statut Pause, départ, retour",
     "Corriger le NIVOL",
-    "Enregistrer la vérification du B3",
+    "B3 vu en 2026",
     "Exporter les données (RGPD)",
   ]);
 });
@@ -149,7 +145,6 @@ describe("forms", () => {
     ["Modifier la fiche", "Modifier l'identité et les coordonnées"],
     ["Changer le statut Pause, départ, retour", "Changer le statut"],
     ["Corriger le NIVOL", "Corriger le NIVOL"],
-    ["Enregistrer la vérification du B3", "Vérification du B3"],
   ])("%s: the menu closes, the form opens, the focus comes back", async (row, title) => {
     render(<ActionsMenu {...props()} />);
     await userEvent.click((await menu()).getByRole("button", { name: row }));
@@ -276,6 +271,14 @@ describe("rows that lead elsewhere", () => {
     expect(file).toHaveAttribute("download");
   });
 
+  it("« B3 vu en 2026 » leads to its box, on « Aperçu »", async () => {
+    render(<ActionsMenu {...props()} />);
+    await userEvent.click((await menu()).getByRole("button", { name: "B3 vu en 2026" }));
+    await waitFor(() => {
+      expect(m.push).toHaveBeenCalledWith("/benevoles/P-00001?onglet=apercu#b3-vu");
+    });
+  });
+
   it("« Écrire dans le journal » opens Dossier on the field", async () => {
     render(<ActionsMenu {...props()} />);
     await userEvent.click((await menu()).getByRole("button", { name: "Écrire dans le journal" }));
@@ -288,7 +291,7 @@ describe("rows that lead elsewhere", () => {
     render(
       <>
         <ActionsMenu {...props()} />
-        <JournalCard personId="p1" note={null} entries={[]} total={0} />
+        <JournalCard personId="p1" entries={[]} total={0} />
       </>,
     );
     await userEvent.click((await menu()).getByRole("button", { name: "Écrire dans le journal" }));

@@ -1,14 +1,21 @@
 import type { PersonStatus, TrainingResult } from "@/generated/prisma/enums";
 import { MAJORITY_AGE } from "@/lib/age";
+import { namedParts } from "@/lib/erasureTexts";
 import { formatDate } from "@/lib/dates";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import { personHref, type PersonPlace } from "@/lib/personTabs";
 import { skillLabel } from "@/lib/skillLabel";
 import type { OverdueErasure } from "../erasure";
 import type { AlertTopic } from "../policy/alerts";
-import { isValidState, trainingState, type RecordFact, type TrainingState } from "../qualification";
+import {
+  ASKED_COURSES,
+  heldStates,
+  isValidState,
+  KEEPS_ALIVE,
+  type HeldState,
+  type RecordFact,
+} from "../qualification";
 import { b3Due } from "../statusRules";
-import { coreCodesFor } from "../trainees";
 
 /**
  * Alert engine, pure part (step 12, docs/alertes.md). An alert is a quality
@@ -63,7 +70,7 @@ export const ALERT_RULES = {
   ERASURE_PENDING: {
     priority: "HIGH",
     topic: "integration",
-    label: "Adresse et naissance à effacer",
+    label: "Données à effacer après le NIVOL",
     place: "arrivee",
   },
   TRAINING_EXPIRING: {
@@ -99,7 +106,19 @@ export const ALERT_RULES = {
   COMPANION_MISSING: {
     priority: "MEDIUM",
     topic: "training",
-    label: "Compétence associée manquante",
+    label: "Tronc commun PSE incomplet",
+    place: "formations",
+  },
+  COURSE_WITHOUT_BASE: {
+    priority: "MEDIUM",
+    topic: "training",
+    label: "Formation continue sans sa formation",
+    place: "formations",
+  },
+  COURSE_DUE: {
+    priority: "MEDIUM",
+    topic: "training",
+    label: "Formation continue à faire",
     place: "formations",
   },
   PURGE_DUE: {
@@ -179,6 +198,9 @@ export const PRESENT_STATUSES: readonly PersonStatus[] = [
   "SUSPENDED",
 ];
 
+/** Statuses whose common cores (`CORE_TRAINING_CODES`, `REQUIRED_COMPANIONS`) are asked for. */
+export const CORE_STATUSES: readonly PersonStatus[] = ["ACTIVE", "PAUSED"];
+
 export interface AlertReference {
   id: string;
   code: string;
@@ -221,12 +243,8 @@ export interface AlertPerson {
   /** Date of the last B3 check (never the outcome). */
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
-  /** The birth was erased (ADR-084). */
-  birthErased?: boolean;
   /** What should be erased and is not; only loaded while the setting is ON. */
   overdueErasure?: OverdueErasure | null;
-  /** Has an open trainee pathway (`../trainees.ts`). */
-  trainee: boolean;
   /** Not cancelled. */
   records: readonly AlertRecord[];
   /** Not cancelled. */
@@ -240,9 +258,9 @@ export interface AlertPerson {
 export interface AlertConfig {
   day: Date;
   alertDays: number;
-  /** `CORE_TRAINING_CODES` (CRB, GQS, TCAU, TCAS); the GQS is asked of trainees only. */
+  /** `CORE_TRAINING_CODES` (CRB, GQS, TCAU, TCAS), asked of everybody. */
   coreCodes: readonly string[];
-  /** `REQUIRED_COMPANIONS`: competence code → codes it requires (PSE → OPR, ECG). */
+  /** `REQUIRED_COMPANIONS`: the common core of who holds a training (PSE → OPR, ECG). */
   companions: Readonly<Record<string, readonly string[]>>;
   /** `ALERT_RULES_DISABLED`. */
   disabled: ReadonlySet<AlertCode>;
@@ -287,21 +305,26 @@ function activeOn(a: AlertAppointment, day: Date): boolean {
   );
 }
 
-/** One state per reference item the person has records for. */
+/**
+ * One state per reference item, by id: those the person has records for, and
+ * those she holds through them (`heldStates`). `references`: the whole list.
+ */
 export function statesOf(
   person: Pick<AlertPerson, "records">,
   day: Date,
   alertDays: number,
-): Map<string, TrainingState> {
-  const byRef = new Map<string, AlertRecord[]>();
-  for (const r of person.records) {
-    const list = byRef.get(r.referenceId) ?? [];
-    list.push(r);
-    byRef.set(r.referenceId, list);
-  }
-  const states = new Map<string, TrainingState>();
-  for (const [id, records] of byRef) states.set(id, trainingState(records, day, alertDays));
-  return states;
+  references: Iterable<Pick<AlertReference, "id" | "code">>,
+): Map<string, HeldState> {
+  const list = [...references];
+  const codeOf = new Map(list.map((r) => [r.id, r.code]));
+  const lines = Map.groupBy(person.records, (r) => codeOf.get(r.referenceId) ?? "");
+  const states = heldStates(lines, day, alertDays);
+  return new Map(
+    list.flatMap(({ id, code }) => {
+      const state = states.get(code);
+      return state ? [[id, state] as const] : [];
+    }),
+  );
 }
 
 /** Earliest date of a registration (session start or record date) to `referenceId`. */
@@ -329,7 +352,7 @@ export type RecordProblem =
 
 /**
  * The problems of one record, whatever the status: a candidate has no NIVOL
- * yet, and the birth date is only asked without a valid NIVOL. Mirrored in SQL
+ * yet, and the birth date is only asked without a NIVOL, even malformed. Mirrored in SQL
  * by `recordProblemSql` (`services/directory.ts`): change both together.
  */
 export function recordProblems(
@@ -350,7 +373,7 @@ export function recordProblems(
   if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
     problems.push("UNDATED_PASS");
   }
-  if (person.age === null && !validNivol) problems.push("NO_BIRTH_DATE");
+  if (person.age === null && person.nivol === null) problems.push("NO_BIRTH_DATE");
   return problems;
 }
 
@@ -400,7 +423,7 @@ export function personAlerts(
   const candidate = person.status === "CANDIDATE";
   const minor = person.age !== null && person.age < MAJORITY_AGE;
   const problems = new Set(recordProblems(person));
-  const states = statesOf(person, day, config.alertDays);
+  const states = statesOf(person, day, config.alertDays, references.values());
   const byCode = new Map([...references.values()].map((r) => [r.code, r]));
   const valid = (referenceId: string | undefined) => {
     const state = referenceId ? states.get(referenceId) : undefined;
@@ -414,7 +437,8 @@ export function personAlerts(
   // -- High --------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
-      if (state.status === "EXPIRED" && state.expiresAt) {
+      // Held through another training: the alert is about that one.
+      if (state.status === "EXPIRED" && state.expiresAt && !state.via) {
         push(
           "TRAINING_EXPIRED",
           `${label(referenceId)} : expirée depuis le ${formatDate(state.expiresAt)}.`,
@@ -443,9 +467,11 @@ export function personAlerts(
   }
   const why = person.overdueErasure && OVERDUE_REASONS[person.overdueErasure.reason];
   if (person.overdueErasure && why) {
-    const { address, birth, unreadableDraft } = person.overdueErasure;
-    const what = address ? (birth ? "Adresse et naissance" : "Adresse") : "Naissance";
-    push("ERASURE_PENDING", `${what} à effacer : ${unreadableDraft ? UNREADABLE_DRAFT : why}`);
+    const { unreadableDraft, ...parts } = person.overdueErasure;
+    push(
+      "ERASURE_PENDING",
+      `${namedParts(parts)} à effacer : ${unreadableDraft ? UNREADABLE_DRAFT : why}`,
+    );
   }
   const inactiveLinks = new Set<string>();
   for (const a of activeAppointments) {
@@ -472,7 +498,7 @@ export function personAlerts(
   // -- Medium ------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
-      if (state.status === "EXPIRING" && state.expiresAt) {
+      if (state.status === "EXPIRING" && state.expiresAt && !state.via) {
         push(
           "TRAINING_EXPIRING",
           `${label(referenceId)} : expire le ${formatDate(state.expiresAt)}.`,
@@ -481,7 +507,7 @@ export function personAlerts(
       }
     }
     for (const [referenceId, state] of states) {
-      if (!isValidState(state.status)) continue;
+      if (!isValidState(state.status) || state.via) continue;
       for (const prerequisiteId of references.get(referenceId)?.prerequisiteIds ?? []) {
         if (!valid(prerequisiteId)) {
           push(
@@ -508,23 +534,53 @@ export function personAlerts(
         : "Jamais vérifié.",
     );
   }
-  if (person.status === "ACTIVE" || person.status === "PAUSED") {
-    const missing = coreCodesFor(config.coreCodes, person.trainee)
-      .filter((code) => !valid(byCode.get(code)?.id))
-      .map((code) => {
+  if (!candidate) {
+    // Instead of a deadline, once for all the courses of one training: it is what is to check.
+    const done = [...states].flatMap(([id, state]) => {
+      const code = references.get(id)?.code ?? "";
+      const kept = KEEPS_ALIVE[code];
+      return kept && state.status === "WITHOUT_BASE" ? [{ code, base: kept.base }] : [];
+    });
+    for (const [base, courses] of Map.groupBy(done, (c) => c.base)) {
+      const item = byCode.get(base);
+      push(
+        "COURSE_WITHOUT_BASE",
+        `${courses.map((c) => c.code).join(" et ")} sans ${item ? label(item.id) : base} : ajoute cette formation, ou corrige la ligne.`,
+        item?.id ?? null,
+      );
+    }
+  }
+  if (CORE_STATUSES.includes(person.status)) {
+    // One line, never late: an old course that is over is not told as well.
+    for (const { code, base } of ASKED_COURSES) {
+      const course = byCode.get(code);
+      const kept = byCode.get(base);
+      if (course?.active && states.get(course.id)?.status === "DUE")
+        push(
+          "COURSE_DUE",
+          `${label(course.id)} à faire : ${kept ? label(kept.id) : base} se recycle chaque année.`,
+          course.id,
+        );
+    }
+    const missing = (codes: readonly string[]) => codes.filter((c) => !valid(byCode.get(c)?.id));
+    const named = (codes: readonly string[]) => {
+      const names = codes.map((code) => {
         const ref = byCode.get(code);
         const registered = ref ? registrationDate(person, ref.id, day) : null;
         return registered ? `${code} (inscrit(e) le ${formatDate(registered)})` : code;
       });
-    if (missing.length > 0) push("CORE_INCOMPLETE", `Manque : ${missing.join(", ")}.`);
-  }
-  if (!candidate) {
+      return `${names.join(", ")}.`;
+    };
+    const core = missing(config.coreCodes);
+    if (core.length > 0) push("CORE_INCOMPLETE", `Manque : ${named(core)}`);
     for (const [code, required] of Object.entries(config.companions)) {
       if (!valid(byCode.get(code)?.id)) continue;
-      const lacking = required.filter((c) => !valid(byCode.get(c)?.id));
+      const lacking = missing(required);
       if (lacking.length === 0) continue;
       const only = lacking.length === 1 ? byCode.get(lacking[0] ?? "")?.id : undefined;
-      push("COMPANION_MISSING", `${code} sans ${lacking.join(" ni ")}.`, only ?? null);
+      // The label of the rule says « PSE ».
+      const about = code === "PSE" ? "Manque" : `${code}, manque`;
+      push("COMPANION_MISSING", `${about} : ${named(lacking)}`, only ?? null);
     }
   }
   if (person.candidacyFollowUpAt && at(person.candidacyFollowUpAt) < at(day)) {
@@ -554,11 +610,8 @@ export function personAlerts(
   }
   const lacking: string[] = [];
   if (problems.has("NO_EMAIL")) lacking.push("e-mail");
-  // Asked here even with a NIVOL, unless it was erased or will be (ADR-084).
-  const hasNivol = person.nivol !== null && NIVOL_PATTERN.test(person.nivol);
-  const noBirthDate =
-    person.age === null &&
-    !(hasNivol && (config.erasureOn === true || person.birthErased === true));
+  // Never with a NIVOL: Gaia has it (ADR-084).
+  const noBirthDate = problems.has("NO_BIRTH_DATE");
   if (noBirthDate) lacking.push("date de naissance");
   if (problems.has("UNDATED_PASS")) lacking.push("dates d'obtention");
   if (lacking.length > 0) {

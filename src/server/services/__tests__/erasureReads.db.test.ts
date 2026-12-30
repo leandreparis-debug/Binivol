@@ -249,7 +249,7 @@ describe("alert ERASURE_PENDING", () => {
 
   it("an unreadable birth, on the page or in a dossier, is said: it never solves itself", async () => {
     const unreadable = [
-      "Adresse et naissance à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+      "Adresse, naissance et personnes à prévenir à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
     ];
     const onPage = await volunteer({ birthDate: at("0201-05-04"), erasureDueAt: TODAY });
     expect(await messages(onPage.id)).toEqual(unreadable);
@@ -337,16 +337,13 @@ describe("the rule switched off, while the setting hides it", () => {
 });
 
 describe("an erased birth on the other screens", () => {
-  it("is not asked again with a NIVOL, setting ON or already erased; OFF, as before", async () => {
+  it("is not asked with a NIVOL, setting ON or OFF, erased or never known", async () => {
     const never = await volunteer();
     const erased = await volunteer({ birthErasedAt: YESTERDAY });
     const asked = (id: string) => messages(id, "PROFILE_INCOMPLETE");
     expect([await asked(never.id), await asked(erased.id)]).toEqual([[], []]);
     await setting("SENSITIVE_ERASURE", "OFF");
-    expect([await asked(never.id), await asked(erased.id)]).toEqual([
-      ["Manque : date de naissance."],
-      [],
-    ]);
+    expect([await asked(never.id), await asked(erased.id)]).toEqual([[], []]);
   });
 
   it("directory: an erased adult is neither a minor nor to correct; a minor stays a minor", async () => {
@@ -407,13 +404,20 @@ describe("exports", () => {
       pdf: await pdfText(files.get("resume.pdf") ?? Buffer.alloc(0)),
     };
   }
-  const NEW_KEYS = ["adresse", "naissance", "addressErasedAt", "birthErasedAt", "erasureDueAt"];
+  const NEW_KEYS = [
+    "adresse",
+    "naissance",
+    "addressErasedAt",
+    "birthErasedAt",
+    "contactsErasedAt",
+    "erasureDueAt",
+  ];
 
   it("erased, never given and present are three texts", async () => {
     // 23:30 UTC on 1 January: 2 January in Paris.
     const when = new Date("2027-01-01T23:30:00.000Z");
     const erased = await exported(
-      (await volunteer({ addressErasedAt: when, birthErasedAt: when })).id,
+      (await volunteer({ addressErasedAt: when, birthErasedAt: when, contactsErasedAt: when })).id,
     );
     const never = await exported((await volunteer()).id);
     const present = await exported(
@@ -428,6 +432,7 @@ describe("exports", () => {
     });
     expect(erased.pdf).toContain("Naissance : effacée le 2 janvier 2027");
     expect(erased.pdf).toContain("Adresse : effacée le 2 janvier 2027");
+    expect(erased.pdf).toContain("Personnes à prévenir : effacées le 2 janvier 2027");
     expect(never.pdf).toContain("Naissance : non renseignée");
     expect(never.pdf).toContain("Adresse : non renseignée");
     expect(present.json).toMatchObject({ ...ADDRESS, ...PLACE });

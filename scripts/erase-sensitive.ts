@@ -1,9 +1,10 @@
 /**
- * Erases the address and birth of the people who already had their NIVOL when
- * the setting was turned ON (ADR-084, docs/rgpd.md). FINAL: a backup first.
+ * Erases the address, the birth and the people to notify of those who already
+ * had their NIVOL when the setting was turned ON (ADR-084, ADR-093, docs/rgpd.md). FINAL: a backup first.
  *
  *   pnpm sensitive:erase                               counts only, writes nothing
  *   pnpm sensitive:erase --write --count=12            erases, after one more question
+ *   pnpm sensitive:erase --births-only                 the births alone, to count or with --write
  *   pnpm sensitive:erase --old-marks                   after a rollback: counts the old marks
  *   pnpm sensitive:erase --old-marks --write --count=3 clears them, erases nothing
  *

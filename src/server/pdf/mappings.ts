@@ -109,8 +109,6 @@ export function dossierMapping(ctx: MappingContext): TemplateMapping {
     "Pays résidence": s(c.country),
     "Téléphone personnel": phone(c.phone),
     "Email personnel": s(c.email),
-    "Téléphone professionnel": phone(c.proPhone),
-    "Email professionnel": s(c.proEmail),
     // Person to notify
     "Civilité urgence - Mme": e.civility === "MME",
     "Civilité urgence - M": e.civility === "M",
@@ -155,7 +153,16 @@ export function dossierMapping(ctx: MappingContext): TemplateMapping {
     const category = s(p.licenses?.[i]);
     fields[`Permis ${String(i + 1)}`] = category ? `Permis ${category}` : "";
   }
-  return { fields, signatures: { Signature: "VOLUNTEER" }, empty: {}, widgetOverrides: [] };
+  return {
+    fields,
+    signatures: { Signature: "VOLUNTEER" },
+    // Even when an older dossier holds them.
+    empty: {
+      "Téléphone professionnel": "N'est plus demandé (ADR-090).",
+      "Email professionnel": "N'est plus demandé (ADR-090).",
+    },
+    widgetOverrides: [],
+  };
 }
 
 /**

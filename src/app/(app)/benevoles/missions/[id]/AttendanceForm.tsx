@@ -3,19 +3,25 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, UserMinus } from "lucide-react";
+import { AlertTriangle, ChevronDown, UserMinus } from "lucide-react";
 import { useFormAction, type FormFeedback } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
-import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
-import { Field, Input } from "@/components/ui/Field";
-import type { MissionAttendanceState, MissionRole } from "@/generated/prisma/enums";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { Field, Select } from "@/components/ui/Field";
+import type { MissionAttendanceState } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import {
   MISSION_ATTENDANCE_STATE_LABELS,
   MISSION_ROLE_LABELS,
   PERSON_STATUS_LABELS,
 } from "@/lib/labels";
-import { formatDuration, parseDuration, RELOAD_REFUSALS } from "@/lib/missions";
+import {
+  asksReload,
+  engagementMinutes,
+  formatDuration,
+  formatHours,
+  outsideMission,
+} from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
 import { ConfirmButton } from "../../../(aujourdhui)/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
@@ -24,28 +30,81 @@ import {
   validDrafts,
   type AttendanceDraft,
   type KeptChoices,
+  type RoleChoice,
 } from "../AttendanceDrafts";
+import { Choices } from "../Choices";
+import { engagementText, HoursFields, oldLengthNote, type TypedHours } from "../HoursFields";
 import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { personHref } from "@/lib/personTabs";
+
+/** Wrong hours of one line, by field. */
+interface HoursErrors {
+  start: string | undefined;
+  end: string | undefined;
+}
 
 /** A line as shown: the choices over the values of the page. */
 interface Row {
   line: AttendanceLine;
   loaded: AttendanceLine;
   state: MissionAttendanceState;
-  role: MissionRole;
-  hours: string;
-  /** What is sent: the text typed, or the number loaded (« 90 » as text means 90 hours). */
-  minutes: string | number | null;
+  role: RoleChoice;
+  /** As shown: typed, otherwise hers, otherwise the mission's. */
+  hours: TypedHours;
+  /** What is sent, and null for none of her own: `{ startTime, endTime }`. */
+  own: OwnHours;
+  /** Her length noted before is dropped for the time of the mission. */
+  asMission: boolean;
 }
 
-const hoursText = (minutes: number | null) => (minutes === null ? "" : formatDuration(minutes));
+/** The hours of the mission; an old one may have only its length. */
+interface MissionHours {
+  startTime: string | null;
+  endTime: string | null;
+  durationMinutes: number;
+}
+type OwnHours = Pick<AttendanceLine, "startTime" | "endTime">;
+
+const roleOf = (line: AttendanceLine): RoleChoice => ({
+  role: line.role,
+  roleReferenceId: line.precise?.id ?? null,
+});
+const sameRole = (a: RoleChoice, b: RoleChoice) =>
+  a.role === b.role && a.roleReferenceId === b.roleReferenceId;
+/** The value of the list: a precise role is told by its id. */
+const roleValue = (r: RoleChoice) => r.roleReferenceId ?? r.role;
+const toRole = (value: string): RoleChoice =>
+  value === "VOLUNTEER" || value === "TRAINEE"
+    ? { role: value, roleReferenceId: null }
+    : { role: "VOLUNTEER", roleReferenceId: value };
+
+const NONE: OwnHours = { startTime: null, endTime: null };
+const sameHours = (a: TypedHours, b: TypedHours) => a.start === b.start && a.end === b.end;
+const sameOwn = (a: OwnHours, b: OwnHours) =>
+  a.startTime === b.startTime && a.endTime === b.endTime;
+/** Present with a length noted before, and no hours to show. */
+const hasOldLength = (line: AttendanceLine) => line.minutes !== null && line.startTime === null;
+
+/** The hours of a line nobody touched. An old length is not the mission's: nothing is proposed. */
+function hoursOf(line: AttendanceLine, mission: MissionHours): TypedHours {
+  if (hasOldLength(line)) return { start: "", end: "" };
+  const { startTime, endTime } = line.startTime !== null || !mission.endTime ? line : mission;
+  return { start: startTime ?? "", end: endTime ?? "" };
+}
+
+/** The hours typed, as they are sent: none when they are as loaded without any, or both empty. */
+function toOwn(hours: TypedHours, loaded: AttendanceLine, mission: MissionHours): OwnHours {
+  if (sameHours(hours, hoursOf(loaded, mission)))
+    return { startTime: loaded.startTime, endTime: loaded.endTime };
+  return { startTime: hours.start || null, endTime: hours.end || null };
+}
 
 function toRow(
   line: AttendanceLine,
   draft: AttendanceDraft | undefined,
   confirmable: boolean,
+  mission: MissionHours,
 ): Row {
   const loaded = draft?.loaded ?? line;
   // « Présent » is proposed on screen only: nothing is recorded before the button.
@@ -53,20 +112,25 @@ function toRow(
     confirmable && line.state === "REGISTERED" && line.canBePresent ? "PRESENT" : line.state;
   // Before the day, a state kept from an earlier date of the mission would be refused.
   const state = (confirmable ? draft?.state : undefined) ?? proposed;
-  const hours = draft?.hours ?? hoursText(loaded.minutes);
-  const typed = hours === hoursText(loaded.minutes) ? loaded.minutes : hours.trim() || null;
+  const hours = draft?.hours ?? hoursOf(loaded, mission);
+  const asMission = state === "PRESENT" && hasOldLength(loaded) && draft?.asMission === true;
   return {
     line,
     loaded,
     state,
-    role: draft?.role ?? line.role,
+    role: draft?.role ?? roleOf(line),
     hours,
-    minutes: state === "PRESENT" ? typed : null,
+    own: state === "PRESENT" && !asMission ? toOwn(hours, loaded, mission) : NONE,
+    asMission,
   };
 }
 
-const toSave = ({ line, state, role, minutes }: Row) =>
-  state !== line.state || role !== line.role || minutes !== line.minutes;
+const toSave = ({ line, state, role, own, asMission }: Row) =>
+  asMission || state !== line.state || !sameRole(role, roleOf(line)) || !sameOwn(own, line);
+
+/** Own hours about to be saved, far from those of the mission: most often a slip. */
+const toAskAbout = ({ line, own }: Row, mission: MissionHours) =>
+  !sameOwn(own, line) && outsideMission(own, mission);
 
 /**
  * The choices kept on fresh lines (`validDrafts`), and the people whose choice
@@ -77,22 +141,21 @@ function settleDrafts(
   { drafts, lost: before }: KeptChoices,
   lines: AttendanceLine[],
   confirmable: boolean,
-  durationMinutes: number,
+  mission: MissionHours,
 ): KeptChoices {
   const kept = validDrafts(drafts, lines, confirmable);
-  // Own hours equal to the duration of the mission are stored as none.
-  const own = (hours: string) => {
-    const minutes = hours.trim() === "" ? null : (parseDuration(hours) ?? hours);
-    return minutes === durationMinutes ? null : minutes;
-  };
+  // Own hours equal to those of the mission are stored as none, and so are empty ones.
+  const stored = ({ start, end }: TypedHours) =>
+    start === (mission.startTime ?? "") && end === (mission.endTime ?? "") ? "" : start + end;
   const shown = (line: AttendanceLine, draft: AttendanceDraft) => {
-    const row = toRow(line, kept[line.id], confirmable);
+    const row = toRow(line, kept[line.id], confirmable, mission);
     return (
       (draft.state ?? row.state) === row.state &&
-      (draft.role ?? row.role) === row.role &&
+      sameRole(draft.role ?? row.role, row.role) &&
+      (!draft.asMission || draft.state === "ABSENT" || row.asMission || line.minutes === null) &&
       (draft.hours === undefined ||
         draft.state === "ABSENT" ||
-        (row.state === "PRESENT" && own(draft.hours) === own(row.hours)))
+        (row.state === "PRESENT" && stored(draft.hours) === stored(row.hours)))
     );
   };
   const present = new Set(lines.map((l) => l.id));
@@ -119,8 +182,6 @@ function buttonLabel(rows: Row[]): string {
   return text ? `Confirmer : ${text}` : "Enregistrer";
 }
 
-const reloadRefusals: readonly string[] = Object.values(RELOAD_REFUSALS);
-
 /** Said once the list is fresh again and no choice is lost. */
 const checkNote = (toSend: boolean): FormFeedback => ({
   tone: "ok",
@@ -145,12 +206,13 @@ function idleNote(left: number): string {
  */
 export function AttendanceForm({
   missionId,
-  durationMinutes,
+  hours: mission,
   confirmable,
   lines,
 }: {
   missionId: string;
-  durationMinutes: number;
+  /** Those of the mission. */
+  hours: MissionHours;
   /** From the day of the mission. */
   confirmable: boolean;
   lines: AttendanceLine[];
@@ -158,7 +220,7 @@ export function AttendanceForm({
   const router = useRouter();
   const { pending, feedback, run, reset } = useFormAction<unknown>();
   const store = useAttendanceDrafts();
-  const settle = (all: KeptChoices) => settleDrafts(all, lines, confirmable, durationMinutes);
+  const settle = (all: KeptChoices) => settleDrafts(all, lines, confirmable, mission);
   const [found] = useState(() => {
     const before = store.get(missionId);
     return before ? settle(before) : null;
@@ -172,10 +234,12 @@ export function AttendanceForm({
   const [takenOff, setTakenOff] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   /** Wrong hours, by line. */
-  const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<string, HoursErrors>>>({});
   // The page still holds the old values: the new ones come with the next `lines`.
   const [stale, setStale] = useState<false | "saved" | "reloading">(false);
   const [seen, setSeen] = useState(lines);
+  /** « Confirmer » was pressed: hours far from the mission's are asked about first. */
+  const [asked, setAsked] = useState(false);
   if (lines !== seen) {
     setSeen(lines);
     const present = new Set(lines.map((l) => l.id));
@@ -212,8 +276,9 @@ export function AttendanceForm({
     reloading.current = false;
   }, [feedback, busy, stale]);
 
-  const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
+  const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable, mission));
   const changed = rows.filter(toSave);
+  const far = asked ? changed.filter((r) => toAskAbout(r, mission)) : [];
   const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
   const lostNote: FormFeedback | null =
     lost.length > 0
@@ -228,6 +293,7 @@ export function AttendanceForm({
     setDrafts((all) => ({ ...all, [line.id]: { loaded: line, ...all[line.id], ...patch } }));
     setLost((all) => all.filter((l) => l.id !== line.id));
     setToCheck(false);
+    setAsked(false);
     // The role alone corrects nothing: wrong hours stay marked, as those of the others do.
     const { [line.id]: own, ...others } = errors;
     const left = patch.role === undefined ? others : errors;
@@ -238,32 +304,50 @@ export function AttendanceForm({
   const reload = () => {
     reset();
     setErrors({});
+    setAsked(false);
     setStale("reloading");
     router.refresh();
   };
 
-  const save = () => {
+  const confirm = () => {
     if (busy || changed.length === 0) return;
+    if (!changed.some((r) => toAskAbout(r, mission))) {
+      save();
+      return;
+    }
+    reset();
+    setToCheck(false);
+    setAsked(true);
+  };
+
+  const save = () => {
+    if (busy) return;
     const ids = changed.map((r) => r.line.id);
     setToCheck(false);
+    setAsked(false);
     run(
       async () => {
         const result = await saveAttendanceAction({
           missionId,
-          lines: changed.map(({ line, loaded, state, role, minutes }) => ({
+          lines: changed.map(({ line, loaded, state, role, own, asMission }) => ({
             attendanceId: line.id,
             from: loaded.state,
             fromRole: loaded.role,
+            fromRoleReferenceId: loaded.precise?.id ?? null,
+            fromStartTime: loaded.startTime,
+            fromEndTime: loaded.endTime,
             fromMinutes: loaded.minutes,
             state,
-            role,
-            minutes,
+            ...role,
+            ...own,
+            ...(asMission && { asMission }),
           })),
         });
         const wrong = result.ok ? undefined : result.fieldErrors;
         const found = ids.flatMap((id, i) => {
-          const message = wrong?.[`lines.${String(i)}.minutes`]?.[0];
-          return message ? [[id, message] as const] : [];
+          const start = wrong?.[`lines.${String(i)}.startTime`]?.[0];
+          const end = wrong?.[`lines.${String(i)}.endTime`]?.[0];
+          return start || end ? [[id, { start, end }] as const] : [];
         });
         setErrors(Object.fromEntries(found));
         setOpened((now) => new Set([...now, ...found.map(([id]) => id)]));
@@ -294,7 +378,10 @@ export function AttendanceForm({
     >
       <fieldset
         disabled={busy}
-        className={cn("mb-4 min-w-0", aboveStickyBar(message !== null || lostNote !== null))}
+        className={cn(
+          "mb-4 min-w-0",
+          aboveStickyBar(message !== null || lostNote !== null || far.length > 0),
+        )}
       >
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
@@ -303,7 +390,7 @@ export function AttendanceForm({
               key={row.line.id}
               row={row}
               confirmable={confirmable}
-              durationMinutes={durationMinutes}
+              mission={mission}
               open={opened.has(row.line.id)}
               onToggle={() => {
                 setOpened((now) => {
@@ -336,22 +423,79 @@ export function AttendanceForm({
         {changed.length === 0 && ((!message && !lostNote) || left > 0) && (
           <p className="text-center text-small text-ink">{idleNote(left)}</p>
         )}
-        {feedback && reloadRefusals.includes(feedback.text) && (
+        {feedback?.tone === "danger" && asksReload(feedback.text) && (
           <Button variant="outline" size="lg" className="w-full" onClick={reload}>
             Recharger
           </Button>
         )}
-        <Button
-          size="lg"
-          className="w-full"
-          onClick={save}
-          loading={busy}
-          disabled={busy || changed.length === 0}
-        >
-          {buttonLabel(rows)}
-        </Button>
+        {far.length > 0 ? (
+          <FarHours rows={far} mission={mission} onAccept={save} />
+        ) : (
+          <Button
+            size="lg"
+            className="w-full"
+            onClick={confirm}
+            loading={busy}
+            disabled={busy || changed.length === 0}
+          >
+            {buttonLabel(rows)}
+          </Button>
+        )}
       </StickyBar>
     </form>
+  );
+}
+
+/** So that the bar never covers a phone. */
+const FAR_SHOWN = 3;
+
+/** Asks, before the save, about hours far from those of the mission. Nothing is refused. */
+function FarHours({
+  rows,
+  mission: { startTime, endTime, durationMinutes },
+  onAccept,
+}: {
+  rows: Row[];
+  mission: MissionHours;
+  onAccept: () => void;
+}) {
+  // It takes the place of the button used: the focus must not be lost.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, []);
+  const more = rows.length - FAR_SHOWN;
+  return (
+    <>
+      <div
+        ref={box}
+        tabIndex={-1}
+        role="alert"
+        className="flex flex-col gap-1 rounded-inner bg-warn-soft px-4 py-2.5 text-small text-ink focus-ring"
+      >
+        <p className="flex items-center gap-2 font-semibold">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          Vérifie ces heures.
+        </p>
+        <ul>
+          {rows.slice(0, FAR_SHOWN).map(({ line, own }) => (
+            <li key={line.id}>
+              {line.name} : {formatHours(own.startTime ?? "", own.endTime ?? "")},{" "}
+              {formatDuration(engagementMinutes(own.startTime, own.endTime) ?? 0)}.
+            </li>
+          ))}
+          {more > 0 && <li>Et {plural(more, "autre")}.</li>}
+        </ul>
+        <p>
+          {startTime && endTime
+            ? `La mission est de ${formatHours(startTime, endTime)}.`
+            : `La mission dure ${formatDuration(durationMinutes)}.`}
+        </p>
+      </div>
+      <Button size="lg" className="w-full" onClick={onAccept}>
+        Enregistrer quand même
+      </Button>
+    </>
   );
 }
 
@@ -387,7 +531,7 @@ function impossibleReason({ personStatus }: AttendanceLine, confirmable: boolean
 function AttendanceRow({
   row,
   confirmable,
-  durationMinutes,
+  mission,
   open,
   onToggle,
   error,
@@ -396,25 +540,36 @@ function AttendanceRow({
 }: {
   row: Row;
   confirmable: boolean;
-  durationMinutes: number;
+  mission: MissionHours;
   open: boolean;
   onToggle: () => void;
-  error: string | undefined;
+  error: HoursErrors | undefined;
   onChange: (patch: Omit<AttendanceDraft, "loaded">) => void;
   onRemove: () => void;
 }) {
-  const { line, state, role, hours, minutes } = row;
+  const { line, loaded, state, role, hours, own, asMission } = row;
   const impossible = !line.canBePresent && line.state !== "PRESENT";
   const reason =
     impossible && line.state === "REGISTERED" ? impossibleReason(line, confirmable) : null;
   const recorded = !confirmable || line.state !== "REGISTERED";
   const unsaved = !recorded ? "À confirmer" : toSave(row) ? "Pas encore enregistré" : null;
-  const understood = parseDuration(hours);
+  const { startTime, endTime } = own;
+  const minutes = engagementMinutes(startTime, endTime);
+  const present = state === "PRESENT";
   const facts = [
     line.archived && "Fiche archivée",
     line.personStatus !== "ACTIVE" && PERSON_STATUS_LABELS[line.personStatus],
-    role === "TRAINEE" && MISSION_ROLE_LABELS.TRAINEE,
-    minutes !== null && understood !== null && formatDuration(understood),
+    role.role === "TRAINEE" && MISSION_ROLE_LABELS.TRAINEE,
+    line.roles.find((r) => r.id === role.roleReferenceId)?.label,
+    startTime && endTime && minutes !== null
+      ? `${formatHours(startTime, endTime)}, ${formatDuration(minutes)}`
+      : present &&
+          !asMission &&
+          startTime === endTime &&
+          hasOldLength(loaded) &&
+          loaded.minutes !== null
+        ? formatDuration(loaded.minutes)
+        : null,
   ].filter(Boolean);
   const options = confirmable ? "Heures ou rôle" : "Rôle";
   const panelId = `options-${line.id}`;
@@ -497,95 +652,50 @@ function AttendanceRow({
           aria-label={`${options}, ${line.name}`}
           className="flex flex-col gap-4 rounded-inner bg-band p-4"
         >
-          <div className="flex flex-col gap-1.5">
-            <span className="text-small font-medium text-ink" aria-hidden="true">
-              Rôle
-            </span>
-            <Choices
-              label={`Rôle, ${line.name}`}
-              name={`role-${line.id}`}
-              value={role}
-              options={[
-                ["VOLUNTEER", MISSION_ROLE_LABELS.VOLUNTEER],
-                ["TRAINEE", MISSION_ROLE_LABELS.TRAINEE],
-              ]}
-              onChange={(next) => {
-                onChange({ role: next });
+          <Field label="Rôle" className="max-w-sm">
+            <Select
+              value={roleValue(role)}
+              onChange={(e) => {
+                onChange({ role: toRole(e.target.value) });
               }}
-              onBand
-            />
-          </div>
-          {confirmable && state === "PRESENT" && (
-            <Field
-              label="Heures"
-              htmlFor={`hours-${line.id}`}
-              className="max-w-xs"
-              hint={
-                hours.trim() === ""
-                  ? `Laisse vide pour ${formatDuration(durationMinutes)}, la durée de la mission.`
-                  : understood === null
-                    ? "Exemple : 8 h ou 1 h 30."
-                    : `Soit ${formatDuration(understood)}`
-              }
-              {...(error && { error })}
             >
-              <Input
-                value={hours}
-                autoComplete="off"
-                onChange={(event) => {
-                  onChange({ hours: event.target.value });
-                }}
-              />
-            </Field>
+              <option value="VOLUNTEER">{MISSION_ROLE_LABELS.VOLUNTEER}</option>
+              <option value="TRAINEE">{MISSION_ROLE_LABELS.TRAINEE}</option>
+              {line.roles.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {confirmable && present && hasOldLength(loaded) && (
+            <Checkbox
+              className="-ml-2 max-w-sm"
+              label={`Compter le temps de la mission : ${formatDuration(mission.durationMinutes)}`}
+              checked={asMission}
+              onChange={(e) => {
+                onChange({ asMission: e.target.checked });
+              }}
+            />
+          )}
+          {confirmable && present && !asMission && (
+            <HoursFields
+              value={hours}
+              onChange={(next) => {
+                onChange({ hours: next });
+              }}
+              errors={error ?? {}}
+              note={
+                loaded.minutes !== null && hasOldLength(loaded)
+                  ? oldLengthNote(loaded.minutes)
+                  : `Laisse vide pour les heures de la mission : ${engagementText(mission.durationMinutes)}.`
+              }
+              className="max-w-sm"
+            />
           )}
           {!impossible && <div className="-ml-4">{remove}</div>}
         </div>
       )}
     </li>
-  );
-}
-
-/** A short single choice as pills of 44 px: real radio inputs, named after the person. */
-function Choices<T extends string>({
-  label,
-  name,
-  value,
-  options,
-  onChange,
-  onBand = false,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-  /** On the pale green: the pills not chosen are white. */
-  onBand?: boolean;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex shrink-0 gap-2">
-      {options.map(([option, text]) => (
-        <label
-          key={option}
-          className={cn(
-            filterClasses(value === option),
-            "relative press has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
-            onBand && value !== option && "bg-surface",
-          )}
-        >
-          <input
-            type="radio"
-            className="sr-only"
-            name={name}
-            value={option}
-            checked={value === option}
-            onChange={() => {
-              onChange(option);
-            }}
-          />
-          <SteadyLabel>{text}</SteadyLabel>
-        </label>
-      ))}
-    </div>
   );
 }

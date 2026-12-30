@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HandleItem } from "@/server/personGlance";
 import type { Actor } from "@/server/policy/types";
-import { completeFollowUpAction, recordB3Action } from "../followUpActions";
+import { completeFollowUpAction, setYearlyCheckAction } from "../followUpActions";
 import type { TrainingLine } from "@/server/services/personProfile";
 import { ToHandle } from "../ToHandle";
 
@@ -23,10 +23,11 @@ vi.mock("../../../formations/actions", () => ({
   validateTrainingAction: vi.fn(),
   moveRegistrationAction: vi.fn(),
 }));
+vi.mock("../actions", () => ({ setMinorSupervisorAction: vi.fn() }));
 vi.mock("../followUpActions", () => ({
   completeFollowUpAction: vi.fn(),
   planFollowUpAction: vi.fn(),
-  recordB3Action: vi.fn(),
+  setYearlyCheckAction: vi.fn(),
 }));
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -182,7 +183,6 @@ describe("« À traiter »", () => {
 
   it.each([
     ["FOLLOW_UP_OVERDUE", "Faire le point", "Enregistrer le point", completeFollowUpAction],
-    ["B3_DUE", "Vérifier le B3", "Enregistrer", recordB3Action],
   ])("%s: once saved, the focus stays on « À traiter »", async (code, button, save, action) => {
     vi.mocked<(input: unknown) => Promise<unknown>>(action).mockResolvedValue({
       ok: true,
@@ -200,13 +200,29 @@ describe("« À traiter »", () => {
     });
   });
 
-  it("closed without saving, the focus goes back to the button", async () => {
+  it("B3_DUE: one touch, no dialog, and the focus stays on « À traiter »", async () => {
+    vi.mocked(setYearlyCheckAction).mockResolvedValue({ ok: true, data: null });
     await show([alert("B3_DUE", "Alerte")]);
-    await userEvent.click(screen.getByRole("button", { name: "Vérifier le B3" }));
+    await userEvent.click(screen.getByRole("button", { name: "B3 vu" }));
+    expect(setYearlyCheckAction).toHaveBeenCalledWith({
+      personId: "p1",
+      kind: "B3",
+      year: 2026,
+      checked: true,
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "À traiter" })).toHaveFocus();
+    });
+  });
+
+  it("closed without saving, the focus goes back to the button", async () => {
+    await show([alert("FOLLOW_UP_OVERDUE", "Alerte")]);
+    await userEvent.click(screen.getByRole("button", { name: "Faire le point" }));
     await userEvent.keyboard("{Escape}");
     // The dialog hands the focus back in a timer, once it is gone.
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Vérifier le B3" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Faire le point" })).toHaveFocus();
     });
   });
 

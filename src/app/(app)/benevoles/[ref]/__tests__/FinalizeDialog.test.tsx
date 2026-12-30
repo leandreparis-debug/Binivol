@@ -164,9 +164,9 @@ describe("something will be erased", () => {
 });
 
 it.each([
-  [{ announced: "ADDRESS", keepsBirth: true }, "Ajouter et effacer", "gardée jusqu'à ses 18 ans"],
+  [{ announced: "ADDRESS", keepsBirth: true }, "Ajouter et effacer", "gardées jusqu'à ses 18 ans"],
   [{ announced: "BIRTH", keepsBirth: false }, "Ajouter et effacer", "la naissance sera effacée"],
-  [{ announced: "NONE", keepsBirth: true }, "Ajouter le NIVOL", "gardée jusqu'à ses 18 ans"],
+  [{ announced: "NONE", keepsBirth: true }, "Ajouter le NIVOL", "gardées jusqu'à ses 18 ans"],
   [{ announced: "UNREADABLE", keepsBirth: false }, "Ajouter le NIVOL", "Rien ne sera effacé"],
 ] as const)("%o: « %s », and sends what was announced", async (erasure, label, text) => {
   const dialog = await open(erasure);

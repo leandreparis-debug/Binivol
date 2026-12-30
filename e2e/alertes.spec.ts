@@ -75,7 +75,7 @@ test.describe("Alertes, rappels et réglages", () => {
     await expect(list.getByText("Priorité haute")).toHaveCount(0);
   });
 
-  test("un ancien lien vers les B3 ouvre leur groupe ; « Vérifier » en enlève un", async ({
+  test("un ancien lien vers les B3 ouvre leur groupe ; « B3 vu » en enlève un", async ({
     page,
   }) => {
     await loginAs(page, "laser");
@@ -89,14 +89,10 @@ test.describe("Alertes, rappels et réglages", () => {
     const name = await rows.first().getByRole("link").innerText();
     await rows
       .first()
-      .getByRole("button", { name: `Vérifier, ${name}, ` })
+      .getByRole("button", { name: `B3 vu, ${name}` })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Vérification du B3" });
-    await expect(dialog).toContainText(`${name}. `);
-    await expectNoSeriousViolation(page);
-    await dialog.getByRole("button", { name: "Enregistrer" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByText(`B3 de ${name} vérifié`)).toBeVisible();
+    await expect(page.getByText(`B3 de ${name} noté comme vu`)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     // Hers alone is gone for sure: another test may add or solve some meanwhile.
     await expect(list.getByRole("link", { name, exact: true })).toHaveCount(0);
     await expectAsManyAs(total, rows, 0);

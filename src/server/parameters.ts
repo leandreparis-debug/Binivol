@@ -156,7 +156,7 @@ export const PARAMETERS: readonly ParameterDef[] = [
   {
     key: "SENSITIVE_ERASURE",
     theme: "delais",
-    label: "Effacer l'adresse et la naissance à l'ajout du NIVOL",
+    label: "Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL",
     help: "Ne l'active qu'après l'avis du délégué à la protection des données. L'effacement est définitif.",
     kind: "enum",
     // OFF first: the select shows it when nothing valid is stored.
@@ -185,8 +185,8 @@ export const PARAMETERS: readonly ParameterDef[] = [
   {
     key: "DECLARED_DIPLOMA_CATALOG",
     theme: "dossier",
-    label: "Diplômes proposés dans le dossier",
-    help: "Une ligne par diplôme : « code | libellé | groupe | code du référentiel ». Même code que le référentiel = même chose ; le dernier champ propose d'ouvrir la qualification « à vérifier dans Pegass ».",
+    label: "Diplômes déclarés dans les anciens dossiers",
+    help: "Le dossier en ligne ne demande plus les diplômes. Cette liste sert encore à reconnaître ceux d'un ancien dossier. Une ligne par diplôme : « code | libellé | groupe | code du référentiel ». Même code que le référentiel = même chose ; le dernier champ propose d'ouvrir la qualification « à vérifier dans Pegass ».",
     kind: "diplomas",
     defaultLabel: `${String(DEFAULT_DIPLOMA_CATALOG.length)} diplômes (PSC, GQS, PSE1, PSE2…)`,
   },
@@ -194,7 +194,7 @@ export const PARAMETERS: readonly ParameterDef[] = [
     key: "GAIA_CHECKLIST",
     theme: "gaia",
     label: "Liste à cocher de la création dans Gaia",
-    help: "Une ligne par étape : « clé | libellé », ajouter « | adhésion » si l'étape ne vaut que pour un adhérent.",
+    help: "Une ligne par étape : « clé | libellé », ajouter « | adhésion » si l'étape ne vaut que pour une demande d'adhésion déjà déposée.",
     kind: "gaia",
     defaultLabel: DEFAULT_GAIA_CHECKLIST.map((i) => i.label).join(", "),
   },

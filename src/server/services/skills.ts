@@ -8,9 +8,8 @@ import type { DbOrTx } from "../db";
 import { authorize, canSome } from "../policy/can";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
-import { functionState, isValidState, type TrainingState } from "../qualification";
+import { functionState, isValidState, type HeldState } from "../qualification";
 import { numericSettings } from "../settings";
-import { SKILL_HELD_BY } from "../skillSql";
 import { directoryConditions } from "./directory";
 
 /**
@@ -69,7 +68,7 @@ function pendingDate(person: AlertPerson, referenceId: string, day: Date): Date 
 function trainingSkill(
   person: AlertPerson,
   referenceId: string,
-  training: TrainingState,
+  training: HeldState,
   day: Date,
   alertDays: number,
 ): PersonSkill | null {
@@ -79,6 +78,9 @@ function trainingSkill(
   }
   switch (training.status) {
     case "EXPIRED":
+    case "DUE":
+      // Never done, a yearly course to do is not one that is over: nothing to show here.
+      if (training.status === "DUE" && !training.expiresAt) return null;
       return { state: "EXPIRED", date: training.expiresAt };
     case "TO_CONFIRM":
       return { state: "PENDING", date: pendingDate(person, referenceId, day) };
@@ -93,14 +95,19 @@ function trainingSkill(
   }
 }
 
-/** When a skill is held through several items (`SKILL_HELD_BY`), the best one counts. */
-const BEST: readonly SkillState[] = ["VALID", "EXPIRING", "PLANNED", "PENDING", "EXPIRED"];
-
-/** Every item of the reference list the person has something on, by id. */
-function personSkills(person: AlertPerson, day: Date, alertDays: number): Map<string, PersonSkill> {
+/** Every item of the reference list the person has something on, or holds through another, by id. */
+function personSkills(
+  person: AlertPerson,
+  day: Date,
+  alertDays: number,
+  items: readonly { id: string; code: string }[],
+): Map<string, PersonSkill> {
   const skills = new Map<string, PersonSkill>();
-  for (const [id, training] of statesOf(person, day, alertDays)) {
-    const skill = trainingSkill(person, id, training, day, alertDays);
+  const idOf = new Map(items.map((i) => [i.code, i.id]));
+  for (const [id, training] of statesOf(person, day, alertDays, items)) {
+    // The date taken or waited for may be one of the training it is held through.
+    const lines = idOf.get(training.via ?? "") ?? id;
+    const skill = trainingSkill(person, lines, training, day, alertDays);
     if (skill) skills.set(id, skill);
   }
   for (const [id, appointments] of Map.groupBy(person.appointments, (a) => a.referenceId)) {
@@ -149,21 +156,19 @@ export async function skillsView(
     day,
   );
   const byId = new Map(
-    people.map((p) => [p.id, { ...p, skills: personSkills(p, day, alertDays) }]),
+    people.map((p) => [p.id, { ...p, skills: personSkills(p, day, alertDays, items) }]),
   );
 
   const skills: SkillRow[] = [];
   let chosen: SkillPerson[] = [];
   for (const item of items) {
     if (!item.active) continue;
-    const codes = SKILL_HELD_BY[item.code] ?? [item.code];
-    const ids = items.filter((i) => codes.includes(i.code)).map((i) => i.id);
     const having = found.flatMap(({ id, name, phone }): SkillPerson[] => {
       const person = byId.get(id);
-      const [best] = ids
-        .flatMap((i) => person?.skills.get(i) ?? [])
-        .sort((a, b) => BEST.indexOf(a.state) - BEST.indexOf(b.state));
-      return person && best ? [{ ref: person.ref, name, phone, email: person.email, ...best }] : [];
+      const skill = person?.skills.get(item.id);
+      return person && skill
+        ? [{ ref: person.ref, name, phone, email: person.email, ...skill }]
+        : [];
     });
     if (having.length === 0) continue;
     const count = (state: SkillState) => having.filter((p) => p.state === state).length;

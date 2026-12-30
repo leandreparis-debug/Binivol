@@ -105,7 +105,7 @@ export const AUTOMATION_KEYS: Record<keyof AutomationSettings, [AutomationKey, s
   coreTrainingCodes: ["CORE_TRAINING_CODES", "Tronc commun : codes du référentiel attendus."],
   requiredCompanions: [
     "REQUIRED_COMPANIONS",
-    "Compétences associées : une compétence valide exige ces codes (PSE → OPR, ECG).",
+    "Tronc commun PSE : codes demandés à qui a le PSE (PSE : OPR, ECG).",
   ],
   digestFrequency: [
     "DIGEST_FREQUENCY",
@@ -142,7 +142,7 @@ export const AUTOMATION_KEYS: Record<keyof AutomationSettings, [AutomationKey, s
   ],
   sensitiveErasure: [
     "SENSITIVE_ERASURE",
-    "Effacement de l'adresse et de la naissance à l'ajout du NIVOL : OFF, ou ON après l'avis du DPO.",
+    "Effacement de l'adresse, de la naissance et des personnes à prévenir à l'ajout du NIVOL : OFF, ou ON après l'avis du DPO.",
   ],
 };
 

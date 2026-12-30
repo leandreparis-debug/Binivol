@@ -12,7 +12,7 @@ import { formatPhone } from "./phone";
 export interface GaiaChecklistItem {
   key: string;
   label: string;
-  /** Shown only when the candidate asked for a membership (ADHESION piece). */
+  /** Shown only when a membership form was deposited: none is accepted since ADR-098. */
   onlyIfAdhesion?: boolean;
 }
 
@@ -100,6 +100,12 @@ export function gaiaRows(source: GaiaSource): GaiaRow[] {
     .filter(Boolean)
     .join(" ");
   const e = source.emergency;
+  const birthName = t(source.birthName) || t(source.lastName);
+  // A page with another name at birth, and no usage name: the name of the page is the one in use.
+  const inUse =
+    birthName.toLocaleLowerCase("fr") === t(source.lastName).toLocaleLowerCase("fr")
+      ? ""
+      : t(source.lastName);
   return [
     {
       key: "civility",
@@ -109,9 +115,9 @@ export function gaiaRows(source: GaiaSource): GaiaRow[] {
     {
       key: "birthName",
       label: "Nom de naissance",
-      value: t(source.birthName) || t(source.lastName),
+      value: birthName,
     },
-    { key: "usageName", label: "Nom d'usage", value: t(source.usageName) },
+    { key: "usageName", label: "Nom d'usage", value: t(source.usageName) || inUse },
     { key: "firstName", label: "Prénom", value: t(source.firstName) },
     {
       key: "birthDate",

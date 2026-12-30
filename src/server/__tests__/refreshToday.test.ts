@@ -32,11 +32,11 @@ const NOT_A_SOURCE = [
   "markAllReadAction",
   "markReadAction",
   "passwordSignInAction",
-  "sendUrgenceSummaryAction",
   "signOutAction",
-  // The journal of a person.
+  // The journal and the note of a person.
   "addCommentAction",
   "archiveCommentAction",
+  "saveNoteAction",
   // A dossier being filled in, before it is sent; its link opened or e-mailed; its final e-mail.
   "addDossierAttachmentAction",
   "addOnSiteAttachmentAction",

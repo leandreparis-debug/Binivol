@@ -4,7 +4,8 @@ import { expectNoSeriousViolation } from "./dossierFlow";
 import { expectNoHorizontalScroll, loginAs } from "./helpers";
 
 /*
- * Erasure of the address and birth once the NIVOL is added (ADR-084), the setting
+ * Erasure of the address, the birth and the people to notify once the NIVOL is added
+ * (ADR-084, ADR-093), the setting
  * ON. It changes every arrival: this project runs alone, after all the others, and
  * puts the setting back to OFF.
  */
@@ -44,11 +45,20 @@ async function addNivol(page: Page, nivol: string, announced: RegExp) {
 
 test("an adult: erased, then undone, typed again and erased again", async ({ page }) => {
   await openArrival(page, refs.adult);
-  await addNivol(page, "00055500001A", /l'adresse et la naissance seront effacées/);
-  await expect(page.getByTestId("erasure-note")).toContainText("Adresse et naissance effacées le");
+  await addNivol(
+    page,
+    "00055500001A",
+    /l'adresse, la naissance et les personnes à prévenir seront effacées/,
+  );
+  await expect(page.getByTestId("erasure-note")).toContainText(
+    "Adresse, naissance et personnes à prévenir effacées le",
+  );
   await button(page, "Afficher les données sensibles").click();
   await expect(page.getByText(/^Effacée le/).first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText("Naissanceville");
+  const notify = page.getByRole("region", { name: "Personne à prévenir" });
+  await expect(notify).toContainText("Regarde dans Gaia.");
+  await expect(notify.getByRole("button")).toHaveCount(0);
 
   await button(page, "Annuler la clôture").click();
   const undo = page.getByRole("dialog");
@@ -70,8 +80,11 @@ test("an adult: erased, then undone, typed again and erased again", async ({ pag
     await page.locator(`#re-${field}`).fill(value);
   await button(page, "Enregistrer").click();
   await expect(page.getByText("Adresse et naissance enregistrées.")).toBeVisible();
+  // The person to notify was not typed again, and did not come back.
   await addNivol(page, "00055500002B", /l'adresse et la naissance seront effacées/);
-  await expect(page.getByTestId("erasure-note")).toContainText("Adresse et naissance effacées le");
+  await expect(page.getByTestId("erasure-note")).toContainText(
+    "Adresse, naissance et personnes à prévenir effacées le",
+  );
 });
 
 test.describe("on a phone", () => {
@@ -80,7 +93,9 @@ test.describe("on a phone", () => {
   test("a minor: the address goes, the birth stays until she is 18", async ({ page }) => {
     await openArrival(page, refs.minor);
     await addNivol(page, "00055500003C", /l'adresse sera effacée[\s\S]*jusqu'à ses 18 ans/);
-    await expect(page.locator("main")).toContainText("Naissance gardée jusqu'à ses 18 ans");
+    await expect(page.locator("main")).toContainText(
+      "Naissance et personnes à prévenir gardées jusqu'à ses 18 ans",
+    );
     await expect(page.locator("body")).toContainText("Mineur");
     await expectNoHorizontalScroll(page);
     await expectNoSeriousViolation(page);

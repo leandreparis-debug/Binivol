@@ -1,7 +1,6 @@
 import type {
   FollowUpKind,
   LanguageLevel,
-  Perimeter,
   ReferenceCategory,
   SkillLevel,
   TrainingResult,
@@ -23,7 +22,10 @@ import {
   type ReducedView,
 } from "../projections/person";
 import { agesOf } from "../sensitive";
+import { accountName } from "./personNote";
 import { numericSettings } from "../settings";
+import { coverableReferences } from "../repositories/referenceRepository";
+import { heldThrough, lacksKept } from "../qualification";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
 import { NEED_STATUSES, returnsAfter, trainingNeeds } from "../trainingNeeds";
 
@@ -109,12 +111,13 @@ export interface PersonHeader {
   pauseUntil: Date | null;
   age: number | null;
   minor: boolean;
-  perimeters: Perimeter[];
   permissions: PersonPermissions;
   alertDays: number;
+  /** Last change of her note on the page; null: imported, or none. */
+  noteChange: { at: Date; by: string | null } | null;
 }
 
-/** Header of the person page: full view, age, perimeters, permissions. */
+/** Header of the person page: full view, age, permissions. */
 export async function personHeader(
   db: DbOrTx,
   actor: Actor,
@@ -126,20 +129,28 @@ export async function personHeader(
   const [row, ages, settings] = await Promise.all([
     db.person.findUniqueOrThrow({
       where: { id: personId },
-      select: { ...personFullSelect, legacyImport: true, pauseUntil: true },
+      select: {
+        ...personFullSelect,
+        legacyImport: true,
+        pauseUntil: true,
+        notesUpdatedAt: true,
+        notesUpdatedById: true,
+      },
     }),
     agesOf(db, [personId], day),
     numericSettings(db),
   ]);
   const age = ages.get(personId) ?? null;
-  const order: Perimeter[] = ["ACTION", "LASER", "FORMAT_GP"];
   return {
     person: toFullView(row),
     legacyImport: row.legacyImport,
     pauseUntil: row.pauseUntil,
+    noteChange: row.notesUpdatedAt && {
+      at: row.notesUpdatedAt,
+      by: await accountName(db, row.notesUpdatedById),
+    },
     age,
     minor: age !== null && age < 18,
-    perimeters: order.filter((p) => facts.perimeters.has(p)),
     permissions: permissionsOn(actor, facts),
     alertDays: settings.alertDays,
   };
@@ -147,13 +158,12 @@ export async function personHeader(
 
 export interface ReducedHeader {
   person: ReducedView;
-  perimeters: Perimeter[];
   alertDays: number;
 }
 
 /**
  * Header of the reduced page (`training.read` only): the directory
- * fields, the perimeters and the trainer flag. No age, no entry date, no action.
+ * fields and the trainer flag. No age, no entry date, no action.
  */
 export async function personReducedHeader(
   db: DbOrTx,
@@ -166,10 +176,8 @@ export async function personReducedHeader(
     db.person.findUniqueOrThrow({ where: { id: personId }, select: personReducedSelect }),
     numericSettings(db),
   ]);
-  const order: Perimeter[] = ["ACTION", "LASER", "FORMAT_GP"];
   return {
     person: toReducedView(row),
-    perimeters: order.filter((p) => facts.perimeters.has(p)),
     alertDays: settings.alertDays,
   };
 }
@@ -313,7 +321,7 @@ export async function personTrainings(
   day: Date = toParisDay(),
 ): Promise<PersonTrainings> {
   authorize(actor, "training.read", { person: facts });
-  const [records, wishes] = await Promise.all([
+  const [records, wishes, coverable] = await Promise.all([
     db.trainingRecord.findMany({
       where: { personId },
       orderBy: [{ date: { sort: "desc", nulls: "last" } }, { ref: "desc" }],
@@ -347,12 +355,22 @@ export async function personTrainings(
         reference: { select: { code: true, label: true } },
       },
     }),
+    coverableReferences(db),
   ]);
   const qualifications = qualificationsOf(
     records.map((r) => ({ ...r, ...r.reference })),
     day,
     alertDays,
+    coverable,
   );
+  /** Her lines of the trainings that `code` is held through. */
+  const coversOf = (code: string) =>
+    heldThrough(code).flatMap((other) => {
+      const own = records.filter((r) => r.reference.code === other);
+      return own[0] ? [{ code: other, active: own[0].reference.active, records: own }] : [];
+    });
+  const withoutBase = (code: string) =>
+    lacksKept(code, (c) => records.filter((r) => r.reference.code === c));
   // Without a day, the screen asks for it: a recent one is assumed here.
   const comesBackAfterMiss = (line: (typeof records)[number]) =>
     !facts.archived &&
@@ -363,6 +381,8 @@ export async function personTrainings(
         referenceActive: line.reference.active,
         records: records.filter((r) => r.referenceId === line.referenceId),
         wishes: wishes.filter((w) => w.referenceId === line.referenceId),
+        covers: coversOf(line.reference.code),
+        withoutBase: withoutBase(line.reference.code),
       },
       {
         id: line.id,
@@ -385,6 +405,8 @@ export async function personTrainings(
               referenceActive: true,
               records: records.filter((r) => r.referenceId === wish.referenceId),
               wishes: [wish],
+              covers: coversOf(wish.reference.code),
+              withoutBase: withoutBase(wish.reference.code),
             },
           ],
         },
@@ -414,7 +436,7 @@ export async function personTrainings(
           comesBackAfterMiss: pending && comesBackAfterMiss(r),
           expiresAt: r.expiresAt,
           deadline:
-            r.result === "PASSED" && r.cancelledAt === null
+            r.result === "PASSED" && r.cancelledAt === null && !withoutBase(r.reference.code)
               ? classifyDeadline(r.expiresAt, day, alertDays)
               : null,
           place: r.place,

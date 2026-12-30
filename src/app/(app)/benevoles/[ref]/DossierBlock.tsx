@@ -258,7 +258,7 @@ function SetAsideDialog({ personId, submissionId }: { personId: string; submissi
       </DialogTrigger>
       <DialogContent
         title="Classer ce dossier ?"
-        description="Personne ne l'a signé. Il ne pourra plus être signé, et l'adresse et la naissance qu'il contient pourront être effacées. Ses autres réponses sont gardées. Tu ne pourras pas revenir en arrière."
+        description="Personne ne l'a signé. Il ne pourra plus être signé, et l'adresse, la naissance et la personne à prévenir qu'il contient pourront être effacées. Ses autres réponses sont gardées. Tu ne pourras pas revenir en arrière."
       >
         <FormMessage feedback={feedback} />
         <div className="mt-2 flex flex-wrap justify-end gap-2">

@@ -80,7 +80,7 @@ function answers(lastName: string, email: string, birthDate: string, minor: bool
           },
         }
       : {}),
-    profile: {},
+    profile: { hasLicense: false },
     consent: { rgpd: true },
   };
 }

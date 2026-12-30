@@ -65,6 +65,110 @@ describe("binivol_share", () => {
     expect(qualifications).toEqual([{ code: "PSE_TEST", status: "VALID" }]);
   });
 
+  it("publishes an FCPSE for who passed the FCFPSE, never the reverse", async () => {
+    const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    const fcpse = await makeReference(db, { code: "FCPSE", label: "Formation continue PSE" });
+    const fcfpse = await makeReference(db, { code: "FCFPSE" });
+    const pse = await makeReference(db, { code: "PSE" });
+    const add = async (...lines: { of: { id: string }; result?: "FAILED"; date?: string }[]) => {
+      const { id } = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+      for (const { of, result = "PASSED", date } of lines)
+        await db.trainingRecord.create({
+          data: {
+            personId: id,
+            referenceId: of.id,
+            result,
+            date: date ? at(date) : null,
+            expiresAt: date ? at("2099-12-31") : null,
+          },
+        });
+      const rows = await asReader(
+        (tx) => tx.$queryRaw<{ id: string; code: string; label: string; valid_until: Date }[]>`
+          SELECT id, code, label, status, valid_until FROM binivol_share.qualifications
+          WHERE person_id = ${id} AND code <> 'PSE' ORDER BY code`,
+      );
+      expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+      return rows;
+    };
+    expect(await add({ of: pse }, { of: fcfpse, date: "2026-05-01" })).toMatchObject([
+      { code: "FCFPSE", status: "VALID", valid_until: at("2099-12-31") },
+      {
+        code: "FCPSE",
+        label: "Formation continue PSE",
+        status: "VALID",
+        valid_until: at("2099-12-31"),
+      },
+    ]);
+    const codes = async (...lines: Parameters<typeof add>) =>
+      (await add(...lines)).map((r) => r.code);
+    expect(await codes({ of: fcpse, date: "2026-05-01" })).toEqual(["FCPSE"]);
+    expect(await codes({ of: fcfpse, result: "FAILED", date: "2026-05-01" })).toEqual([]);
+    // Without a PSE, it keeps nothing alive: no FCPSE.
+    expect(await codes({ of: fcfpse, date: "2026-05-01" })).toEqual(["FCFPSE"]);
+    // Undated: counts only when nothing is dated, as in the app.
+    expect(await codes({ of: pse }, { of: fcfpse })).toEqual(["FCFPSE", "FCPSE"]);
+    expect(await codes({ of: pse }, { of: fcfpse }, { of: fcpse, date: "2020-05-01" })).toEqual([
+      "FCFPSE",
+      "FCPSE",
+    ]);
+  });
+
+  it("one FCPSE line counts, never an expired one beside that of the FCFPSE", async () => {
+    const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    const refs = {
+      PSE: await makeReference(db, { code: "PSE" }),
+      FCPSE: await makeReference(db, { code: "FCPSE" }),
+      FCFPSE: await makeReference(db, { code: "FCFPSE" }),
+    };
+    type Line = [code: "FCPSE" | "FCFPSE", date: string | null, until: string | null];
+    const lines = async (own: Line[], more: { registered?: boolean; pse?: boolean } = {}) => {
+      const { id: personId } = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+      const add = (code: keyof typeof refs, data: object) =>
+        db.trainingRecord.create({
+          data: { personId, referenceId: refs[code].id, result: "PASSED", ...data },
+        });
+      if (more.pse !== false) await add("PSE", {});
+      for (const [code, date, until] of own)
+        await add(code, { date: date && at(date), expiresAt: until && at(until) });
+      if (more.registered) await add("FCPSE", { result: "REGISTERED", date: at("2099-01-01") });
+      const rows = await asReader(
+        (tx) => tx.$queryRaw<{ status: string; day: string | null; until: string | null }[]>`
+          SELECT status, obtained_at::text AS day, valid_until::text AS until
+          FROM binivol_share.qualifications
+          WHERE person_id = ${personId} AND code = 'FCPSE' ORDER BY obtained_at, valid_until`,
+      );
+      return rows.map((r) => `${r.status} ${r.day ?? "-"} ${r.until ?? "-"}`);
+    };
+    const FCF: Line = ["FCFPSE", "2026-05-12", "2099-12-31"];
+    const best = "VALID 2026-05-12 2099-12-31";
+    expect(await lines([["FCPSE", "2019-03-01", "2019-12-31"], FCF])).toEqual([best]);
+    // The day of the case that would mislead: an FCPSE later in the year, over first.
+    expect(await lines([["FCPSE", "2026-10-01", "2020-12-31"], FCF])).toEqual([best]);
+    expect(await lines([["FCPSE", "2026-10-01", "2098-12-31"], FCF])).toEqual([best]);
+    expect(
+      await lines([["FCPSE", "2018-03-01", "2018-12-31"], ["FCPSE", null, null], FCF]),
+    ).toEqual([best]);
+    // Two FCFPSE: the one that counts only.
+    expect(await lines([["FCFPSE", "2017-05-12", "2018-12-31"], FCF])).toEqual([best]);
+    // Her own FCPSE is the best one: her lines, as they are written.
+    const own: Line = ["FCPSE", "2026-10-01", "2099-12-31"];
+    expect(await lines([own, FCF])).toEqual(["VALID 2026-10-01 2099-12-31"]);
+    expect(await lines([["FCPSE", "2026-10-01", null], FCF])).toEqual(["VALID 2026-10-01 -"]);
+    // Both over: one line, with the best expiry.
+    expect(
+      await lines([
+        ["FCPSE", "2018-03-01", "2018-12-31"],
+        ["FCFPSE", "2018-05-01", "2019-12-31"],
+      ]),
+    ).toEqual(["EXPIRED 2018-05-01 2019-12-31"]);
+    // Other cases, as before: a date taken, several FCPSE without an FCFPSE, no PSE.
+    expect(await lines([FCF], { registered: true })).toEqual([best, "IN_PROGRESS 2099-01-01 -"]);
+    const two: Line[] = [["FCPSE", "2019-03-01", "2019-12-31"], own];
+    const asWritten = ["EXPIRED 2019-03-01 2019-12-31", "VALID 2026-10-01 2099-12-31"];
+    expect(await lines(two)).toEqual(asWritten);
+    expect(await lines([...two, FCF], { pse: false })).toEqual(asWritten);
+  });
+
   it("lists an account without function, with an empty array", async () => {
     const user = await makeUser(db);
     const accounts = await asReader(

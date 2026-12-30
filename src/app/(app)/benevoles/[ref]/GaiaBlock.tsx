@@ -32,7 +32,9 @@ function emptyRow(key: string, erased: ErasedDates): string {
     ? erased.birth
     : ADDRESS_ROWS.includes(key)
       ? erased.address
-      : null;
+      : key.startsWith("emergency")
+        ? erased.contacts
+        : null;
   return date ? `Donnée effacée le ${formatLongDate(date)}` : "Non renseigné";
 }
 

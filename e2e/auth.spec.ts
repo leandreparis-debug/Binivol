@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_ACCOUNTS, isMobileProject, loginAs, mainNav } from "./helpers";
+import {
+  DEMO_ACCOUNTS,
+  expectNoHorizontalScroll,
+  isMobileProject,
+  loginAs,
+  mainNav,
+} from "./helpers";
 
 test.describe("Connexion", () => {
   test("la page de connexion présente l'identifiant, le mot de passe, le mode démonstration et la mention C3", async ({
@@ -22,6 +28,25 @@ test.describe("Connexion", () => {
     );
     await expect(page.getByText("Données confidentielles (C3)")).toBeVisible();
   });
+});
+
+test("le mot de passe s'affiche, et la page tient sur un petit téléphone", async ({ page }) => {
+  await page.goto("/connexion");
+  const password = page.getByLabel(/^Mot de passe( \*)?$/);
+  await password.fill("phrase fictive");
+  await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveValue("phrase fictive");
+  // The room left by an open keyboard: the field being typed and the button can be reached.
+  await page.setViewportSize({ width: 320, height: 360 });
+  await expectNoHorizontalScroll(page);
+  await password.focus();
+  await expect(password).toBeInViewport({ ratio: 1 });
+  const send = page.getByRole("button", { name: "Se connecter" });
+  await send.scrollIntoViewIfNeeded();
+  await expect(send).toBeInViewport({ ratio: 1 });
 });
 
 for (const [reason, message] of [

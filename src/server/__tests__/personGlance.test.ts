@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 import type { Alert, AlertCode } from "@/server/alerts/rules";
 import { ALERT_RULES } from "@/server/alerts/rules";
-import { coreModules, handleItems, type CoreModule } from "@/server/personGlance";
+import {
+  canDo,
+  companionCores,
+  coreModules,
+  handleItems,
+  type CoreModule,
+} from "@/server/personGlance";
 import type { TrainingLine } from "@/server/services/personProfile";
 import type { ReferenceOption } from "@/server/services/trainings";
 import type { NeedReason, TrainingNeed } from "@/server/trainingNeeds";
@@ -60,7 +66,9 @@ const alert = (code: AlertCode, about: string | null = null): Alert => ({
 });
 const reference = (code: string, active = true) =>
   ({ id: `ref-${code}`, code, label: `Formation ${code}`, active }) as ReferenceOption;
-const REFERENCES = ["PSE", "PSC", "CRB", "GQS", "TCAU", "TCAS"].map((c) => reference(c));
+const REFERENCES = ["PSE", "PSC", "CRB", "GQS", "TCAU", "TCAS", "OPR", "ECG"].map((c) =>
+  reference(c),
+);
 const coreModule = (code: string, state: CoreModule["state"]): CoreModule => ({
   code,
   state,
@@ -70,7 +78,15 @@ const coreModule = (code: string, state: CoreModule["state"]): CoreModule => ({
 /** « VALIDATE PSE », « REGISTER CRB », « ALERT B3_DUE », in the order of the screen. */
 const told = (input: Partial<Parameters<typeof handleItems>[0]>) =>
   handleItems(
-    { lines: [], needs: [], alerts: [], core: [], references: REFERENCES, ...input },
+    {
+      lines: [],
+      needs: [],
+      alerts: [],
+      core: [],
+      companions: [],
+      references: REFERENCES,
+      ...input,
+    },
     TODAY,
   ).map((i) => `${i.kind} ${i.kind === "VALIDATE" ? i.line.code : i.code}`);
 
@@ -280,7 +296,7 @@ describe("handleItems", () => {
       waiting("CRB", LATER),
     ];
     const items = handleItems(
-      { lines, needs: [], alerts: [], core: [], references: REFERENCES },
+      { lines, needs: [], alerts: [], core: [], companions: [], references: REFERENCES },
       TODAY,
     );
     expect(items.map((i) => i.kind === "VALIDATE" && [i.line.code, i.toConfirm])).toEqual([
@@ -302,6 +318,7 @@ describe("handleItems", () => {
         needs: [need("PSE")],
         alerts: [],
         core: [coreModule("CRB", "MISSING")],
+        companions: [],
         references: REFERENCES,
       },
       TODAY,
@@ -345,6 +362,7 @@ describe("a trainee", () => {
         needs: [{ ...need("PSE"), blocked: missing }],
         alerts: [],
         core: [],
+        companions: [],
         references: REFERENCES,
       },
       TODAY,
@@ -353,16 +371,55 @@ describe("a trainee", () => {
   });
 });
 
+describe("the common core of the PSE", () => {
+  const modules = (opr: CoreModule["state"], ecg: CoreModule["state"]) => ({
+    alerts: [alert("COMPANION_MISSING")],
+    companions: [{ of: "PSE", modules: [coreModule("OPR", opr), coreModule("ECG", ecg)] }],
+  });
+  const companion = (code: string) => need(code, { kind: "COMPANION", of: "PSE" });
+
+  it("is told by its modules, without the alert that says the same", () => {
+    expect(
+      told({ ...modules("MISSING", "MISSING"), needs: [companion("OPR"), companion("ECG")] }),
+    ).toEqual(["REGISTER OPR", "REGISTER ECG"]);
+    expect(
+      told({
+        ...modules("PLANNED", "HELD"),
+        lines: [waiting("OPR", LATER)],
+      }),
+    ).toEqual(["VALIDATE OPR"]);
+  });
+
+  it("keeps the alert when a module cannot be registered", () => {
+    expect(told({ ...modules("MISSING", "HELD") })).toEqual(["ALERT COMPANION_MISSING"]);
+  });
+
+  it("only for who holds the PSE", () => {
+    const cores = (...lines: TrainingLine[]) =>
+      companionCores({ PSE: ["OPR", "ECG"] }, lines, TODAY, 60);
+    expect(cores()).toEqual([]);
+    expect(cores(line("PSE", { expiresAt: PAST }))).toEqual([]);
+    expect(cores(waiting("PSE", LATER), line("OPR"))).toEqual([]);
+    expect(cores(line("PSE"), line("OPR"), waiting("ECG", LATER))).toEqual([
+      {
+        of: "PSE",
+        modules: [
+          { code: "OPR", state: "HELD", date: day("2026-01-10") },
+          { code: "ECG", state: "PLANNED", date: LATER },
+        ],
+      },
+    ]);
+  });
+});
+
 describe("coreModules", () => {
   const CODES = ["CRB", "GQS", "TCAU"];
-  const states = (lines: TrainingLine[], trainee = false) =>
-    coreModules(CODES, trainee, lines, TODAY, 60).map((m) => `${m.code} ${m.state}`);
+  const states = (lines: TrainingLine[]) =>
+    coreModules(CODES, lines, TODAY, 60).map((m) => `${m.code} ${m.state}`);
 
-  it("asks the GQS of a trainee only, and shows it once held", () => {
-    expect(states([])).toEqual(["CRB MISSING", "TCAU MISSING"]);
-    expect(states([], true)).toEqual(["CRB MISSING", "GQS MISSING", "TCAU MISSING"]);
+  it("asks every module of everybody, in the order of the setting", () => {
+    expect(states([])).toEqual(["CRB MISSING", "GQS MISSING", "TCAU MISSING"]);
     expect(states([line("GQS")])).toEqual(["CRB MISSING", "GQS HELD", "TCAU MISSING"]);
-    expect(states([line("GQS", { expiresAt: PAST })])).toEqual(["CRB MISSING", "TCAU MISSING"]);
   });
 
   it.each<[string, TrainingLine[], CoreModule]>([
@@ -423,6 +480,44 @@ describe("coreModules", () => {
       { code: "CRB", state: "MISSING", date: null },
     ],
   ])("%s", (_, lines, expected) => {
-    expect(coreModules(["CRB"], false, lines, TODAY, 60)).toEqual([expected]);
+    expect(coreModules(["CRB"], lines, TODAY, 60)).toEqual([expected]);
+  });
+});
+
+describe("« Peut faire »: what she does on the ground, not the courses she followed", () => {
+  const skill = (code: string, label = code) => ({ code, label });
+  const codes = (trainings: string[], functions: string[] = []) =>
+    canDo(
+      trainings.map((c) => skill(c)),
+      functions.map((c) => skill(c)),
+    ).map((s) => s.code);
+
+  it("keeps the PSE, the OPR, the right to teach and every function", () => {
+    expect(codes(["PSE", "OPR"], ["CI", "CHEF_PAPS", "NOUVELLE"])).toEqual([
+      "PSE",
+      "OPR",
+      "CI",
+      "CHEF_PAPS",
+      "NOUVELLE",
+    ]);
+    const teach = ["FPSE", "FPSC", "I_GQS", "I_IPS", "I_IPSEN", "ASSIST_FORM"];
+    expect(codes(teach)).toEqual(teach);
+  });
+
+  it("leaves out the courses, the common core, and a training added later", () => {
+    const left = ["FCPSE", "FCFPSE", "FCCI", "F_CI", "F_CH", "TCEO", "PSC"];
+    expect(codes([...left, "CRB", "GQS", "TCAU", "TCAS", "NOUVELLE"])).toEqual([]);
+  });
+
+  it("the ECG reads « PSE en réseau », beside the PSE, and only with one", () => {
+    const seen = canDo(
+      ["PSE", "OPR", "ECG"].map((c) => skill(c)),
+      [],
+    );
+    expect(seen.map((s) => s.label)).toEqual(["PSE", "PSE en réseau", "OPR"]);
+    expect(codes(["ECG", "PSE1", "PSE2"])).toEqual(["PSE1", "PSE2", "PSE_RESEAU"]);
+    expect(codes(["ECG", "OPR"])).toEqual(["OPR"]);
+    // The PSE first, whatever the order of the list.
+    expect(codes(["OPR", "ECG", "PSE"])).toEqual(["PSE", "PSE_RESEAU", "OPR"]);
   });
 });

@@ -15,7 +15,11 @@ import {
   PERSON_STATUS_LABELS,
   TRAINEE_END_REASON_LABELS,
   TRAINING_RESULT_LABELS,
+  YEARLY_CHECK_LABELS,
+  yearlyCheckLabel,
 } from "@/lib/labels";
+import { missionRoleLabel, roleReferenceSelect } from "../missionRoles";
+import { organizerText } from "@/lib/missions";
 import { declaredLevel } from "./personProfile";
 import type { DbOrTx } from "../db";
 import { dossiersForGdprExport } from "../dossier/store";
@@ -124,7 +128,10 @@ export async function gdprExport(
       trainingWishes: { include: { reference: { select: { code: true } } } },
       appointments: { include: { reference: { select: { code: true, label: true } } } },
       // Removed lines and cancelled missions included: they are data about her.
-      attendances: { include: { mission: true }, orderBy: { mission: { date: "asc" } } },
+      attendances: {
+        include: { mission: true, roleReference: { select: roleReferenceSelect } },
+        orderBy: { mission: { date: "asc" } },
+      },
       candidacies: { include: { events: true } },
       followUps: true,
       // Comments taken off included. The author is not named, as for the follow-up reports.
@@ -134,6 +141,8 @@ export async function gdprExport(
       },
       // Ended tracks included.
       traineeTracks: { orderBy: [{ startedOn: "asc" }, { createdAt: "asc" }] },
+      // Unticked ones included.
+      yearlyChecks: { orderBy: [{ year: "asc" }, { kind: "asc" }, { createdAt: "asc" }] },
       menteeships: {
         include: { mentor: { select: { firstName: true, lastName: true } } },
       },
@@ -144,7 +153,7 @@ export async function gdprExport(
   });
   const sensitive = await readPersonSensitive(db, actor, personId, "export RGPD");
   // Erased (ADR-084) is not « never given »: said only when there is nothing left.
-  const { addressErasedAt, birthErasedAt, ...sensitiveValues } = sensitive;
+  const { addressErasedAt, birthErasedAt, contactsErasedAt, ...sensitiveValues } = sensitive;
   const address = [sensitive.street, sensitive.postalCode, sensitive.city]
     .filter(Boolean)
     .join(" ");
@@ -155,6 +164,10 @@ export async function gdprExport(
   const birthGone =
     birthErasedAt && BIRTH_FIELDS.every((f) => sensitive[f] === null)
       ? `effacée le ${formatLongDate(birthErasedAt)}`
+      : null;
+  const contactsGone =
+    contactsErasedAt && sensitive.emergencyContacts.length === 0
+      ? `effacées le ${formatLongDate(contactsErasedAt)}`
       : null;
   const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   const dossiers = await dossiersForGdprExport(db, actor, personId);
@@ -214,15 +227,27 @@ export async function gdprExport(
       secteur: person.sector,
       entreprise: person.company,
       notes: person.notes,
+      notes_modifiees_le: iso(person.notesUpdatedAt),
       refus_des_messages_d_anniversaire: person.greetingOptOut,
       purge_possible_a_partir_du: iso(person.purgeEligibleAt),
     },
     donnees_sensibles: {
       _commentaire:
-        "Données sensibles : naissance, adresse, vérification du B3 (jamais de copie du casier), autorisation parentale, personnes à prévenir.",
+        "Données sensibles : naissance, adresse, dernier B3 vu (jamais de copie du casier, ni de résultat), autorisation parentale, personnes à prévenir.",
       ...sensitiveValues,
       ...(addressGone && { adresse: capitalised(addressGone) }),
       ...(birthGone && { naissance: capitalised(birthGone) }),
+      ...(contactsGone && { personnes_a_prevenir: capitalised(contactsGone) }),
+    },
+    verifications_annuelles: {
+      _commentaire:
+        "Ce qu'un responsable coche une fois par an : B3 vu (ni copie, ni résultat), autorisation de conduite.",
+      cases: person.yearlyChecks.map((c) => ({
+        verification: YEARLY_CHECK_LABELS[c.kind],
+        annee: c.year,
+        coche_le: iso(c.checkedOn),
+        decoche_le: c.cancelledAt ? iso(toParisDay(c.cancelledAt)) : null,
+      })),
     },
     competences_declarees: {
       competences: person.skills.map((s) => ({ libelle: s.label, niveau: declaredLevel(s) })),
@@ -273,10 +298,15 @@ export async function gdprExport(
       nom: a.mission.name,
       date: iso(a.mission.date),
       debut: a.mission.startTime,
+      fin: a.mission.endTime,
       duree_minutes: a.mission.durationMinutes,
+      pour: organizerText(a.mission),
       lieu: a.mission.place,
       etat: MISSION_ATTENDANCE_STATE_LABELS[a.state],
       role: MISSION_ROLE_LABELS[a.role],
+      role_precis: a.roleReference && missionRoleLabel(a),
+      debut_de_la_personne: a.startTime,
+      fin_de_la_personne: a.endTime,
       minutes_de_la_personne: a.minutes,
       mission_annulee: a.mission.cancelledAt !== null,
       retiree_le: a.removedAt ? iso(toParisDay(a.removedAt)) : null,
@@ -391,9 +421,16 @@ export async function gdprExport(
       lines: [
         `Naissance : ${sensitive.birthDate ? formatDate(sensitive.birthDate) : (birthGone ?? "non renseignée")}${sensitive.birthCity ? ` à ${sensitive.birthCity}` : ""}`,
         `Adresse : ${address || (addressGone ?? "non renseignée")}`,
-        `B3 : ${sensitive.b3CheckedAt ? `vérifié le ${formatDate(sensitive.b3CheckedAt)}` : "aucune vérification"}`,
-        `Personnes à prévenir : ${String(sensitive.emergencyContacts.length)}`,
+        `B3 : ${sensitive.b3CheckedAt ? `vu le ${formatDate(sensitive.b3CheckedAt)}` : "jamais noté comme vu"}`,
+        `Personnes à prévenir : ${contactsGone ?? String(sensitive.emergencyContacts.length)}`,
       ],
+    },
+    {
+      heading: "Vérifications annuelles",
+      lines: person.yearlyChecks.map(
+        (c) =>
+          `${yearlyCheckLabel(c.kind, c.year)} : coché le ${formatDate(c.checkedOn)}${c.cancelledAt ? `, décoché le ${formatDate(c.cancelledAt)}` : ""}`,
+      ),
     },
     {
       heading: "Formations",
@@ -413,7 +450,7 @@ export async function gdprExport(
       heading: "Missions",
       lines: person.attendances.map(
         (a) =>
-          `${MISSION_TYPE_LABELS[a.mission.type]} : ${a.mission.name}, le ${formatDate(a.mission.date)} : ${MISSION_ATTENDANCE_STATE_LABELS[a.state]} (${MISSION_ROLE_LABELS[a.role]})${a.mission.cancelledAt ? ", mission annulée" : ""}${a.removedAt ? `, retirée de la liste le ${formatDate(a.removedAt)}` : ""}`,
+          `${MISSION_TYPE_LABELS[a.mission.type]} : ${a.mission.name}, le ${formatDate(a.mission.date)} : ${MISSION_ATTENDANCE_STATE_LABELS[a.state]} (${missionRoleLabel(a)})${a.mission.cancelledAt ? ", mission annulée" : ""}${a.removedAt ? `, retirée de la liste le ${formatDate(a.removedAt)}` : ""}`,
       ),
     },
     {

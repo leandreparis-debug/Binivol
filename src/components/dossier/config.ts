@@ -21,8 +21,6 @@ interface BaseDef {
   hint?: string;
   /** Shown as required (the rule itself lives in `submissionIssues`). */
   required?: boolean | ((draft: DossierDraft) => boolean);
-  /** Folded behind the button of its step (`STEP_MORE`) until it is needed. */
-  secondary?: boolean;
 }
 
 export interface InputDef extends BaseDef {
@@ -52,14 +50,7 @@ export type FieldDef = InputDef | ChoiceDef;
 export const STEP_INTRO: Partial<Record<DossierStep, string>> = {
   urgence: "La personne à appeler s'il t'arrive quelque chose en mission.",
   representant: "Ton parent ou tuteur signera aussi la charte.",
-  profil: "Rien n'est obligatoire ici.",
-};
-
-/** The button that unfolds the secondary fields of a step. */
-export const STEP_MORE: Partial<Record<DossierStep, string>> = {
-  identite: "Ajouter un autre nom ou prénom",
-  coordonnees: "Ajouter un complément ou un contact professionnel",
-  urgence: "Ajouter d'autres coordonnées",
+  profil: "Seule la question du permis est obligatoire.",
 };
 
 const CIVILITIES = [
@@ -72,7 +63,6 @@ const bornInFrance = (draft: DossierDraft) => {
   return c === "" || c === "france";
 };
 
-/** Secondary fields come last: they unfold under the others. */
 export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
   identite: [
     {
@@ -97,6 +87,7 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       section: "identity",
       name: "lastName",
       label: "Nom",
+      hint: "Ton nom de naissance, celui de ta pièce d'identité.",
       autoComplete: "family-name",
       maxLength: 50,
       required: true,
@@ -135,32 +126,6 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       hint: "Par exemple : 78 ou Yvelines. Seulement si tu es né ou née en France.",
       maxLength: 60,
       required: bornInFrance,
-    },
-    {
-      kind: "text",
-      section: "identity",
-      name: "birthName",
-      label: "Nom de naissance",
-      hint: "S'il est différent de ton nom.",
-      maxLength: 50,
-      secondary: true,
-    },
-    {
-      kind: "text",
-      section: "identity",
-      name: "usageName",
-      label: "Nom d'usage",
-      maxLength: 50,
-      secondary: true,
-    },
-    {
-      kind: "text",
-      section: "identity",
-      name: "secondFirstName",
-      label: "Second prénom",
-      autoComplete: "additional-name",
-      maxLength: 50,
-      secondary: true,
     },
   ],
   coordonnees: [
@@ -223,32 +188,6 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       maxLength: 60,
       required: true,
     },
-    {
-      kind: "text",
-      section: "contact",
-      name: "addressComplement",
-      label: "Complément d'adresse",
-      hint: "Bâtiment, étage, lieu-dit…",
-      autoComplete: "address-line2",
-      maxLength: 100,
-      secondary: true,
-    },
-    {
-      kind: "tel",
-      section: "contact",
-      name: "proPhone",
-      label: "Téléphone professionnel",
-      maxLength: 20,
-      secondary: true,
-    },
-    {
-      kind: "email",
-      section: "contact",
-      name: "proEmail",
-      label: "E-mail professionnel",
-      maxLength: 120,
-      secondary: true,
-    },
   ],
   urgence: [
     {
@@ -283,66 +222,6 @@ export const STEP_FIELDS: Partial<Record<DossierStep, FieldDef[]>> = {
       label: "Téléphone",
       maxLength: 20,
       required: true,
-    },
-    {
-      kind: "choice",
-      section: "emergency",
-      name: "civility",
-      label: "Civilité",
-      options: CIVILITIES,
-      secondary: true,
-    },
-    {
-      kind: "tel",
-      section: "emergency",
-      name: "phone2",
-      label: "Autre téléphone",
-      maxLength: 20,
-      secondary: true,
-    },
-    {
-      kind: "email",
-      section: "emergency",
-      name: "email",
-      label: "E-mail",
-      maxLength: 120,
-      secondary: true,
-    },
-    {
-      kind: "text",
-      section: "emergency",
-      name: "address",
-      label: "Adresse",
-      hint: ADDRESS_HINT,
-      assist: "address",
-      maxLength: 100,
-      secondary: true,
-    },
-    {
-      kind: "postal",
-      section: "emergency",
-      name: "postalCode",
-      label: "Code postal",
-      assist: "postalCode",
-      maxLength: 10,
-      secondary: true,
-    },
-    {
-      kind: "text",
-      section: "emergency",
-      name: "city",
-      label: "Ville",
-      assist: "city",
-      maxLength: 60,
-      secondary: true,
-    },
-    {
-      kind: "text",
-      section: "emergency",
-      name: "country",
-      label: "Pays",
-      maxLength: 60,
-      secondary: true,
     },
   ],
   representant: [

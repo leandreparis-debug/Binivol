@@ -27,8 +27,9 @@ ni nombre de mineurs, ni commentaire de départ.
 4. **Présence faite** : « Présent », personne non retirée, mission non annulée, jour dans la période. Une
    **mission faite** a au moins une présence faite. Elle compte une fois pour l'unité, et une fois pour
    chaque personne présente.
-5. **Heures** : la durée propre à la personne, sinon celle de la mission, additionnée sur les personnes
-   (4 personnes pendant 8 h = 32 h). Arrondies à l'écran seulement.
+5. **Heures** : le temps d'engagement de la personne, sinon celui de la mission, additionné sur les
+   personnes (4 personnes pendant 8 h = 32 h). Il se calcule avec l'heure de début et l'heure de fin.
+   Arrondi à l'écran seulement.
 6. **Dans le volume** (missions, heures, classement) : toutes les personnes venues, même en pause,
    parties ou archivées depuis, avec leur statut en toutes lettres. Une personne purgée disparaît
    avec ses présences : un total passé peut donc baisser.

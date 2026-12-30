@@ -10,9 +10,9 @@ import { countingSince, personActivity } from "@/server/services/missionActivity
 import { openFollowUp, personFollowUp, type PersonHeader } from "@/server/services/personProfile";
 import { nextAnniversary } from "@/server/statusRules";
 import { ActivityFigures, LastMissions } from "../ActivityFigures";
-import { B3Dialog, CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
+import { CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
 import { Mono } from "../parts";
-import { canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
+import { addMissionHref, canPlanFollowUp, openPoint } from "../personRights";
 
 /** Last missions shown at first; `?missions=50` shows more. */
 const FEW = 10;
@@ -20,7 +20,7 @@ const MANY = 50;
 
 /**
  * « Activité »: her missions of the last 12 months, the last ones, then the
- * follow-up points (`#suivi`), planning one, and the B3 check.
+ * follow-up points (`#suivi`) and planning one.
  */
 export async function ActivityTab({
   actor,
@@ -48,12 +48,15 @@ export async function ActivityTab({
   const todayIso = isoDay(day);
   const nextIso = isoDay(nextAnniversary(person.entryDate, day));
   const plan = canPlanFollowUp(actor, person, facts);
-  const b3 = canRecordB3(actor, person, facts);
   return (
     <div className="flex flex-col gap-3">
       {activity && (
         <>
-          <ActivityFigures activity={activity} since={since} />
+          <ActivityFigures
+            activity={activity}
+            since={since}
+            addHref={addMissionHref(actor, person, day)}
+          />
           <LastMissions
             missions={activity.missions}
             more={activity.more}
@@ -64,17 +67,12 @@ export async function ActivityTab({
         </>
       )}
       <section id="suivi" aria-label="Suivi" className="flex scroll-mt-4 flex-col gap-3">
-        {(plan || b3) && (
-          <div className="flex flex-wrap gap-2">
-            {plan && (
-              <PlanFollowUpDialog personId={person.id} today={todayIso} open={openPoint(planned)} />
-            )}
-            {b3 && <B3Dialog personId={person.id} today={todayIso} />}
-          </div>
-        )}
         <Card>
           <CardHeader>
             <CardTitle as="h2">Points de suivi</CardTitle>
+            {plan && (
+              <PlanFollowUpDialog personId={person.id} today={todayIso} open={openPoint(planned)} />
+            )}
           </CardHeader>
           <CardContent>
             {data.followUps.length === 0 ? (

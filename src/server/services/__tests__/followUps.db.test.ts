@@ -4,9 +4,10 @@ import { statusChangeSchema } from "@/lib/personForms";
 import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
-import { readPersonSensitive, recordB3Check } from "@/server/sensitive";
+import { readPersonSensitive } from "@/server/sensitive";
 import { completeFollowUp, followUpBoard, planFollowUp } from "@/server/services/followUps";
 import { changePersonStatus } from "@/server/services/personWrites";
+import { setYearlyCheck } from "@/server/services/yearlyChecks";
 import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
@@ -144,40 +145,26 @@ describe("departure, pause and return", () => {
 });
 
 describe("B3", () => {
-  it("one check per civil year; recorded and read by every account; reads journaled", async () => {
-    const due = async (key: string) =>
-      (await alertsFor(db, who(key), { day, scope: "all" })).flatMap((a) =>
-        a.code === "B3_DUE" && a.personId ? [a.personId] : [],
-      );
-    const [personId] = await due("topaze");
-    if (!personId) throw new Error("b3");
-    expect(await due("diamant")).toEqual(await due("topaze"));
-    await recordB3Check(db, who("diamant"), {
-      personId,
-      checkedAt: day,
-      status: "FLAGGED",
-    });
-    await expect(
-      recordB3Check(db, who("topaze"), {
-        personId,
-        checkedAt: new Date("2026-12-01T00:00:00Z"),
-        status: "CLEAR",
-      }),
-    ).rejects.toThrow(/une vérification par année civile/);
-    expect(await due("topaze")).not.toContain(personId);
+  it("read by every account, without any outcome; reads journaled", async () => {
     const noFunction: Actor = { ...who("diamant"), profiles: new Set() };
+    const [due] = (await alertsFor(db, who("topaze"), { day, scope: "all" })).filter(
+      (a) => a.code === "B3_DUE",
+    );
+    const personId = due?.personId;
+    if (!personId) throw new Error("b3");
+    await setYearlyCheck(
+      db,
+      noFunction,
+      { personId, kind: "B3", year: day.getUTCFullYear(), checked: true },
+      day,
+    );
     for (const actor of [who("topaze"), who("diamant"), noFunction]) {
       const before = await db.accessLog.count({ where: { personId } });
       const view = await readPersonSensitive(db, actor, personId, "test");
-      expect(view).toMatchObject({ b3Status: "FLAGGED", b3CheckedAt: day });
-      expect(view).not.toHaveProperty("b3Restricted");
+      expect(view).toMatchObject({ b3CheckedAt: day });
+      expect(view).not.toHaveProperty("b3Status");
       expect(await db.accessLog.count({ where: { personId } })).toBe(before + 1);
     }
-    // The audit never holds the outcome.
-    const audits = await db.auditLog.findMany({
-      where: { entityId: personId, field: "b3Check" },
-    });
-    expect(JSON.stringify(audits)).not.toContain("FLAGGED");
   });
 });
 

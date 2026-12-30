@@ -90,22 +90,19 @@ describe("personGlance", () => {
     await record(p.id, "F_CI");
 
     const seen = await glance(p.id);
-    // The seed holds CH_RESEAUX as inactive; this person has no phone nor birth date.
+    // The seed holds CH_RESEAUX as inactive; this person has no phone nor birth date, never asked with a NIVOL.
     expect(names(seen.items)).toEqual([
       "ALERT INACTIVE_REFERENCE",
       "REGISTER PSE",
+      "REGISTER GQS",
       "REGISTER TCAS",
-      "ALERT PROFILE_INCOMPLETE",
       "VALIDATE TCAU",
     ]);
-    expect(seen.canDo).toEqual([
-      "Formation chef d'intervention",
-      "CRB",
-      "PSC",
-      "Chauffeur réseaux",
-    ]);
+    // Not the courses: neither the F_CI, nor the PSC, nor a core module.
+    expect(seen.canDo).toEqual(["Chauffeur réseaux"]);
     expect(seen.core.map((m) => `${m.code} ${m.state}`)).toEqual([
       "CRB HELD",
+      "GQS MISSING",
       "TCAU PLANNED",
       "TCAS MISSING",
     ]);
@@ -210,8 +207,9 @@ describe("personGlance", () => {
         }
         expect(await count(busyId, tab)).toBe(most);
         // 34, plus the trainees, read once for the alerts and once for the page,
-        // and 7 for what a trainee misses before the PSE.
-        expect(most).toBeLessThanOrEqual(43);
+        // 7 for what a trainee misses before the PSE, and 1 for the trainings that
+        // may be held through another one.
+        expect(most).toBeLessThanOrEqual(44);
         expect(queries.join("\n")).not.toMatch(/emergency_contacts|"notes"/);
       }
     } finally {

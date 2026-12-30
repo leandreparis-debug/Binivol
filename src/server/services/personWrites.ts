@@ -234,6 +234,26 @@ export async function updatePersonIdentity(
   }
 }
 
+/**
+ * « Encadre des mineurs » (`person.update`), the only way to change it here. Ticked, the B3 of the
+ * year is asked; unticked, it no longer is, and what was seen is kept (ADR-092).
+ */
+export async function setMinorSupervisor(
+  db: Db,
+  actor: Actor,
+  { personId, supervises }: { personId: string; supervises: boolean },
+): Promise<void> {
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    const before = await tx.person.findUniqueOrThrow({ where: { id: personId } });
+    if (before.regularMinorSupervisor === supervises) return;
+    const after = await tx.person.update({
+      where: { id: personId },
+      data: { regularMinorSupervisor: supervises, updatedById: actor.userId },
+    });
+    audit.updated("Person", personId, before, after);
+  });
+}
+
 export type NivolCorrection = z.output<typeof nivolCorrectionSchema>;
 
 /**

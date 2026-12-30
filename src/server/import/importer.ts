@@ -484,6 +484,7 @@ const isRealBirth = (birth: Date | null | undefined, today: Date) =>
 
 const NOBODY: ReadonlyMap<string, UnknownBirth> = new Map();
 
+/** Not `contactsErasedAt`: it stays once the birth is typed again, and no import writes contacts. */
 const isErased = (stored: StoredSensitive | undefined) =>
   Boolean(stored?.addressErasedAt ?? stored?.birthErasedAt);
 

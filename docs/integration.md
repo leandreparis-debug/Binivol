@@ -133,9 +133,11 @@ réengagée), la candidature est close en « Intégré », un point de suivi « 
 planifié à la date d'entrée + 3 mois, son parcours de stagiaire s'ouvre (sauf PSE valide), l'audit et l'événement sont écrits. Un échec au milieu
 n'écrit rien.
 
-Si `SENSITIVE_ERASURE` est sur ON, l'adresse et la naissance sont ensuite effacées. La fenêtre l'annonce
+Si `SENSITIVE_ERASURE` est sur ON, l'adresse, la naissance et les personnes à prévenir sont ensuite effacées
+(une personne mineure ne perd que son adresse). La fenêtre l'annonce
 avant, et le serveur refuse si ce qu'elle annonçait a changé (`docs/rgpd.md`). Après une clôture annulée,
-« Ressaisir l'adresse et la naissance » est nécessaire avant de recommencer.
+« Ressaisir l'adresse et la naissance » est nécessaire avant de recommencer. Les personnes à
+prévenir ne le sont pas.
 
 ## Assistant Gaia
 
@@ -153,7 +155,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
   dossier (« Voir le dossier »).
 - **Liste à cocher**, enregistrée sur la candidature (`gaia_checklist`) avec qui et quand :
   « Personne créée dans Gaia », « Adhésion enregistrée » (seulement si une demande d'adhésion
-  figure dans les documents), « Rattachement à l'UL de Versailles », « Compte @croix-rouge.fr
+  figure dans les documents ; aucune n'est plus acceptée depuis l'ADR-098), « Rattachement à l'UL de Versailles », « Compte @croix-rouge.fr
   demandé ». La liste est le paramètre `GAIA_CHECKLIST` (clé, libellé, adhésion seulement).
 - **Saisie du résultat** : « Finaliser l'intégration » (ci-dessus). Le NIVOL passe par
   `normalizeNivol()` ; un doublon est refusé avec le nom de la fiche si l'acteur peut la voir. L'e-

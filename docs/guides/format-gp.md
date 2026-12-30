@@ -13,7 +13,8 @@ Tu suis les formateurs et les assistants de formation grand public.
 
 - Trouver un formateur : [Compétences](/benevoles/competences), puis FPSC ou FPSE. **Voir dans l'annuaire**
   ouvre la liste, puis **Copier les e-mails** sert à leur écrire.
-- Nommer un assistant : ouvre la fiche, **Toutes les actions**, **Nommer à une fonction**.
+- Noter un assistant de formation : ouvre la fiche, **Toutes les actions**, **Ajouter une formation**, puis
+  « Assistant de formation ».
 
 ## Formations
 

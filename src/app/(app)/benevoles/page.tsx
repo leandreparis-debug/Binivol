@@ -17,6 +17,7 @@ import {
   listDirectory,
   parseDirectoryQuery,
 } from "@/server/services/directory";
+import { PSE_ON_NETWORK } from "@/server/personGlance";
 import { skillNames, skillOptions } from "@/server/services/directorySkills";
 import { DirectoryFilters } from "./DirectoryFilters";
 import { DirectoryList, type DirectoryItem } from "./DirectoryList";
@@ -86,7 +87,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
     phone: row.phone,
     archived: row.archived,
     canOpen: row.canOpen,
-    skills: row.skills,
+    canDo: row.canDo,
     lastMission: row.lastMission,
     missions12: row.missions12,
     toSettle: row.toSettle,
@@ -113,7 +114,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
             items={items}
             query={query}
             today={today}
-            names={names}
+            names={{ ...names, [PSE_ON_NETWORK.code]: PSE_ON_NETWORK.label }}
           />
         )}
         {(query.apres ?? page.nextCursor) && (

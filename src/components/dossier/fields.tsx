@@ -105,6 +105,8 @@ export function MultiChoice({
   options,
   values,
   max,
+  required = false,
+  error,
   onChange,
 }: {
   legend: string;
@@ -112,12 +114,19 @@ export function MultiChoice({
   options: readonly string[];
   values: readonly string[];
   max: number;
+  /** One at least: a star here, the rule itself lives in `submissionIssues`. */
+  required?: boolean;
+  error?: string;
   onChange: (values: string[]) => void;
 }) {
   const hintId = `multi-${useId()}`;
+  const errorId = error ? `${hintId}-error` : undefined;
   return (
-    <fieldset aria-describedby={hintId}>
-      <legend className="text-body font-semibold text-ink">{legend}</legend>
+    <fieldset aria-describedby={[errorId, hintId].filter(Boolean).join(" ")}>
+      <legend className="text-body font-semibold text-ink">
+        {legend}
+        {required && <span aria-hidden="true"> *</span>}
+      </legend>
       <p id={hintId} className="mt-0.5 mb-2 text-small text-muted">
         {hint}
       </p>
@@ -143,6 +152,11 @@ export function MultiChoice({
           );
         })}
       </div>
+      {error && (
+        <p id={errorId} className={cn("mt-2", fieldErrorClasses)}>
+          {error}
+        </p>
+      )}
     </fieldset>
   );
 }

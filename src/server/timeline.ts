@@ -5,6 +5,7 @@ import {
   PERSON_STATUS_LABELS,
   stageChange,
   TRAINING_RESULT_LABELS,
+  yearlyCheckLabel,
 } from "@/lib/labels";
 import { formatDate } from "@/lib/dates";
 import { sortTimeline, type TimelineEvent } from "@/lib/timeline";
@@ -44,7 +45,7 @@ export async function timelineOf(
   const allowed = (action: PolicyAction) => can(actor, action, { person: facts }).allowed;
   const none = Promise.resolve([]);
 
-  const [person, audit, candidacies, trainings, appointments, followUps, documents] =
+  const [person, audit, candidacies, trainings, appointments, followUps, documents, checks] =
     await Promise.all([
       db.person.findUniqueOrThrow({
         where: { id: personId },
@@ -57,7 +58,7 @@ export async function timelineOf(
           OR: [
             { field: "status" },
             { action: "IMPORT", field: null },
-            // Step 11: the reason of a return or a pause, and the B3 check (date only).
+            // Step 11: the reason of a return or a pause, and the B3 checks of before lot 13 (date only).
             { field: "statusReason" },
             // A pause whose end moved: with a status change, that one says it.
             { field: "pauseUntil" },
@@ -105,6 +106,12 @@ export async function timelineOf(
           })
         : none,
       allowed("document.read") ? listPersonDocuments(db, actor, personId, facts) : none,
+      allowed("b3.manage")
+        ? db.yearlyCheck.findMany({
+            where: { personId },
+            select: { id: true, kind: true, year: true, checkedOn: true, cancelledAt: true },
+          })
+        : none,
     ]);
 
   const events: TimelineEvent[] = [];
@@ -168,11 +175,14 @@ export async function timelineOf(
     } else if (entry.field === "b3Check") {
       // Never the outcome: only that it was checked, and when.
       const value = entry.newValue as { checkedAt?: string } | null;
+      // The tick of the year says it, or was taken back (ADR-092).
+      const year = Number(value?.checkedAt?.slice(0, 4));
+      if (checks.some((c) => c.kind === "B3" && c.year === year)) continue;
       push({
         id: `b3-${entry.id}`,
         type: "status",
         date: value?.checkedAt ? new Date(`${value.checkedAt}T00:00:00.000Z`) : entry.at,
-        title: "B3 vérifié",
+        title: "B3 vu",
       });
     } else {
       push({
@@ -182,6 +192,15 @@ export async function timelineOf(
         title: "Reprise depuis l'ancien classeur",
       });
     }
+  }
+  for (const c of checks) {
+    if (c.cancelledAt) continue;
+    push({
+      id: `check-${c.id}`,
+      type: "status",
+      date: c.checkedOn,
+      title: c.kind === "B3" ? "B3 vu" : yearlyCheckLabel(c.kind, c.year),
+    });
   }
   for (const c of candidacies) {
     push({

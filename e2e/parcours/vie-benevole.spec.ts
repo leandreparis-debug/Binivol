@@ -11,6 +11,7 @@ import {
   finishArrival,
   next,
   phone,
+  sayNoLicence,
   sendDossier,
   sign,
   signingTitle,
@@ -87,6 +88,7 @@ async function signOnPhone(
     await fillMinorSteps(page, bornYearsAgo(16), parent);
     await addAuthorisation(page);
     await next(page, "Ton profil");
+    await sayNoLicence(page);
   } else await fillAdultSteps(page, bornYearsAgo(30));
   await next(page, "Relis ton dossier");
   await sendDossier(page);
@@ -184,7 +186,12 @@ for (const minor of [false, true]) {
       .click();
     await page.getByRole("textbox", { name: "Nom", exact: true }).fill(`Poste de ${who.firstName}`);
     await page.getByLabel(/^Date/).fill(isoIn(-1));
-    await page.getByLabel(/^Durée/).fill("4 h");
+    await page.getByLabel(/^Début/).fill("09:00");
+    await page.getByLabel(/^Fin/).fill("13:00");
+    await page
+      .getByRole("radiogroup", { name: "Pour" })
+      .getByText("UL Versailles", { exact: true })
+      .click();
     await page.getByRole("button", { name: "Enregistrer la mission" }).click();
     await expect(page.getByText("1 présent", { exact: true })).toBeVisible();
 

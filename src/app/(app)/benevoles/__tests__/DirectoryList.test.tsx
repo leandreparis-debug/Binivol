@@ -18,7 +18,7 @@ const anne: DirectoryItem = {
   phone: "0639980011",
   archived: false,
   canOpen: true,
-  skills: ["PSE", "OPR"],
+  canDo: ["PSE", "OPR"],
   lastMission: day("2026-11-05"),
   missions12: 37,
   toSettle: [],
@@ -58,7 +58,7 @@ describe("DirectoryList", () => {
   });
 
   it("names the skills in words, never by a code with an underscore", () => {
-    const { row, line } = show([{ ...anne, skills: ["PSE", "CHEF_PAPS"] }]);
+    const { row, line } = show([{ ...anne, canDo: ["PSE", "CHEF_PAPS"] }]);
     expect(row.getByText("Chef de PAPS")).toBeVisible();
     expect(line.getByText("PSE, Chef de PAPS")).toBeInTheDocument();
   });
@@ -102,6 +102,7 @@ describe("DirectoryList", () => {
     [settle("EXPIRING", "PSE"), "PSE à recycler"],
     [settle("EXPIRED", "F_CH"), "Formation chauffeur : date dépassée"],
     [settle("EXPIRING", "F_CH"), "Formation chauffeur à recycler"],
+    [settle("DUE", "FCCI"), "FCCI à faire"],
     [settle("NIVOL_MISSING"), "NIVOL manquant"],
     [settle("NIVOL_INVALID"), "NIVOL à vérifier"],
     [settle("NO_PARENTAL_AUTH"), "Autorisation parentale manquante"],
@@ -155,5 +156,11 @@ describe("DirectoryList", () => {
     );
     expect(screen.getByText("Cette page est vide. Reviens à la première page.")).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("nothing in « Peut faire »: says so, without denying the courses she has", () => {
+    const { line } = show([{ ...anne, canDo: [] }]);
+    expect(line.getByText("Peut faire : rien pour l'instant")).toBeInTheDocument();
+    expect(line.queryByText(/Aucune compétence/)).toBeNull();
   });
 });

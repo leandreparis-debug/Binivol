@@ -67,15 +67,15 @@ export function AlertRulesForm({
       <Field
         label="Tronc commun"
         htmlFor="core-codes"
-        hint="Codes du référentiel, séparés par des virgules. Le GQS n'est demandé qu'aux stagiaires."
+        hint="Codes du référentiel, séparés par des virgules. Demandé à tous les bénévoles."
         error={errorOf("coreCodes")}
       >
         <Input id="core-codes" name="coreCodes" defaultValue={coreCodes.join(", ")} />
       </Field>
       <Field
-        label="Compétences associées"
+        label="Tronc commun PSE"
         htmlFor="companions"
-        hint="Une ligne par compétence : « PSE : OPR, ECG »."
+        hint="Demandé à toute personne qui a le PSE : « PSE : OPR, ECG ». Une ligne par formation."
         error={errorOf("companions")}
       >
         <Textarea

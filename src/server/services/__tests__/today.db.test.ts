@@ -31,7 +31,7 @@ import {
   validateTraining,
 } from "@/server/services/trainingDates";
 import type { CorrectionGroup, LineKind, TodayLine } from "@/server/today";
-import { coreCodesFor, missingNames } from "@/server/trainees";
+import { missingNames } from "@/server/trainees";
 import {
   makeMission,
   makePerson,
@@ -77,7 +77,7 @@ const volunteer = (data: Parameters<typeof makePerson>[1] = {}) =>
 /** Every core module passed. */
 async function passCore(personId: string) {
   const { coreTrainingCodes } = await automationSettings(db);
-  for (const code of coreCodesFor(coreTrainingCodes, true)) {
+  for (const code of coreTrainingCodes) {
     const { id: referenceId } = await db.referenceItem.findUniqueOrThrow({ where: { code } });
     await db.trainingRecord.create({
       data: { personId, referenceId, result: "PASSED", date: plus(-40) },
@@ -909,10 +909,15 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
               attendanceId: confirmed.attendanceId,
               from: "REGISTERED",
               fromRole: "VOLUNTEER",
+              fromRoleReferenceId: null,
+              fromStartTime: null,
+              fromEndTime: null,
               fromMinutes: null,
               state: "PRESENT",
               role: "VOLUNTEER",
-              minutes: null,
+              roleReferenceId: null,
+              startTime: null,
+              endTime: null,
             },
           ],
         },
@@ -1169,7 +1174,8 @@ describe("cost: these lines run on every page", () => {
     const many = { lines: await counted(lines), page: await counted(page) };
     expect(many.lines.count).toBe(few.lines.count);
     expect(many.page.count).toBe(few.page.count);
-    expect(many.lines.count).toBeLessThanOrEqual(24);
+    // 24, plus who holds the PSE, for its common core.
+    expect(many.lines.count).toBeLessThanOrEqual(25);
     expect(many.page.count).toBeLessThanOrEqual(60);
     const best = Math.min(many.lines.ms, (await counted(lines)).ms, (await counted(lines)).ms);
     expect(best).toBeLessThan(300);

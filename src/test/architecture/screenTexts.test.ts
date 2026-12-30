@@ -29,7 +29,7 @@ const DOSSIER_STEP: readonly { file: string; text: string }[] = [
   { file: "src/server/dossier/compare.ts", text: "Profil" },
   {
     file: "docs/guides/candidat.md",
-    text: "**Personne à prévenir** et **Ton profil** (facultatif).",
+    text: "**Personne à prévenir** et **Ton profil**.",
   },
 ];
 

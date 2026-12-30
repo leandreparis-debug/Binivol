@@ -19,7 +19,10 @@ const show = async (mission: object) => {
     name: "Forum",
     date: day(0),
     startTime: null,
+    endTime: null,
     durationMinutes: 480,
+    organizer: null,
+    organizerOther: null,
     place: null,
     status: "UPCOMING",
     registered: 0,
@@ -53,4 +56,22 @@ it.each([
 ])("a past mission with %o says « %s »", async (counts, word) => {
   await show({ date: day(-1), status: "DONE", ...counts });
   expect(screen.getByText(word)).toBeVisible();
+});
+
+it("says the hours, the commitment time and for whom", async () => {
+  await show({
+    startTime: "19:00",
+    endTime: "01:30",
+    durationMinutes: 390,
+    organizer: "DT78",
+  });
+  expect(screen.getByText(/ de 19:00 à 01:30 le lendemain$/)).toBeVisible();
+  expect(screen.getByText("Temps d'engagement").nextSibling).toHaveTextContent("6 h 30");
+  expect(screen.getByText("Pour").nextSibling).toHaveTextContent("DT78");
+});
+
+it("an old mission shows its length, and nothing about whose it is", async () => {
+  await show({ durationMinutes: 300 });
+  expect(screen.getByText("Temps d'engagement").nextSibling).toHaveTextContent("5 h");
+  expect(screen.queryByText("Pour")).toBeNull();
 });

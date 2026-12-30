@@ -764,6 +764,8 @@ date. Le dépôt d'un document `B3_ATTESTATION` est refusé, comme la copie de d
 par la personne. Rétention : ces champs suivent la fiche, purgée `RETENTION_YEARS_AFTER_LEAVE`
 ans (5 par défaut, paramètre) après le départ (`purgeEligibleAt`, étape 14).
 
+**Remplacé en partie (ADR-092).** L'issue n'est plus demandée, ni gardée : une case « B3 vu » par année.
+
 ## ADR-055 — Le compte rendu d'un point de suivi n'est pas une donnée sensible
 
 **Contexte.** Le compte rendu d'un point de suivi (2 000 caractères au plus) décrit l'intégration
@@ -1352,7 +1354,7 @@ et signée.
   restent sur tous. Seul l'onglet ouvert est chargé.
 - **« Peut faire » montre le nom court connu** (PSE, PSC, TCAU). Un code interne, reconnu à son tiret bas
   (`F_CI`), est remplacé par le libellé du référentiel. La règle est la même dans l'annuaire et dans
-  « Compétences » (`src/lib/skillLabel.ts`).
+  « Compétences » (`src/lib/skillLabel.ts`). (ADR-099 change ce que « Peut faire » montre.)
 - **Dossier** contient, dans l'ordre : journal, coordonnées, personne à prévenir, données sensibles,
   engagement, documents, « Arrivée », « Historique complet ». Les deux derniers sont repliés et ne
   chargent rien avant d'être ouverts. Pour un candidat, « Arrivée » est en premier, et ouverte.
@@ -1368,6 +1370,13 @@ et signée.
   toujours.
 - **Les anciennes adresses redirigent**, après la vérification des droits. Toutes les adresses de la
   fiche sont construites par `src/lib/personTabs.ts`.
+
+- **Complément (lot 13) : la note de la fiche monte dans l'en-tête**, sur tous les onglets et sur la page
+  d'un stagiaire. On la change sur place. C'est son seul endroit : elle quitte « Modifier la fiche » et le
+  journal. Elle garde qui l'a changée en dernier et quand, mais pas son ancien texte. Si quelqu'un d'autre
+  l'a changée entre-temps, rien n'est écrasé : l'écran montre sa version et garde le texte tapé. Un import
+  ne remplace jamais une note changée dans Binivole ; il le signale. Les lignes d'audit écrites avant ce
+  lot gardent l'ancien texte en clair, car ce journal est en ajout seul.
 
 **Conséquences.** Une migration, qui ajoute une table seulement. Attribuer ou terminer un parrainage n'a
 plus d'écran. Le retour en arrière est décrit dans `docs/deploy.md`.
@@ -1392,7 +1401,7 @@ depuis longtemps (spec, § 3).
   qui détient une compétence. Une seule réussite non expirée y suffit, même suivie d'une réussite plus
   récente expirée.
 - **Équivalences** : PSE1 et PSE2 valent PSE, PSE2 vaut PSE1. Rien d'autre. PSC ne se déduit pas de
-  PSE, ni PSE de FCPSE.
+  PSE, ni PSE de FCPSE. (ADR-094 ajoute : FCFPSE vaut FCPSE.)
 - **Les personnes suspendues quittent la liste par défaut.** Elles se retrouvent dans « Autres
   filtres », avec les inactifs, les partis et les archivés. Le tableau des compétences les garde, avec
   leur statut.
@@ -1602,3 +1611,276 @@ les personnes à prévenir, les textes libres, les sauvegardes jusqu'à leur sup
 d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblige à ressaisir. Une panne est
 plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
 (`docs/mise-en-service.md`).
+
+## ADR-090 — Téléphone et e-mail professionnels : plus demandés, plus montrés
+
+**Contexte.** Le responsable du projet n'en veut plus.
+
+**Décision.**
+
+- **Retirés partout où on les voit** : fiche, « Modifier la fiche », dossier en ligne, relecture et ses
+  copies, « Reporter dans la fiche ». Les deux cases du PDF officiel restent vides.
+- **Les colonnes restent**, sans être écrites. L'export RGPD et la purge les lisent encore.
+- **Un brouillon qui en contient les perd** à sa prochaine ouverture, et l'envoi ne les vérifie plus : une
+  valeur fausse que personne ne voit ne bloque pas.
+- **Un dossier déjà envoyé garde ses réponses** dans la base, sans les montrer. S'il n'est pas encore
+  contresigné, son PDF final laisse les deux cases vides. C'est la seule réponse signée qui n'y est plus
+  écrite.
+- **Un classeur avec ces colonnes** s'importe : « Colonne inconnue, ignorée », comme avant.
+
+**Conséquences.** Aucune migration. Un retour en arrière remontre les champs.
+
+## ADR-091 — « Assistant de formation » est une compétence, pas une fonction
+
+**Contexte.** `ASSIST_FORM` était une hypothèse de Binivole, rangée avec les nominations. Le responsable du
+projet la corrige : ce n'est pas une fonction.
+
+**Décision.** `ASSIST_FORM` devient une formation, comme « Initiateur GQS » : on la note avec « Ajouter une
+formation ». Personne n'y est plus nommé, et `managed_by` est vide. Son périmètre reste FORMAT GP : cette
+fonction suit toujours les assistants.
+
+**Migration.** `20270103100000_assistant_formation` change une ligne du référentiel et l'écrit dans le
+journal d'audit. Le seed n'ajoute que ce qui manque, il ne pouvait pas le faire.
+
+- **S'il existe une seule nomination, même annulée, elle ne touche à rien** : une nomination doit porter sur
+  une fonction.
+- Elle fonctionne pendant que l'ancienne version sert : celle-ci lit une formation de plus. Une nomination
+  saisie au même moment attend, puis est refusée.
+- Relancée, elle ne change rien.
+
+**Conséquences.** Une base de démonstration déjà remplie garde l'ancienne fonction, car elle a des
+nominations fictives : la recréer. Un retour en arrière ne défait pas le changement et n'en souffre pas.
+Sans durée de validité, elle donne une ligne d'information de plus sur le référentiel, comme « Initiateur GQS ».
+
+## ADR-092 — « B3 vu » et « Autorisation de conduite » : une case par année, sans fichier ni résultat
+
+**Contexte.** Le responsable voit le B3 et ne veut noter que cela. L'issue (ADR-054) disait qu'une personne a
+un casier : une donnée d'infraction que rien n'oblige à garder. L'autorisation de conduite se donne aussi
+pour l'année.
+
+**Décision.**
+
+- **Une table, `yearly_checks`**, pour les deux : même geste, même durée, même correction. Des colonnes sur la
+  fiche n'auraient gardé que la dernière année. Une ligne par personne, sorte et année civile, avec le
+  jour et l'auteur ; un index unique partiel n'en laisse qu'une valable. Décocher l'annule, sans la supprimer.
+- **Le B3 n'est demandé qu'à qui encadre des mineurs.** La case « Encadre des mineurs » est sur la fiche, et
+  « B3 vu » dessous seulement quand elle est cochée. Le serveur relit cette case sous verrou avant
+  d'accepter un B3. La décocher cache le B3 et retire l'alerte, sans rien effacer.
+- **L'autorisation de conduite est pour tout le monde**, sans alerte et sans effet sur les nominations.
+- **Plus aucune issue.** La migration vide `b3_status` et un déclencheur la garde vide, même si une ancienne
+  version écrit encore. La colonne et son type restent : cette version les lit.
+- **Aucun fichier de B3.** `B3_ATTESTATION` reste refusé. Sous un autre type, un fichier dont le nom dit
+  « B3 », « bulletin n° 3 » ou « casier judiciaire » est refusé aussi, sur la fiche et dans le dossier.
+- **La carte est dans le premier affichage de la fiche**, sans journal de consultation : elle dit si, quand et
+  par qui, jamais ce qui a été lu. L'alerte « B3 à vérifier » le disait déjà.
+- `b3_checked_at` reste, comme dernier B3 connu : l'import, les alertes et l'ancienne version s'en servent.
+
+**Conséquences.** Un fichier de B3 au nom neutre passe encore : Binivole ne lit pas le contenu. Les anciens
+documents « Attestation B3 », s'il y en a, restent visibles et se retirent à la main. Un B3 vu par une
+personne qui n'encadre pas de mineurs ne peut pas être noté.
+
+## ADR-093 — Les personnes à prévenir sont effacées avec l'adresse et la naissance
+
+**Contexte.** Le responsable demande de les retirer « une fois le NIVOL ajouté », comme l'adresse et la
+naissance. Ce sont des données de quelqu'un d'autre, et Gaia les a. L'ADR-084 les gardait.
+
+**Décision.**
+
+- **Le même chemin, le même réglage.** `SENSITIVE_ERASURE` reste sur OFF par défaut. `eraseIfReady` reste la
+  seule fonction qui efface, avec les mêmes conditions, dans une seule transaction : tout part, ou rien.
+- **Où.** Les lignes `emergency_contacts` de la fiche sont supprimées, et toute la partie `emergency` est
+  retirée des réponses de tous les dossiers. `contacts_erased_at` garde le jour.
+- **Une personne mineure les garde avec sa naissance, jusqu'à ses 18 ans.** La tâche quotidienne efface
+  alors les deux. Même condition : une seule source qui la dit mineure suffit, et le doute garde tout. Une
+  partie `emergency` illisible est un doute.
+- **Rien ne les ramène.** L'import ne les écrit pas. « Reporter dans la fiche » ne les propose plus et le
+  serveur les refuse, sauf si une naissance encore connue dit mineure. Un report qui corrige cette date en
+  celle d'une personne majeure ne les écrit pas non plus. Aucun écran ne permet de les saisir à la main.
+- **Les personnes effacées avant cette version** ont gardé leurs personnes à prévenir et n'ont plus de marque.
+  `pnpm sensitive:erase` les compte et les efface : une naissance effacée veut dire « majeure ». Sans date
+  d'effacement de la naissance, il faut un effacement terminé et aucune trace d'un parent. Une personne
+  mineure encore marquée les perd à ses 18 ans, par la tâche.
+- **La commande efface ce qui a été compté, rien de plus.** Elle dit à part ce qui est sur la fiche et dans les
+  dossiers en ligne. `--births-only` limite le compte et l'effacement aux naissances ; une marque déjà
+  posée est remise telle quelle, le reste est toujours dû. Si une fiche contient autre chose que ce qui a été
+  compté, la commande refuse, ou laisse cette personne.
+- **Avec un NIVOL, aucune alerte ni liste ne réclame la naissance**, sur ON comme sur OFF : Gaia l'a. Restent
+  les alertes qui protègent l'effacement : trace d'un parent sans date connue, dossier signé sans date.
+- **Une ligne d'audit par personne effacée**, sans valeur, avec la fiche concernée : la purge doit retrouver
+  et rendre anonymes les anciennes lignes d'audit qui parlent d'elle.
+- **Clôture annulée** : elles ne reviennent pas, et rien ne les demande pour recommencer. L'aperçu du dossier
+  et de la charte est alors refusé, il ne ressemblerait plus à ce qui a été signé.
+
+**Ce qui reste.** Les PDF signés, et le parent ou tuteur d'une personne mineure dans son dossier (il a signé).
+
+**Conséquences.** Sur une mission, le numéro de la personne à prévenir n'est plus dans Binivole : il faut Gaia,
+ou le PDF signé. C'est à accepter avant de passer sur ON. L'avis du délégué doit porter aussi sur elles. Pendant
+un retour en arrière sur ON, l'ancienne version effacerait l'adresse et la naissance seulement : la
+commande reprend le reste.
+
+## ADR-094 — Une FCFPSE vaut une FCPSE
+
+**Contexte.** Un formateur PSE se recycle avec la FCFPSE, « Formation continue formateur PSE ». Ce recyclage
+vaut aussi pour son PSE. Binivole ne connaissait pas ce code et réclamait une FCPSE.
+
+**Décision.**
+
+- **Un code, `FCFPSE`** : 12 mois, puis le 31/12. Faite en 2026, elle est valide jusqu'au 31/12/2027. La FCPSE
+  garde sa règle : le 31/12 de l'année.
+- **Une FCFPSE vaut une FCPSE jusqu'à sa propre échéance**, jamais l'inverse. La meilleure des deux dates
+  compte. Une seule table le dit, `SKILL_HELD_BY`, avec son miroir SQL.
+- **Seule une réussite compte.** Pas obtenue, annulée, à confirmer ou prévue : rien. Sans date : seulement si
+  aucune des deux n'a de date.
+- **Un recyclage est dit une fois**, pour la formation qui décide. Une FCFPSE prévue à un jour connu retire le
+  recyclage FCPSE de « À inscrire ».
+- **`seed:base` ajoute le code sans rien réécrire.** S'il existe déjà avec d'autres réglages, ils restent et
+  le déploiement le signale.
+
+**Conséquences.** Dans `binivol_share.qualifications`, la FCFPSE qui compte donne la ligne FCPSE et remplace
+celles de la personne (`docs/binivol-share.md`). Si l'entrée FCFPSE est désactivée, « À inscrire » demande la FCPSE.
+
+## ADR-095 — Tronc commun pour tous, tronc commun PSE, et FCPSE sans PSE
+
+**Contexte.** Le GQS n'était demandé qu'aux stagiaires. Le manque d'OPR ou d'ECG après le PSE n'était qu'une
+alerte. Une FCPSE pouvait « expirer » chez une personne sans PSE.
+
+**Décision.**
+
+- **Le GQS est demandé à tous**, comme CRB, TCAU et TCAS. Une migration l'ajoute au réglage seulement si
+  celui-ci est resté à l'ancien défaut.
+- **Le PSE ne vaut pas le GQS**, faute de décision. Si elle change, une ligne dans `SKILL_HELD_BY` suffit.
+- **Tronc commun PSE** : OPR et ECG pour qui a le PSE valide, actif ou en pause. Une carte sur la fiche, une
+  raison dans « À inscrire », une alerte dans « À corriger », jamais en retard. Les codes viennent de
+  `REQUIRED_COMPANIONS`.
+- **Les modules du tronc commun ne sont dans « À inscrire » que pour les stagiaires**, comme avant. Pour les
+  autres, la carte et l'alerte suffisent.
+- **Une FCPSE ou une FCFPSE sans PSE n'a pas d'échéance.** Elle garde un PSE en vie : sans lui, il n'y a rien
+  à recycler. Un PSE réussi suffit (PSE, PSE1, PSE2), daté ou non, même expiré.
+- **« Avec FCPSE » répond non** pour cette personne : elle ne peut rien faire avec. « Sans » reste la
+  négation exacte.
+- **Le PSE est toujours un prérequis de la FCPSE et de la FCFPSE** : un avertissement, pas un refus
+  (ADR-053). La règle est dans le code, le référentiel n'est pas modifié.
+
+**Conséquences.** Plus de lignes dans « À inscrire » et « À corriger » le premier jour. Une personne
+suspendue ou partie n'y est pas.
+
+## ADR-096 — Missions : un début et une fin, le temps d'engagement est calculé
+
+**Contexte.** Une mission demandait une durée tapée à la main. Le responsable veut une heure de début et une
+heure de fin. Les chiffres lisent `duration_minutes`, qui est obligatoire.
+
+**Décision.**
+
+- **Deux heures, jamais de durée.** Elles sont obligatoires pour une nouvelle mission. Une seule fonction
+  calcule, `engagementMinutes()`. `duration_minutes` et `minutes` restent en base, calculés ; un `CHECK`
+  refuse toute autre valeur, avec la même règle en SQL, comparée à la fonction par un test.
+- **Une fin plus tôt que le début est le lendemain**, et le formulaire le dit. Une fin égale au début est
+  refusée. Une mission de 24 h ou plus se note donc en plusieurs missions.
+- **Changement d'heure : on compte les heures de l'horloge.** De 22:00 à 06:00, 8 h, toute l'année. Ces deux
+  nuits, l'écart avec le temps réel est d'une heure au plus. Une règle simple, qu'on peut refaire de tête,
+  vaut mieux qu'un chiffre surprenant deux fois par an.
+- **Une personne a ses propres heures** quand elles diffèrent de celles de la mission, proposées au départ.
+- **Heures de la mission changées ensuite** : les personnes sans heures propres suivent ; les autres gardent
+  les leurs, car ce sont des heures constatées. Le formulaire dit combien elles sont, avant
+  l'enregistrement, et la page de la mission montre leurs heures à côté du nom.
+- **Des heures loin de la mission sont signalées, pas refusées.** À plus d'une heure avant le début ou après
+  la fin, « Confirmer » nomme la personne et demande « Enregistrer quand même ». Pour une ancienne mission sans
+  heures, c'est la durée qui est comparée.
+- **Deux personnes modifient la même mission** : la seconde n'écrase rien. Le formulaire dit qui a changé quoi,
+  garde ce qu'elle a tapé et prend le reste. Elle enregistre ensuite.
+
+**Ce qui existait.** La migration calcule la fin d'une mission quand le début est connu et que la durée est sous
+24 h. Sinon rien n'est inventé : l'ancienne durée reste affichée et comptée jusqu'à ce qu'on donne les deux
+heures. Pour une personne notée par une durée, on ne sait pas quand elle est venue : ses heures restent vides,
+et on peut les donner ou compter le temps de la mission. Aucun chiffre passé ne change.
+
+**La version précédente écrit encore pendant la migration.** Deux déclencheurs s'en chargent quand une écriture
+ne donne que la durée : la fin de la mission suit, les heures propres d'une personne sont vidées. Ils pourront partir quand aucun retour à cette version ne sera
+plus possible.
+
+## ADR-097 — Missions : pour qui
+
+**Contexte.** L'unité fait des missions pour elle-même, pour la DT78 et pour d'autres. Rien ne le disait.
+
+**Décision.** « Pour » : UL Versailles, DT78, ou Autre avec un texte de 60 caractères au plus. Obligatoire pour
+une nouvelle mission, sans choix par défaut, pour ne pas enregistrer une réponse que personne n'a donnée. Les
+anciennes missions n'en ont pas : l'écran n'affiche rien, et **Modifier** permet de le choisir. Une fois
+choisi, on peut le changer mais plus le vider. Un `enum` et un texte, liés par un `CHECK`. La liste a un filtre
+`?pour=` (`ul`, `dt78`, `autre`).
+
+**Conséquence.** « Chiffres » n'en tient pas compte : ce n'était pas demandé, et les anciennes missions
+formeraient une part « non renseigné ».
+
+## ADR-098 — Dossier en ligne : seulement les questions utiles
+
+**Contexte.** Le responsable du projet trouve le dossier trop long. Il veut les activités en quatre mots, le
+permis de conduire et le NIVOL des personnes déjà bénévoles. Il ne veut plus des autres noms, des compléments
+de contact, des diplômes, de la profession ni de l'adhésion.
+
+**Décision.**
+
+- **Une question retirée l'est partout** : formulaire, résumé, relecture. Elle n'est posée nulle part ailleurs ;
+  un responsable peut compléter la fiche.
+- **« Nom » demande le nom de naissance** : c'est la case du PDF officiel. S'il diffère du nom de la fiche, la
+  revue le propose comme « Nom de naissance », coché, et la fiche garde son nom. La fiche Gaia donne alors les
+  deux : le nom de la fiche y est le nom d'usage. Un dossier de version 4 ou moins se reporte comme avant.
+  Dans un brouillon, un nom de naissance déjà noté à part devient le nom.
+- **Activités : Secours, Urgence, Formation, Autre.** Les anciens libellés d'un brouillon sont convertis ;
+  Logistique et Communication deviennent Autre. Chiffres compte ensemble les anciens et les nouveaux. Pour
+  comparer un dossier à la fiche, deux activités différentes ne deviennent jamais la même.
+- **Permis de conduire : la seule question obligatoire de « Ton profil ».** Après « Oui », au moins une
+  catégorie. Ni copie, ni numéro. Le PDF officiel n'a pas de case « Non » : il reste vide, et la revue le dit.
+- **NIVOL demandé après « Déjà bénévole : Oui », sans bloquer l'envoi**, vide ou mal écrit. Un texte qui n'a pas
+  la bonne forme part tel quel, et la revue dit « NIVOL à vérifier ». Il reste une déclaration.
+- **La demande d'adhésion n'est plus acceptée**, ni dans le dossier ni sur la fiche. Les fichiers déjà
+  déposés se lisent. Dans un brouillon, celui qui est là peut seulement être retiré.
+- **Un dossier déjà envoyé n'est jamais converti** : il s'ouvre, se reporte et se contresigne avec ses
+  réponses, et son PDF montre ce qui a été signé.
+
+**Gardés**, car il ne les a pas cités : e-mail Croix-Rouge, langues, autres compétences, parent ou tuteur.
+
+**Conséquences.** Version 5 du dossier, aucune migration de la base. Un brouillon perd à son ouverture les
+réponses qui ne sont plus demandées. L'étape « Adhésion enregistrée » de la liste Gaia n'apparaît que pour une
+demande déjà déposée. En cas de retour en arrière, l'ancienne version ignore la réponse sur le permis et garde
+les catégories.
+
+## ADR-099 — « Peut faire » dit le terrain, et la FCCI se fait chaque année
+
+**Contexte.** « Peut faire » mélangeait ce qu'une personne fait sur le terrain et les formations qu'elle a
+suivies. La Formation chef d'intervention demande une FCCI chaque année, et Binivole ne la réclamait pas.
+
+**Décision.**
+
+- **« Peut faire » montre** le PSE, l'OPR, le droit d'enseigner et les fonctions en cours. Les formations et le
+  tronc commun n'y sont plus : ils restent dans **Formations**. La fiche et l'annuaire lisent `canDo`.
+- **L'ECG s'y lit « PSE en réseau »**, à côté du PSE. Sans PSE, il n'y ajoute rien.
+- **Un code ajouté plus tard** : une fonction est montrée, une formation ne l'est pas.
+- **Filtres, Compétences et exports ne changent pas** : on cherche toujours « avec ECG ».
+- **La FCCI est à faire chaque année** par qui a la Formation chef d'intervention, sauf l'année de celle-ci.
+  Sans date connue, elle est à faire tout de suite.
+- **Une ligne par personne, jamais en retard, rien de bloqué** (ADR-053), comme le tronc commun PSE.
+- **Une table, pas un cas de plus** : `KEEPS_ALIVE` dit ce que chaque formation continue garde en vie et si elle
+  est réclamée. La FCPSE ne l'est pas à qui ne l'a jamais faite : rien n'a été décidé pour elle.
+
+**Conséquences.** Une FCCI échue n'est plus « expirée » mais « à faire ». Elle n'est donc plus en priorité
+haute. Le premier jour, « À inscrire » a une ligne FCCI pour chaque chef d'intervention sans FCCI valide.
+
+## ADR-100 — Missions : le rôle parmi ce que la personne peut faire
+
+**Contexte.** Une présence ne disait que Bénévole ou Stagiaire. Le responsable veut noter le vrai rôle : PSE,
+CI, chauffeur.
+
+**Décision.**
+
+- La liste propose Bénévole (par défaut), Stagiaire, puis ce que la personne peut faire **le jour de la
+  mission** : la règle de « Peut faire », jamais une formation suivie. Un rôle par personne et par mission.
+- Le rôle précis est à côté de `role`, dans `role_reference_id`. `role` ne change pas de sens : les chiffres et
+  le parcours des stagiaires n'y voient rien. Une stagiaire n'a pas de rôle précis (`CHECK`).
+- « PSE en réseau » n'est pas un code de la liste de référence. Il est gardé comme l'ECG, qui le donne.
+- Le serveur refuse un rôle que la personne n'a pas ce jour-là. Un rôle déjà noté reste, et se lit encore, si
+  elle perd la fonction, si la mission change de date ou si le code n'est plus utilisé.
+- L'écran est une liste du téléphone, sous « Heures ou rôle » : certaines personnes ont dix rôles.
+
+**Conséquence.** Aucun chiffre par rôle : ce n'était pas demandé.
+
+**Complété par l'ADR-093** : les personnes à prévenir partent aussi.

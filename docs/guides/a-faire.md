@@ -64,13 +64,16 @@ rendu, n'écris jamais :
 - une adresse ou une date de naissance ;
 - le nom d'une autre personne.
 
-## L'adresse et la naissance
+## L'adresse, la naissance et les personnes à prévenir
 
 Elles servent à créer la personne dans Gaia. Ensuite, tout dépend d'un réglage,
-**Effacer l'adresse et la naissance à l'ajout du NIVOL**, dans **Paramètres de l'unité locale**.
+**Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL**, dans
+**Paramètres de l'unité locale**.
 
 - Si le réglage est activé, elles sont effacées de la fiche et du dossier quand tu ajoutes le NIVOL.
-  C'est définitif. Avant 18 ans, la naissance reste jusqu'aux 18 ans. Les PDF signés ne changent pas.
+  C'est définitif. Avant 18 ans, la naissance et les personnes à prévenir restent jusqu'aux 18 ans. Les PDF
+  signés ne changent pas.
+- Une fois effacées, les personnes à prévenir se cherchent dans Gaia ou dans les documents signés.
 - Si le réglage est désactivé, rien n'est effacé à ce moment-là. C'est le cas au départ.
 
 ## Se connecter

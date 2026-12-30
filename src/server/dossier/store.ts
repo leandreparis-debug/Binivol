@@ -1,6 +1,8 @@
 import type { DocumentKind, SubmissionStatus } from "@/generated/prisma/enums";
 import { formatDate, toParisDay } from "@/lib/dates";
+import { DOSSIER_ATTACHMENT_KINDS, type DossierAttachmentKind } from "@/lib/dossierForms";
 import {
+  activitiesToday,
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
   modernizeDraft,
@@ -10,6 +12,7 @@ import {
   type DossierDraft,
   type DossierIssue,
 } from "@/lib/dossierSchema";
+import { looksLikeB3 } from "@/lib/dossierForms";
 import { formatPhone } from "@/lib/phone";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import { automationSettings, erasureSwitch } from "../automationSettings";
@@ -20,6 +23,7 @@ import {
   BIRTH_FIELDS,
   correctsBirth,
   isMinorsBirth,
+  isEmpty,
   readDossierBirth,
   type AddressAndBirth,
 } from "../erasure";
@@ -30,10 +34,10 @@ import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { newStorageKey, StorageUnavailableError, type StorageService } from "../storage";
 import {
-  activitiesToday,
   buildComparison,
   EMERGENCY_KEYS,
   LIST_KEYS,
+  namesFor,
   PERSON_KEYS,
   SENSITIVE_KEYS,
   type ComparisonRow,
@@ -223,9 +227,6 @@ export async function saveDraft(
   });
 }
 
-export const ATTACHMENT_KINDS = ["PARENTAL_AUTH", "ADHESION"] as const;
-export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
-
 /**
  * Adds a file to a draft: checked by signature and size, stored under a random
  * key, then recorded. Storage down or not configured: clear message, the draft
@@ -234,7 +235,7 @@ export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export async function addAttachment(
   db: DbOrTx,
   storage: StorageService,
-  input: { submissionId: string; kind: AttachmentKind; fileName: string; bytes: Uint8Array },
+  input: { submissionId: string; kind: DossierAttachmentKind; fileName: string; bytes: Uint8Array },
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<DraftAttachment> {
   const draft = await db.dossierSubmission.findUnique({
@@ -243,10 +244,15 @@ export async function addAttachment(
   });
   if (draft?.status !== "DRAFT")
     throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
-  // Even called without the form: only the kinds still accepted (no diploma copy, ADR-049).
-  if (!(ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
+  // Even called without the form: only the kinds still accepted (ADR-049, ADR-098).
+  if (!(DOSSIER_ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError("INVALID_DATA", "Ce type de pièce n'est plus accepté.");
   }
+  if (looksLikeB3(input.fileName))
+    throw new DomainError(
+      "INVALID_DATA",
+      "On ne garde jamais de casier judiciaire. Si ce fichier n'en est pas un, renomme-le.",
+    );
   const type = checkDocumentFile(input.bytes);
   const key = newStorageKey(type.extension, "dossiers");
   const body = Buffer.from(input.bytes);
@@ -315,7 +321,7 @@ export async function removeAttachment(
 export type SubmitOutcome = { ok: true; submittedAt: Date } | { ok: false; issues: DossierIssue[] };
 
 /**
- * Submits a draft: old activity labels renamed, complete rules (minors on the
+ * Submits a draft: answers of an older form converted, complete rules (minors on the
  * submission day, in Paris), normalised data stored with its `schemaVersion`,
  * attachments turned into documents of the person. All in one transaction;
  * nothing written when the dossier is incomplete.
@@ -486,8 +492,6 @@ async function currentValues(db: DbOrTx, personId: string): Promise<CurrentValue
       firstName: person.firstName,
       email: person.email,
       phone: phone(person.phone),
-      proEmail: person.proEmail,
-      proPhone: phone(person.proPhone),
       profession: person.profession,
       sector: person.sector,
       company: person.company,
@@ -585,7 +589,12 @@ export async function readDossierForReview(
   await db.accessLog.create({
     data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context: "dossier" },
   });
-  const rows = buildComparison(found.data, current, { nivolHolder, closed: closed.keys });
+  const rows = buildComparison(found.data, current, {
+    nivolHolder,
+    pageHasNivol: nivol !== null,
+    closed: closed.keys,
+    schemaVersion: found.row.schemaVersion,
+  });
   return {
     submissionId: found.row.id,
     submittedAt: found.row.submittedAt,
@@ -618,6 +627,7 @@ function closedToReport(facts: {
     birthDate: Date | null;
     addressErasedAt: Date | null;
     birthErasedAt: Date | null;
+    contactsErasedAt: Date | null;
   } | null;
   /** The birth date of the dossier. */
   birth: Date | null;
@@ -626,17 +636,26 @@ function closedToReport(facts: {
   day: Date;
 }): { keys: readonly ReportKey[]; why: string } {
   const { hasNivol, erasureOn, page, birth, withDate, day } = facts;
-  if (!hasNivol || !(erasureOn || page?.addressErasedAt || page?.birthErasedAt))
-    return { keys: [], why: "" };
-  const birthStays =
-    isMinorsBirth(birth, day) ||
-    (erasureOn && withDate && correctsBirth(page?.birthDate, birth, day));
-  const what = birthStays
-    ? "L'adresse ne se reporte plus"
-    : "L'adresse et la naissance ne se reportent plus";
+  const erased = page?.addressErasedAt ?? page?.birthErasedAt ?? page?.contactsErasedAt;
+  if (!hasNivol || !(erasureOn || erased)) return { keys: [], why: "" };
+  const minor = isMinorsBirth(birth, day);
+  const corrected = erasureOn && withDate && correctsBirth(page?.birthDate, birth, day);
+  const birthStays = minor || corrected;
+  // One birth still held that says minor, unless this very report corrects it.
+  const contactsStay = minor || (!corrected && isMinorsBirth(page?.birthDate, day));
+  const names = [
+    "L'adresse",
+    ...(birthStays ? [] : ["la naissance"]),
+    ...(contactsStay ? [] : ["la personne à prévenir"]),
+  ];
+  const last = names.length > 1 ? ` et ${names.pop() ?? ""} ne se reportent` : " ne se reporte";
   return {
-    keys: [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)],
-    why: `${what} : le NIVOL est ajouté.`,
+    keys: [
+      ...ADDRESS_FIELDS,
+      ...(birthStays ? [] : BIRTH_FIELDS),
+      ...(contactsStay ? [] : EMERGENCY_KEYS),
+    ],
+    why: `${names.join(", ")}${last} plus : le NIVOL est ajouté.`,
   };
 }
 
@@ -649,8 +668,8 @@ function closedToReport(facts: {
  * `dossier.manage`.
  *
  * Once the NIVOL is added, with the erasure ON or something already erased
- * (ADR-084), the address and birth are left out and `leftOut` says so. Only a
- * minor's birth is still written, or with the erasure ON a date that corrects a
+ * (ADR-084, ADR-093), the address, the birth and the person to notify are left
+ * out and `leftOut` says so. Only a minor's birth and contact are still written, or with the erasure ON a date that corrects a
  * doubtful birth or a minor's. Locks in the common order (`locks.ts`),
  * then the person, as an erasure does.
  */
@@ -695,16 +714,16 @@ export async function applyDossier(
     for (const key of closed.keys) if (keys.delete(key)) leftOut = closed.why;
 
     // persons
+    const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
+    const names = namesFor(id, submission.schemaVersion, before);
     const personValues: Record<string, unknown> = {
       civility: id.civility ?? null,
-      lastName: id.lastName,
-      birthName: id.birthName ?? null,
+      lastName: names.lastName,
+      birthName: names.birthName,
       usageName: id.usageName ?? null,
       firstName: id.firstName,
       email: c.email ?? null,
       phone: c.phone ?? null,
-      proEmail: c.proEmail ?? null,
-      proPhone: c.proPhone ?? null,
       profession: p.profession ?? null,
       sector: p.sector ?? null,
       company: p.company ?? null,
@@ -715,7 +734,6 @@ export async function applyDossier(
       ).map((k) => [k, personValues[k]]),
     );
     if (Object.keys(personData).length > 0) {
-      const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
       const after = await tx.person.update({
         where: { id: input.personId },
         data: { ...personData, updatedById: actor.userId },
@@ -813,6 +831,14 @@ export async function applyDossier(
         });
         audit.created("EmergencyContact", created.id, created);
         written += Object.keys(emergencyData).length;
+      }
+      // Somebody is there again: no longer said erased.
+      if (page?.contactsErasedAt) {
+        await tx.personSensitive.update({
+          where: { id: page.id },
+          data: { contactsErasedAt: null, updatedById: actor.userId },
+        });
+        audit.updated("PersonSensitive", page.id, page, { contactsErasedAt: null });
       }
     }
 
@@ -1144,20 +1170,23 @@ export async function lockDossiersForErasure(tx: Tx, personId: string): Promise<
 }
 
 /**
- * Removes the address and / or the birth (nine keys at most) from **every**
- * dossier of a person (or only from `ids`), and nothing else: `updated_at` does
+ * Removes the address and / or the birth (nine keys at most) and / or the whole
+ * section of the person to notify from **every** dossier of a person (or only
+ * from `ids`), and nothing else: `updated_at` does
  * not move, the latest dossier is found by it. Returns the number of dossiers changed.
  */
 export async function eraseDossierAnswers(
   tx: Tx,
   personId: string,
-  what: { address: boolean; birth: boolean },
+  what: { address?: boolean; birth?: boolean; contacts?: boolean },
   ids: readonly string[] | null = null,
 ): Promise<number> {
   const contact = what.address ? [...ADDRESS_FIELDS] : [];
   const identity = what.birth ? [...BIRTH_FIELDS] : [];
+  const sections = what.contacts ? ["emergency"] : [];
   return tx.$executeRaw`
-    UPDATE dossier_submissions SET data = data
+    UPDATE dossier_submissions SET data = CASE
+        WHEN jsonb_typeof(data -> 'emergency') = 'object' THEN data - ${sections}::text[] ELSE data END
       || CASE WHEN jsonb_typeof(data -> 'contact') = 'object'
            THEN jsonb_build_object('contact', (data -> 'contact') - ${contact}::text[])
            ELSE '{}'::jsonb END
@@ -1168,8 +1197,16 @@ export async function eraseDossierAnswers(
       AND (${ids === null} OR id = ANY(${ids ?? []}::text[])) AND (
       (jsonb_typeof(data -> 'contact') = 'object' AND (data -> 'contact') ?| ${contact}::text[])
       OR (jsonb_typeof(data -> 'identity') = 'object' AND (data -> 'identity') ?| ${identity}::text[])
+      OR (${what.contacts === true} AND jsonb_typeof(data -> 'emergency') = 'object'
+        AND data -> 'emergency' <> '{}'::jsonb)
     )`;
 }
+
+/** Anything at all about the person to notify. */
+const holdsContact = (section: unknown) =>
+  section !== null &&
+  typeof section === "object" &&
+  Object.values(section).some((value) => !isEmpty(value));
 
 const holds = (section: unknown, fields: readonly string[]) =>
   section !== null &&
@@ -1188,9 +1225,10 @@ export interface DossierHoldings {
   unreadableDraft: boolean;
   address: boolean;
   birth: boolean;
+  contacts: boolean;
 }
 
-/** `ids`: `address` and `birth` speak of these dossiers only, the births of all of them. */
+/** `ids`: `address`, `birth` and `contacts` speak of these dossiers only, the births of all of them. */
 export async function dossierHoldings(
   db: DbOrTx,
   personId: string,
@@ -1214,6 +1252,7 @@ function holdingsOf(
       ...readDossierBirth(r.data),
       address: (!ids || ids.includes(r.id)) && holds(data.contact, ADDRESS_FIELDS),
       place: (!ids || ids.includes(r.id)) && holds(data.identity, BIRTH_FIELDS),
+      contacts: (!ids || ids.includes(r.id)) && holdsContact(data.emergency),
     };
   });
   const unreadable = read.filter((r) => r.unreadable);
@@ -1223,10 +1262,11 @@ function holdingsOf(
     unreadableDraft: unreadable.length > 0 && unreadable.every((r) => r.status === "DRAFT"),
     address: read.some((r) => r.address),
     birth: read.some((r) => r.place),
+    contacts: read.some((r) => r.contacts),
   };
 }
 
-/** Apart from `covered`, does a dossier hold an address or a birth, or something unreadable? */
+/** Apart from `covered`, does a dossier hold anything that an erasure removes, or something unreadable? */
 export async function otherDossiersHold(
   db: DbOrTx,
   personId: string,
@@ -1237,13 +1277,13 @@ export async function otherDossiersHold(
     select: { id: true },
   });
   const ids = others.map((d) => d.id);
-  const { address, birth, unreadable } = await dossierHoldings(db, personId, ids);
-  return address || birth || unreadable;
+  const { address, birth, contacts, unreadable } = await dossierHoldings(db, personId, ids);
+  return address || birth || contacts || unreadable;
 }
 
 /**
- * The dossiers created or sent during an application, that hold an address or a
- * birth (or something nobody can read).
+ * The dossiers created or sent during an application, that hold an address, a
+ * birth or a person to notify (or something nobody can read).
  */
 export async function dossiersBroughtBy(
   db: DbOrTx,
@@ -1259,10 +1299,11 @@ export async function dossiersBroughtBy(
 }
 
 function bringsSomething(data: unknown): boolean {
-  const { contact, identity } = (data ?? {}) as Record<string, unknown>;
+  const { contact, identity, emergency } = (data ?? {}) as Record<string, unknown>;
   return (
     holds(contact, ADDRESS_FIELDS) ||
     holds(identity, BIRTH_FIELDS) ||
+    holdsContact(emergency) ||
     readDossierBirth(data).unreadable
   );
 }

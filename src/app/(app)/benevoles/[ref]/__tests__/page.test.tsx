@@ -59,8 +59,7 @@ vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/services/personProfile", () => ({
   lookupPerson: () => Promise.resolve(m.lookup),
   personHeader: () => Promise.resolve({ ...m.header, person: m.person }),
-  personReducedHeader: () =>
-    Promise.resolve({ person: m.person, perimeters: ["ACTION"], alertDays: 60 }),
+  personReducedHeader: () => Promise.resolve({ person: m.person, alertDays: 60 }),
   personOverview: () =>
     Promise.resolve({
       skills: [{ id: "s1", label: "Cuisine", level: null }],
@@ -121,10 +120,19 @@ vi.mock("@/server/services/candidacies", () => ({ integrationTab: m.integrationT
 vi.mock("@/server/services/dossiers", () => ({ dossierBlock: () => Promise.resolve({}) }));
 vi.mock("@/server/services/gaia", () => ({ gaiaBlock: m.gaiaBlock }));
 vi.mock("@/server/services/erasureView", () => ({
-  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null } }),
+  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null, contacts: null } }),
   sensitiveErasure: m.sensitiveErasure,
 }));
 vi.mock("@/server/sensitive", () => ({ listPersonDocuments: m.listPersonDocuments }));
+vi.mock("@/server/services/yearlyChecks", () => ({
+  yearlyChecks: () =>
+    Promise.resolve({
+      year: 2026,
+      minors: true,
+      B3: { on: new Date("2026-03-02T00:00:00.000Z"), by: "Camille Essai" },
+      DRIVING: null,
+    }),
+}));
 vi.mock("@/server/timeline", () => ({ timelineOf: m.timelineOf }));
 // Unchanged blocks, tested on their own.
 vi.mock("../IntegrationPanel", () => ({ IntegrationPanel: () => <p>Bloc candidature</p> }));
@@ -193,7 +201,6 @@ beforeEach(() => {
     pauseUntil: null,
     age: 17,
     minor: true,
-    perimeters: ["ACTION"],
     alertDays: 60,
     permissions,
   };
@@ -209,8 +216,6 @@ beforeEach(() => {
     status: "ACTIVE",
     email: "anne@exemple.test",
     phone: "0639980011",
-    proEmail: "pro@exemple.test",
-    proPhone: "0639980012",
     crfEmail: "crf@exemple.test",
     entryDate: new Date("2022-09-05T00:00:00.000Z"),
     leftAt: null,
@@ -320,6 +325,7 @@ beforeEach(() => {
       },
     ],
     canDo: ["OPR", "Chef d'intervention"],
+    companions: [],
     core: [
       { code: "CRB", state: "HELD", date: null },
       { code: "GQS", state: "EXPIRED", date: new Date("2026-01-31T00:00:00.000Z") },
@@ -393,7 +399,7 @@ describe("old addresses", () => {
     expect(currentTab()).toBe("Dossier");
     expect(screen.getByText("Bloc candidature")).toBeInTheDocument();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles[0]).toBe("Arrivée");
+    expect(titles.slice(0, 2)).toEqual(["Note de la fiche", "Arrivée"]);
     expect(screen.getByText("Candidature en cours")).toBeInTheDocument();
     expect(screen.queryByText("Date d'entrée non renseignée")).toBeNull();
   });
@@ -402,6 +408,8 @@ describe("old addresses", () => {
 describe("header, on every tab", () => {
   it.each(["apercu", "formations", "activite", "dossier"])("%s", async (onglet) => {
     await show({ onglet });
+    // Once: neither the journal nor « Modifier la fiche » shows the note again.
+    expect(screen.getAllByText("Note fictive")).toHaveLength(1);
     const header = within(screen.getByRole("banner"));
     expect(header.getByRole("heading", { level: 1, name: "Anne Exemple" })).toBeInTheDocument();
     for (const text of [
@@ -421,6 +429,31 @@ describe("header, on every tab", () => {
       expect.stringContaining("tel:"),
     );
     expect(header.getByRole("button", { name: "Toutes les actions" })).toBeInTheDocument();
+  });
+
+  it("the number and the address only behind their buttons; the NIVOL and the number of the page stay", async () => {
+    Object.assign(m.person, { phone: "0639980011", email: "anne@exemple.test" });
+    await show();
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("button", { name: "Téléphone, Anne Exemple" })).toBeInTheDocument();
+    expect(header.getByRole("button", { name: "E-mail, Anne Exemple" })).toBeInTheDocument();
+    expect(header.queryByText("06 39 98 00 11")).toBeNull();
+    expect(header.queryByText("anne@exemple.test")).toBeNull();
+    expect(header.queryByText(/^Pas (de téléphone|d'e-mail)/)).toBeNull();
+    expect(header.getAllByRole("term").map((t) => t.textContent)).toEqual([
+      "NIVOL",
+      "Numéro de fiche",
+    ]);
+  });
+
+  it.each([
+    [null, "anne@exemple.test", "Pas de téléphone sur la fiche."],
+    ["0639980011", null, "Pas d'e-mail sur la fiche."],
+    [null, null, "Pas de téléphone ni d'e-mail sur la fiche."],
+  ])("phone %s, e-mail %s: says what is missing", async (phone, email, text) => {
+    Object.assign(m.person, { phone, email });
+    await show();
+    expect(within(screen.getByRole("banner")).getByText(text)).toBeInTheDocument();
   });
 
   it("without an entry date", async () => {
@@ -457,12 +490,14 @@ describe("the erasure of the address and birth", () => {
   it("the card says it, only for who may read the sensitive data", async () => {
     m.sensitiveErasure.mockResolvedValue({
       before: null,
-      erased: { address: day, birth: day },
+      erased: { address: day, birth: day, contacts: day },
       birthWaits: false,
       waiting: null,
     });
     await show({ onglet: "dossier" });
-    expect(screen.getByText("Adresse et naissance effacées le 2 janvier 2027.")).toBeVisible();
+    expect(
+      screen.getByText("Adresse, naissance et personnes à prévenir effacées le 2 janvier 2027."),
+    ).toBeVisible();
     cleanup();
     m.sensitiveErasure.mockClear();
     m.header.permissions = { ...permissions, readSensitive: false };
@@ -534,6 +569,90 @@ describe("nothing of the seven tabs is lost", () => {
     expect(next.getByRole("button", { name: "Faire le point" })).toBeInTheDocument();
   });
 
+  it("Aperçu: « Tronc commun PSE », with « Inscrire » under what is to do, told once", async () => {
+    const glance = (await m.personGlance()) as object;
+    const companion = (code: string, reasons: object[] = [{ kind: "COMPANION", of: "PSE" }]) => ({
+      kind: "REGISTER",
+      referenceId: `ref-${code}`,
+      code,
+      label: `Formation ${code}`,
+      reasons,
+    });
+    const modules = [
+      { code: "OPR", state: "MISSING", date: null },
+      { code: "ECG", state: "PLANNED", date: new Date("2027-01-12T00:00:00.000Z") },
+    ];
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [companion("OPR")],
+      companions: [{ of: "PSE", modules }],
+    });
+    await show({ onglet: "apercu" });
+    const card = within(screen.getByRole("region", { name: "Tronc commun PSE" }));
+    expect(card.getByText("0 sur 2")).toBeInTheDocument();
+    expect(card.getAllByRole("listitem").map((i) => i.textContent)).toEqual([
+      "OPR à passerInscrire",
+      "ECG prévu le 12/01/2027",
+    ]);
+    expect(screen.getAllByRole("button", { name: "Inscrire en OPR" })).toHaveLength(1);
+    const todo = within(screen.getByRole("region", { name: "À traiter" }));
+    expect(todo.getByText("Il reste seulement le tronc commun PSE.")).toBeInTheDocument();
+    // Once registered, the button is gone: the focus goes to the card.
+    expect(screen.getByRole("region", { name: "Tronc commun PSE" })).toHaveAttribute(
+      "data-focus-after",
+    );
+    expect(screen.getByRole("region", { name: "Tronc commun PSE" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    cleanup();
+    // Asked for too: the card says it, with the only button.
+    const wish = { kind: "WISH", at: new Date("2026-05-01"), priority: 0, comment: null };
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [companion("OPR", [wish, { kind: "COMPANION", of: "PSE" }])],
+      companions: [{ of: "PSE", modules }],
+    });
+    await show({ onglet: "apercu" });
+    const asked = within(screen.getByRole("region", { name: "Tronc commun PSE" }));
+    expect(asked.getAllByRole("listitem")[0]).toHaveTextContent(
+      "OPR à passerDemande du 01/05/2026Inscrire",
+    );
+    expect(screen.getAllByRole("button", { name: "Inscrire en OPR" })).toHaveLength(1);
+    expect(screen.getAllByText(/Demande du 01\/05\/2026/)).toHaveLength(1);
+    cleanup();
+    // « Formations » has no such card: the line is there.
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [companion("OPR")],
+      companions: [{ of: "PSE", modules }],
+    });
+    await show({ onglet: "formations" });
+    expect(
+      within(screen.getByRole("region", { name: "À traiter" })).getByText("Tronc commun PSE"),
+    ).toBeInTheDocument();
+  });
+
+  it("no « Tronc commun PSE » without the PSE", async () => {
+    await show({ onglet: "apercu" });
+    expect(screen.queryByRole("region", { name: "Tronc commun PSE" })).toBeNull();
+  });
+
+  it("an empty « Activité » leads to a new mission, as « Toutes les actions » does", async () => {
+    const href = "/benevoles/missions/nouvelle?personne=P-00001";
+    for (const [onglet, card] of [
+      ["apercu", "Activité"],
+      ["activite", "Missions"],
+    ] as const) {
+      await show({ onglet });
+      const link = within(screen.getByRole("region", { name: card })).getByRole("link", {
+        name: "Ajouter une mission",
+      });
+      expect(link).toHaveAttribute("href", href);
+      cleanup();
+    }
+  });
+
   it("Aperçu: no point is planned, and planning one only for somebody active or paused", async () => {
     const glance = (await m.personGlance()) as object;
     m.personGlance.mockResolvedValue({ ...glance, followUp: null, canDo: [] });
@@ -541,7 +660,9 @@ describe("nothing of the seven tabs is lost", () => {
     const next = within(screen.getByRole("region", { name: "Suivi" }));
     expect(next.getByText("Aucun point prévu.")).toBeInTheDocument();
     expect(next.getByRole("button", { name: "Planifier un suivi" })).toBeInTheDocument();
-    expect(screen.getByText("Aucune formation valide, aucune fonction.")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Peut faire" })).getByText("Rien pour l'instant."),
+    ).toBeInTheDocument();
     cleanup();
     m.person.status = "SUSPENDED";
     await show({ onglet: "apercu" });
@@ -577,6 +698,7 @@ describe("nothing of the seven tabs is lost", () => {
   it("Formations: its order, only its alerts, and the valid ones with their deadline", async () => {
     await show({ onglet: "formations" });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Note de la fiche",
       "À traiter",
       "Formations valides",
       "Fonctions",
@@ -608,44 +730,39 @@ describe("nothing of the seven tabs is lost", () => {
     expect(m.personActivity.mock.lastCall?.[3]).toEqual({ limit: 50 });
   });
 
-  it("Activité: follow-up points and the B3", async () => {
+  it("Activité: follow-up points", async () => {
     await show({ onglet: "activite" });
     const followUp = within(block("suivi"));
     expect(followUp.getByText("En retard")).toBeInTheDocument();
-    for (const name of [
-      "Compléter le point",
-      "Planifier un suivi",
-      "Enregistrer la vérification du B3",
-    ]) {
+    for (const name of ["Compléter le point", "Planifier un suivi"]) {
       expect(followUp.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.queryByText(/Parrain/)).toBeNull();
   });
 
-  it("Activité: no B3 for somebody who does not supervise minors", async () => {
-    m.person.regularMinorSupervisor = false;
-    await show({ onglet: "activite" });
-    expect(screen.queryByRole("button", { name: /B3/ })).toBeNull();
+  it("Aperçu: the boxes of the year, without any outcome", async () => {
+    await show({ onglet: "apercu" });
+    expect(screen.getByRole("checkbox", { name: /^B3 vu en 2026/ })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /^Autorisation de conduite 2026/ }),
+    ).not.toBeChecked();
+    // Seen or not, when, by whom: nothing else about it.
+    expect(document.body.textContent).not.toMatch(/mention|vierge|issue/i);
   });
 
   it("Dossier: contacts, commitment, note, journal, sensitive data, documents", async () => {
     await show({ onglet: "dossier" });
     const contacts = within(screen.getByRole("region", { name: "Coordonnées" }));
-    for (const text of [
-      "anne@exemple.test",
-      "06 39 98 00 11",
-      "crf@exemple.test",
-      "pro@exemple.test",
-      "06 39 98 00 12",
-    ]) {
+    for (const text of ["anne@exemple.test", "06 39 98 00 11", "crf@exemple.test"]) {
       expect(contacts.getAllByText(text).length).toBeGreaterThan(0);
     }
+    expect(contacts.queryByText(/professionnel/)).toBeNull();
     const commitment = within(screen.getByRole("region", { name: "Engagement" }));
     for (const text of [
       "Adhérent",
       "Aptitude",
       "Autre AASC",
-      "Encadrant régulier de mineurs",
+      "Encadre des mineurs",
       "Formateur",
       "Profession",
       "Comptable",
@@ -664,6 +781,7 @@ describe("nothing of the seven tabs is lost", () => {
     await show({ onglet: "dossier" });
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent.trim());
     expect(titles).toEqual([
+      "Note de la fiche",
       "Journal",
       "Coordonnées",
       "Personne à prévenir",
@@ -688,6 +806,7 @@ describe("nothing of the seven tabs is lost", () => {
       screen.getByRole("dialog", { name: "Modifier l'identité et les coordonnées" }),
     );
     expect(form.getByLabelText("Téléphone")).toHaveValue("06 39 98 00 11");
+    expect(form.queryByLabelText(/professionnel/)).toBeNull();
     await userEvent.click(form.getByRole("button", { name: "Annuler" }));
     await waitFor(() => {
       expect(edit).toHaveFocus();
@@ -815,8 +934,6 @@ describe("nothing of the seven tabs is lost", () => {
     await show({ onglet: "suivi" });
     expect(currentTab()).toBe("Formations");
     expect(screen.getByText("Fiche réduite aux formations.")).toBeInTheDocument();
-    // No green panel here: a white chip would have no shape.
-    expect(screen.getByText("Postes de secours (ACTION)").className).not.toContain("bg-white");
     expect(screen.queryByText("Autres compétences")).toBeNull();
     expect(document.getElementById("fonctions")).toBeNull();
     expect(screen.getByText("Secours (1)").closest("details")).toHaveAttribute("open");

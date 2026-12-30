@@ -2,8 +2,8 @@ import { ageOn, isMinorOn, MAJORITY_AGE } from "@/lib/age";
 import { parseIsoDay } from "@/lib/dossierSchema";
 
 /**
- * Rules of the erasure of the address and birth once the NIVOL is added
- * (ADR-084). Pure: the only code able to erase is `eraseIfReady`
+ * Rules of the erasure of the address, the birth and the people to notify once
+ * the NIVOL is added (ADR-084, ADR-093). Pure: the only code able to erase is `eraseIfReady`
  * (`sensitive.ts`), which reads the facts under its locks and applies this plan.
  */
 
@@ -68,8 +68,10 @@ export interface ErasurePlan {
   address: boolean;
   /** Date **and** place of birth. */
   birth: boolean;
+  /** The people to notify: with the birth, so a minor keeps them until she is 18. */
+  contacts: boolean;
   /**
-   * A minor: her 18th birthday, the first day the birth may go. It gives the
+   * A minor: her 18th birthday, the first day the birth and the contacts may go. It gives the
    * birth date away: never in a log, an audit entry or a command output.
    */
   keepUntil: Date | null;
@@ -102,7 +104,7 @@ function waitReason(facts: ErasureFacts): WaitReason | null {
 
 /**
  * What may be erased on `day` (a Paris day, `toParisDay`). One copy that says
- * minor is enough to keep the birth. In doubt (`UNREADABLE`, `BIRTH_UNKNOWN`),
+ * minor is enough to keep the birth and the people to notify. In doubt (`UNREADABLE`, `BIRTH_UNKNOWN`),
  * nothing goes; without any date nor any trace of a parent, everything does.
  */
 export function erasurePlan(facts: ErasureFacts, day: Date): ErasurePlan {
@@ -113,6 +115,7 @@ export function erasurePlan(facts: ErasureFacts, day: Date): ErasurePlan {
   return {
     address: waits === null,
     birth: waits === null && keepUntil === null,
+    contacts: waits === null && keepUntil === null,
     keepUntil,
     waits,
   };
@@ -161,12 +164,13 @@ export interface OverdueErasure {
   unreadableDraft: boolean;
   address: boolean;
   birth: boolean;
+  contacts: boolean;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 /** Absent, null, a blank text or an empty list. */
-const isEmpty = (v: unknown) =>
+export const isEmpty = (v: unknown) =>
   v === undefined ||
   v === null ||
   (typeof v === "string" && v.trim() === "") ||
@@ -180,8 +184,8 @@ const isEmpty = (v: unknown) =>
 export function readDossierBirth(data: unknown): { birth: Date | null; unreadable: boolean } {
   const doubt = { birth: null, unreadable: true };
   if (!isObject(data)) return { birth: null, unreadable: !isEmpty(data) };
-  const { identity, contact } = data;
-  if ([identity, contact].some((s) => !isObject(s) && !isEmpty(s))) return doubt;
+  const { identity, contact, emergency } = data;
+  if ([identity, contact, emergency].some((s) => !isObject(s) && !isEmpty(s))) return doubt;
   // Out of its section: never removed by the erasure.
   if ([...ADDRESS_FIELDS, ...BIRTH_FIELDS].some((f) => !isEmpty(data[f]))) return doubt;
   const value = isObject(identity) ? identity.birthDate : undefined;

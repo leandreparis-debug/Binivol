@@ -27,3 +27,7 @@ export function skillLabels(skills: readonly Skill[]): Record<string, string> {
     }),
   );
 }
+
+/** « le PSE2 », « la FCFPSE »: a yearly course is feminine, a PSE is not. */
+export const withArticle = (code: string): string =>
+  `${code.startsWith("FC") ? "la" : "le"} ${code}`;

@@ -37,6 +37,26 @@ describe("missions", () => {
     ["24:00", { startTime: "24:00" }, /missions_start_time_format/],
     ["12:60", { startTime: "12:60" }, /missions_start_time_format/],
     ["9:30", { startTime: "9:30" }, /missions_start_time_format/],
+    ["an end at 24:00", { startTime: "08:00", endTime: "24:00" }, /missions_end_time_format/],
+    ["an end without a start", { endTime: "12:00" }, /missions_end_needs_start/],
+    ["an end equal to the start", { startTime: "08:00", endTime: "08:00" }, /missions_engagement/],
+    ["« Autre » without its text", { organizer: "AUTRE" }, /missions_organizer_other/],
+    [
+      "« Autre » with a blank text",
+      { organizer: "AUTRE", organizerOther: "  " },
+      /missions_organizer_other/,
+    ],
+    [
+      "a text of 61 characters",
+      { organizer: "AUTRE", organizerOther: "N".repeat(61) },
+      /missions_organizer_other/,
+    ],
+    [
+      "a text with another choice",
+      { organizer: "DT78", organizerOther: "UL fictive" },
+      /missions_organizer_other/,
+    ],
+    ["a text without a choice", { organizerOther: "UL fictive" }, /missions_organizer_other/],
     ["a duration of 0", { durationMinutes: 0 }, /missions_duration_range/],
     ["a duration of 10 081", { durationMinutes: 10_081 }, /missions_duration_range/],
     [
@@ -50,7 +70,7 @@ describe("missions", () => {
       /missions_cancelled_complete/,
     ],
     ["a reason without date", { cancelReason: "Météo (fictif)" }, /missions_cancelled_complete/],
-  ])("refuses %s", async (_label, data, constraint) => {
+  ] as const)("refuses %s", async (_label, data, constraint) => {
     await expect(makeMission(db, data)).rejects.toThrow(constraint);
   });
 });
@@ -89,6 +109,20 @@ describe("mission attendances", () => {
         data: { missionId: mission.id, personId: person.id, ...data },
       }),
     ).rejects.toThrow(/mission_attendances_minutes/);
+  });
+
+  it.each([
+    [{ startTime: "08:00", minutes: 60 }, /mission_attendances_hours_complete/],
+    [{ startTime: "08:00", endTime: "9:00", minutes: 60 }, /mission_attendances_time_format/],
+    [{ startTime: "08:00", endTime: "10:00", minutes: 60 }, /mission_attendances_engagement/],
+    [{ startTime: "08:00", endTime: "10:00" }, /mission_attendances_engagement/],
+  ])("refuses own hours %j", async (data, constraint) => {
+    const [mission, person] = [await makeMission(db), await volunteer()];
+    await expect(
+      db.missionAttendance.create({
+        data: { missionId: mission.id, personId: person.id, state: "PRESENT", ...data },
+      }),
+    ).rejects.toThrow(constraint);
   });
 
   it("accepts own hours on a present line", async () => {

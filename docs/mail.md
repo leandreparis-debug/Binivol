@@ -29,8 +29,7 @@ des comptes (`templates.ts`), et les e-mails automatiques (plus bas).
   transmettre un lien, copie-le au moment où tu le crées. En mode démonstration
   (`AUTH_DEMO_LOGIN`), ils restent affichés et cliquables : les tests e2e s'en servent.
 - **Aucun écran ne dit « envoyé »** pour un message seulement consigné : pas de bouton « Envoyer par
-  e-mail » pour le lien du dossier, « E-mail non envoyé » pour les documents signés, et « Aucun
-  e-mail n'est parti » pour le récapitulatif Urgence.
+  e-mail » pour le lien du dossier, et « E-mail non envoyé » pour les documents signés.
 - Avec `MAIL_DRIVER=smtp`, la page n'affiche rien et la ligne de l'administration disparaît.
 - Si `AUTH_SECRET` change, les messages déjà consignés ne se déchiffrent plus (« contenu
   illisible »).
@@ -87,7 +86,6 @@ telles quelles, aucun écran ne les montre.
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | Récapitulatif des alertes    | `DIGEST_FREQUENCY` : le 1er du mois (défaut), le lundi, ou jamais                                                                                                                    | chaque responsable, ses alertes « Pour moi » ; rien s'il n'en a pas |
 | Prévenance du pôle Urgence   | une formation `URGENCE_NOTIFY_CODES` (TCAU) validée ou inscrite, **un e-mail par saisie de groupe**, après la transaction                                                            | `URGENCE_NOTIFY_RECIPIENTS` (vide : rien ne part)                   |
-| Récapitulatif TCAU           | bouton sur `/formations`                                                                                                                                                             | idem                                                                |
 | Anniversaire, engagement     | **désactivés par défaut** (`GREETING_EMAILS_ENABLED`) ; 29/02 fêté le 28 ; un seul message par jour et par personne ; case « Ne pas recevoir les messages d'anniversaire » respectée | la personne, depuis `SMTP_FROM`                                     |
 | Relance de dossier non signé | règle `DOSSIER_UNSIGNED` (5 j) ; **sans le lien** (le jeton n'est jamais stocké) : invite à demander un nouveau lien                                                                 | le candidat                                                         |
 

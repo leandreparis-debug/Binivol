@@ -11,7 +11,6 @@ import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
 import { alertSensitiveFacts, overdueErasures } from "../sensitive";
 import { numericSettings, type NumericSettings } from "../settings";
-import { openTraineeIds } from "../services/trainees";
 import {
   personAlerts,
   referenceAlerts,
@@ -162,7 +161,6 @@ export async function loadAlertPeople(
     }),
     alertSensitiveFacts(db, list, day),
   ]);
-  const trainees = await openTraineeIds(db, list, day);
   const overdue = options.erasureOn
     ? await overdueErasures(db, list, day)
     : new Map<string, OverdueErasure>();
@@ -193,9 +191,7 @@ export async function loadAlertPeople(
       age: facts?.age ?? null,
       b3CheckedAt: facts?.b3CheckedAt ?? null,
       parentalAuthorization: facts?.parentalAuthorization ?? false,
-      birthErased: facts?.birthErased ?? false,
       overdueErasure: overdue.get(p.id) ?? null,
-      trainee: trainees.has(p.id),
       records: (recordsBy.get(p.id) ?? []).map((r) => ({
         referenceId: r.referenceId,
         result: r.result,

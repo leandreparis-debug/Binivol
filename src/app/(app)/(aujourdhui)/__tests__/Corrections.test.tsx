@@ -4,16 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CorrectionAction, CorrectionGroup, CorrectionRow } from "@/server/today";
 import { Corrections } from "../Corrections";
 
-const { correctNivolAction, recordB3Action } = vi.hoisted(() => ({
+const { correctNivolAction, setYearlyCheckAction } = vi.hoisted(() => ({
   correctNivolAction: vi.fn(),
-  recordB3Action: vi.fn(),
+  setYearlyCheckAction: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   unstable_rethrow: vi.fn(),
 }));
 vi.mock("../../benevoles/[ref]/actions", () => ({ correctNivolAction }));
-vi.mock("../../benevoles/[ref]/followUpActions", () => ({ recordB3Action }));
+vi.mock("../../benevoles/[ref]/followUpActions", () => ({ setYearlyCheckAction }));
 
 const row = (
   id: string,
@@ -57,7 +57,7 @@ const b3: CorrectionGroup = {
     row(
       "p4",
       "Karim Fictif",
-      { type: "b3", label: "Vérifier" },
+      { type: "b3", label: "B3 vu" },
       { message: "Dernière vérification le 02/03/2025." },
     ),
   ],
@@ -74,7 +74,7 @@ const group = (label: string) => {
 beforeEach(() => {
   vi.clearAllMocks();
   correctNivolAction.mockResolvedValue({ ok: true, data: null });
-  recordB3Action.mockResolvedValue({ ok: true, data: null });
+  setYearlyCheckAction.mockResolvedValue({ ok: true, data: null });
 });
 
 describe("the groups of « À corriger »", () => {
@@ -184,58 +184,64 @@ describe("the forms opened from a row", () => {
     });
   });
 
-  it("B3: a date in the row, never an outcome, and « Vérifier » records it", async () => {
-    render(ui([b3], true));
-    expect(screen.getByText("Dernière vérification le 02/03/2025.")).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/mention/i);
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
-      }),
-    );
-    const dialog = within(screen.getByRole("dialog", { name: "Vérification du B3" }));
-    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Karim Fictif\. /);
-    expect(dialog.getByLabelText(/Date de vérification/)).toHaveValue("2026-12-30");
-    await userEvent.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    expect(recordB3Action).toHaveBeenCalledWith({
-      personId: "p4",
-      checkedAt: "2026-12-30",
-      status: "CLEAR",
-    });
-    const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent("B3 de Karim Fictif vérifié");
-    expect(status).not.toHaveTextContent(/mention/i);
-  });
-
   it("closed without saving: the focus goes back to the button, nothing is said", async () => {
-    render(ui([b3], true));
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
-      }),
-    );
+    render(ui([nivol], true));
+    const name = "Corriger, Lina Inventée, Message p3";
+    await userEvent.click(screen.getByRole("button", { name }));
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", {
-          name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
-        }),
-      ).toHaveFocus();
+      expect(screen.getByRole("button", { name })).toHaveFocus();
     });
     expect(screen.queryByRole("status")).toBeNull();
     cleanup();
   });
 
   it("a refusal stays in the form", async () => {
-    recordB3Action.mockResolvedValue({ ok: false, error: "Déjà vérifié cette année." });
-    render(ui([b3], true));
+    correctNivolAction.mockResolvedValue({ ok: false, error: "Ce NIVOL est déjà pris." });
+    render(ui([nivol], true));
     await userEvent.click(
-      screen.getByRole("button", {
-        name: "Vérifier, Karim Fictif, Dernière vérification le 02/03/2025",
-      }),
+      screen.getByRole("button", { name: "Corriger, Lina Inventée, Message p3" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Déjà vérifié cette année.");
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText(/Motif/), "Faute de frappe");
+    await userEvent.click(dialog.getByRole("button", { name: "Corriger" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ce NIVOL est déjà pris.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("« B3 vu »", () => {
+  const name = "B3 vu, Karim Fictif, Dernière vérification le 02/03/2025";
+  const saved = (checked: boolean) => ({ personId: "p4", kind: "B3", year: 2026, checked });
+
+  it("one touch, no dialog: it is said, and the focus stays in the list", async () => {
+    const { rerender } = render(ui([b3], true));
+    expect(document.body.textContent).not.toMatch(/mention/i);
+    await userEvent.click(screen.getByRole("button", { name }));
+    expect(setYearlyCheckAction).toHaveBeenCalledWith(saved(true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByRole("status")).toHaveTextContent("B3 de Karim Fictif noté comme vu");
+    rerender(ui([], true));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Fiches à corriger" })).toHaveFocus();
+  });
+
+  it("touched by mistake: « Annuler » takes it back", async () => {
+    render(ui([b3], true));
+    await userEvent.click(screen.getByRole("button", { name }));
+    await userEvent.click(await screen.findByRole("button", { name: "Annuler" }));
+    expect(setYearlyCheckAction).toHaveBeenLastCalledWith(saved(false));
+    await waitFor(() => {
+      expect(screen.queryByText(/noté comme vu/)).toBeNull();
+    });
+  });
+
+  it("a refusal is said, the row stays", async () => {
+    setYearlyCheckAction.mockResolvedValue({ ok: false, error: "Déjà coché." });
+    render(ui([b3], true));
+    await userEvent.click(screen.getByRole("button", { name }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Déjà coché.");
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

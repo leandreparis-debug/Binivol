@@ -22,7 +22,7 @@ describe("seed:base", () => {
     await seedBase(db);
     const counts = await countRows(db);
     expect(counts).toMatchObject({
-      reference_items: 27,
+      reference_items: 28,
       settings: 27,
       reminder_rules: 8,
       persons: 0,
@@ -55,6 +55,50 @@ describe("seed:base and edited settings", () => {
   it("the default GDPR notice says that every responsible has access (ADR-074)", () => {
     expect(RGPD_NOTICE_DRAFT).not.toMatch(/selon leur rôle|qui en ont besoin/);
     expect(RGPD_NOTICE_DRAFT).toContain("Tous les responsables de l'unité locale");
+  });
+});
+
+describe("seed:base and the FCFPSE, on a reference list already used", () => {
+  /** As before the lot: no FCFPSE, and items edited by a responsible. */
+  async function usedList() {
+    await seedBase(db);
+    await db.referenceItem.deleteMany({ where: { code: "FCFPSE" } });
+    await db.referenceItem.update({
+      where: { code: "FCPSE" },
+      data: { label: "Libellé modifié", validityMonths: 24, active: false, sortOrder: 99 },
+    });
+    return db.referenceItem.findMany({ orderBy: { id: "asc" } });
+  }
+
+  it("adds it, and rewrites nothing else", async () => {
+    const before = await usedList();
+    expect(await seedBase(db)).toEqual([]);
+    const after = await db.referenceItem.findMany({ orderBy: { id: "asc" } });
+    expect(after.filter((i) => i.code !== "FCFPSE")).toEqual(before);
+    expect(after.find((i) => i.code === "FCFPSE")).toMatchObject({
+      validityMonths: 12,
+      expiresEndOfYear: true,
+      active: true,
+    });
+  });
+
+  it("keeps one created by hand, and says that its validity is another one", async () => {
+    await usedList();
+    const mine = await db.referenceItem.create({
+      data: {
+        code: "FCFPSE",
+        label: "Créée à la main",
+        category: "FORMATION_IS",
+        kind: "TRAINING",
+        expiresEndOfYear: true,
+      },
+    });
+    expect(await seedBase(db)).toEqual([
+      "FCFPSE existe déjà dans le référentiel avec d'autres réglages : rien n'est changé. Attendu : formation, 12 mois, puis jusqu'au 31/12.",
+    ]);
+    expect(await db.referenceItem.findUnique({ where: { code: "FCFPSE" } })).toEqual(mine);
+    await db.referenceItem.update({ where: { id: mine.id }, data: { validityMonths: 12 } });
+    expect(await seedBase(db)).toEqual([]);
   });
 });
 

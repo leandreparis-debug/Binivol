@@ -39,9 +39,9 @@ export const updateMissionAction = defineAction({
   action: "mission.manage",
   input: updateMissionSchema,
   handler: async ({ input, actor }) => {
-    await updateMission(getDb(), actor, input);
-    refreshToday();
-    return null;
+    const outcome = await updateMission(getDb(), actor, input);
+    if (outcome.status === "saved") refreshToday();
+    return outcome;
   },
 });
 

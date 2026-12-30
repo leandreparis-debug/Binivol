@@ -1,11 +1,13 @@
 import { z } from "zod";
 import {
   MissionAttendanceState,
+  MissionOrganizer,
   MissionRole,
   MissionType,
   type PersonStatus,
 } from "@/generated/prisma/enums";
 import { formatDayWithWeekday } from "@/lib/dates";
+import { MISSION_ORGANIZER_LABELS } from "@/lib/labels";
 
 /**
  * Rules and inputs of the missions (/benevoles/missions). Pure and
@@ -16,15 +18,23 @@ import { formatDayWithWeekday } from "@/lib/dates";
 export const MISSION_NAME_MAX = 120;
 export const MISSION_PLACE_MAX = 120;
 export const MISSION_REASON_MAX = 500;
-/** Seven days, like the CHECK of the database. */
-export const MISSION_DURATION_MAX = 10_080;
+export const ORGANIZER_OTHER_MAX = 60;
 
 /** Refusals of a save that only fresh values can solve: the page offers to reload. */
 export const RELOAD_REFUSALS = {
   STALE_LIST: "La liste a changé. Recharge la page.",
   CANNOT_BE_PRESENT: "Une personne de la liste ne peut pas être notée présente à cette date.",
   CANCELLED: "Cette mission est annulée.",
+  /** Said after the names (`roleNotHeld`). */
+  ROLE_NOT_HELD: "ce rôle n'est plus possible à cette date. Recharge la page.",
 } as const;
+
+/** « Anne Démo : ce rôle n'est plus possible à cette date. Recharge la page. » */
+export const roleNotHeld = (names: readonly string[]) =>
+  `${names.join(", ")} : ${RELOAD_REFUSALS.ROLE_NOT_HELD}`;
+
+export const asksReload = (refusal: string) =>
+  Object.values(RELOAD_REFUSALS).some((text) => refusal.endsWith(text));
 
 /** The filters by type: the `?type=` of the address and the label. « Tout » comes first. */
 export const MISSION_TYPE_FILTERS: {
@@ -37,6 +47,18 @@ export const MISSION_TYPE_FILTERS: {
   { type: "RESEAU", param: "reseau", label: "Réseaux" },
   { type: "URGENCE", param: "urgence", label: "Urgences" },
   { type: "AUTRE", param: "autre", label: "Autres" },
+];
+
+/** The filters by organizer: the `?pour=` of the address and the label. */
+export const MISSION_ORGANIZER_FILTERS: {
+  organizer: MissionOrganizer | null;
+  param: string | null;
+  label: string;
+}[] = [
+  { organizer: null, param: null, label: "Toutes" },
+  { organizer: "UL_VERSAILLES", param: "ul", label: MISSION_ORGANIZER_LABELS.UL_VERSAILLES },
+  { organizer: "DT78", param: "dt78", label: MISSION_ORGANIZER_LABELS.DT78 },
+  { organizer: "AUTRE", param: "autre", label: MISSION_ORGANIZER_LABELS.AUTRE },
 ];
 
 // ---------------------------------------------------------------------------
@@ -80,30 +102,57 @@ export function canJoinMission(
 }
 
 // ---------------------------------------------------------------------------
-// Durations
+// Hours
 // ---------------------------------------------------------------------------
 
-const validMinutes = (n: number) => Number.isInteger(n) && n >= 1 && n <= MISSION_DURATION_MAX;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const minuteOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 /**
- * Minutes of a duration typed by hand, or null when it is not one or is
- * outside 1 minute to 7 days. A number alone is in hours.
- *
- * @example parseDuration("8") // 480, like "8 h"; "8,5" → 510, "1h30" → 90, "45 min" → 45
+ * The commitment time, in minutes: the only computation of it. An end before
+ * the start is the next day. Null when an hour is missing or wrong, or when
+ * both are the same. These are the hours of the clock: 22:00 to 06:00 is 8 h
+ * every night, the two when the clocks change included. The database refuses
+ * any other value (`missions_engagement`, `mission_attendances_engagement`).
  */
-export function parseDuration(raw: string): number | null {
-  const text = raw.trim().toLowerCase();
-  let minutes: number | null = null;
-  const only = /^(\d{1,5})\s*min$/.exec(text);
-  const hours = /^(\d{1,3})(?:[.,](\d{1,2}))?\s*h?$/.exec(text);
-  const both = /^(\d{1,3})\s*h\s*([0-5]\d)(?:\s*min)?$/.exec(text);
-  if (only) minutes = Number(only[1]);
-  else if (hours) minutes = Math.round(Number(`${hours[1] ?? "0"}.${hours[2] ?? "0"}`) * 60);
-  else if (both) minutes = Number(both[1]) * 60 + Number(both[2]);
-  return minutes !== null && validMinutes(minutes) ? minutes : null;
+export function engagementMinutes(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): number | null {
+  if (!start || !end || !TIME.test(start) || !TIME.test(end) || start === end) return null;
+  return (minuteOfDay(end) - minuteOfDay(start) + 1440) % 1440;
 }
 
-/** « 8 h », « 1 h 30 », « 45 min ». `parseDuration` reads it back. */
+/** Both hours being right: does it end the day after? */
+export const endsNextDay = (start: string, end: string) => end < start;
+
+/** A person may come a little before, or leave a little after, without a question. */
+const AROUND_MISSION = 60;
+
+/**
+ * Do these own hours fall more than an hour outside those of the mission? Only
+ * a warning: 14:00 to 10:00 at a mission of the morning is most often a slip.
+ * The day of own hours is not noted: the closest to the mission is taken. For
+ * an old mission without hours, the lengths are compared.
+ */
+export function outsideMission(
+  own: { startTime: string | null; endTime: string | null },
+  mission: { startTime: string | null; endTime: string | null; durationMinutes: number },
+): boolean {
+  const length = engagementMinutes(own.startTime, own.endTime);
+  if (length === null || !own.startTime) return false;
+  if (!mission.startTime || !mission.endTime)
+    return length > mission.durationMinutes + AROUND_MISSION;
+  const early = minuteOfDay(mission.startTime) - minuteOfDay(own.startTime);
+  return [-1440, 0, 1440].every((day) => {
+    const before = early + day;
+    const after = length - before - mission.durationMinutes;
+    return Math.max(before, after) > AROUND_MISSION;
+  });
+}
+
+/** « 8 h », « 1 h 30 », « 45 min ». */
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -111,17 +160,34 @@ export function formatDuration(minutes: number): string {
   return m === 0 ? `${String(h)} h` : `${String(h)} h ${String(m).padStart(2, "0")}`;
 }
 
-/** « Samedi 24 octobre 2026 à 09:00 », or the day alone when the start time is unknown. */
-export function formatMissionStart(m: { date: Date; startTime: string | null }): string {
+/** « 09:00 à 12:00 », « 19:00 à 07:00 le lendemain ». */
+export const formatHours = (start: string, end: string) =>
+  `${start} à ${end}${endsNextDay(start, end) ? " le lendemain" : ""}`;
+
+/** « Samedi 24 octobre 2026 de 09:00 à 15:30 », as far as the hours are known. */
+export function formatMissionWhen(m: {
+  date: Date;
+  startTime: string | null;
+  endTime: string | null;
+}): string {
   const day = formatDayWithWeekday(m.date);
-  return m.startTime ? `${day} à ${m.startTime}` : day;
+  if (!m.startTime) return day;
+  return m.endTime ? `${day} de ${formatHours(m.startTime, m.endTime)}` : `${day} à ${m.startTime}`;
 }
+
+/** Whose mission it is, the text typed for « Autre »; null for an old mission. */
+export const organizerText = (m: {
+  organizer: MissionOrganizer | null;
+  organizerOther: string | null;
+}): string | null => m.organizer && (m.organizerOther ?? MISSION_ORGANIZER_LABELS[m.organizer]);
 
 // ---------------------------------------------------------------------------
 // Inputs of the actions
 // ---------------------------------------------------------------------------
 
-const DURATION_MESSAGE = "Durée invalide. Exemple : 8 h ou 1 h 30.";
+const NO_START = "Donne l'heure de début.";
+const NO_END = "Donne l'heure de fin.";
+export const SAME_HOURS = "La fin est à la même heure que le début.";
 const PEOPLE_MAX = 100;
 
 const id = z.string().min(1).max(40);
@@ -171,56 +237,113 @@ const missionDay = z.string().transform((raw, ctx) => {
   return date;
 });
 
-const startTime = z
+const time = z
   .string()
   .nullish()
   .transform((v) => (v ?? "").trim() || null)
-  .pipe(
-    z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Heure invalide. Exemple : 08:30.")
-      .nullable(),
-  );
+  .pipe(z.string().regex(TIME, "Heure invalide. Exemple : 08:30.").nullable());
 
-const duration = z.string().transform((raw, ctx) => {
-  const minutes = parseDuration(raw);
-  if (minutes === null) {
-    ctx.addIssue({ code: "custom", message: DURATION_MESSAGE });
+const requiredTime = (blank: string) =>
+  time.transform((v, ctx) => {
+    if (v !== null) return v;
+    ctx.addIssue({ code: "custom", message: blank });
     return z.NEVER;
-  }
-  return minutes;
-});
-
-/** Own hours: the text typed (« 1 h 30 », empty = none), or the minutes loaded, sent back as they are. */
-const ownMinutes = z
-  .union([z.string(), z.number()])
-  .nullish()
-  .transform((v, ctx) => {
-    if (v === null || v === undefined) return null;
-    if (typeof v === "string" && v.trim() === "") return null;
-    const minutes = typeof v === "string" ? parseDuration(v) : v;
-    if (minutes === null || !validMinutes(minutes)) {
-      ctx.addIssue({ code: "custom", message: DURATION_MESSAGE });
-      return z.NEVER;
-    }
-    return minutes;
   });
 
-/** `date` is `AAAA-MM-JJ` and `durationMinutes` the text typed (« 8 h »): both come out parsed. */
-export const missionSchema = z.object({
+const organizer = z.enum(MissionOrganizer, { error: "Choisis pour qui est la mission." });
+
+const missionFields = z.object({
   type: z.enum(MissionType, { error: "Choisis un type de mission." }),
   name: requiredLine(MISSION_NAME_MAX, "Le nom est obligatoire."),
+  /** `AAAA-MM-JJ`. */
   date: missionDay,
-  startTime,
-  durationMinutes: duration,
+  startTime: requiredTime(NO_START),
+  endTime: requiredTime(NO_END),
+  organizer,
+  organizerOther: optionalLine(ORGANIZER_OTHER_MAX),
   place: optionalLine(MISSION_PLACE_MAX),
 });
 
+const text = (v: unknown): v is string => typeof v === "string";
+
+/** Checks across fields. A field refused on its own is neither a text nor null: no second error. */
+const HOURS_RULES = [
+  {
+    field: "startTime",
+    message: NO_START,
+    wrong: (m: Record<string, unknown>) => m.startTime === null && text(m.endTime),
+  },
+  {
+    field: "endTime",
+    message: NO_END,
+    wrong: (m: Record<string, unknown>) => m.endTime === null && text(m.startTime),
+  },
+  {
+    field: "endTime",
+    message: SAME_HOURS,
+    wrong: (m: Record<string, unknown>) => text(m.startTime) && m.startTime === m.endTime,
+  },
+];
+const ORGANIZER_RULE = {
+  field: "organizerOther",
+  message: "Précise pour qui est la mission.",
+  wrong: (m: Record<string, unknown>) => m.organizer === "AUTRE" && m.organizerOther === null,
+};
+
+/** Adds the rules, said together with the errors of the fields and not after them. */
+const withRules = <T extends z.ZodObject>(schema: T, rules: typeof HOURS_RULES): T =>
+  rules.reduce(
+    (all, { field, message, wrong }) =>
+      all.refine((m) => !wrong(m), { path: [field], error: message, when: () => true }),
+    schema,
+  );
+
+/** The text of « Autre » is dropped with another choice. */
+const cleanOther = <
+  M extends { organizer: MissionOrganizer | null; organizerOther: string | null },
+>(
+  m: M,
+): M => (m.organizer === "AUTRE" ? m : { ...m, organizerOther: null });
+
+const MISSION_RULES = [...HOURS_RULES, ORGANIZER_RULE];
+
+/** The day of the form, read while it is typed. */
+export const missionDaySchema = missionDay;
+
+export const missionSchema = withRules(missionFields, MISSION_RULES).transform(cleanOther);
+
 const personIds = z.array(id).max(PEOPLE_MAX, `${String(PEOPLE_MAX)} personnes au maximum.`);
 
-export const createMissionSchema = missionSchema.extend({ personIds });
+export const createMissionSchema = withRules(
+  missionFields.extend({ personIds }),
+  MISSION_RULES,
+).transform(cleanOther);
 
-export const updateMissionSchema = missionSchema.extend({ missionId: id });
+/**
+ * An old mission may not say its hours, or whose it is: leaving both hours, or
+ * the choice, empty is allowed here, and `updateMission` refuses it to a
+ * mission that says them already.
+ */
+export const updateMissionSchema = withRules(
+  missionFields.extend({
+    missionId: id,
+    /** The mission as the page showed it: changed since then, nothing is written. */
+    seen: z.object({
+      type: z.enum(MissionType),
+      name: z.string(),
+      date: z.date(),
+      startTime: z.string().nullable(),
+      endTime: z.string().nullable(),
+      organizer: z.enum(MissionOrganizer).nullable(),
+      organizerOther: z.string().nullable(),
+      place: z.string().nullable(),
+    }),
+    startTime: time,
+    endTime: time,
+    organizer: z.preprocess((v) => (v === "" || v === undefined ? null : v), organizer.nullable()),
+  }),
+  MISSION_RULES,
+).transform(cleanOther);
 
 export const cancelMissionSchema = z.object({
   missionId: id,
@@ -236,16 +359,27 @@ export const attendanceSchema = z.object({
   missionId: id,
   lines: z
     .array(
-      z.object({
-        attendanceId: id,
-        /** State, role and own hours loaded: a line changed since then refuses the save. */
-        from: z.enum(MissionAttendanceState),
-        fromRole: z.enum(MissionRole),
-        fromMinutes: z.number().int().nullable(),
-        state: z.enum(MissionAttendanceState),
-        role: z.enum(MissionRole),
-        minutes: ownMinutes,
-      }),
+      withRules(
+        z.object({
+          attendanceId: id,
+          /** State, role and own hours loaded: a line changed since then refuses the save. */
+          from: z.enum(MissionAttendanceState),
+          fromRole: z.enum(MissionRole),
+          fromRoleReferenceId: id.nullable(),
+          fromStartTime: z.string().max(5).nullable(),
+          fromEndTime: z.string().max(5).nullable(),
+          fromMinutes: z.number().int().nullable(),
+          state: z.enum(MissionAttendanceState),
+          role: z.enum(MissionRole),
+          roleReferenceId: id.nullable(),
+          /** Her own hours; none = the mission's, or the length noted before. */
+          startTime: time,
+          endTime: time,
+          /** The length noted before goes: the time of the mission counts for her. */
+          asMission: z.boolean().optional(),
+        }),
+        HOURS_RULES,
+      ),
     )
     .max(200, "200 lignes au maximum."),
 });

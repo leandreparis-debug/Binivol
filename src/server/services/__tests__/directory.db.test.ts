@@ -215,9 +215,10 @@ describe("directory: search and filters", () => {
         .map(([id]) => id)
         .sort();
 
+    const references = await db.referenceItem.findMany({ select: { id: true, code: true } });
     const pseId = records.find((r) => r.reference.code === "PSE")?.referenceId ?? "";
     const holdsPse = [...byPerson].filter(([, list]) =>
-      isValidState(statesOf({ records: list }, day, 60).get(pseId)?.status ?? "NONE"),
+      isValidState(statesOf({ records: list }, day, 60, references).get(pseId)?.status ?? "NONE"),
     );
     const pse = await allRows(topaze(), query({ qualification: "pse" }));
     expect(ids(pse)).toEqual(holdsPse.map(([id]) => id).sort());
@@ -231,11 +232,11 @@ describe("directory: search and filters", () => {
   it("filters people WITHOUT a valid qualification: the exact complement, combinable", async () => {
     const all = ids(await allRows(topaze(), query()));
     const withPse = ids(await allRows(topaze(), query({ qualification: "PSE" })));
-    const withoutPse = ids(await allRows(topaze(), query({ sans: "pse" })));
+    const withoutBase = ids(await allRows(topaze(), query({ sans: "pse" })));
     expect(withPse.length).toBeGreaterThan(0);
-    expect(withoutPse.length).toBeGreaterThan(0);
-    expect(withoutPse.filter((id) => withPse.includes(id))).toEqual([]);
-    expect([...withPse, ...withoutPse].sort()).toEqual(all);
+    expect(withoutBase.length).toBeGreaterThan(0);
+    expect(withoutBase.filter((id) => withPse.includes(id))).toEqual([]);
+    expect([...withPse, ...withoutBase].sort()).toEqual(all);
     // « PSC but not PSE » (people to train), counted in SQL like the list.
     const psc = ids(await allRows(topaze(), query({ qualification: "PSC" })));
     const both = query({ qualification: "PSC", sans: "PSE" });
@@ -505,15 +506,19 @@ describe("directory: shortcuts", () => {
     expect(Math.min(...Object.values(shortcuts))).toBeGreaterThan(0);
   });
 
-  it("« À recycler » is what expired and what expires soon", async () => {
+  it("« À recycler » is what expired, what expires soon and the yearly courses to do", async () => {
+    const rows = (await list()).rows;
+    const toDo = rows.filter((r) => r.toSettle.some((i) => i.kind === "DUE"));
+    expect(toDo.length).toBeGreaterThan(0);
     const union = new Set([
       ...(await listed({ echeance: "proche" })),
       ...(await listed({ echeance: "expiree" })),
+      ...ids(toDo),
     ]);
     expect(await listed({ raccourci: "recycler" })).toEqual([...union].sort());
     // Each of them has the reason on her row, and nobody else has one.
-    const due = (await list()).rows.filter((r) =>
-      r.toSettle.some((i) => i.kind === "EXPIRED" || i.kind === "EXPIRING"),
+    const due = rows.filter((r) =>
+      r.toSettle.some((i) => ["EXPIRED", "EXPIRING", "DUE"].includes(i.kind)),
     );
     expect(ids(due)).toEqual([...union].sort());
   });
@@ -599,9 +604,10 @@ describe("directory: shortcuts", () => {
       const problems = new Map(people.map((p) => [p.id, recordProblems(p)]));
       for (const row of rows) {
         const kinds = row.toSettle.map((i) => i.kind);
-        expect(kinds.filter((k) => k !== "EXPIRED" && k !== "EXPIRING").sort(), row.ref).toEqual(
-          [...(problems.get(row.id) ?? [])].sort(),
-        );
+        expect(
+          kinds.filter((k) => !["EXPIRED", "EXPIRING", "DUE"].includes(k)).sort(),
+          row.ref,
+        ).toEqual([...(problems.get(row.id) ?? [])].sort());
       }
     } finally {
       await db.person.deleteMany({ where: { id: { in: extra.map((p) => p.id) } } });
@@ -849,7 +855,7 @@ describe("directory: export and e-mails", () => {
 });
 
 describe("directory: cost", () => {
-  it("runs 16 queries at most, the same number for 5 or 50 rows, 0 or 10 skills", async () => {
+  it("runs 17 queries at most, the same number for 5 or 50 rows, 0 or 10 skills", async () => {
     const queries: string[] = [];
     const counted = createDb(resolveTestDatabaseUrl(), { onQuery: (q) => queries.push(q) });
     const codes = (await db.referenceItem.findMany({ take: 10, orderBy: { sortOrder: "asc" } }))
@@ -863,7 +869,8 @@ describe("directory: cost", () => {
     };
     try {
       const small = await cost({}, 5);
-      expect(small).toBeLessThanOrEqual(16);
+      // 16, plus the trainings that may be held through another one.
+      expect(small).toBeLessThanOrEqual(17);
       expect(await cost({}, 50)).toBe(small);
       expect(await cost({ avec: codes, avecMode: "une" }, 50)).toBe(small);
       expect(await cost({ sans: codes, tri: "mission", raccourci: "corriger" }, 50)).toBe(small);

@@ -33,7 +33,8 @@ export interface DirectoryItem {
   phone: string | null;
   archived: boolean;
   canOpen: boolean;
-  skills: string[];
+  /** « Peut faire »: codes, read with `names`. */
+  canDo: string[];
   lastMission: Date | null;
   /** Missions done over the last 12 months. */
   missions12: number;
@@ -45,7 +46,10 @@ const CAPTION = "Annuaire des bénévoles";
 /** Skills shown on a row, then « +N ». */
 const MAX_SKILLS = 6;
 
-const PROBLEM_LABELS: Record<Exclude<SettleItem["kind"], "EXPIRED" | "EXPIRING">, string> = {
+const PROBLEM_LABELS: Record<
+  Exclude<SettleItem["kind"], "EXPIRED" | "EXPIRING" | "DUE">,
+  string
+> = {
   NIVOL_MISSING: "NIVOL manquant",
   NIVOL_INVALID: "NIVOL à vérifier",
   NO_PARENTAL_AUTH: "Autorisation parentale manquante",
@@ -62,6 +66,7 @@ function settleLabel({ kind, code }: SettleItem, names: Names): string {
   if (kind === "EXPIRED")
     return name === code ? `Formation ${name} expirée` : `${name} : date dépassée`;
   if (kind === "EXPIRING") return `${name} à recycler`;
+  if (kind === "DUE") return `${name} à faire`;
   return PROBLEM_LABELS[kind];
 }
 
@@ -244,8 +249,8 @@ export function DirectoryList({
                   </td>
                   <td className="px-2 py-2">
                     <QualificationPills
-                      codes={named(item.skills.slice(0, MAX_SKILLS))}
-                      extra={Math.max(0, item.skills.length - MAX_SKILLS)}
+                      codes={named(item.canDo.slice(0, MAX_SKILLS))}
+                      extra={Math.max(0, item.canDo.length - MAX_SKILLS)}
                     />
                   </td>
                   <td className="px-2 py-2">
@@ -282,7 +287,9 @@ export function DirectoryList({
               {/* The whole row opens the person; the buttons stay above. */}
               <Name item={item} className="min-h-6 after:absolute after:inset-0" />
               <p className="text-small wrap-anywhere text-ink">
-                {item.skills.length > 0 ? named(item.skills).join(", ") : "Aucune compétence"}
+                {item.canDo.length > 0
+                  ? named(item.canDo).join(", ")
+                  : "Peut faire : rien pour l'instant"}
               </p>
               <Status item={item} always={false} />
               <div className="mt-1 empty:hidden">

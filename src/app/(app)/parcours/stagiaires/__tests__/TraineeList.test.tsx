@@ -272,7 +272,14 @@ describe("a row", () => {
   });
 
   it("puts her on a coming post, or on another date with a new mission", async () => {
-    const post = { id: "m2", name: "Marché de Noël", date: SOON, startTime: "09:00", place: null };
+    const post = {
+      id: "m2",
+      name: "Marché de Noël",
+      date: SOON,
+      startTime: "09:00",
+      endTime: "12:00",
+      place: null,
+    };
     m.comingPosts.mockResolvedValue([post as MissionRow]);
     m.placeTraineeAction.mockResolvedValue({ ok: true, data: null });
     await open();
@@ -284,7 +291,7 @@ describe("a row", () => {
     );
     await userEvent.click(
       dialog.getByRole("button", {
-        name: "Choisir Marché de Noël, Vendredi 20 novembre 2026 à 09:00",
+        name: "Choisir Marché de Noël, Vendredi 20 novembre 2026 de 09:00 à 12:00",
       }),
     );
     expect(m.placeTraineeAction).toHaveBeenCalledWith({

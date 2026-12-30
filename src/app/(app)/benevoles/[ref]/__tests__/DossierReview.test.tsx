@@ -6,7 +6,8 @@ import { DossierReview } from "../dossier/DossierReview";
 const m = vi.hoisted(() => ({ applyDossierAction: vi.fn(), readDossierReviewAction: vi.fn() }));
 vi.mock("../dossierActions", () => m);
 
-const LEFT_OUT = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+const LEFT_OUT =
+  "L'adresse, la naissance et la personne à prévenir ne se reportent plus : le NIVOL est ajouté.";
 
 it.each([
   [0, null, "Rien à écrire : la fiche avait déjà ces valeurs."],

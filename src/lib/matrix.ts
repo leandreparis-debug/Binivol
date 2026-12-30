@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/dates";
+import { withArticle } from "@/lib/skillLabel";
 
 /**
  * Cells of the competence matrix (step 13), from the single state of step 10
@@ -11,6 +12,8 @@ export type MatrixState =
   | "VALID_UNDATED"
   | "EXPIRING"
   | "EXPIRED"
+  | "WITHOUT_BASE"
+  | "DUE"
   | "REGISTERED"
   | "TO_CONFIRM"
   | "FUNCTION_ACTIVE"
@@ -32,12 +35,30 @@ export const MATRIX_TONE: Record<MatrixCell["tone"], string> = {
   none: "text-muted",
 };
 
+/** What each yearly course keeps alive, in words (`KEEPS_ALIVE`). */
+const BASE_OF: Readonly<Record<string, string>> = {
+  FCPSE: "PSE",
+  FCFPSE: "PSE",
+  FCCI: "formation chef d'intervention",
+};
+
 const short = (d: Date) => formatDate(d).slice(0, 5);
 
+/** `via`: the training the skill is held through, when it is not itself (`heldState`). */
 export function matrixCell(
-  state: { status: MatrixState; expiresAt: Date | null; registeredAt?: Date | null },
+  state: {
+    status: MatrixState;
+    expiresAt: Date | null;
+    registeredAt?: Date | null;
+    via?: string | null;
+  },
   code: string,
 ): MatrixCell {
+  const cell = ownCell(state, code);
+  return state.via ? { ...cell, label: `${cell.label}, par ${withArticle(state.via)}` } : cell;
+}
+
+function ownCell(state: Parameters<typeof matrixCell>[0], code: string): MatrixCell {
   switch (state.status) {
     case "VALID":
     case "FUNCTION_ACTIVE":
@@ -62,6 +83,14 @@ export function matrixCell(
         label: `${code} : expirée${state.expiresAt ? ` depuis le ${formatDate(state.expiresAt)}` : ""}`,
         tone: "danger",
       };
+    case "WITHOUT_BASE":
+      return {
+        symbol: "À vérifier",
+        label: `${code} : faite, ${BASE_OF[code] ?? "formation de base"} à vérifier`,
+        tone: "none",
+      };
+    case "DUE":
+      return { symbol: "À faire", label: `${code} : à faire cette année`, tone: "warn" };
     case "REGISTERED":
       return state.registeredAt
         ? {

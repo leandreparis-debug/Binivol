@@ -398,7 +398,11 @@ model Person {
   profession             String?
   sector                 String?
   company                String?
+  /// The note on top of her page: one text, changed in place (ADR-079).
   notes                  String?
+  /// Last change made on the page. Empty: imported, or never changed since.
+  notesUpdatedAt         DateTime?    @map("notes_updated_at") @db.Timestamptz(3)
+  notesUpdatedById       String?      @map("notes_updated_by_id")
   /// Imported from the legacy workbook: relaxes the NIVOL requirement.
   legacyImport           Boolean      @default(false) @map("legacy_import")
   archivedAt             DateTime?    @map("archived_at") @db.Timestamptz(3)
@@ -438,6 +442,7 @@ model Person {
   attendances       MissionAttendance[]
   comments          PersonComment[]
   traineeTracks     TraineeTrack[]
+  yearlyChecks      YearlyCheck[]
 
   @@index([lastName])
   @@index([status])
@@ -458,15 +463,19 @@ model PersonSensitive {
   postalCode                String?   @map("postal_code")
   city                      String?
   country                   String?
+  /// Day the B3 was last seen; each year is in `YearlyCheck` (ADR-092).
   b3CheckedAt               DateTime? @map("b3_checked_at") @db.Date
+  /// Always null: a trigger clears it, no outcome is kept (ADR-092). Nothing reads it.
   b3Status                  B3Status? @map("b3_status")
-  /// Who checked the B3 (step 11). No copy of the record is ever stored.
+  /// Who saw the B3. No copy of the record is ever stored.
   b3CheckedById             String?   @map("b3_checked_by_id")
   parentalAuthorization     Boolean?  @default(false) @map("parental_authorization")
   parentalAuthorizationDate DateTime? @map("parental_authorization_date") @db.Date
   /// Erasure (ADR-084): when the address, then the birth, were erased. An erased birth = an adult.
   addressErasedAt           DateTime? @map("address_erased_at") @db.Timestamptz(3)
   birthErasedAt             DateTime? @map("birth_erased_at") @db.Timestamptz(3)
+  /// When the people to notify were erased (ADR-093).
+  contactsErasedAt          DateTime? @map("contacts_erased_at") @db.Timestamptz(3)
   /// The mark: an erasure is owed since then. Only `markForErasure` sets it, setting ON.
   erasureDueAt              DateTime? @map("erasure_due_at") @db.Timestamptz(3)
   createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -478,6 +487,36 @@ model PersonSensitive {
 
   @@index([erasureDueAt], map: "person_sensitive_erasure_due", where: raw("erasure_due_at IS NOT NULL"))
   @@map("person_sensitive")
+}
+
+/// What a responsible sees once per civil year and ticks on the page (ADR-092).
+enum YearlyCheckKind {
+  /// The B3 was seen: never a file, never an outcome.
+  B3
+  /// The authorisation to drive the vehicles of the unit, given for the year.
+  DRIVING
+}
+
+/// One tick: seen that day, by whom, for that civil year. Unticking fills
+/// cancelledAt; one standing tick per person, kind and year. Past years stay.
+model YearlyCheck {
+  id            String          @id @default(cuid(2))
+  personId      String          @map("person_id")
+  kind          YearlyCheckKind
+  year          Int
+  checkedOn     DateTime        @map("checked_on") @db.Date
+  /// Null: taken from the workbook, nobody ticked it here.
+  checkedById   String?         @map("checked_by_id")
+  cancelledAt   DateTime?       @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById String?         @map("cancelled_by_id")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, kind, year], map: "yearly_checks_one_standing", where: raw("cancelled_at IS NULL"))
+  @@index([personId])
+  @@map("yearly_checks")
 }
 
 /// Person to notify in an emergency (sensitive). Ordered by `position`.
@@ -664,6 +703,7 @@ model ReferenceItem {
   records       TrainingRecord[]
   wishes        TrainingWish[]
   appointments  Appointment[]
+  missionRoles  MissionAttendance[]
 
   @@index([kind, active, sortOrder])
   @@map("reference_items")
@@ -1448,6 +1488,13 @@ enum MissionType {
   AUTRE
 }
 
+/// Whose mission it is.
+enum MissionOrganizer {
+  UL_VERSAILLES
+  DT78
+  AUTRE
+}
+
 enum MissionAttendanceState {
   REGISTERED
   PRESENT
@@ -1460,21 +1507,28 @@ enum MissionRole {
 }
 
 model Mission {
-  id              String      @id @default(cuid(2))
+  id              String            @id @default(cuid(2))
   type            MissionType
   name            String
-  date            DateTime    @db.Date
+  date            DateTime          @db.Date
   /// « HH:MM », Paris time.
-  startTime       String?     @map("start_time")
-  durationMinutes Int         @map("duration_minutes")
+  startTime       String?           @map("start_time")
+  /// « HH:MM », Paris time. Before the start = the next day. Null = an old mission without its hours.
+  endTime         String?           @map("end_time")
+  /// Computed from the hours (`engagementMinutes`), checked by the database. Without an end: the length noted before.
+  durationMinutes Int               @map("duration_minutes")
+  /// Null = a mission noted before the question was asked.
+  organizer       MissionOrganizer?
+  /// The text of « Autre », and of nothing else.
+  organizerOther  String?           @map("organizer_other")
   place           String?
-  cancelledAt     DateTime?   @map("cancelled_at") @db.Timestamptz(3)
-  cancelledById   String?     @map("cancelled_by_id")
-  cancelReason    String?     @map("cancel_reason")
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdById     String?     @map("created_by_id")
-  updatedById     String?     @map("updated_by_id")
+  cancelledAt     DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById   String?           @map("cancelled_by_id")
+  cancelReason    String?           @map("cancel_reason")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById     String?           @map("created_by_id")
+  updatedById     String?           @map("updated_by_id")
 
   attendances MissionAttendance[]
 
@@ -1484,25 +1538,32 @@ model Mission {
 
 /// One line per person and mission, for good: a removed line is revived, never doubled.
 model MissionAttendance {
-  id          String                 @id @default(cuid(2))
-  missionId   String                 @map("mission_id")
-  personId    String                 @map("person_id")
-  state       MissionAttendanceState @default(REGISTERED)
-  role        MissionRole            @default(VOLUNTEER)
-  /// Own duration, only when it differs from the mission and the person was present.
-  minutes     Int?
-  removedAt   DateTime?              @map("removed_at") @db.Timestamptz(3)
-  removedById String?                @map("removed_by_id")
-  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdById String?                @map("created_by_id")
-  updatedById String?                @map("updated_by_id")
+  id              String                 @id @default(cuid(2))
+  missionId       String                 @map("mission_id")
+  personId        String                 @map("person_id")
+  state           MissionAttendanceState @default(REGISTERED)
+  role            MissionRole            @default(VOLUNTEER)
+  /// Precise role of a volunteer, one of those she could have that day (ECG = « PSE en réseau »); never with TRAINEE.
+  roleReferenceId String?                @map("role_reference_id")
+  /// Own hours, « HH:MM », only when they differ from the mission's and the person was present.
+  startTime       String?                @map("start_time")
+  endTime         String?                @map("end_time")
+  /// Computed from her own hours. Without them: a length noted before, still counted.
+  minutes         Int?
+  removedAt       DateTime?              @map("removed_at") @db.Timestamptz(3)
+  removedById     String?                @map("removed_by_id")
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById     String?                @map("created_by_id")
+  updatedById     String?                @map("updated_by_id")
 
-  mission Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
-  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  mission       Mission        @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  person        Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  roleReference ReferenceItem? @relation(fields: [roleReferenceId], references: [id], onDelete: Restrict)
 
   @@unique([missionId, personId])
   @@index([personId])
+  @@index([roleReferenceId])
   @@map("mission_attendances")
 }
 

@@ -63,6 +63,7 @@ const complete: DossierDraft = {
     relationship: "Père",
     phone1: "06 39 98 43 21",
   },
+  profile: { hasLicense: false },
   consent: { rgpd: true },
 };
 
@@ -104,8 +105,8 @@ describe("the dossier named by an on-site page", () => {
     const [a, b] = [await candidate(), await candidate()];
     const file = await addAttachment(db, memoryStorage(), {
       submissionId: b.submissionId,
-      kind: "ADHESION",
-      fileName: "adhesion.pdf",
+      kind: "PARENTAL_AUTH",
+      fileName: "autorisation.pdf",
       bytes: new Uint8Array(Buffer.from("%PDF-1.7\n% fictif\n%%EOF\n")),
     });
     const before = await b.row();
@@ -113,7 +114,7 @@ describe("the dossier named by an on-site page", () => {
     const upload = new FormData();
     upload.set("personId", old.personId);
     upload.set("submissionId", old.submissionId);
-    upload.set("kind", "ADHESION");
+    upload.set("kind", "PARENTAL_AUTH");
     upload.set("file", new File(["%PDF-1.7\n%%EOF\n"], "a.pdf"));
 
     expect(await saveOnSiteDossierAction({ ...old, data: complete })).toEqual(CLOSED);

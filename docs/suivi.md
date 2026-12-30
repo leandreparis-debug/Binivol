@@ -63,18 +63,29 @@ dans l'export RGPD et partent avec la purge (`mentorshipKept.db.test.ts`).
 - Un parrainage en cours place le filleul dans le périmètre DIAMANT pendant `NEW_VOLUNTEER_MONTHS`
   mois (12 par défaut) après son début, pas au-delà.
 
-## Attestation B3 (encadrants réguliers de mineurs)
+## Vérifications de l'année (ADR-092)
 
-- **Aucune copie du casier** (ADR-054) : date, issue (`CLEAR` / `FLAGGED`), vérificateur, dans
-  `PersonSensitive`. Dépôt d'un document `B3_ATTESTATION` refusé.
-- Saisie par tout compte actif (`b3.manage`), une par année civile (`b3Due`).
-- L'issue, `FLAGGED` compris (« Mention signalée »), est lisible par tout compte actif, à la demande
-  (ADR-074). Chaque
-  lecture passe par `readPersonSensitive` (journalisée dans `access_logs`).
-- L'audit (`field = "b3Check"`) ne retient que la date ; la frise affiche « B3 vérifié » sans
-  l'issue.
-- Liste « B3 à vérifier » : dans **Aujourd'hui**, « À corriger » (`/?voir=corriger&regle=B3_DUE`), et non plus
-  dans Suivi. Des dates, jamais l'issue. Elle suit la règle d'alerte `B3_DUE` : désactivée, la liste disparaît.
+Carte « Vérifications de l'année » de l'onglet Aperçu. Trois cases, enregistrées dès qu'on les touche :
+
+- **« Encadre des mineurs »** (`regularMinorSupervisor`, droit `person.update`), venue du classeur ou cochée
+  ici. C'est la seule façon de la changer dans Binivole.
+- **« B3 vu en 2026 »**, dessous et **seulement si la première est cochée**. Le serveur refuse le B3 de
+  quelqu'un qui n'encadre pas de mineurs, même depuis un écran resté ouvert.
+- **« Autorisation de conduite 2026 »**, pour tout le monde. Aucune alerte, et aucun effet sur les
+  nominations de chauffeur.
+
+Les deux dernières (droit `b3.manage`, tout compte actif) valent une année civile : le 1er janvier, elles
+sont à recocher. Table `yearly_checks`, une ligne par année, qui garde les années passées. Décocher
+corrige une erreur : la ligne est annulée, avec le jour et l'auteur, jamais supprimée.
+
+- **Ni copie, ni résultat du B3.** Aucun écran ne prend de fichier de B3 : le type est refusé, et aussi un
+  fichier dont le nom le dit. La colonne `b3_status` est toujours vide, une fonction de la base y veille.
+- Décocher « Encadre des mineurs » retire le B3 de la carte et de « À corriger ». Ce qui était coché reste
+  dans « Historique complet » et dans l'export RGPD, et revient si la case est recochée la même année.
+- `person_sensitive.b3_checked_at` reste le dernier B3 connu : l'import l'écrit seul. Une date de l'année
+  sans ligne compte comme cochée (« Noté le … »).
+- « B3 à vérifier » : dans **Aujourd'hui**, « À corriger » (`/?voir=corriger&regle=B3_DUE`). Un bouton
+  « B3 vu », sans fenêtre, avec « Annuler » pendant 5 secondes. La liste suit la règle d'alerte `B3_DUE`.
 
 ## Pauses, départs et retours
 
@@ -97,7 +108,7 @@ tombe, une alerte une fois dépassée, et un rappel quand la tâche quotidienne 
 
 ## Frise chronologique
 
-Points de suivi, « B3 vérifié » (sans l'issue), pauses, « Pause prolongée » ou « Pause raccourcie » (avec la
+Points de suivi, « B3 vu », « Autorisation de conduite 2026 », pauses, « Pause prolongée » ou « Pause raccourcie » (avec la
 nouvelle date, même sans motif), départ et « Retour d'un ancien bénévole » apparaissent dans « Historique complet », en bas de l'onglet Dossier.
 
 ## Seed de démonstration

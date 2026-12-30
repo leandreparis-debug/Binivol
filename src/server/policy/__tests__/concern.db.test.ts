@@ -42,6 +42,12 @@ import { getTestDb } from "@/test/db/testDatabase";
  *   FOLLOWUP_DUE more, and 2 FOLLOW_UP_OVERDUE in December;
  * - a candidate has no next date any more: 1 CANDIDACY_FOLLOW_UP_LATE fewer in
  *   December.
+ *
+ * Common core of the PSE (ADR-095): asked of the active and paused people only,
+ * as the common core is. One suspended person fewer in COMPANION_MISSING.
+ *
+ * ADR-099: the FCCI is due every year for the F_CI. Three people of the demo have
+ * the F_CI and no FCCI: 3 COURSE_DUE for each account, nothing else changes.
  */
 
 const db = getTestDb();
@@ -106,7 +112,8 @@ afterEach(async () => {
 });
 
 const FORMAT_ALERTS = {
-  COMPANION_MISSING: 40,
+  COMPANION_MISSING: 39,
+  COURSE_DUE: 3,
   CORE_INCOMPLETE: 44,
   INACTIVE_REFERENCE: 1,
   MINOR_FORBIDDEN_FUNCTION: 1,
@@ -115,7 +122,8 @@ const FORMAT_ALERTS = {
   TRAINING_EXPIRED: 12,
   TRAINING_EXPIRING: 16,
 };
-const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 16 };
+// 17 since « Assistant de formation » is a skill (ADR-091).
+const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 17 };
 const DIAMANT_ALERTS = { CANDIDACY_FOLLOW_UP_LATE: 1, PROFILE_INCOMPLETE: 2 };
 const EVERY_ALERT = {
   ...FORMAT_ALERTS,
@@ -351,7 +359,7 @@ describe("alerts", () => {
   it("the alerts of given people, « Toutes », are the same for everybody", async () => {
     const personIds = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
     const reference = await alertsFor(db, who("topaze"), { day, personIds, scope: "all" });
-    expect(reference).toHaveLength(149 - 16);
+    expect(reference).toHaveLength(148 - 16 + 3);
     for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
       expect(await alertsFor(db, actor, { day, personIds, scope: "all" })).toEqual(reference);
     }
@@ -725,13 +733,13 @@ describe("digest", () => {
       totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
     }
     expect(totals).toEqual({
-      topaze: 166,
-      action: 126,
-      laser: 122,
-      format: 142,
+      topaze: 169,
+      action: 128,
+      laser: 124,
+      format: 145,
       "format-gp": 40,
       diamant: 8,
-      "format-diamant": 150,
+      "format-diamant": 153,
       [NO_FUNCTION]: 0,
     });
     await db.outboundMail.deleteMany();

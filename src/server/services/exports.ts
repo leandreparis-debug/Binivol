@@ -65,7 +65,7 @@ export async function prefectureExport(
   );
   const rows = people
     .flatMap((p) =>
-      [...statesOf(p, day, alertDays)].flatMap(([referenceId, state]) => {
+      [...statesOf(p, day, alertDays, references.values())].flatMap(([referenceId, state]) => {
         const code = references.get(referenceId)?.code;
         return code && prefectureCodes.includes(code) && isValidState(state.status)
           ? [{ p, code, label: references.get(referenceId)?.label ?? code, state }]

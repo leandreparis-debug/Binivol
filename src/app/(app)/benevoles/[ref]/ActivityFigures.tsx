@@ -4,7 +4,7 @@ import type { MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import { formatDate, formatLongDate } from "@/lib/dates";
 import { MISSION_ATTENDANCE_STATE_LABELS, MISSION_ROLE_LABELS } from "@/lib/labels";
-import { formatDuration, MISSION_TYPE_FILTERS } from "@/lib/missions";
+import { formatDuration, MISSION_TYPE_FILTERS, organizerText } from "@/lib/missions";
 import type { PersonActivity, PersonMission } from "@/server/services/missionActivity";
 import { TYPE_MARKS } from "../missions/MissionList";
 import { DetailLink, Section } from "./parts";
@@ -40,14 +40,39 @@ function TypeMark({ type }: { type: MissionType }) {
   );
 }
 
+/** No mission yet; `addHref`: « Ajouter une mission » of « Toutes les actions », when allowed. */
+function NoMission({ addHref }: { addHref: string | null }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p>{NONE}</p>
+      {addHref && (
+        <Link
+          href={addHref}
+          className="inline-flex min-h-11 press items-center rounded-control border border-ink bg-surface px-5 font-medium focus-ring hover:bg-veil"
+        >
+          Ajouter une mission
+        </Link>
+      )}
+    </div>
+  );
+}
+
 /** « Activité » in « Aperçu »: two figures and the last mission. */
-export function ActivitySummary({ activity, href }: { activity: PersonActivity; href: string }) {
+export function ActivitySummary({
+  activity,
+  href,
+  addHref = null,
+}: {
+  activity: PersonActivity;
+  href: string;
+  addHref?: string | null;
+}) {
   const { year, last } = activity;
   const hours = year.minutes / 60;
   return (
     <Section title="Activité" aside={<DetailLink href={href} label="Détail de l'activité" />}>
       {!last ? (
-        <p>{NONE}</p>
+        <NoMission addHref={addHref} />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
@@ -69,9 +94,11 @@ export function ActivitySummary({ activity, href }: { activity: PersonActivity; 
 export function ActivityFigures({
   activity,
   since,
+  addHref = null,
 }: {
   activity: PersonActivity;
   since: Date | null;
+  addHref?: string | null;
 }) {
   const { year, months, last, range } = activity;
   const title = last ? `${missionsText(year.missions)}, ${hoursText(year.minutes)}` : "Missions";
@@ -79,7 +106,7 @@ export function ActivityFigures({
     <Section title={title}>
       <div className="flex flex-col gap-5">
         <div className="-mt-3 flex flex-col gap-1">
-          <p>{last ? "Sur 12 mois." : NONE}</p>
+          {last ? <p>Sur 12 mois.</p> : <NoMission addHref={addHref} />}
           {last && year.missions === 0 && <p className="text-small">{lastText(activity)}</p>}
           {since && since > range.from && (
             <p className="text-small">Missions notées depuis le {formatDate(since)}.</p>
@@ -154,7 +181,10 @@ export function LastMissions({
                 {formatLongDate(m.date)}
                 {m.state !== "ABSENT" && `, ${formatDuration(m.minutes)}`}
               </p>
-              <p className="text-small">Rôle : {MISSION_ROLE_LABELS[m.role].toLowerCase()}</p>
+              {organizerText(m) && <p className="text-small">Pour : {organizerText(m)}</p>}
+              <p className="text-small">
+                Rôle : {m.preciseRole ?? MISSION_ROLE_LABELS[m.role].toLowerCase()}
+              </p>
               {m.state !== "PRESENT" && (
                 <p className="text-small font-semibold">
                   {/* Same rule as the « À confirmer » missions. */}

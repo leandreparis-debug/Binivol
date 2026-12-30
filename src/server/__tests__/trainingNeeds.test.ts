@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { PersonStatus } from "@/generated/prisma/enums";
-import { coreCodesFor } from "@/server/trainees";
 import { isValidState, trainingState } from "@/server/qualification";
 import {
   awaitsConfirmation,
@@ -835,11 +834,130 @@ describe("a module of a trainee, and her PSE", () => {
   });
 });
 
-describe("coreCodesFor", () => {
-  it("asks the GQS of trainees only, and keeps the order", () => {
-    const codes = ["CRB", "GQS", "TCAU", "TCAS"];
-    expect(coreCodesFor(codes, false)).toEqual(["CRB", "TCAU", "TCAS"]);
-    expect(coreCodesFor(codes, true)).toEqual(codes);
-    expect(coreCodesFor(["CRB"], true)).toEqual(["CRB"]);
+describe("the common core of who holds the PSE", () => {
+  const asked = { companionOf: ["PSE"] };
+  it.each<[string, Partial<NeedTraining>, string[]]>([
+    ["nothing done", asked, ["COMPANION"]],
+    ["valid", { ...asked, records: [passed("2026-01-10")] }, []],
+    ["on a date", { ...asked, records: [registered("2026-12-01")] }, []],
+    [
+      "expired",
+      { ...asked, records: [passed("2025-01-10", "2025-12-31")] },
+      ["EXPIRED 2025-12-31", "COMPANION"],
+    ],
+    ["asked for too: one line", { ...asked, wishes: [wish()] }, [WISH, "COMPANION"]],
+    ["not in the list any more", { ...asked, referenceActive: false }, []],
+  ])("%s", (_, training, expected) => {
+    expect(reasons(person(training))).toEqual(expected);
+  });
+});
+
+describe("an FCPSE made up for by an FCFPSE", () => {
+  const cover = (active: boolean, ...records: NeedRecord[]) => ({
+    covers: [{ code: "FCFPSE", active, records }],
+  });
+  const renewed = passed("2026-05-01", "2027-12-31");
+  const ending = passed("2026-03-01", "2026-12-31");
+  it.each<[string, Partial<NeedTraining>, string[]]>([
+    ["alone, it ends soon", { records: [ending] }, ["EXPIRING 2026-12-31"]],
+    ["the FCFPSE is valid", { records: [ending], ...cover(true, renewed) }, []],
+    [
+      "both end the same day: each is to renew",
+      { records: [ending], ...cover(true, passed("2025-05-01", "2026-12-31")) },
+      ["EXPIRING 2026-12-31"],
+    ],
+    [
+      "the FCFPSE ended last: told on its own line only",
+      {
+        records: [passed("2024-01-01", "2024-12-31")],
+        ...cover(true, passed("2024-05-01", "2025-12-31")),
+      },
+      [],
+    ],
+    [
+      "the FCFPSE ended last, and is not in the list any more",
+      {
+        records: [passed("2024-01-01", "2024-12-31")],
+        ...cover(false, passed("2024-05-01", "2025-12-31")),
+      },
+      ["EXPIRED 2025-12-31"],
+    ],
+    [
+      "on a date for the FCFPSE",
+      { records: [ending], ...cover(true, registered("2026-12-01")) },
+      [],
+    ],
+    [
+      "that date is cancelled",
+      { records: [ending], ...cover(true, dateCancelled("2026-12-01")) },
+      ["EXPIRING 2026-12-31"],
+    ],
+    ["failed, then the FCFPSE", { records: [failed("2026-04-01")], ...cover(true, renewed) }, []],
+    [
+      "failed after the FCFPSE",
+      { records: [failed("2026-06-01")], ...cover(true, renewed) },
+      ["FAILED 2026-06-01"],
+    ],
+    [
+      "the FCFPSE failed",
+      { records: [ending], ...cover(true, failed("2026-05-01")) },
+      ["EXPIRING 2026-12-31"],
+    ],
+  ])("%s", (_, training, expected) => {
+    expect(reasons(person(training))).toEqual(expected);
+  });
+
+  it("without a PSE, there is nothing to renew; a request and a failure stay", () => {
+    const told = (training: Partial<NeedTraining>) =>
+      reasons(person({ withoutBase: true, ...training }));
+    expect(told({ records: [ending] })).toEqual([]);
+    expect(told({ records: [passed("2024-01-01", "2024-12-31")] })).toEqual([]);
+    expect(told({ records: [failed("2026-06-01")] })).toEqual(["FAILED 2026-06-01"]);
+    const [need] = trainingNeeds(
+      [person({ withoutBase: true, records: [renewed], wishes: [wish()] })],
+      config,
+    );
+    expect(need?.reasons).toEqual([
+      { kind: "WISH", at: d("2026-05-01"), priority: 0, comment: null },
+    ]);
+  });
+
+  it("a request stays, and says that she has it already", () => {
+    const [need] = trainingNeeds([person({ wishes: [wish()], ...cover(true, renewed) })], config);
+    expect(need?.reasons).toMatchObject([{ kind: "WISH", stillValid: true }]);
+  });
+});
+
+describe("a yearly course that is due (FCCI for the F_CI)", () => {
+  const needs = (extra: Partial<NeedTraining>, status: PersonStatus = "ACTIVE") =>
+    trainingNeeds(
+      [
+        {
+          id: "p1",
+          status,
+          trainings: [
+            { referenceId: "fcci", referenceActive: true, records: [], wishes: [], ...extra },
+          ],
+        },
+      ],
+      config,
+    ).map((n) => n.reasons);
+  const YEARLY = { kind: "YEARLY", of: "F_CI" };
+  const old = passed("2025-03-01", "2025-12-31");
+
+  it("one reason, instead of the old expiry", () => {
+    expect(needs({ dueFor: "F_CI" })).toEqual([[YEARLY]]);
+    expect(needs({ dueFor: "F_CI", records: [old] })).toEqual([[YEARLY]]);
+    expect(needs({ dueFor: "F_CI", wishes: [wish()] })).toMatchObject([[{ kind: "WISH" }, YEARLY]]);
+  });
+
+  it("nothing when the F_CI of this year makes up for the old FCCI", () => {
+    expect(needs({ notDue: true, records: [old] })).toEqual([]);
+  });
+
+  it("not for a candidate, nor once a date is taken, nor on an inactive item", () => {
+    expect(needs({ dueFor: "F_CI" }, "CANDIDATE")).toEqual([]);
+    expect(needs({ dueFor: "F_CI", records: [registered("2026-12-01")] })).toEqual([]);
+    expect(needs({ dueFor: "F_CI", referenceActive: false })).toEqual([]);
   });
 });

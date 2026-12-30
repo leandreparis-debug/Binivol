@@ -37,6 +37,8 @@ export const SENSITIVE_FIELDS: Record<string, "*" | readonly string[]> = {
   TodoProject: ["description"],
   // Journal of a person: the text never reaches the audit log.
   PersonComment: ["body"],
+  // The note of her page, same care.
+  Person: ["notes"],
   // What was said at a follow-up point: read on the page of the person only.
   FollowUp: ["summary"],
   DossierSubmission: ["data"],

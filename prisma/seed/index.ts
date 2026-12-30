@@ -208,27 +208,18 @@ export function seedDossierData(
       hasNivol: declaredNivol !== null,
       ...(declaredNivol ? { nivol: declaredNivol } : {}),
       hasCrfEmail: false,
-      activities: ["Secourisme", "Formation du public"],
+      activities: ["Secours", "Formation"],
     },
     emergency: {
-      civility: "MME",
       lastName: p.lastName,
       firstName: "Dominique",
       relationship: p.minor ? "Mère" : "Sœur",
       phone1: fictionalMobile(7000 + p.index),
-      email: `dominique.${slug(p.lastName)}${p.index}@exemple.test`,
     },
     profile: {
-      profession: p.minor ? "Lycéen" : "Comptable",
-      sector: p.minor ? "Étudiant" : "Services",
       skills: [{ label: "Informatique" }],
       languages: [{ label: "Anglais" }],
-      diplomas: [
-        {
-          code: "PSC",
-          label: "PSC (Prévention et secours civiques, ex-PSC1)",
-        },
-      ],
+      hasLicense: !p.minor,
       licenses: p.minor ? [] : ["B"],
     },
     ...(p.minor
@@ -400,7 +391,7 @@ async function listNonSeedPersons(db: PrismaClient | SeedTx) {
   });
 }
 
-async function seedBaseIn(tx: SeedTx): Promise<void> {
+async function seedBaseIn(tx: SeedTx): Promise<string[]> {
   // -- Settings -----------------------------------------------------------
   const settingRows: [string, Prisma.InputJsonValue, string][] = [
     ["ALERT_DAYS_BEFORE_EXPIRY", 60, "Nombre de jours avant échéance déclenchant une alerte."],
@@ -471,6 +462,10 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
 
   // -- Reference list --------------------------------------------------------
   // Edited in the app (step 10, « Référentiel »): a deployment only adds the missing items.
+  // By code too: one created by hand has another id, and must neither change nor clash.
+  const listed = new Map(
+    (await tx.referenceItem.findMany()).map((item) => [item.code, item] as const),
+  );
   await saveMissing<Prisma.ReferenceItemUncheckedCreateInput>(
     tx.referenceItem,
     REFERENCE_ITEMS.map((item, i) => ({
@@ -480,7 +475,7 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
       category: item.category,
       kind: item.kind,
       sortOrder: i + 1,
-      validityMonths: null,
+      validityMonths: item.validityMonths ?? null,
       expiresEndOfYear: item.expiresEndOfYear,
       forbiddenForMinors: item.forbiddenForMinors,
       perimeters: item.perimeters ?? [],
@@ -488,8 +483,17 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
       active: true,
       note: item.note ?? null,
       ...audit,
-    })),
+    })).filter((row) => !listed.has(row.code)),
   );
+  const fcfpse = listed.get("FCFPSE");
+  const notices =
+    fcfpse &&
+    fcfpse.id !== refId("FCFPSE") &&
+    (fcfpse.kind !== "TRAINING" || fcfpse.validityMonths !== 12 || !fcfpse.expiresEndOfYear)
+      ? [
+          "FCFPSE existe déjà dans le référentiel avec d'autres réglages : rien n'est changé. Attendu : formation, 12 mois, puis jusqu'au 31/12.",
+        ]
+      : [];
   // The legacy workbook has no prerequisite; the links are edited by TOPAZE
   // and FORMAT (step 10): a deployment never touches them.
 
@@ -498,14 +502,16 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
     tx.reminderRule,
     DEFAULT_REMINDER_RULES.map((r) => ({ ...r, ...audit })),
   );
+  return notices;
 }
 
 /**
  * Base seed — **the only seed allowed in production**: reference list,
  * settings and default reminder rules. No person, no account. Idempotent.
+ * Returns what somebody should look at (an item kept as it is).
  */
-export async function seedBase(db: PrismaClient): Promise<void> {
-  await db.$transaction((tx) => seedBaseIn(tx), { timeout: 60_000, maxWait: 20_000 });
+export async function seedBase(db: PrismaClient): Promise<string[]> {
+  return db.$transaction((tx) => seedBaseIn(tx), { timeout: 60_000, maxWait: 20_000 });
 }
 
 /**
@@ -526,7 +532,7 @@ export async function seedDemo(
     const item = byCode.get(code);
     return computeExpiresAt(
       {
-        validityMonths: null,
+        validityMonths: item?.validityMonths ?? null,
         expiresEndOfYear: item?.expiresEndOfYear ?? false,
       },
       date,
@@ -617,6 +623,7 @@ export async function seedDemo(
       const persons: WithId<Prisma.PersonUncheckedCreateInput>[] = [];
       const sensitive: WithId<Prisma.PersonSensitiveUncheckedCreateInput>[] = [];
       const contacts: WithId<Prisma.EmergencyContactUncheckedCreateInput>[] = [];
+      const yearlyChecks: WithId<Prisma.YearlyCheckUncheckedCreateInput>[] = [];
       const skills: WithId<Prisma.PersonSkillUncheckedCreateInput>[] = [];
       const languages: WithId<Prisma.PersonLanguageUncheckedCreateInput>[] = [];
       const licenses: WithId<Prisma.PersonLicenseUncheckedCreateInput>[] = [];
@@ -702,8 +709,6 @@ export async function seedDemo(
           usageName: null,
           email: `${emailLocal}@exemple.test`,
           phone: fictionalMobile(p.index),
-          proEmail: p.index % 5 === 0 ? `${emailLocal}@entreprise.exemple.test` : null,
-          proPhone: p.index % 5 === 0 ? `01 99 00 ${pad(p.index % 100, 2)} 00` : null,
           crfEmail: isCandidate ? null : `${emailLocal}@crf.exemple.test`,
           status: p.status,
           entryDate,
@@ -737,7 +742,7 @@ export async function seedDemo(
                 "Fonction publique",
               ]),
           company: !p.dossierSubmitted && p.index % 2 === 0 ? faker.company.name() : null,
-          notes: SEED_MARK,
+          notes: p.index % 5 === 0 ? `Préfère un appel le soir. ${SEED_MARK}` : SEED_MARK,
           legacyImport: p.legacyImport,
           archivedAt: null,
           purgeEligibleAt: leftAt ? addYears(leftAt, 5) : null,
@@ -750,7 +755,24 @@ export async function seedDemo(
           continue;
         }
 
-        const b3Status = isCandidate ? "NOT_REQUESTED" : p.index % 10 === 0 ? "REQUESTED" : "CLEAR";
+        const b3CheckedAt =
+          isCandidate || p.index % 10 === 0 ? null : addDays(today, -(30 + p.index * 9));
+        if (b3CheckedAt)
+          yearlyChecks.push({
+            id: `seed_check_${pad(p.index)}_b3`,
+            personId: p.id,
+            kind: "B3",
+            year: b3CheckedAt.getUTCFullYear(),
+            checkedOn: b3CheckedAt,
+          });
+        if (!isCandidate && !p.minor && p.index % 6 === 1)
+          yearlyChecks.push({
+            id: `seed_check_${pad(p.index)}_driving`,
+            personId: p.id,
+            kind: "DRIVING",
+            year,
+            checkedOn: utc(year, 0, 5),
+          });
         sensitive.push({
           id: `seed_ps_${pad(p.index)}`,
           personId: p.id,
@@ -766,8 +788,7 @@ export async function seedDemo(
           postalCode,
           city,
           country: "France",
-          b3CheckedAt: b3Status === "CLEAR" ? addDays(today, -(30 + p.index * 9)) : null,
-          b3Status,
+          b3CheckedAt,
           parentalAuthorization: p.minor,
           parentalAuthorizationDate: p.minor ? addDays(today, -(20 + p.index)) : null,
           ...audit,
@@ -895,7 +916,6 @@ export async function seedDemo(
           }
         }
         if (p.minor) doc(p, "PARENTAL_AUTH", "UL");
-        if (!isCandidate && p.index % 12 === 0) doc(p, "B3_ATTESTATION", "UL");
         if (p.stage === "GAIA") {
           // The complete dossier (step 8): the UL copy of the 3 PDF and the proof.
           const name = (suffix: string) => documentFileName(p.lastName, p.firstName, suffix);
@@ -914,6 +934,7 @@ export async function seedDemo(
       await save(tx.person, persons);
       await save(tx.personSensitive, sensitive);
       await save(tx.emergencyContact, contacts);
+      await save(tx.yearlyCheck, yearlyChecks);
       await save(tx.personSkill, skills);
       await save(tx.personLanguage, languages);
       await save(tx.personLicense, licenses);
@@ -958,8 +979,9 @@ export async function seedDemo(
       });
       appoint(pick(6), "CH_TECH", 7);
       appoint(pick(7), "CH_RESEAUX", 8);
-      appoint(pick(8), "ASSIST_FORM", 9);
-      appoint(pick(9), "ASSIST_FORM", 10);
+      [8, 9].forEach((n) => {
+        record(pick(n), "ASSIST_FORM", addDays(today, -(200 + n * 10)));
+      });
       appoint(pick(10), "CH_FIXE", 11, {
         startDate: addDays(today, -900),
         endDate: addDays(today, -200),
@@ -1309,12 +1331,15 @@ export async function seedDemo(
           where: { id: supervisor.id },
           data: { regularMinorSupervisor: true },
         });
+        const lastYear = today.getUTCFullYear() - 1;
+        const checkedOn = new Date(Date.UTC(lastYear, 5, 15));
         await tx.personSensitive.update({
           where: { personId: supervisor.id },
-          data: {
-            b3CheckedAt: new Date(Date.UTC(today.getUTCFullYear() - 1, 5, 15)),
-            b3Status: "CLEAR",
-          },
+          data: { b3CheckedAt: checkedOn },
+        });
+        await tx.yearlyCheck.updateMany({
+          where: { personId: supervisor.id, kind: "B3" },
+          data: { year: lastYear, checkedOn },
         });
       }
       // The return of a former volunteer, traced (LEFT → ACTIVE with its reason).

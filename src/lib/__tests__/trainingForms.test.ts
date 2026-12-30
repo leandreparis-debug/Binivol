@@ -101,3 +101,10 @@ describe("matrix tones", () => {
     expect(MATRIX_TONE[tone]).toContain("danger");
   });
 });
+
+it("the cell of a skill held through another training: « le PSE2 », « la FCFPSE »", () => {
+  const cell = (code: string, via: string) =>
+    matrixCell({ status: "VALID", expiresAt: null, via }, code).label;
+  expect(cell("PSE", "PSE2")).toBe("PSE : valide, par le PSE2");
+  expect(cell("FCPSE", "FCFPSE")).toBe("FCPSE : valide, par la FCFPSE");
+});

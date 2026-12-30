@@ -22,7 +22,6 @@ import {
 import { RegisterBoard } from "../../../RegisterBoard";
 import { CancelDialog, GroupEntryForm, ResultsForm } from "../../../TrainingForms";
 import { ValidateTraining } from "../../../ValidateTraining";
-import { UrgenceSummary } from "../../UrgenceSummary";
 
 export const metadata: Metadata = { title: "Date de formation" };
 export const dynamic = "force-dynamic";
@@ -98,7 +97,6 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
               </p>
             )}
           </div>
-          <UrgenceSummary />
         </div>
 
         {date.cancelledAt ? (

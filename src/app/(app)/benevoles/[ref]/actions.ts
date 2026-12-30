@@ -9,6 +9,7 @@ import {
   personListItemSchema,
   statusChangeSchema,
 } from "@/lib/personForms";
+import { minorSupervisorSchema } from "@/lib/followUpForms";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
@@ -26,6 +27,7 @@ import {
   changePersonStatus,
   correctPersonNivol,
   savePersonListItem,
+  setMinorSupervisor,
   updatePersonIdentity,
 } from "@/server/services/personWrites";
 import { getStorage } from "@/server/storage";
@@ -53,7 +55,6 @@ export const revealSensitiveAction = defineAction({
     return {
       ...view,
       birthDate: day(view.birthDate),
-      b3CheckedAt: day(view.b3CheckedAt),
       parentalAuthorizationDate: day(view.parentalAuthorizationDate),
     };
   },
@@ -107,6 +108,17 @@ export const returnFormerAction = defineAction({
       undefined,
       { onlyReturn: true },
     );
+    refreshToday();
+    return null;
+  },
+});
+
+export const setMinorSupervisorAction = defineAction({
+  action: "person.update",
+  input: minorSupervisorSchema,
+  resource: (input) => personResource(input.personId),
+  handler: async ({ input, actor }) => {
+    await setMinorSupervisor(getDb(), actor, input);
     refreshToday();
     return null;
   },

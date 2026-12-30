@@ -38,6 +38,10 @@ const REFS = new Map(
     ref("PSC"),
     ref("OPR"),
     ref("ECG"),
+    ref("FCPSE"),
+    ref("FCFPSE"),
+    ref("F_CI", { label: "Formation chef d'intervention" }),
+    ref("FCCI"),
     ref("CRB"),
     ref("GQS"),
     ref("TCAU"),
@@ -58,9 +62,13 @@ const passed = (code: string, date: string | null, expires: string | null): Aler
 
 const CORE_OK = [
   passed("CRB", "2026-01-10", "2027-12-31"),
+  passed("GQS", "2026-01-10", null),
   passed("TCAU", "2026-01-10", "2027-12-31"),
   passed("TCAS", "2026-01-10", "2027-12-31"),
 ];
+
+/** The PSE with all it asks for. */
+const HOLDS_PSE = ["PSE", "PSC", "OPR", "ECG"].map((code) => passed(code, "2026-01-10", null));
 
 /** A volunteer without any alert. */
 function clean(extra: Partial<AlertPerson> = {}): AlertPerson {
@@ -79,7 +87,6 @@ function clean(extra: Partial<AlertPerson> = {}): AlertPerson {
     age: 30,
     b3CheckedAt: null,
     parentalAuthorization: false,
-    trainee: false,
     records: CORE_OK,
     appointments: [],
     candidacyFollowUpAt: null,
@@ -139,6 +146,11 @@ describe("alert rules", () => {
         age: 19,
         appointments: [{ referenceId: "r_CHEF", startDate: d("2026-01-01"), endDate: null }],
       },
+    ],
+    [
+      "COURSE_DUE",
+      { records: [...CORE_OK, passed("F_CI", "2023-05-04", null)] },
+      { records: [...CORE_OK, passed("F_CI", "2026-05-04", null)] },
     ],
     ["NIVOL_INVALID", { nivol: null }, { status: "CANDIDATE", nivol: null, records: [] }],
     [
@@ -205,6 +217,18 @@ describe("alert rules", () => {
       { records: [...CORE_OK, passed("OPR", "2026-01-01", "2027-12-31")] },
     ],
     [
+      "COURSE_WITHOUT_BASE",
+      { records: [...CORE_OK, passed("FCPSE", "2026-03-01", "2026-12-31")] },
+      {
+        records: [
+          ...CORE_OK,
+          passed("PSC", "2026-01-01", null),
+          passed("PSE", null, null),
+          passed("FCPSE", "2026-03-01", "2026-12-31"),
+        ],
+      },
+    ],
+    [
       "PURGE_DUE",
       { status: "LEFT", purgeEligibleAt: d("2026-01-01") },
       { status: "LEFT", purgeEligibleAt: d("2027-01-01") },
@@ -246,6 +270,7 @@ describe("alert rules", () => {
         overdueErasure: {
           reason: "ATTESTATION",
           unreadableDraft: false,
+          contacts: false,
           address: true,
           birth: true,
         },
@@ -275,7 +300,7 @@ describe("alert rules", () => {
     const [alert] = personAlerts(
       clean({
         records: [
-          ...CORE_OK.slice(0, 2),
+          ...CORE_OK.slice(0, 3),
           { ...passed("TCAS", null, null), result: "REGISTERED", sessionStart: d("2026-12-12") },
         ],
       }),
@@ -285,14 +310,100 @@ describe("alert rules", () => {
     expect(alert?.message).toBe("Manque : TCAS (inscrit(e) le 12/12/2026).");
   });
 
-  it("the GQS is asked of trainees only", () => {
-    expect(codes(clean({ trainee: false }))).toEqual([]);
-    const [alert] = personAlerts(
-      clean({ trainee: true, records: CORE_OK.slice(0, 2) }),
-      REFS,
-      config(),
-    );
-    expect(alert).toMatchObject({ code: "CORE_INCOMPLETE", message: "Manque : GQS, TCAS." });
+  it("the common core of the PSE: what is missing, with the date taken", () => {
+    const pse = [
+      ...CORE_OK,
+      passed("PSC", "2026-01-01", "2027-12-31"),
+      passed("PSE", "2026-01-01", "2027-12-31"),
+      {
+        ...passed("ECG", null, null),
+        result: "REGISTERED" as const,
+        sessionStart: d("2026-12-12"),
+      },
+    ];
+    const [alert] = personAlerts(clean({ records: pse }), REFS, config());
+    expect(alert).toMatchObject({
+      code: "COMPANION_MISSING",
+      message: "Manque : OPR, ECG (inscrit(e) le 12/12/2026).",
+    });
+    expect(ALERT_RULES.COMPANION_MISSING.label).toBe("Tronc commun PSE incomplet");
+    // As for the common core: the people who are active or paused.
+    expect(codes(clean({ records: pse, status: "PAUSED" }))).toContain("COMPANION_MISSING");
+    expect(codes(clean({ records: pse, status: "SUSPENDED" }))).not.toContain("COMPANION_MISSING");
+  });
+
+  it("an FCPSE made up for by an FCFPSE is not to renew; the FCFPSE is, once", () => {
+    const told = (...lines: AlertRecord[]) =>
+      personAlerts(clean({ records: [...CORE_OK, ...HOLDS_PSE, ...lines] }), REFS, config()).map(
+        (a) => `${a.code} ${a.referenceId}`,
+      );
+    const fcpse = passed("FCPSE", "2026-03-01", "2026-12-31");
+    expect(told(fcpse)).toEqual(["TRAINING_EXPIRING r_FCPSE"]);
+    expect(told(fcpse, passed("FCFPSE", "2026-05-01", "2027-12-31"))).toEqual([]);
+    expect(told(fcpse, passed("FCFPSE", "2025-05-01", "2026-12-31"))).toEqual([
+      "TRAINING_EXPIRING r_FCPSE",
+      "TRAINING_EXPIRING r_FCFPSE",
+    ]);
+    const old = passed("FCPSE", "2024-03-01", "2024-12-31");
+    expect(told(old, passed("FCFPSE", "2024-05-01", "2025-12-31"))).toEqual([
+      "TRAINING_EXPIRED r_FCFPSE",
+    ]);
+  });
+
+  it("an FCPSE without a PSE: one line to correct, no deadline", () => {
+    const told = (...lines: AlertRecord[]) =>
+      personAlerts(clean({ records: [...CORE_OK, ...lines] }), REFS, config());
+    const soon = passed("FCPSE", "2026-03-01", "2026-12-31");
+    const over = passed("FCFPSE", "2023-03-01", "2024-12-31");
+    expect(told(soon, over)).toMatchObject([
+      {
+        code: "COURSE_WITHOUT_BASE",
+        priority: "MEDIUM",
+        referenceId: "r_PSE",
+        message: "FCPSE et FCFPSE sans PSE : ajoute cette formation, ou corrige la ligne.",
+      },
+    ]);
+    // A PSE without a date is held: nothing to correct, the FCPSE has its deadline.
+    const undated = [...HOLDS_PSE.slice(1), passed("PSE", null, null)];
+    expect(told(...undated, soon).map((a) => a.code)).toEqual([
+      "TRAINING_EXPIRING",
+      "PROFILE_INCOMPLETE",
+    ]);
+    // Only planned: nothing is done yet.
+    const planned = { ...passed("FCPSE", "2026-12-01", null), result: "REGISTERED" as const };
+    expect(told(planned)).toEqual([]);
+  });
+
+  it("the F_CI asks for an FCCI every year: one line, never of high priority", () => {
+    const told = (status: AlertPerson["status"], ...lines: AlertRecord[]) =>
+      personAlerts(clean({ status, records: [...CORE_OK, ...lines] }), REFS, config());
+    const base = passed("F_CI", "2023-05-04", null);
+    const due = {
+      code: "COURSE_DUE",
+      priority: "MEDIUM",
+      referenceId: "r_FCCI",
+      message: "FCCI à faire : Formation chef d'intervention se recycle chaque année.",
+    };
+    const last = passed("FCCI", "2025-03-01", "2025-12-31");
+    for (const lines of [[base], [base, last]])
+      for (const status of ["ACTIVE", "PAUSED"] as const)
+        expect(told(status, ...lines)).toMatchObject([due]);
+    // As the common cores: not asked of somebody suspended.
+    expect(told("SUSPENDED", base, last)).toEqual([]);
+    expect(told("ACTIVE", base, passed("FCCI", "2026-03-01", "2027-12-31"))).toEqual([]);
+    expect(told("ACTIVE", passed("FCCI", "2026-03-01", "2026-12-31"))).toMatchObject([
+      {
+        code: "COURSE_WITHOUT_BASE",
+        referenceId: "r_F_CI",
+        message:
+          "FCCI sans Formation chef d'intervention : ajoute cette formation, ou corrige la ligne.",
+      },
+    ]);
+  });
+
+  it("the common core names every module missing, in the order of the setting", () => {
+    const [alert] = personAlerts(clean({ records: CORE_OK.slice(0, 1) }), REFS, config());
+    expect(alert).toMatchObject({ code: "CORE_INCOMPLETE", message: "Manque : GQS, TCAU, TCAS." });
   });
 
   it("an alert links to the right tab, no alert for a person who left without purge date", () => {
@@ -324,6 +435,7 @@ describe("alert rules", () => {
   it("every rule leads to a place of the person page", () => {
     const places: Record<PersonPlace, true> = {
       apercu: true,
+      b3: true,
       formations: true,
       activite: true,
       dossier: true,
@@ -421,19 +533,18 @@ describe("erasure of the address and birth (ADR-084)", () => {
       (a) => a.code === "PROFILE_INCOMPLETE",
     );
 
-  it("no birth asked with a NIVOL once the setting is ON, or the birth erased", () => {
-    expect(incomplete({}, { erasureOn: true })).toBeUndefined();
-    expect(incomplete({ birthErased: true })).toBeUndefined();
-    // Setting OFF and nothing erased: as before.
-    expect(incomplete({})?.message).toBe("Manque : date de naissance.");
+  it.each([true, false])("no birth asked with a NIVOL, even malformed (setting ON: %s)", (on) => {
+    expect(incomplete({}, { erasureOn: on })).toBeUndefined();
+    expect(incomplete({ nivol: "123" }, { erasureOn: on })).toBeUndefined();
+    // What else is missing is still said.
+    expect(incomplete({ nivol: "123", email: null }, { erasureOn: on })?.message).toBe(
+      "Manque : e-mail.",
+    );
   });
 
-  it("without a NIVOL the birth is still asked, erased or not", () => {
+  it.each([true, false])("without a NIVOL the birth is still asked (setting ON: %s)", (on) => {
     const candidate = { status: "CANDIDATE", nivol: null, records: [] } as const;
-    for (const birthErased of [true, false])
-      expect(incomplete({ ...candidate, birthErased }, { erasureOn: true })?.message).toBe(
-        "Manque : date de naissance.",
-      );
+    expect(incomplete(candidate, { erasureOn: on })?.message).toBe("Manque : date de naissance.");
   });
 
   it("a file that lacks dates of trainings only leads to « Formations », birth erased or not", () => {
@@ -444,7 +555,7 @@ describe("erasure of the address and birth (ADR-084)", () => {
     });
   });
 
-  const owed = { address: true, birth: true, unreadableDraft: false };
+  const owed = { address: true, birth: true, contacts: false, unreadableDraft: false };
   it.each([
     [
       "ATTESTATION",
@@ -543,13 +654,14 @@ describe("recordProblems (« Fiche à corriger »)", () => {
     expect(recordProblems(clean({ age: 16, parentalAuthorization: true }))).toEqual([]);
   });
 
-  it("asks for the birth date only without a valid NIVOL, unlike the alert", () => {
+  it("asks for the birth date only without a NIVOL, like the alert", () => {
     expect(recordProblems(clean({ age: null }))).toEqual([]);
+    expect(recordProblems(clean({ age: null, nivol: "123" }))).toEqual(["NIVOL_INVALID"]);
     expect(recordProblems(clean({ age: null, nivol: null }))).toEqual([
       "NIVOL_MISSING",
       "NO_BIRTH_DATE",
     ]);
-    expect(codes(clean({ age: null }))).toContain("PROFILE_INCOMPLETE");
+    expect(codes(clean({ age: null }))).not.toContain("PROFILE_INCOMPLETE");
   });
 
   it("does not ask a candidate for a NIVOL", () => {

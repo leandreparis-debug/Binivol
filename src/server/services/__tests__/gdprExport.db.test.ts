@@ -240,6 +240,9 @@ describe("GDPR export of a person", () => {
       name: "Poste fictif du parc",
       date: on("2026-10-24"),
       startTime: "09:30",
+      endTime: "17:30",
+      organizer: "AUTRE",
+      organizerOther: "UL fictive",
       place: "Parc fictif",
     });
     const reseau = await makeMission(db, {
@@ -256,6 +259,11 @@ describe("GDPR export of a person", () => {
       date: on("2026-10-26"),
       durationMinutes: 90,
     });
+    const opr = await db.referenceItem.upsert({
+      where: { code: "OPR" },
+      update: {},
+      create: { code: "OPR", label: "Opérateur radio", category: "FORMATION_IS", kind: "TRAINING" },
+    });
     const line = { personId: person.id };
     await db.missionAttendance.createMany({
       data: [
@@ -265,8 +273,16 @@ describe("GDPR export of a person", () => {
           removedAt: new Date("2026-10-21T22:30:00Z"),
           removedById: "user_fictif",
         },
-        { ...line, missionId: poste.id, state: "PRESENT", role: "TRAINEE", minutes: 240 },
-        { ...line, missionId: reseau.id },
+        {
+          ...line,
+          missionId: poste.id,
+          state: "PRESENT",
+          role: "TRAINEE",
+          minutes: 240,
+          startTime: "22:00",
+          endTime: "02:00",
+        },
+        { ...line, missionId: reseau.id, roleReferenceId: opr.id },
         { personId: other.id, missionId: poste.id, state: "PRESENT" },
       ],
     });
@@ -278,10 +294,15 @@ describe("GDPR export of a person", () => {
         nom: "Poste fictif du parc",
         date: "2026-10-24",
         debut: "09:30",
+        fin: "17:30",
         duree_minutes: 480,
+        pour: "UL fictive",
         lieu: "Parc fictif",
         etat: "Présent",
         role: "Stagiaire",
+        role_precis: null,
+        debut_de_la_personne: "22:00",
+        fin_de_la_personne: "02:00",
         minutes_de_la_personne: 240,
         mission_annulee: false,
         retiree_le: null,
@@ -291,10 +312,15 @@ describe("GDPR export of a person", () => {
         nom: "Réseau fictif",
         date: "2026-10-25",
         debut: null,
+        fin: null,
         duree_minutes: 480,
+        pour: null,
         lieu: null,
         etat: "Inscrit",
         role: "Bénévole",
+        role_precis: "OPR",
+        debut_de_la_personne: null,
+        fin_de_la_personne: null,
         minutes_de_la_personne: null,
         mission_annulee: true,
         retiree_le: null,
@@ -304,17 +330,22 @@ describe("GDPR export of a person", () => {
         nom: "Réunion fictive",
         date: "2026-10-26",
         debut: null,
+        fin: null,
         duree_minutes: 90,
+        pour: null,
         lieu: null,
         etat: "Inscrit",
         role: "Bénévole",
+        role_precis: null,
+        debut_de_la_personne: null,
+        fin_de_la_personne: null,
         minutes_de_la_personne: null,
         mission_annulee: false,
         retiree_le: "2026-10-22",
       },
     ]);
     expect(result.section).toContain("Poste fictif du parc, le 24/10/2026 : Présent");
-    expect(result.section).toContain("mission annulée");
+    expect(result.section).toContain("Inscrit (OPR), mission annulée");
     expect(result.section).toContain("retirée de la liste le 22/10/2026");
     for (const text of [result.raw, result.pdf]) {
       expect(text).not.toContain("Autreparticipant");

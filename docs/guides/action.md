@@ -23,9 +23,20 @@ Tu suis les bénévoles PSC et PSE, les postes de secours et les réseaux.
 
 ## Missions
 
-- [Missions](/benevoles/missions), **Ajouter une mission**. Choisis le type, la date et les personnes, puis
-  **Enregistrer la mission**. Ne mets aucun nom de personne dans le nom ni dans le lieu.
-- À partir du jour de la mission, confirme les présences. **Heures ou rôle** corrige une ligne.
+- [Missions](/benevoles/missions), **Ajouter une mission**. Choisis le type, la date, l'heure de début,
+  l'heure de fin et les personnes, puis **Enregistrer la mission**. Ne mets aucun nom de personne dans le
+  nom ni dans le lieu.
+- Le temps d'engagement se calcule tout seul. Une fin plus tôt que le début est le lendemain.
+- **Pour** dit pour qui est la mission : UL Versailles, DT78 ou Autre, à préciser. La liste se filtre avec
+  ce choix.
+- À partir du jour de la mission, confirme les présences. **Heures ou rôle** corrige une ligne : donne son
+  début et sa fin à une personne venue moins longtemps.
+- Le rôle de chaque personne se choisit au même endroit. Sans rien faire, c'est Bénévole. La liste propose
+  aussi Stagiaire, puis ce que la personne peut faire ce jour-là : PSE, PSE en réseau, OPR, ses fonctions,
+  le droit d'enseigner. Un rôle par personne et par mission.
+- Si tu changes les heures d'une mission, les personnes qui ont leurs propres heures les gardent.
+- Des heures loin de celles de la mission ? L'écran te demande de les vérifier avant d'enregistrer.
+  Vérifie-les ensuite.
 - Un stagiaire vient sur un poste : son rôle est déjà **Stagiaire**. Laisse-le. Quand tu confirmes sa
   présence, son étape **Poste** est faite.
 

@@ -40,7 +40,7 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Modifier l'identité et les coordonnées (`person.update`) | une personne | Tout compte actif : oui |
 | Changer le statut d'une personne (`person.status.change`) | une personne | Tout compte actif : oui |
 | Enregistrer le retour d'un ancien bénévole (`person.return`) | une personne | Tout compte actif : oui |
-| Enregistrer la vérification du B3 et en voir l'issue (`b3.manage`) | une personne | Tout compte actif : oui |
+| Cocher le B3 vu et l'autorisation de conduite de l'année (`b3.manage`) | une personne | Tout compte actif : oui |
 | Corriger le NIVOL (motif obligatoire) (`person.nivol.correct`) | une personne | Tout compte actif : oui |
 | Consulter les formations suivies et les demandes (`training.read`) | une personne | Tout compte actif : oui |
 | Saisir et modifier les formations suivies (`training.write`) | une personne | Tout compte actif : oui |

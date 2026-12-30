@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { choose } from "./dossierFlow";
 import { query } from "./facts";
 import { loginAs } from "./helpers";
 import {
@@ -64,7 +65,7 @@ async function peopleScreens(): Promise<Record<string, string[]>> {
     one(`SELECT p.ref AS value FROM persons p WHERE p.status = 'ACTIVE'
          ORDER BY (SELECT count(*) FROM mission_attendances a WHERE a.person_id = p.id) DESC, p.ref
          LIMIT 1`),
-    // Her « Toutes les actions » offers the B3 too.
+    // « B3 vu » is on her page.
     one(`SELECT ref AS value FROM persons WHERE status = 'ACTIVE' AND regular_minor_supervisor
          ORDER BY ref LIMIT 1`),
     one(`SELECT p.ref AS value FROM persons p JOIN trainee_tracks t ON t.person_id = p.id
@@ -231,7 +232,6 @@ const MENU_FORMS = [
   "Modifier la fiche",
   "Changer le statut",
   "Corriger le NIVOL",
-  "Enregistrer la vérification du B3",
 ];
 
 test("chaque fenêtre, celles de « Toutes les actions » comprises : entière, sans faute axe, fermée par Échap, focus rendu", async ({
@@ -317,6 +317,11 @@ test("dossier du candidat : chaque étape à chaque largeur", async ({ page }) =
   for (let press = 0; press < 12 && (await forward.count()) > 0; press += 1) {
     const step = (await title.textContent()) ?? "";
     steps.add(step);
+    if (step === "Ton profil") {
+      // Everything these two answers open: the NIVOL, the licence categories.
+      await choose(page, "dossier-crf-alreadyVolunteer");
+      await choose(page, "dossier-profile-hasLicense");
+    }
     faults.push(...(await faultsAtEverySize(page, step)));
     await forward.last().click();
     await expect(

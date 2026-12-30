@@ -9,10 +9,10 @@ import { authorize, canSome } from "../policy/can";
 import { loadPersonFacts } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
+import { SKILL_HELD_BY } from "../qualification";
 import { numericSettings } from "../settings";
-import { heldSql, SKILL_HELD_BY } from "../skillSql";
+import { heldSql } from "../skillSql";
 import {
-  coreCodesFor,
   gearStep,
   postToFind,
   traineeSteps,
@@ -383,7 +383,7 @@ export async function loadTracks(
 ): Promise<Map<string, TraineeState>> {
   if (personIds.length === 0) return new Map();
   const coreTrainingCodes = knownCodes ?? (await automationSettings(db)).coreTrainingCodes;
-  const codes = [...new Set(coreCodesFor(coreTrainingCodes, true))];
+  const codes = [...new Set(coreTrainingCodes)];
   const inList = { in: [...personIds] };
   const references = await db.referenceItem.findMany({
     where: { code: { in: [...codes, ...PSE_CODES] } },

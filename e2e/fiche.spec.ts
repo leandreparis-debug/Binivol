@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { expectNoSeriousViolation } from "./dossierFlow";
+import { insert, query, somebody } from "./facts";
 import { expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
 
 /*
@@ -75,6 +76,7 @@ test("joindre la personne : un appui au téléphone, un grand numéro à l'ordin
   }
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await expect(header.getByRole("link", { name: /^Appeler / })).toBeHidden();
+  await expect(header.getByText(/^\d\d( \d\d){4}$|@/)).toHaveCount(0);
   await header.getByRole("button", { name: /^Téléphone, / }).click();
   const dialog = page.getByRole("dialog", { name: "Téléphone" });
   const number = dialog.getByText(/^\d\d( \d\d){4}$/);
@@ -118,6 +120,56 @@ test("le journal : écrire, relire, retirer", async ({ page }) => {
   await page.reload();
   await expect(page.getByLabel("Ajouter un commentaire")).toBeVisible();
   await expect(page.getByText(text)).toHaveCount(0);
+});
+
+test("la note de la fiche : sur tous les onglets, changée sur place, puis vidée", async ({
+  page,
+}, info) => {
+  await loginAs(page, "action");
+  await page.goto("/benevoles?statut=ACTIVE");
+  const hrefs = await page
+    .locator('a[href^="/benevoles/P-"]')
+    .evaluateAll((all) => all.map((a) => (a.getAttribute("href") ?? "").split("?")[0] ?? ""));
+  // The phone and the computer run together: one person each.
+  const person = [...new Set(hrefs)][isMobileProject(info) ? 1 : 0] ?? "";
+  const note = page.getByRole("region", { name: "Note de la fiche" });
+  const field = page.getByLabel("Note de la fiche");
+  const first = `Note fictive ${String(Date.now())}`;
+  await page.goto(person);
+  await page.getByRole("button", { name: /^(Ajouter une note|Modifier la note)$/ }).click();
+  await expect(field).toBeFocused();
+  await field.fill(`${first}\nDeuxième ligne`);
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(note).toContainText(first);
+  await expect(page.getByRole("button", { name: "Modifier la note" })).toBeFocused();
+
+  for (const tab of ["", "?onglet=formations", "?onglet=dossier", "?onglet=activite"]) {
+    await page.goto(`${person}${tab}`);
+    await expect(note).toContainText(first);
+    await expect(note.getByText(/^Modifiée par .+ le /)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  }
+  await expectNoSeriousViolation(page);
+
+  // Escape asks before dropping a text, then changes nothing; the shortcut of the keyboard saves.
+  await page.getByRole("button", { name: "Modifier la note" }).click();
+  await field.fill("Autre texte");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Continuer à écrire" })).toBeFocused();
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Effacer mon texte" }).click();
+  await expect(note).toContainText(first);
+  await page.getByRole("button", { name: "Modifier la note" }).click();
+  await field.fill("");
+  await page.keyboard.press("Control+Enter");
+  // Still open, the field hides the note too: only the button says that it is saved.
+  await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeVisible();
+  await expect(note).toHaveCount(0);
 });
 
 test("la personne à prévenir : rien avant le bouton, puis « Masquer »", async ({ page }) => {
@@ -321,10 +373,9 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await expect(core("CRB")).toContainText("acquis");
     await expect(core("TCAU")).toContainText(/prévu le \d\d\/\d\d\/\d{4}/);
     await expect(core("TCAS")).toContainText("à repasser");
-    // The usual short name, or the label when the code says nothing.
     await expect(region("Peut faire").getByText("PSE", { exact: true })).toBeVisible();
-    await expect(region("Peut faire").getByText("Formation chef d'intervention")).toBeVisible();
-    await expect(region("Peut faire").getByText("F_CI")).toHaveCount(0);
+    // The courses and the common core are not what she can do on the ground.
+    await expect(region("Peut faire").getByText(/chef d'intervention|F_CI|CRB/)).toHaveCount(0);
     await expect(region("Suivi").getByText("En retard")).toBeVisible();
     await expectNoSeriousViolation(page);
     await expectNoHorizontalScroll(page);
@@ -332,14 +383,30 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await todo.getByRole("button", { name: /^Valider PSC, / }).click();
     await obtained(page);
     await expect(todo.getByRole("button", { name: /^Valider PSC, / })).toHaveCount(0);
-    await expect(region("Peut faire").getByText("PSC", { exact: true })).toBeVisible();
 
-    await todo.getByRole("button", { name: "Vérifier le B3" }).click();
-    const b3 = page.getByRole("dialog", { name: "Vérification du B3" });
+    await todo.getByRole("button", { name: "B3 vu" }).click();
+    await expect(todo.getByRole("button", { name: "B3 vu" })).toHaveCount(0);
+    // The same tick, on the card; the driving authorisation beside it, for everybody.
+    const year = region("Vérifications de l'année");
+    const box = (name: string | RegExp) => year.getByRole("checkbox", { name });
+    // A person touches the words or the drawn box: the real one is under it.
+    const touch = async (name: string | RegExp) => {
+      const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
+      await year.locator("label").filter({ hasText: name }).click();
+      await saved;
+    };
+    await expect(box(/^B3 vu en \d{4}/)).toBeChecked();
+    await touch(/^Autorisation de conduite \d{4}/);
+    await expect(year.getByText(/^Coché par .* le /)).toHaveCount(2);
+    // She no longer supervises minors: the B3 leaves the page, and comes back as it was.
+    await touch("Encadre des mineurs");
+    await expect(box(/^B3 vu/)).toHaveCount(0);
+    await page.reload();
+    await expect(box(/^Autorisation de conduite/)).toBeChecked();
+    await expect(box(/^B3 vu/)).toHaveCount(0);
+    await touch("Encadre des mineurs");
+    await expect(box(/^B3 vu/)).toBeChecked();
     await expectNoSeriousViolation(page);
-    await b3.getByRole("button", { name: "Enregistrer" }).click();
-    await expect(b3).toBeHidden();
-    await expect(todo.getByRole("button", { name: "Vérifier le B3" })).toHaveCount(0);
 
     await todo.getByRole("button", { name: "Faire le point" }).click();
     const point = page.getByRole("dialog", { name: "Compléter : Point de suivi" });
@@ -374,4 +441,105 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await expectNoSeriousViolation(page);
     await expectNoHorizontalScroll(page);
   });
+});
+
+/** Passed trainings of a fictitious person, written straight in the database. */
+async function passed(personId: string, lines: [code: string, date: string, expires?: string][]) {
+  for (const [code, date, expires] of lines) {
+    const [item] = await query<{ id: string }>("SELECT id FROM reference_items WHERE code = $1", [
+      code,
+    ]);
+    await insert("training_records", {
+      person_id: personId,
+      reference_id: item?.id,
+      result: "PASSED",
+      date,
+      expires_at: expires ?? null,
+    });
+  }
+}
+
+test("le PSE : son tronc commun, son recyclage, et une demande depuis sa carte", async ({
+  page,
+}) => {
+  await loginAs(page, "sans-fonction");
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  const year = Number(isoIn(0).slice(0, 4));
+  const trainer = await somebody("Maud");
+  const alone = await somebody("Noé");
+  const open = async (id: string, tab: string) => {
+    const [row] = await query<{ ref: string }>("SELECT ref FROM persons WHERE id = $1", [id]);
+    await page.goto(`/benevoles/${row?.ref ?? ""}?onglet=${tab}`);
+  };
+  const day = `${String(year)}-01-01`;
+  const fr = `01/01/${String(year)}`;
+  try {
+    await passed(trainer.id, [
+      ["PSE", "2020-05-01"],
+      ["FCFPSE", day, `${String(year + 1)}-12-31`],
+    ]);
+    await passed(alone.id, [["FCPSE", day, `${String(year)}-12-31`]]);
+
+    await test.step("« Tronc commun PSE » : inscrire en OPR depuis la carte", async () => {
+      await open(trainer.id, "apercu");
+      const core = region("Tronc commun PSE");
+      await expect(core).toContainText("0 sur 2");
+      await expectNoSeriousViolation(page);
+      await expectNoHorizontalScroll(page);
+      await core.getByRole("button", { name: /^Inscrire en OPR/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Inscrire en OPR" });
+      await dialog.getByLabel("Date", { exact: true }).selectOption({ label: "Une autre date" });
+      await dialog.getByLabel(/^Jour/).fill(isoIn(40));
+      await saveAnyway(dialog, "Inscrire");
+      await expect(core).toContainText(/OPR.*prévu le/);
+      await expect(core.getByRole("button", { name: /^Inscrire en OPR/ })).toHaveCount(0);
+      await expect(core.getByRole("button", { name: /^Inscrire en ECG/ })).toBeVisible();
+    });
+
+    await test.step("la FCFPSE vaut une FCPSE, et la fiche dit pourquoi", async () => {
+      await open(trainer.id, "formations");
+      const line = region("Formations valides")
+        .getByRole("listitem")
+        .filter({
+          hasText: `Par la FCFPSE du ${fr}`,
+        });
+      await expect(line).toContainText(`31/12/${String(year + 1)}`);
+    });
+
+    await test.step("« Ajouter une demande » est dans sa carte, et le focus revient", async () => {
+      const wishes = region("Demandes de formation");
+      await expect(wishes).toContainText("Aucune demande.");
+      const add = wishes.getByRole("button", { name: "Ajouter une demande" });
+      await add.click();
+      const dialog = page.getByRole("dialog", { name: "Ajouter une demande de formation" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(add).toBeFocused();
+      await add.click();
+      await dialog.getByRole("button", { name: "Ajouter", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(wishes).not.toContainText("Aucune demande.");
+      await expect(add).toBeVisible();
+      await expectNoSeriousViolation(page);
+      await expectNoHorizontalScroll(page);
+    });
+
+    await test.step("une FCPSE sans PSE : « PSE à vérifier », puis son échéance", async () => {
+      await open(alone.id, "formations");
+      const valid = region("Formations valides");
+      await expect(valid).not.toContainText(`31/12/${String(year)}`);
+      await expect(region("À traiter")).toContainText("FCPSE sans PSE");
+      await valid.getByRole("button", { name: "PSE à vérifier" }).click();
+      const dialog = page.getByRole("dialog", { name: "Ajouter une formation" });
+      await dialog.getByLabel(/^Date/).fill("2021-06-05");
+      await saveAnyway(dialog, "Enregistrer");
+      await expect(valid.getByRole("button", { name: "PSE à vérifier" })).toHaveCount(0);
+      await expect(valid).toContainText(`31/12/${String(year)}`);
+    });
+  } finally {
+    const ids = [trainer.id, alone.id];
+    for (const table of ["training_wishes", "training_records"])
+      await query(`DELETE FROM ${table} WHERE person_id = ANY($1)`, [ids]);
+    await query("UPDATE persons SET archived_at = now() WHERE id = ANY($1)", [ids]);
+  }
 });

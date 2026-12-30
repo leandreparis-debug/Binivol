@@ -13,7 +13,6 @@ import type {
   AccountTokenPurpose,
   Aptitude,
   AuditAction,
-  B3Status,
   CandidacyStage,
   Civility,
   DocumentCopy,
@@ -24,6 +23,7 @@ import type {
   LanguageLevel,
   LeftReason,
   MissionAttendanceState,
+  MissionOrganizer,
   MissionRole,
   MissionType,
   NotificationChannel,
@@ -43,6 +43,7 @@ import type {
   TodoProjectColor,
   TodoProjectRole,
   DeclaredDiplomaIssuer,
+  YearlyCheckKind,
 } from "@/generated/prisma/enums";
 import type { PolicyAction } from "@/lib/actions";
 import { DIPLOMA_ISSUER_LABELS } from "@/lib/diplomas";
@@ -94,12 +95,14 @@ export const APTITUDE_LABELS: Record<Aptitude, string> = {
   TO_CHECK: "À vérifier",
 };
 
-export const B3_STATUS_LABELS: Record<B3Status, string> = {
-  NOT_REQUESTED: "Non demandé",
-  REQUESTED: "Demandé",
-  CLEAR: "Vierge",
-  FLAGGED: "Mention signalée",
+export const YEARLY_CHECK_LABELS: Record<YearlyCheckKind, string> = {
+  B3: "B3 vu",
+  DRIVING: "Autorisation de conduite",
 };
+
+/** The box of one year. */
+export const yearlyCheckLabel = (kind: YearlyCheckKind, year: number) =>
+  kind === "B3" ? `B3 vu en ${String(year)}` : `Autorisation de conduite ${String(year)}`;
 
 export const SKILL_LEVEL_LABELS: Record<SkillLevel, string> = {
   BEGINNER: "Débutant",
@@ -176,6 +179,12 @@ export const MISSION_TYPE_LABELS: Record<MissionType, string> = {
   POSTE: "Poste",
   RESEAU: "Réseau",
   URGENCE: "Urgence",
+  AUTRE: "Autre",
+};
+
+export const MISSION_ORGANIZER_LABELS: Record<MissionOrganizer, string> = {
+  UL_VERSAILLES: "UL Versailles",
+  DT78: "DT78",
   AUTRE: "Autre",
 };
 
@@ -325,7 +334,7 @@ export const ENUM_LABELS = {
   PersonStatus: PERSON_STATUS_LABELS,
   LeftReason: LEFT_REASON_LABELS,
   Aptitude: APTITUDE_LABELS,
-  B3Status: B3_STATUS_LABELS,
+  YearlyCheckKind: YEARLY_CHECK_LABELS,
   SkillLevel: SKILL_LEVEL_LABELS,
   LanguageLevel: LANGUAGE_LEVEL_LABELS,
   ReferenceCategory: REFERENCE_CATEGORY_LABELS,
@@ -335,6 +344,7 @@ export const ENUM_LABELS = {
   CandidacyStage: CANDIDACY_STAGE_LABELS,
   FollowUpKind: FOLLOW_UP_KIND_LABELS,
   MissionType: MISSION_TYPE_LABELS,
+  MissionOrganizer: MISSION_ORGANIZER_LABELS,
   MissionAttendanceState: MISSION_ATTENDANCE_STATE_LABELS,
   MissionRole: MISSION_ROLE_LABELS,
   TraineeEndReason: TRAINEE_END_REASON_LABELS,
@@ -377,7 +387,7 @@ export const POLICY_ACTION_LABELS: Record<PolicyAction, string> = {
   "appointment.write": "Nommer à une fonction ou annuler une nomination",
   "candidacy.manage": "Gérer les candidatures",
   "candidacy.create": "Créer un candidat ou réengager une personne",
-  "b3.manage": "Enregistrer la vérification du B3 et en voir l'issue",
+  "b3.manage": "Cocher le B3 vu et l'autorisation de conduite de l'année",
   "person.return": "Enregistrer le retour d'un ancien bénévole",
   "alert.training.read": "Voir les alertes formations et nominations d'une personne",
   "alert.integration.read":

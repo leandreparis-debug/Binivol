@@ -16,16 +16,19 @@ const MASKED = "Date de naissance : Date illisible, laissée vide.";
 const quotes = (report: ImportReport | null) =>
   (report?.issues ?? []).some((i) => QUOTED.test(i.message));
 
+/** An import going on writes its report when it ends. */
+const FINISHED = { status: { not: "RUNNING" } } as const;
+
 /** How many reports quote a birth. */
 export async function countQuotedBirths(db: DbOrTx): Promise<number> {
-  const runs = await db.importRun.findMany({ select: { report: true } });
+  const runs = await db.importRun.findMany({ where: FINISHED, select: { report: true } });
   return runs.filter((r) => quotes(storedReport(r.report))).length;
 }
 
 /** Masks these births, and nothing else. Returns the number of reports changed. */
 export async function maskQuotedBirths(tx: Tx, audit: AuditRecorder): Promise<number> {
   const runs = await tx.importRun.findMany({
-    where: { status: { not: "RUNNING" } },
+    where: FINISHED,
     select: { id: true, report: true },
   });
   let masked = 0;

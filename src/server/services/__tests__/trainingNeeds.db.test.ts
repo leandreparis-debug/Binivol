@@ -342,16 +342,18 @@ describe("on the demo data", () => {
     expect(item.label).toBe("Module du tronc commun");
   });
 
-  it("the GQS in the setting moves the alerts of the trainees only, and no figure", async () => {
+  it("the GQS in the setting moves the alerts of everybody, and no figure", async () => {
     const trainees = await openTraineeIds(db, undefined, day);
     expect(trainees.size).toBe(6);
     const key = "CORE_TRAINING_CODES";
     const read = async () => {
       const alerts = await alertsFor(db, who(0), { day, scope: "all" });
+      const gqs = alerts.filter((a) => a.code === "CORE_INCOMPLETE" && a.message.includes("GQS"));
       const isTrainee = (a: (typeof alerts)[number]) => trainees.has(a.personId ?? "");
       return {
-        others: alerts.filter((a) => !isTrainee(a)),
-        gqs: alerts.filter((a) => isTrainee(a) && a.message.includes("GQS")).length,
+        others: alerts.filter((a) => a.code !== "CORE_INCOMPLETE"),
+        gqs: gqs.length,
+        trainees: gqs.filter(isTrainee).length,
         core: alerts.filter((a) => a.code === "CORE_INCOMPLETE").length,
         figures: await dlusDashboard(db, who(1), { day }),
       };
@@ -360,8 +362,9 @@ describe("on the demo data", () => {
     const withGqs = await read();
     await db.setting.update({ where: { key }, data: { value: ["CRB", "TCAU", "TCAS"] } });
     // One has none, another is registered for it: both already lack another module.
-    expect(await read()).toEqual({ ...withGqs, gqs: 0 });
-    expect(withGqs.gqs).toBe(2);
+    expect(await read()).toEqual({ ...withGqs, gqs: 0, trainees: 0 });
+    expect(withGqs.trainees).toBe(2);
+    expect(withGqs.gqs).toBeGreaterThan(20);
     expect(withGqs.core).toBe(44);
   });
 });

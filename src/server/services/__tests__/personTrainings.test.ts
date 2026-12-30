@@ -45,6 +45,7 @@ it("tells which lines wait for « Valider », with the last day of their date", 
   ];
   const db = {
     trainingRecord: { findMany: () => Promise.resolve(rows) },
+    referenceItem: { findMany: () => Promise.resolve([]) },
     trainingWish: { findMany: () => Promise.resolve([]) },
   } as unknown as DbOrTx;
   const { groups } = await personTrainings(
@@ -98,6 +99,7 @@ it("a registration has the first day of its date, a result the day it was given"
   ];
   const db = {
     trainingRecord: { findMany: () => Promise.resolve(rows) },
+    referenceItem: { findMany: () => Promise.resolve([]) },
     trainingWish: { findMany: () => Promise.resolve([]) },
   } as unknown as DbOrTx;
   const facts = { status: "ACTIVE", archived: false } as PersonFacts;
@@ -150,6 +152,7 @@ it("says whether a failure or an absence puts the person back in « À inscrire 
   };
   const db = {
     trainingRecord: { findMany: () => Promise.resolve(rows) },
+    referenceItem: { findMany: () => Promise.resolve([]) },
     trainingWish: { findMany: () => Promise.resolve([wish]) },
   } as unknown as DbOrTx;
   const back = async (facts: Partial<PersonFacts>) => {
@@ -213,6 +216,7 @@ it("a request for a training she has already is told apart, unless it is to rene
   }));
   const db = {
     trainingRecord: { findMany: () => Promise.resolve(rows) },
+    referenceItem: { findMany: () => Promise.resolve([]) },
     trainingWish: { findMany: () => Promise.resolve(wishes) },
   } as unknown as DbOrTx;
   // Somebody suspended is in no list: her page is the only place left.
@@ -249,6 +253,7 @@ it("the latest dated pass decides what is held, like the alerts", async () => {
   ];
   const db = {
     trainingRecord: { findMany: () => Promise.resolve(rows) },
+    referenceItem: { findMany: () => Promise.resolve([]) },
     trainingWish: { findMany: () => Promise.resolve([]) },
   } as unknown as DbOrTx;
   const facts = { status: "ACTIVE", archived: false } as PersonFacts;

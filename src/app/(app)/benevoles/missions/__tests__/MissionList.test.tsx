@@ -9,7 +9,10 @@ const row = (data: Partial<MissionRow> = {}): MissionRow => ({
   name: "Course du parc",
   date: new Date("2026-10-24T00:00:00.000Z"),
   startTime: null,
+  endTime: null,
   durationMinutes: 480,
+  organizer: null,
+  organizerOther: null,
   place: "Parc",
   status: "UPCOMING",
   registered: 0,
@@ -27,6 +30,7 @@ const show = (props: Partial<MissionListProps> = {}) =>
       past={[]}
       morePast={false}
       type={null}
+      organizer={null}
       pastLimit={50}
       {...props}
     />,
@@ -36,17 +40,29 @@ const show = (props: Partial<MissionListProps> = {}) =>
 const line = () => screen.getByRole("listitem");
 
 describe("a line", () => {
-  it("links the name and says the type, the day, the start time and the place", () => {
-    show({ upcoming: [row({ startTime: "09:00", durationMinutes: 510 })] });
+  it("links the name and says the type, for whom, the day, the hours and the place", () => {
+    show({
+      upcoming: [
+        row({
+          startTime: "09:00",
+          endTime: "17:30",
+          durationMinutes: 510,
+          organizer: "AUTRE",
+          organizerOther: "UL fictive",
+        }),
+      ],
+    });
 
     expect(within(line()).getByRole("link", { name: "Course du parc" })).toHaveAttribute(
       "href",
       "/benevoles/missions/m1",
     );
-    expect(within(line()).getByText("Poste, samedi 24 octobre 2026 à 09:00, Parc")).toBeVisible();
+    expect(
+      within(line()).getByText("Poste, UL fictive, samedi 24 octobre 2026 de 09:00 à 17:30, Parc"),
+    ).toBeVisible();
   });
 
-  it("leaves out an empty place and an unknown start time", () => {
+  it("leaves out an empty place, unknown hours and whose mission it is", () => {
     show({ upcoming: [row({ place: null, durationMinutes: 90 })] });
 
     expect(within(line()).getByText("Poste, samedi 24 octobre 2026")).toBeVisible();
@@ -149,11 +165,30 @@ describe("filters and « Voir plus »", () => {
     ]);
   });
 
+  it("filters by organizer, and each filter keeps the other", () => {
+    show({ type: "RESEAU", organizer: "DT78" });
+    const organizers = within(screen.getByRole("navigation", { name: "Pour" })).getAllByRole(
+      "link",
+    );
+    expect(organizers.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["Toutes", "/benevoles/missions?type=reseau"],
+      ["UL Versailles", "/benevoles/missions?type=reseau&pour=ul"],
+      ["DT78", "/benevoles/missions?type=reseau&pour=dt78"],
+      ["Autre", "/benevoles/missions?type=reseau&pour=autre"],
+    ]);
+    expect(organizers.filter((l) => l.getAttribute("aria-current") === "true")).toEqual([
+      organizers[2],
+    ]);
+    expect(filters()[1]).toHaveAttribute("href", "/benevoles/missions?type=poste&pour=dt78");
+    expect(screen.getByText("Aucune mission avec ces filtres.")).toBeInTheDocument();
+  });
+
   it.each([
-    [null, 50, "/benevoles/missions?passees=100"],
-    ["POSTE", 100, "/benevoles/missions?type=poste&passees=150"],
-  ] as const)("asks for more past missions (%s, %i)", (type, pastLimit, href) => {
-    show({ type, pastLimit, past: [row({ status: "DONE" })], morePast: true });
+    [null, null, 50, "/benevoles/missions?passees=100"],
+    ["POSTE", null, 100, "/benevoles/missions?type=poste&passees=150"],
+    [null, "AUTRE", 50, "/benevoles/missions?pour=autre&passees=100"],
+  ] as const)("asks for more past missions (%s, %s, %i)", (type, organizer, pastLimit, href) => {
+    show({ type, organizer, pastLimit, past: [row({ status: "DONE" })], morePast: true });
 
     expect(screen.getByRole("link", { name: "Voir plus" })).toHaveAttribute("href", href);
   });
@@ -167,22 +202,24 @@ describe("filters and « Voir plus »", () => {
 
 describe("parseListQuery", () => {
   it.each([
-    [{}, { type: null, pastLimit: 50 }],
-    [{ type: "poste" }, { type: "POSTE", pastLimit: 50 }],
+    [{}, { type: null, organizer: null, pastLimit: 50 }],
+    [{ type: "poste" }, { type: "POSTE", organizer: null, pastLimit: 50 }],
     [
       { type: "autre", passees: "100" },
-      { type: "AUTRE", pastLimit: 100 },
+      { type: "AUTRE", organizer: null, pastLimit: 100 },
     ],
     [
       { type: "n'importe", passees: "abc" },
-      { type: null, pastLimit: 50 },
+      { type: null, organizer: null, pastLimit: 50 },
     ],
     [
       { type: ["urgence", "poste"], passees: "3" },
-      { type: "URGENCE", pastLimit: 50 },
+      { type: "URGENCE", organizer: null, pastLimit: 50 },
     ],
-    [{ passees: "100.5" }, { type: null, pastLimit: 50 }],
-    [{ passees: "999999999" }, { type: null, pastLimit: 5000 }],
+    [{ pour: "dt78" }, { type: null, organizer: "DT78", pastLimit: 50 }],
+    [{ pour: "n'importe" }, { type: null, organizer: null, pastLimit: 50 }],
+    [{ passees: "100.5" }, { type: null, organizer: null, pastLimit: 50 }],
+    [{ passees: "999999999" }, { type: null, organizer: null, pastLimit: 5000 }],
   ])("reads %o", (raw, query) => {
     expect(parseListQuery(raw)).toEqual(query);
   });

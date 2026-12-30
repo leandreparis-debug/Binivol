@@ -35,6 +35,8 @@ Binitenue lit la même base (`docs/binivol-share.md`).
   journal. `docker compose config` les affiche : ajoute toujours `--quiet`.
 - **Une migration doit fonctionner avec l'ancienne version**, qui sert encore pendant qu'elle passe.
   Pour retirer une colonne, retire d'abord son usage, puis la colonne au déploiement suivant.
+- **Une migration passe en entier ou pas du tout** (depuis le lot 13) : une seule instruction, un bloc `DO` s'il
+  y en a plusieurs. Elle attend un verrou 5 secondes au plus. Un test le vérifie.
 
 ## Avant
 
@@ -91,7 +93,54 @@ Le script fait, dans l'ordre :
      docker tag binivol-app:avant-lot3 binivol-app:latest
      ```
 
-**À l'étape 4**, la nouvelle version a déjà pris la place de l'ancienne. Si elle ne devient pas
+### Si une migration échoue
+
+Le journal dit `P3018` et le nom de la migration. Relancer le script donne alors `P3009` : Prisma refuse tout tant
+que l'échec n'est pas réglé. **L'ancienne version sert toujours et ne risque rien.** Aucun volume à toucher,
+aucune donnée à changer, aucune sauvegarde à restaurer.
+
+1. **Lis la cause** : `grep -A 12 P3018 /tmp/deploy-binivol.log`.
+
+   - `canceling statement due to lock timeout` : quelque chose occupait la base, par exemple une sauvegarde en
+     cours. La migration a renoncé au bout de 5 secondes. Attends la fin, il n'y a rien à corriger.
+   - Autre chose : corrige d'abord la migration sur `main`. Elle n'est passée nulle part, elle peut donc changer.
+
+2. **Vérifie que rien n'est passé.** Ouvre `psql` en lecture seule (`docs/mise-en-service.md`, lot 2) :
+
+   ```sql
+   SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL;
+
+   SELECT table_name, column_name FROM information_schema.columns
+   WHERE table_schema = 'public' AND (table_name, column_name) IN (
+     ('persons', 'notes_updated_at'), ('yearly_checks', 'id'),
+     ('missions', 'end_time'), ('mission_attendances', 'role_reference_id'));
+   ```
+
+   La première requête nomme la migration en échec. `prisma migrate status` ne la montre pas. Dans la seconde,
+   cherche ce qu'elle ajoute :
+
+   | Migration                                           | Ajoute                                  |
+   | --------------------------------------------------- | --------------------------------------- |
+   | `20270103110000_person_note_change`                 | `persons.notes_updated_at`              |
+   | `20270104100000_yearly_checks_and_contacts_erasure` | `yearly_checks.id`                      |
+   | `20270106100000_mission_hours`                      | `missions.end_time`                     |
+   | `20270106110000_mission_precise_role`               | `mission_attendances.role_reference_id` |
+
+   **Absent : rien n'est passé**, puisque chacune passe en entier ou pas du tout. Les quatre autres du lot 13
+   n'ajoutent pas de colonne et peuvent repasser sans effet : pour elles, continue. **Présent** : la migration est
+   passée en entier et seule sa note manque, par exemple après une coupure. Au point 3, remplace alors
+   `--rolled-back` par `--applied`. Une migration d'avant le lot 13 : arrête-toi et demande.
+
+3. **Dis-le à Prisma**, avec le nom trouvé. Cette commande n'écrit que dans la liste des migrations :
+
+   ```bash
+   cd /opt/apps/binivol
+   docker compose run --rm migrate pnpm exec prisma migrate resolve --rolled-back NOM_DE_LA_MIGRATION
+   ```
+
+4. Relance `deploy.sh`. Il reprend à cette migration.
+
+**À l'étape 4 du script**, la nouvelle version a déjà pris la place de l'ancienne. Si elle ne devient pas
 « healthy », lis `docker compose logs --tail 100 app`, puis suis « Revenir en arrière ».
 
 ## Après
@@ -190,6 +239,50 @@ version précédente. Aucun script n'y met personne.
 - Quand la nouvelle version revient, une personne partie ou qui a eu son PSE entre-temps n'apparaît pas dans
   la liste. Son parcours se ferme à la prochaine modification qui la concerne. Une arrivée finalisée
   entre-temps n'a pas de parcours : « Suivre jusqu'au PSE ».
+
+## Lot 13 : FCFPSE et troncs communs
+
+Trois migrations, qui fonctionnent avec la version précédente :
+
+- `20270105100000_fcfpse_counts_as_fcpse` change la vue `binivol_share.qualifications` (`docs/binivol-share.md`).
+- `20270105110000_gqs_in_common_core` ajoute le GQS au tronc commun, seulement si le réglage est encore l'ancien
+  réglage par défaut (CRB, TCAU, TCAS). Un autre choix est gardé.
+- `20270105120000_ecg_label` renomme ECG en « Formation ECG », seulement si le libellé n'a pas été changé.
+
+`seed:base` ajoute le code FCFPSE. S'il existe déjà avec d'autres réglages, il est gardé et le déploiement
+affiche « À vérifier : … ».
+
+**Après la mise en ligne** : dans **Administration**, vérifie le tronc commun (CRB, GQS, TCAU, TCAS) et le tronc
+commun PSE (OPR, ECG). « À inscrire » et « À corriger » peuvent s'allonger d'un coup : c'est voulu, rien n'y
+est en retard.
+
+**Pendant un retour en arrière** : la version précédente garde le GQS pour les stagiaires seulement et ne compte
+plus une FCFPSE comme une FCPSE. Aucune donnée n'est perdue.
+
+## Lot 13 : fiche et dossier
+
+Deux migrations, qui fonctionnent avec la version précédente. `20270103100000_assistant_formation` fait
+d'« Assistant de formation » une formation, sauf si une personne y a déjà été nommée (ADR-091) : vérifie-le
+ensuite dans le référentiel. `20270103110000_person_note_change` ajoute la date et l'auteur du dernier
+changement de la note de la fiche.
+
+La migration des vérifications annuelles est dans `docs/mise-en-service.md`, « Passage au lot 13 ».
+
+## Lot 13 : missions
+
+Deux migrations. `20270106110000_mission_precise_role` ajoute une colonne vide pour le rôle précis.
+`20270106100000_mission_hours` calcule la fin des missions dont le début est connu et qui durent moins de
+24 h, et ne change aucune durée. Elle n'invente pas les heures d'une personne notée par une durée. Les deux
+fonctionnent avec la version précédente : quand elle n'écrit qu'une durée, des déclencheurs font suivre la fin
+de la mission et vident les heures de la personne. Quand elle note quelqu'un stagiaire, ils retirent le rôle
+précis.
+
+**Après la mise en ligne**, ouvre une ancienne mission : sa durée est la même. « Pour » n'y est pas, c'est
+normal. **Modifier** permet de le choisir.
+
+**Pendant un retour en arrière** : **aucun export RGPD**, le sien oublie les heures de fin, « Pour »
+et les rôles précis. Les missions, les présences et les chiffres restent justes. Une mission ajoutée
+entre-temps n'a pas de « Pour ».
 
 ## Variables de production
 

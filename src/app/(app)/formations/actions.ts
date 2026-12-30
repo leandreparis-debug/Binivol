@@ -1,6 +1,5 @@
 "use server";
 
-import { z } from "zod";
 import {
   cancelRecordSchema,
   cancelSchema,
@@ -30,7 +29,6 @@ import {
   moveRegistration,
   validateTraining,
 } from "@/server/services/trainingDates";
-import { sendUrgenceSummary } from "@/server/services/urgence";
 import { loadPersonFacts } from "@/server/policy/facts";
 import {
   addTrainingWish,
@@ -267,20 +265,5 @@ export const updateReferenceAction = defineAction({
     await updateReferenceItem(getDb(), actor, input);
     refreshToday();
     return null;
-  },
-});
-
-export const sendUrgenceSummaryAction = defineAction({
-  action: "trainingSession.manage",
-  input: z.object({}),
-  handler: async ({ actor }) => {
-    const { outcome, people } = await sendUrgenceSummary(getDb(), actor);
-    if (outcome === "FAILED") {
-      throw new DomainError(
-        "INVALID_DATA",
-        "L'e-mail n'a pas pu partir. L'échec est visible dans les réglages.",
-      );
-    }
-    return { sent: outcome === "SENT", people };
   },
 });

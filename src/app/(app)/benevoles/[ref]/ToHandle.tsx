@@ -14,8 +14,9 @@ import { nextAnniversary } from "@/server/statusRules";
 import { isoDay, knownDates, needReasonText, pseMissingText } from "../../formations/dateText";
 import { RegisterPersonDialog } from "../../formations/RegisterPersonDialog";
 import { ValidateTraining } from "../../formations/ValidateTraining";
-import { B3Dialog, CompleteFollowUpDialog } from "./FollowUpTools";
+import { CompleteFollowUpDialog } from "./FollowUpTools";
 import { Section } from "./parts";
+import { B3SeenButton } from "./YearlyChecks";
 
 /** Alerts corrected by a form of « Toutes les actions »: its name. */
 const IN_MENU: Partial<Record<AlertCode, string>> = {
@@ -33,6 +34,8 @@ export interface ToHandleProps {
   can: { train: boolean; completeFollowUp: boolean; recordB3: boolean };
   /** Registered for the PSE while a step is missing: said on the line of the PSE. */
   pseToCheck?: string | null;
+  /** The common core of the PSE has things to do, told in its own card. */
+  pseCoreLeft?: boolean;
   /** In « Formations »: an alert that leads to this very tab has no link. */
   onTrainings?: boolean;
 }
@@ -59,6 +62,7 @@ export async function ToHandle({
   day,
   can,
   pseToCheck = null,
+  pseCoreLeft = false,
   onTrainings = false,
 }: ToHandleProps) {
   const today = isoDay(day);
@@ -136,7 +140,7 @@ export async function ToHandle({
       );
     }
     if (item.code === "B3_DUE") {
-      return can.recordB3 && <B3Dialog short personId={person.id} today={today} />;
+      return can.recordB3 && <B3SeenButton personId={person.id} year={day.getUTCFullYear()} />;
     }
     if (onTrainings && ALERT_RULES[item.code].place === "formations") return null;
     return (
@@ -153,7 +157,7 @@ export async function ToHandle({
   return (
     <Section title="À traiter" tabIndex={-1} data-focus-after="" className="focus-ring">
       {items.length === 0 ? (
-        <p>Rien à traiter.</p>
+        <p>{pseCoreLeft ? "Il reste seulement le tronc commun PSE." : "Rien à traiter."}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line">
           {items.map((item) => {

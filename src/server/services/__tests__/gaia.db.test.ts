@@ -122,7 +122,7 @@ function dossier(last: string, email: string): DossierDraft {
       relationship: "Père",
       phone1: "0639984321",
     },
-    profile: {},
+    profile: { hasLicense: false },
     consent: { rgpd: true },
   };
 }

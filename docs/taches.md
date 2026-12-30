@@ -39,8 +39,9 @@ Règles de la route :
 
 Sur **OFF**, la valeur par défaut, cette étape ne lit aucune donnée sensible et ne dit rien.
 
-Sur **ON**, elle reprend l'effacement de l'adresse et de la naissance des seules personnes déjà dans la
-file (ADR-084) : une attestation rangée après coup, une personne qui a 18 ans aujourd'hui.
+Sur **ON**, elle reprend l'effacement de l'adresse, de la naissance et des personnes à prévenir des seules personnes déjà dans la
+file (ADR-084) : une attestation rangée après coup, une personne qui a 18 ans aujourd'hui (sa
+naissance et ses personnes à prévenir partent alors, ADR-093).
 
 - Elle passe après les anniversaires, pour que le message des 18 ans parte, et avant le récapitulatif,
   pour qu'il n'annonce pas en retard ce qu'elle vient d'effacer.

@@ -21,11 +21,10 @@ import {
 } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
-import { functionState, isValidState, trainingState } from "../qualification";
+import { functionState, heldStates, isValidState, KEEPS_ALIVE } from "../qualification";
 import { computeExpiresAt } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
-import { coreCodesFor } from "../trainees";
 import type { Returns } from "../trainingNeeds";
 import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from "../warnings";
 import {
@@ -512,19 +511,13 @@ async function validCodesOf(
     }),
   ]);
   const out = new Map<string, Set<string>>(personIds.map((id) => [id, new Set<string>()]));
-  const byKey = new Map<string, typeof records>();
-  for (const r of records) {
-    const key = `${r.personId}|${r.reference.code}`;
-    byKey.set(key, [...(byKey.get(key) ?? []), r]);
-  }
-  for (const [key, rs] of byKey) {
-    const [personId = "", code = ""] = key.split("|");
-    const state = trainingState(
-      rs.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
-      day,
-      alertDays,
+  for (const [personId, own] of Map.groupBy(records, (r) => r.personId)) {
+    const lines = Map.groupBy(
+      own.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
+      (r) => r.reference.code,
     );
-    if (isValidState(state.status)) out.get(personId)?.add(code);
+    for (const [code, { status }] of heldStates(lines, day, alertDays))
+      if (isValidState(status)) out.get(personId)?.add(code);
   }
   for (const a of appointments) {
     if (functionState([a], day).status === "FUNCTION_ACTIVE")
@@ -546,7 +539,7 @@ async function modulesAfter(
 ): Promise<Map<string, string[]>> {
   const trainees = await openTraineeIds(tx, personIds, today);
   if (trainees.size === 0) return new Map();
-  const codes = coreCodesFor((await automationSettings(tx)).coreTrainingCodes, true);
+  const codes = (await automationSettings(tx)).coreTrainingCodes;
   const lines = await tx.trainingRecord.findMany({
     where: {
       personId: { in: [...trainees] },
@@ -699,12 +692,19 @@ export async function recordTrainingGroup(
         const at = l.personId === personId ? dayOf(l) : null;
         return at ? [at.toISOString().slice(0, 10)] : [];
       });
+    // Always asked, whatever the reference list says: an FCPSE keeps a PSE alive.
+    const kept = KEEPS_ALIVE[reference.code]?.base;
+    const listed = reference.prerequisites.map((p) => p.prerequisite);
+    const prerequisites =
+      kept && !listed.some((p) => p.code === kept)
+        ? [...listed, { code: kept, label: kept }]
+        : listed;
     const warnings = trainingWarnings(
       {
         reference: {
           code: reference.code,
           label: reference.label,
-          prerequisites: reference.prerequisites.map((p) => p.prerequisite),
+          prerequisites,
         },
         date,
         result: input.result,

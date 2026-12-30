@@ -38,6 +38,13 @@ describe("computeExpiresAt", () => {
     ).toBe("2027-12-31");
   });
 
+  it("FCFPSE: done in N, valid until 31 December of N+1", () => {
+    const rule = { validityMonths: 12, expiresEndOfYear: true };
+    for (const date of ["2028-01-01", "2028-02-29", "2028-12-31"]) {
+      expect(iso(computeExpiresAt(rule, d(date))), date).toBe("2029-12-31");
+    }
+  });
+
   it("returns null when the obtention date is unknown or invalid", () => {
     const rule = { validityMonths: 36, expiresEndOfYear: false };
     expect(computeExpiresAt(rule, null)).toBeNull();
