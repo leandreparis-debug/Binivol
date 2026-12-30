@@ -326,11 +326,15 @@ test.describe("Formations (bureau)", () => {
       }
       return [...new Set(refs)].sort();
     };
-    const pse = await people("/benevoles?avec=PSE");
-    const psc = await people("/benevoles?avec=PSC");
-    const team = await people("/formations/trouver?c1=PSE&c2=PSC");
-    // « Trouver » asked for every skill: the people of both lists.
-    expect(team).toEqual(pse.filter((ref) => psc.includes(ref)));
+    let team: string[] = [];
+    // Read together: another test may add or delete somebody meanwhile.
+    await expect(async () => {
+      const pse = await people("/benevoles?avec=PSE");
+      const psc = await people("/benevoles?avec=PSC");
+      team = await people("/formations/trouver?c1=PSE&c2=PSC");
+      // « Trouver » asked for every skill: the people of both lists.
+      expect(team).toEqual(pse.filter((ref) => psc.includes(ref)));
+    }).toPass({ timeout: 20_000 });
 
     await page.goto("/formations/trouver?c1=PSE&c2=PSC");
     await expect(page).toHaveURL(/\/benevoles\?avec=PSE,PSC$/);
