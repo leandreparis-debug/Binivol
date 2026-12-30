@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isServerActionFile, isTestFile, sourceFiles } from "./sourceFiles";
 
@@ -120,6 +122,71 @@ describe("architecture: erasure of the address and birth", () => {
       .map((f) => f.file)
       .sort();
     expect(naming).toEqual(["src/server/dossier/store.ts", "src/server/sensitive.ts"]);
+  });
+
+  /** Code files, tests aside, that name this function. */
+  const callersOf = (name: string) =>
+    files
+      .filter(({ file }) => !isTestFile(file))
+      .filter(({ content }) => new RegExp(`\\b${name}\\b`).test(content.replace(COMMENTS, "")))
+      .map((f) => f.file)
+      .sort();
+  const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+  it("only the known paths erase, and only the known paths mark", () => {
+    expect(callersOf("eraseIfReady")).toEqual([
+      "src/server/dossier/signing.ts",
+      "src/server/maintenance/sensitiveErasure.ts",
+      "src/server/sensitive.ts",
+      "src/server/services/candidacies.ts",
+      "src/server/services/erasureRetry.ts",
+    ]);
+    // Not the daily retry: it never marks anybody.
+    expect(callersOf("markForErasure")).toEqual([
+      "src/server/maintenance/sensitiveErasure.ts",
+      "src/server/sensitive.ts",
+      "src/server/services/candidacies.ts",
+    ]);
+  });
+
+  // Everything the repository holds: deployment, image, migrations, seed, start-up, CI, scripts.
+  const everywhere = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  })
+    .split("\n")
+    .filter((f) => f !== "" && !/^(docs|\.superpowers)\/|\.(png|pdf|ttf|woff2?|xlsx|ico)$/.test(f))
+    .filter((f) => existsSync(f))
+    .map((file) => ({ file, content: readFileSync(file, "utf8") }));
+
+  it("only package.json, its script and its own files name the command", () => {
+    const COMMAND =
+      /sensitive:erase|erase-sensitive|maintenance\/sensitiveErasure|sensitiveErasureCommand/;
+    expect(
+      everywhere
+        .filter(({ file, content }) => COMMAND.test(content) && !isTestFile(file))
+        .map((f) => f.file)
+        .sort(),
+    ).toEqual([
+      "package.json",
+      "scripts/erase-sensitive.ts",
+      "src/server/import/quotedBirths.ts",
+      "src/server/maintenance/sensitiveErasure.ts",
+    ]);
+  });
+
+  it("no deployment, image, migration, seed, start-up file nor script names the setting", () => {
+    expect(
+      everywhere
+        .filter(
+          ({ file, content }) =>
+            content.includes("SENSITIVE_ERASURE") &&
+            !/^(src\/server|e2e)\//.test(file) &&
+            !isTestFile(file),
+        )
+        .map((f) => f.file)
+        .sort(),
+    ).toEqual([]);
   });
 });
 

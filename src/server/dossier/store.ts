@@ -450,6 +450,8 @@ export interface DossierReview {
   submissionId: string;
   submittedAt: Date | null;
   rows: ComparisonRow[];
+  /** Why some rows are only shown (ADR-084). Null: none is. */
+  leftOut: string | null;
   attachments: { kind: DocumentKind; fileName: string; documentId: string | null }[];
 }
 
@@ -546,6 +548,7 @@ export async function readDossierForReview(
   actor: Actor,
   personId: string,
   facts: PersonFacts,
+  now: Date = new Date(),
 ): Promise<DossierReview | null> {
   authorize(actor, "dossier.manage", { person: facts });
   const found = await latestSubmitted(db, personId);
@@ -566,13 +569,30 @@ export async function readDossierForReview(
           : "une autre fiche";
     }
   }
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  // Only what is offered: `applyDossier` decides again under its locks.
+  const closed = closedToReport({
+    hasNivol: nivol !== null,
+    erasureOn: (await automationSettings(db)).sensitiveErasure === "ON",
+    page: await db.personSensitive.findUnique({ where: { personId } }),
+    birth: isoToDay(found.data.identity?.birthDate),
+    withDate: true,
+    day: toParisDay(now),
+  });
   await db.accessLog.create({
     data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context: "dossier" },
   });
+  const rows = buildComparison(found.data, current, { nivolHolder, closed: closed.keys });
   return {
     submissionId: found.row.id,
     submittedAt: found.row.submittedAt,
-    rows: buildComparison(found.data, current, { nivolHolder }),
+    rows,
+    leftOut: rows.some((r) => r.differs && closed.keys.some((k) => k === r.key))
+      ? closed.why
+      : null,
     attachments: found.row.attachments.map((a) => ({
       kind: a.kind,
       fileName: a.fileName,
@@ -585,6 +605,39 @@ function isoToDay(value: string | undefined): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [y = 0, m = 1, d = 1] = value.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
+}
+
+/**
+ * What « Reporter dans la fiche » no longer writes (ADR-084): nothing without a
+ * NIVOL, nor while the setting is OFF and nothing was erased.
+ */
+function closedToReport(facts: {
+  hasNivol: boolean;
+  erasureOn: boolean;
+  page: {
+    birthDate: Date | null;
+    addressErasedAt: Date | null;
+    birthErasedAt: Date | null;
+  } | null;
+  /** The birth date of the dossier. */
+  birth: Date | null;
+  /** That date is reported too: it may correct the page. */
+  withDate: boolean;
+  day: Date;
+}): { keys: readonly ReportKey[]; why: string } {
+  const { hasNivol, erasureOn, page, birth, withDate, day } = facts;
+  if (!hasNivol || !(erasureOn || page?.addressErasedAt || page?.birthErasedAt))
+    return { keys: [], why: "" };
+  const birthStays =
+    isMinorsBirth(birth, day) ||
+    (erasureOn && withDate && correctsBirth(page?.birthDate, birth, day));
+  const what = birthStays
+    ? "L'adresse ne se reporte plus"
+    : "L'adresse et la naissance ne se reportent plus";
+  return {
+    keys: [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)],
+    why: `${what} : le NIVOL est ajouté.`,
+  };
 }
 
 /**
@@ -631,19 +684,15 @@ export async function applyDossier(
 
     const page = await tx.personSensitive.findUnique({ where: { personId: input.personId } });
     let leftOut: string | null = null;
-    if (person?.nivol && (erasureOn || page?.addressErasedAt || page?.birthErasedAt)) {
-      const birth = isoToDay(id.birthDate);
-      const today = toParisDay(now);
-      const birthStays =
-        isMinorsBirth(birth, today) ||
-        (erasureOn && keys.has("birthDate") && correctsBirth(page?.birthDate, birth, today));
-      const what = birthStays
-        ? "L'adresse ne se reporte plus"
-        : "L'adresse et la naissance ne se reportent plus";
-      for (const key of [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)]) {
-        if (keys.delete(key)) leftOut = `${what} : le NIVOL est ajouté.`;
-      }
-    }
+    const closed = closedToReport({
+      hasNivol: Boolean(person?.nivol),
+      erasureOn,
+      page,
+      birth: isoToDay(id.birthDate),
+      withDate: keys.has("birthDate"),
+      day: toParisDay(now),
+    });
+    for (const key of closed.keys) if (keys.delete(key)) leftOut = closed.why;
 
     // persons
     const personValues: Record<string, unknown> = {
@@ -1027,6 +1076,8 @@ export async function dossierInProgress(db: DbOrTx, personId: string, now: Date)
   return hasWorkingLink(db, personId, now);
 }
 
+const IN_PROGRESS: readonly SubmissionStatus[] = ["SUBMITTED", "SIGNED"];
+
 /** What the dossiers say, read under their locks. */
 export interface LockedDossiers {
   /** Sent, signed, or held by another transaction: nothing may be erased. */
@@ -1113,6 +1164,13 @@ export async function dossierHoldings(
     where: { personId },
     select: { id: true, status: true, data: true },
   });
+  return holdingsOf(rows, ids);
+}
+
+function holdingsOf(
+  rows: readonly { id: string; status: SubmissionStatus; data: unknown }[],
+  ids: readonly string[] | null,
+): DossierHoldings {
   const read = rows.map((r) => {
     const data = (r.data ?? {}) as Record<string, unknown>;
     return {
@@ -1161,16 +1219,16 @@ export async function dossiersBroughtBy(
     where: { personId, OR: [{ createdAt: during }, { submittedAt: during }] },
     select: { id: true, data: true },
   });
-  return rows
-    .filter(({ data }) => {
-      const { contact, identity } = (data ?? {}) as Record<string, unknown>;
-      return (
-        holds(contact, ADDRESS_FIELDS) ||
-        holds(identity, BIRTH_FIELDS) ||
-        readDossierBirth(data).unreadable
-      );
-    })
-    .map((r) => r.id);
+  return rows.filter(({ data }) => bringsSomething(data)).map((r) => r.id);
+}
+
+function bringsSomething(data: unknown): boolean {
+  const { contact, identity } = (data ?? {}) as Record<string, unknown>;
+  return (
+    holds(contact, ADDRESS_FIELDS) ||
+    holds(identity, BIRTH_FIELDS) ||
+    readDossierBirth(data).unreadable
+  );
 }
 
 /**
@@ -1181,12 +1239,16 @@ export async function dossiersBroughtBy(
 export async function completeWithoutBirth(db: DbOrTx, personId: string): Promise<boolean> {
   const dossier = await latestComplete(db, personId);
   if (!dossier) return false;
-  const { data, schemaVersion } = await db.dossierSubmission.findUniqueOrThrow({
-    where: { id: dossier.id },
-    select: { data: true, schemaVersion: true },
-  });
-  return !parseIsoDay(migrateDossierData(data, schemaVersion).data.identity?.birthDate);
+  return printsNoBirth(
+    await db.dossierSubmission.findUniqueOrThrow({
+      where: { id: dossier.id },
+      select: { data: true, schemaVersion: true },
+    }),
+  );
 }
+
+const printsNoBirth = (dossier: { data: unknown; schemaVersion: number }) =>
+  !parseIsoDay(migrateDossierData(dossier.data, dossier.schemaVersion).data.identity?.birthDate);
 
 /** The latest complete dossier of a person, if any (id and completion date). */
 export async function latestComplete(db: DbOrTx, personId: string) {
@@ -1285,11 +1347,6 @@ export async function recordedAttestations(
     where: { submissionId: dossier.id, signerRole: "VOLUNTEER" },
     select: { documentHashes: true },
   });
-  const recorded = Object.entries((signature?.documentHashes ?? {}) as Record<string, unknown>)
-    .filter(([name]) =>
-      nivol === null ? NIVOL_VERSION.test(name) : name.endsWith(`(NIVOL ${nivol})`),
-    )
-    .map(([, hash]) => hash);
   const documents = await db.document.findMany({
     where: {
       personId,
@@ -1300,17 +1357,53 @@ export async function recordedAttestations(
       OR: [{ submissionId: dossier.id }, { submissionId: null }],
     },
     orderBy: [{ version: "desc" }, { createdAt: "desc" }],
-    select: { id: true, sha256: true, storageKey: true, submissionId: true, createdAt: true },
+    select: APTITUDE_SELECT,
   });
+  const added = documents.some((d) => d.submissionId === null)
+    ? await nivolAddedAt(db, personId, nivol === null ? "first" : "last")
+    : null;
+  return attestationsAmong(documents, {
+    nivol,
+    hashes: signature?.documentHashes,
+    completedAt: dossier.completedAt,
+    added,
+  });
+}
+
+const APTITUDE_SELECT = {
+  id: true,
+  sha256: true,
+  storageKey: true,
+  submissionId: true,
+  createdAt: true,
+} as const;
+
+/** `documents`: hers, the best first, of the latest complete dossier or filed by hand. */
+function attestationsAmong(
+  documents: readonly {
+    id: string;
+    sha256: string;
+    storageKey: string;
+    submissionId: string | null;
+    createdAt: Date;
+  }[],
+  about: { nivol: string | null; hashes: unknown; completedAt: Date | null; added: Date | null },
+): RecordedAttestation[] {
+  const { nivol, completedAt, added } = about;
+  const recorded = Object.entries((about.hashes ?? {}) as Record<string, unknown>)
+    .filter(([name]) =>
+      nivol === null ? NIVOL_VERSION.test(name) : name.endsWith(`(NIVOL ${nivol})`),
+    )
+    .map(([, hash]) => hash);
   const made = documents.filter((d) => d.submissionId !== null && recorded.includes(d.sha256));
-  let byHand = documents.filter((d) => d.submissionId === null);
-  if (byHand.length > 0) {
-    const added = await nivolAddedAt(db, personId, nivol === null ? "first" : "last");
-    const { completedAt } = dossier;
-    byHand = byHand.filter(
-      (d) => added && completedAt && d.createdAt > added && d.createdAt > completedAt,
-    );
-  }
+  const byHand = documents.filter(
+    (d) =>
+      d.submissionId === null &&
+      added &&
+      completedAt &&
+      d.createdAt > added &&
+      d.createdAt > completedAt,
+  );
   return [...made, ...byHand].map((d) => ({
     documentId: d.id,
     sha256: d.sha256,
@@ -1342,4 +1435,94 @@ export async function attestationFile(
     }
   }
   return null;
+}
+
+/** What the dossiers of one person say about an erasure: the rules above, without a query. */
+export interface DossierFacts {
+  inProgress: boolean;
+  /** See `latestComplete`. */
+  complete: { id: string } | null;
+  /** See `completeWithoutBirth`. */
+  withoutBirth: boolean;
+  /** See `dossierHoldings`. */
+  holdings: (ids: readonly string[] | null) => DossierHoldings;
+  /** See `dossiersBroughtBy`. */
+  broughtBy: (application: { from: Date; to: Date }) => string[];
+  /** See `recordedAttestations`; `added`: when that NIVOL was added. */
+  attestations: (nivol: string | null, added: Date | null) => RecordedAttestation[];
+}
+
+/**
+ * The same facts for many people, in four queries whatever their number, without
+ * a lock: to say that an erasure is late, never to erase.
+ */
+export async function dossierFacts(
+  db: DbOrTx,
+  personIds: readonly string[],
+  now: Date,
+): Promise<(personId: string) => DossierFacts> {
+  const among = { personId: { in: [...personIds] } };
+  const dossiers = await db.dossierSubmission.findMany({
+    where: among,
+    // The order of `latestComplete`.
+    orderBy: { completedAt: "desc" },
+    select: {
+      id: true,
+      personId: true,
+      status: true,
+      data: true,
+      schemaVersion: true,
+      createdAt: true,
+      submittedAt: true,
+      completedAt: true,
+    },
+  });
+  const links = await db.dossierLink.findMany({
+    where: { ...among, revokedAt: null, usedAt: null, expiresAt: { gt: now } },
+    select: { personId: true },
+  });
+  const signatures = await db.signature.findMany({
+    where: { submission: { ...among, status: "COMPLETE" }, signerRole: "VOLUNTEER" },
+    select: { submissionId: true, documentHashes: true },
+  });
+  const documents = await db.document.findMany({
+    where: { ...among, kind: "APTITUDE", copy: "UL", archivedAt: null, fileMissing: false },
+    orderBy: [{ version: "desc" }, { createdAt: "desc" }],
+    select: { ...APTITUDE_SELECT, personId: true },
+  });
+  const dossiersOf = Map.groupBy(dossiers, (d) => d.personId);
+  const documentsOf = Map.groupBy(documents, (d) => d.personId);
+  const linked = new Set(links.map((l) => l.personId));
+  return (personId) => {
+    const rows = dossiersOf.get(personId) ?? [];
+    const complete = rows.find((r) => r.status === "COMPLETE") ?? null;
+    return {
+      inProgress:
+        rows.some((r) => IN_PROGRESS.includes(r.status)) ||
+        (rows.some((r) => r.status === "DRAFT") && linked.has(personId)),
+      complete,
+      withoutBirth: complete !== null && printsNoBirth(complete),
+      holdings: (ids) => holdingsOf(rows, ids),
+      broughtBy: ({ from, to }) => {
+        const during = (d: Date | null) => d !== null && d >= from && d <= to;
+        return rows
+          .filter((r) => (during(r.createdAt) || during(r.submittedAt)) && bringsSomething(r.data))
+          .map((r) => r.id);
+      },
+      attestations: (nivol, added) =>
+        complete
+          ? attestationsAmong(
+              (documentsOf.get(personId) ?? []).filter(
+                (d) => d.submissionId === null || d.submissionId === complete.id,
+              ),
+              {
+                nivol,
+                added,
+                hashes: signatures.find((s) => s.submissionId === complete.id)?.documentHashes,
+                completedAt: complete.completedAt,
+              },
+            )
+          : [],
+    };
+  };
 }

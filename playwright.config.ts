@@ -33,7 +33,7 @@ export default defineConfig({
     {
       name: "chromium-desktop",
       testIgnore:
-        /(aujourdhui|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
+        /(aujourdhui|effacement|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
@@ -59,9 +59,16 @@ export default defineConfig({
       },
     },
     {
+      // Turns the erasure setting ON for everybody (ADR-084): alone, after all the others.
+      name: "chromium-erasure",
+      testMatch: /effacement\.spec\.ts/,
+      dependencies: ["chromium-desktop-late", "chromium-mobile-late"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    {
       name: "chromium-mobile",
       testIgnore:
-        /(aujourdhui|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
+        /(aujourdhui|effacement|import|candidates|dossier|dossier-onglets|signature|formations|suivi|alertes|rgpd|vie-benevole|missions|fiche|stagiaires|parcours)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 390, height: 844 },

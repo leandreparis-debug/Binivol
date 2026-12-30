@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import { withAudit } from "@/server/audit";
+import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import { eraseIfReady } from "@/server/sensitive";
 import { makePerson, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 import { SENSITIVE_KEYS, type ReportKey } from "../compare";
-import { applyDossier } from "../store";
+import { applyDossier, readDossierForReview } from "../store";
 
 /** « Reporter dans la fiche » once the NIVOL is added (ADR-084). Fictional data only. */
 const db = getTestDb();
@@ -272,5 +273,61 @@ describe("« Reporter dans la fiche » while an erasure is under way", () => {
     expect(await erasing).toMatchObject({ status: "DONE", address: true, birth: true });
     expect(await reporting).toEqual({ written: 1, leftOut: LEFT_OUT });
     expect(await page(ids.personId)).toMatchObject({ street: null, birthDate: null });
+  });
+});
+
+describe("the review offers only what can be written", () => {
+  const PLACE_KEYS = ["birthDate", "birthCity", "birthCountry"];
+  const ADDRESS_KEYS = ["street", "postalCode", "city", "country"];
+  async function offered(ids: { personId: string }) {
+    const facts = await loadPersonFacts(db, ids.personId);
+    if (!facts) throw new Error("facts");
+    const review = await readDossierForReview(db, actor, ids.personId, facts, now);
+    const rows = (review?.rows ?? []).filter((r) => r.target === "sensitive" && r.proposed);
+    return {
+      leftOut: review?.leftOut,
+      open: rows.filter((r) => r.reportable && r.defaultChecked).map((r) => r.key),
+      closed: rows.filter((r) => !r.reportable && !r.defaultChecked).map((r) => r.key),
+      others: review?.rows.filter((r) => r.key === "profession").map((r) => r.reportable),
+    };
+  }
+
+  it.each([
+    ["OFF", testNivol(), "1990-05-04"],
+    ["ON", null, "1990-05-04"],
+  ])("%s, NIVOL %s: everything, as before", async (value, nivol, birthDate) => {
+    await setting(value);
+    expect(await offered(await dossierOf({ nivol, birthDate }))).toEqual({
+      leftOut: null,
+      open: [...PLACE_KEYS, ...ADDRESS_KEYS],
+      closed: [],
+      others: [true],
+    });
+  });
+
+  it("ON, or already erased: neither the address nor an adult's birth", async () => {
+    for (const [value, page] of [
+      ["ON", {}],
+      ["OFF", { addressErasedAt: ERASED }],
+    ] as const) {
+      await setting(value);
+      expect(await offered(await dossierOf({ nivol: testNivol(), page }))).toEqual({
+        leftOut: LEFT_OUT,
+        open: [],
+        closed: [...PLACE_KEYS, ...ADDRESS_KEYS],
+        others: [true],
+      });
+    }
+  });
+
+  it("a minor: her birth, not her address", async () => {
+    await setting("ON");
+    const ids = await dossierOf({ nivol: testNivol(), birthDate: "2010-05-04" });
+    expect(await offered(ids)).toEqual({
+      leftOut: ADDRESS_LEFT_OUT,
+      open: PLACE_KEYS,
+      closed: ADDRESS_KEYS,
+      others: [true],
+    });
   });
 });

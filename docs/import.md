@@ -147,3 +147,7 @@ Quand `SENSITIVE_ERASURE` est sur ON, ou quand une fiche a déjà été effacée
 import. Le NIVOL est la clé de la ligne : avec l'ancien numéro, l'import crée une deuxième fiche
 pour la même personne, et sur OFF cette fiche contient de nouveau sa date de naissance. La
 simulation le montre : une ligne « créée » dans « Benevoles » pour quelqu'un qui existe déjà.
+
+**Anciens rapports** : sur OFF, un rapport d'import cite une date de naissance illisible telle qu'elle
+est dans le classeur. Sur ON, il dit seulement « Date illisible, laissée vide. ». `pnpm sensitive:erase`
+masque celles des anciens rapports (`docs/rgpd.md`).
