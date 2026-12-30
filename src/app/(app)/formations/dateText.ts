@@ -1,5 +1,5 @@
 import type { TrainingResult } from "@/generated/prisma/enums";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDayInWords } from "@/lib/dates";
 import { TRAINING_RESULT_LABELS } from "@/lib/labels";
 import { addMonthsUtc } from "@/server/reference";
 import { missingNames, type PseBlock } from "@/server/trainees";
@@ -16,6 +16,31 @@ export function periodText(date: { startDate: Date; endDate: Date | null }): str
   return endDate && endDate.getTime() !== startDate.getTime()
     ? `Du ${formatDate(startDate)} au ${formatDate(endDate)}`
     : formatDate(startDate);
+}
+
+const weekdayAndDay = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+});
+
+/** « Samedi 12 décembre », or « Du samedi 12 au dimanche 13 décembre »; the year when it is another one. */
+export function periodInWords(
+  { startDate, endDate }: { startDate: Date; endDate: Date | null },
+  today: Date,
+): string {
+  const words = (day: Date) => formatDayInWords(day, today, { weekday: true });
+  const last = endDate ?? startDate;
+  const [from, to] = [isoDay(startDate), isoDay(last)];
+  if (from === to) return `${words(last).charAt(0).toUpperCase()}${words(last).slice(1)}`;
+  // What both days share is said once, at the end.
+  const start =
+    from.slice(0, 7) === to.slice(0, 7)
+      ? weekdayAndDay.format(startDate).replace(/ 1$/, " 1er")
+      : formatDayInWords(startDate, from.slice(0, 4) === to.slice(0, 4) ? startDate : today, {
+          weekday: true,
+        });
+  return `Du ${start} au ${words(last)}`;
 }
 
 export const registeredText = (n: number) => `${n} inscrit${n > 1 ? "s" : ""}`;

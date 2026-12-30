@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { ContactButtons } from "@/components/person/ContactButtons";
 import { CopyEmails } from "@/components/person/CopyEmails";
 import { Button } from "@/components/ui/Button";
@@ -13,25 +13,9 @@ import { formatDate } from "@/lib/dates";
 import { directoryHref, parseDirectoryQuery } from "@/lib/directoryFilters";
 import { personHref } from "@/lib/personTabs";
 import type { Tone } from "@/lib/status";
+import { useNarrow } from "@/lib/useNarrow";
 import type { SkillPerson, SkillRow, SkillState } from "@/server/services/skills";
 import { skillLinkId } from "./SkillList";
-
-/** Below 1024 px there is no room beside the list. */
-const NARROW = "(max-width: 1023.98px)";
-
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = window.matchMedia(NARROW);
-      media.addEventListener("change", changed);
-      return () => {
-        media.removeEventListener("change", changed);
-      };
-    },
-    () => window.matchMedia(NARROW).matches,
-    () => false,
-  );
-}
 
 const TONES: Record<SkillState, Tone> = {
   EXPIRED: "danger",

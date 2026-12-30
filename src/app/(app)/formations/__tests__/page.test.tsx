@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Dates from "@/lib/dates";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
 import Page from "../(inscriptions)/page";
@@ -12,6 +12,8 @@ const m = vi.hoisted(() => ({
   sessionDetail: vi.fn(),
   listRecentEnrolments: vi.fn(),
   requirePageAccess: vi.fn(),
+  loadTrainingNeeds: vi.fn(),
+  replace: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -20,7 +22,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("notFound");
   },
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: m.replace }),
   unstable_rethrow: vi.fn(),
 }));
 vi.mock("@/lib/dates", async (original) => ({
@@ -30,6 +32,7 @@ vi.mock("@/lib/dates", async (original) => ({
 vi.mock("@/server/auth/page", () => ({ requirePageAccess: m.requirePageAccess }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/services/trainingDates", () => ({ trainingDates: m.trainingDates }));
+vi.mock("@/server/services/trainingNeeds", () => ({ loadTrainingNeeds: m.loadTrainingNeeds }));
 vi.mock("@/server/services/dlusDashboard", () => ({
   listRecentEnrolments: m.listRecentEnrolments,
 }));
@@ -87,59 +90,187 @@ const chloe = {
 };
 const show = async (query: Record<string, string> = {}) =>
   render(await Page({ searchParams: Promise.resolve(query) }));
-const block = (name: string) => within(screen.getByRole("region", { name }));
+const block = (name: string | RegExp) => within(screen.getByRole("region", { name }));
+const list = (name = "Toutes les dates") => block(name);
+/** Beside the list, on a computer. */
+const detail = (name: string | RegExp) => block(name);
+const screenIs = (narrow: boolean) => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: narrow,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   m.requirePageAccess.mockResolvedValue({ userId: "u1", profiles: new Set() });
   m.trainingDates.mockResolvedValue({ toEnter: [], upcoming: [], past: [] });
+  m.loadTrainingNeeds.mockResolvedValue([]);
+  screenIs(false);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("/formations", () => {
-  it("shows three blocks with the names, and « Valider » where a result is missing", async () => {
-    m.trainingDates.mockResolvedValue({
-      toEnter: [date({ place: "Versailles", people: [anne, benoit, chloe] })],
-      upcoming: [
-        date({
-          sessionId: "sess2",
-          code: "PSC",
-          startDate: day("2027-01-12"),
-          endDate: day("2027-01-13"),
-          people: [{ ...anne, recordId: "r4" }],
-        }),
-      ],
-      past: [date({ sessionId: "sess3", code: "TCAU", cancelledAt: day("2026-11-01") })],
-    });
+  const pseDate = date({ place: "Versailles", people: [benoit, anne, chloe] });
+  const psc = date({
+    sessionId: "sess2",
+    code: "PSC",
+    label: "Premiers secours citoyen",
+    startDate: day("2027-01-12"),
+    endDate: day("2027-01-13"),
+    people: [{ ...anne, recordId: "r4" }],
+  });
+  const past = date({ sessionId: "sess3", code: "TCAU", label: "Urgence", people: [benoit] });
+  const three = () => {
+    m.trainingDates.mockResolvedValue({ toEnter: [pseDate], upcoming: [psc], past: [past] });
+  };
+
+  it("three counters: two show their dates alone, the third opens « À inscrire »", async () => {
+    three();
+    const person = (personId: string) => ({ personId });
+    m.loadTrainingNeeds.mockResolvedValue([
+      { people: [person("p1"), person("p2")] },
+      { people: [person("p1")] },
+    ]);
+    await show({ voir: "resultats" });
+    const cards = within(screen.getByRole("navigation", { name: "Choisir quoi afficher" }));
+    expect(cards.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Résultats1date à saisir", "/formations"],
+      ["À venir1prévue", "/formations?voir=a-venir"],
+      // Once each, whatever the number of trainings.
+      ["À inscrire2personnes en attente", "/formations/a-inscrire"],
+    ]);
+    expect(cards.getByRole("link", { name: /^Résultats/ })).toHaveAttribute("aria-current", "true");
+    expect(list("Résultats à saisir").getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("the list: what waits first, then what comes, the past ones folded; no names", async () => {
+    three();
     const { container } = await show();
-    const toEnter = block("Résultats à saisir");
-    expect(toEnter.getByText("3 inscrits")).toBeInTheDocument();
-    expect(toEnter.getByText("12/12/2026, Versailles")).toBeInTheDocument();
-    expect(toEnter.getByRole("link", { name: /^PSE/ })).toHaveAttribute(
-      "href",
-      "/formations/sessions/sess1",
-    );
-    const line = (name: string) => toEnter.getByText(name).closest("li") as HTMLElement;
-    expect(line("Anne Exemple")).toHaveTextContent("Résultat à saisir");
-    expect(line("Chloé Démo")).toHaveTextContent("À confirmer");
-    expect(line("Benoît Test")).toHaveTextContent("Obtenue");
-    expect(toEnter.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+    const rows = list().getAllByRole("link");
+    expect(rows.map((a) => a.getAttribute("href"))).toEqual([
+      "/formations?date=sess1",
+      "/formations?date=sess2",
+      "/formations?date=sess3",
+    ]);
+    expect(rows[0]).toHaveTextContent(/PSE.*Samedi 12 décembre.*Versailles.*Résultats à saisir/);
+    expect(rows[1]).toHaveTextContent(/PSC.*Du mardi 12 au mercredi 13 janvier 2027.*1 inscrit/);
+    const folded = list().getByText("Dates passées ou annulées (1)").closest("details");
+    expect(folded).not.toHaveAttribute("open");
+    expect(within(folded as HTMLElement).getAllByRole("link")).toEqual([rows[2]]);
+    expect(list().queryByText("Anne Exemple")).toBeNull();
+    expect(container.textContent).not.toMatch(/\bplaces?\b|session|[·→]/i);
+  });
+
+  it("a cancelled date that still holds people waits too, before those to come", async () => {
+    m.trainingDates.mockResolvedValue({
+      toEnter: [pseDate],
+      upcoming: [psc],
+      past: [
+        date({ sessionId: "sess4", cancelledAt: day("2026-11-01"), people: [anne] }),
+        date({ sessionId: "sess5", cancelledAt: day("2026-11-01") }),
+      ],
+    });
+    await show({ date: "sess4" });
+    expect(
+      list()
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")?.split("=")[1]),
+    ).toEqual(["sess1", "sess4", "sess2", "sess5"]);
+    const shown = detail(/^PSE/);
+    expect(shown.getByText("Date annulée")).toBeInTheDocument();
+    expect(shown.getByText(/encore inscrites à cette date annulée/)).toBeInTheDocument();
+    expect(shown.queryByRole("button", { name: /^Valider/ })).toBeNull();
+  });
+
+  it("nothing chosen: the first date is beside the list, those to validate first", async () => {
+    three();
+    await show();
+    expect(list().queryByRole("link", { current: true })).toBeNull();
+    const shown = detail("PSE Premiers secours en équipe");
+    expect(shown.getByText("Samedi 12 décembre, Versailles")).toBeInTheDocument();
+    expect(shown.getByText("3 inscrits")).toBeInTheDocument();
+    expect(shown.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Valider PSE, Anne Exemple",
       "Valider PSE, Chloé Démo",
     ]);
-    const upcoming = block("Dates à venir");
-    expect(upcoming.getByText("Du 12/01/2027 au 13/01/2027")).toBeInTheDocument();
-    expect(upcoming.getByRole("button", { name: "Valider PSC, Anne Exemple" })).toBeVisible();
-    expect(block("Dates passées ou annulées").getByText("Date annulée")).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/\bplaces?\b|session|[·→]/i);
+    const line = (name: string) => shown.getByText(name).closest("li");
+    expect(line("Anne Exemple")).toHaveTextContent("Résultat à saisir");
+    expect(line("Chloé Démo")).toHaveTextContent("À confirmer");
+    const done = shown.getByText("1 résultat saisi").closest("details");
+    expect(done).not.toHaveAttribute("open");
+    expect(done).toContainElement(shown.getByText("Benoît Test"));
+    expect(line("Benoît Test")).toHaveTextContent("Obtenue");
+    expect(shown.getByRole("link", { name: /^Ouvrir cette date/ })).toHaveAttribute(
+      "href",
+      "/formations/sessions/sess1",
+    );
+  });
+
+  it("the chosen date is marked in the list, and its block unfolded", async () => {
+    three();
+    await show({ date: "sess3" });
+    const row = list().getByRole("link", { current: true });
+    expect(row).toHaveAttribute("href", "/formations?date=sess3");
+    expect(row.closest("details")).toHaveAttribute("open");
+    // Nobody waits: the results are what there is to see.
+    expect(detail(/^TCAU/).getByText("1 résultat saisi").closest("details")).toHaveAttribute(
+      "open",
+    );
+  });
+
+  it("a counter keeps the chosen date, and a date keeps the counter", async () => {
+    three();
+    await show({ voir: "a-venir", date: "sess1" });
+    expect(list("Dates à venir").getByRole("link")).toHaveAttribute(
+      "href",
+      "/formations?voir=a-venir&date=sess2",
+    );
+    expect(detail(/^PSE/)).toBeDefined();
+  });
+
+  it("an address of a date that is gone says so", async () => {
+    three();
+    await show({ date: "autre" });
+    expect(
+      detail("Date introuvable").getByText("Elle n'est plus dans la liste."),
+    ).toBeInTheDocument();
+  });
+
+  it("on a phone the list alone, then the date in a window, closed towards the list", async () => {
+    three();
+    screenIs(true);
+    const { unmount } = await show();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Valider/ })).toBeNull();
+    unmount();
+    await show({ voir: "resultats", date: "sess1" });
+    const window = within(screen.getByRole("dialog", { name: "PSE" }));
+    expect(window.getByRole("button", { name: "Valider PSE, Anne Exemple" })).toBeInTheDocument();
+    await userEvent.click(window.getByRole("button", { name: "Fermer" }));
+    expect(m.replace).toHaveBeenCalledWith("/formations?voir=resultats", { scroll: false });
+    expect(screen.getByRole("link", { current: true, name: /PSE/ })).toHaveFocus();
   });
 
   it("says what to do when there is nothing", async () => {
     await show();
     expect(
-      screen.getByText("Aucune date à venir. Ajoute une date pour inscrire quelqu'un."),
+      screen.getByText("Aucune date pour l'instant. Ajoute une date pour inscrire quelqu'un."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter une date" })).toBeInTheDocument();
-    expect(block("Résultats à saisir").getByText("Aucun résultat à saisir.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Dates passées/)).toBeNull();
+  });
+
+  it.each([
+    ["resultats", "Résultats à saisir", "Aucun résultat à saisir."],
+    ["a-venir", "Dates à venir", "Aucune date à venir. Ajoute une date pour inscrire quelqu'un."],
+  ])("an empty counter (%s) says so", async (voir, name, text) => {
+    await show({ voir });
+    expect(list(name).getByText(text)).toBeInTheDocument();
   });
 
   it("offers to open an imported day which has no page yet", async () => {
@@ -148,11 +279,21 @@ describe("/formations", () => {
       upcoming: [],
       past: [],
     });
-    await show();
-    const toEnter = block("Résultats à saisir");
-    expect(toEnter.queryByRole("link", { name: /^PSE/ })).toBeNull();
-    expect(toEnter.getByRole("button", { name: /^Ouvrir cette date/ })).toBeInTheDocument();
-    expect(toEnter.getByRole("button", { name: /^Valider/ })).toBeInTheDocument();
+    await show({ date: "t1_2026-12-12" });
+    expect(list().getByRole("link", { current: true })).toBeInTheDocument();
+    const shown = detail(/^PSE/);
+    expect(shown.queryByRole("link", { name: /^Ouvrir/ })).toBeNull();
+    expect(shown.getByRole("button", { name: /^Ouvrir cette date/ })).toBeInTheDocument();
+    expect(shown.getByRole("button", { name: /^Valider/ })).toBeInTheDocument();
+  });
+
+  it("the address of an imported day still finds it once it has a page", async () => {
+    three();
+    await show({ date: "t1_2026-12-12" });
+    expect(list().getByRole("link", { current: true })).toHaveAttribute(
+      "href",
+      "/formations?date=sess1",
+    );
   });
 
   it("shows the recent registrations first when asked", async () => {

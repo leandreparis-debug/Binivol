@@ -8,11 +8,17 @@ import { getDb } from "@/server/db";
 import { listRecentEnrolments, type RecentEnrolment } from "@/server/services/dlusDashboard";
 import { PSE_CODES, pseGate } from "@/server/services/trainees";
 import { trainingDates } from "@/server/services/trainingDates";
+import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
 import { entryCandidates, referenceOptions } from "@/server/services/trainings";
 import { personHref } from "@/lib/personTabs";
+import type { Query } from "@/lib/todayAddresses";
+import { dateKey, formationsHref, parseDatesQuery } from "@/lib/trainingAddresses";
 import { AddDateDialog } from "../DateForms";
-import { DateList } from "../DateList";
+import { DateDetail } from "../DateDetail";
+import { DateList, datesShown } from "../DateList";
+import { DatePanel } from "../DatePanel";
 import { withPseMissing } from "../dateText";
+import { DateCards } from "./DateCards";
 import { FormationsHeader } from "./FormationsHeader";
 
 export const metadata: Metadata = { title: "Inscriptions" };
@@ -66,58 +72,82 @@ function RecentEnrolments({ rows }: { rows: RecentEnrolment[] }) {
   );
 }
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-/** « Inscriptions »: the known dates, the people registered, the results to enter. */
-export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+/**
+ * « Inscriptions »: three counters, then the known dates beside the people of
+ * the chosen one (`?date=`). Without a choice, the first date of the list is
+ * shown: the one that waits for something.
+ */
+export default async function Page({ searchParams }: { searchParams: Promise<Query> }) {
   const actor = await requirePageAccess("trainingSession.manage");
   const db = getDb();
   const today = toParisDay();
-  const recent = (await searchParams).inscriptions === "recentes";
-  const [dates, trainings, candidates, enrolments] = await Promise.all([
+  const query = parseDatesQuery(await searchParams);
+  const [dates, trainings, candidates, enrolments, needs] = await Promise.all([
     trainingDates(db, actor, today),
     referenceOptions(db, { kind: "TRAINING" }),
     entryCandidates(db, actor, today),
-    recent ? listRecentEnrolments(db, actor) : null,
+    query.recent ? listRecentEnrolments(db, actor) : null,
+    loadTrainingNeeds(db, actor, today),
   ]);
   const blocks = await pseGate(
     db,
     candidates.people.map((p) => p.id),
     today,
   );
+  const all = [...dates.toEnter, ...dates.upcoming, ...dates.past];
+  const asked =
+    query.date === null
+      ? undefined
+      : (all.find((row) => dateKey(row) === query.date) ??
+        // An imported day that got its page since.
+        all.find((row) => dateKey({ ...row, sessionId: null }) === query.date));
+  const { rows, folded } = datesShown(dates, query.view);
+  const row = query.date === null ? (rows[0] ?? folded[0]) : asked;
+  const chosen = asked ? dateKey(asked) : null;
+  const backHref = formationsHref({ ...query, date: null });
   return (
     <>
       <FormationsHeader />
+      <DateCards
+        counts={{
+          toEnter: dates.toEnter.length,
+          upcoming: dates.upcoming.length,
+          waiting: new Set(needs.flatMap((group) => group.people.map((p) => p.personId))).size,
+        }}
+        query={query}
+      />
       {enrolments && <RecentEnrolments rows={enrolments} />}
-      <AddDateDialog
-        trainings={trainings.map((t) => ({
-          id: t.id,
-          code: t.code,
-          label: t.label,
-          pse: PSE_CODES.includes(t.code),
-        }))}
-        people={withPseMissing(candidates.people, blocks)}
-        limitReached={candidates.limitReached}
-      />
-      <DateList
-        title="Résultats à saisir"
-        rows={dates.toEnter}
-        empty="Aucun résultat à saisir."
-        today={today}
-      />
-      <DateList
-        title="Dates à venir"
-        rows={dates.upcoming}
-        empty="Aucune date à venir. Ajoute une date pour inscrire quelqu'un."
-        today={today}
-      />
-      <DateList
-        title="Dates passées ou annulées"
-        rows={dates.past}
-        empty="Aucune date passée."
-        today={today}
-        folded
-      />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <DateList
+          dates={dates}
+          query={query}
+          chosen={chosen}
+          today={today}
+          action={
+            <AddDateDialog
+              trainings={trainings.map((t) => ({
+                id: t.id,
+                code: t.code,
+                label: t.label,
+                pse: PSE_CODES.includes(t.code),
+              }))}
+              people={withPseMissing(candidates.people, blocks)}
+              limitReached={candidates.limitReached}
+            />
+          }
+        />
+        {row ? (
+          <DatePanel title={row.code} label={row.label} {...{ chosen, backHref }}>
+            <DateDetail key={dateKey(row)} row={row} today={today} />
+          </DatePanel>
+        ) : (
+          query.date !== null && (
+            <DatePanel title="Date introuvable" chosen={query.date} backHref={backHref}>
+              <p className="text-body text-ink">Elle n&apos;est plus dans la liste.</p>
+            </DatePanel>
+          )
+        )}
+      </div>
     </>
   );
 }

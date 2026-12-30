@@ -1,53 +1,97 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { chosenMark } from "@/components/ui/Chosen";
 import { Chip } from "@/components/ui/Chip";
-import { formatDate } from "@/lib/dates";
+import { cn } from "@/lib/cn";
+import { dateKey, type DatesQuery, type DatesView, formationsHref } from "@/lib/trainingAddresses";
 import type { TrainingDateRow } from "@/server/services/trainingDates";
-import { personHref } from "@/lib/personTabs";
-import { OpenDateButton } from "./DateForms";
-import { isoDay, isPending, lastDayOf, periodText, registeredText, resultText } from "./dateText";
-import { ValidateTraining } from "./ValidateTraining";
+import { isPending, periodInWords, registeredText } from "./dateText";
+import { dateLinkId } from "./dateLinkId";
 
-/** A block of `/formations`: training, day, place, then the people with « Valider ». */
+export interface TrainingDates {
+  toEnter: TrainingDateRow[];
+  upcoming: TrainingDateRow[];
+  past: TrainingDateRow[];
+}
+
+const VIEWS: Record<DatesView, { title: string; empty: string }> = {
+  toEnter: { title: "Résultats à saisir", empty: "Aucun résultat à saisir." },
+  upcoming: {
+    title: "Dates à venir",
+    empty: "Aucune date à venir. Ajoute une date pour inscrire quelqu'un.",
+  },
+};
+const EVERYTHING = {
+  title: "Toutes les dates",
+  empty: "Aucune date pour l'instant. Ajoute une date pour inscrire quelqu'un.",
+};
+
+/** Cancelled by the old version: its people are still registered, somebody has to take them off. */
+export const holdsPeople = (row: TrainingDateRow) =>
+  row.cancelledAt !== null && row.people.some((p) => p.result === "REGISTERED");
+
+/** The dates in the order of the list: what waits for something, what comes, the rest folded. */
+export function datesShown(
+  { toEnter, upcoming, past }: TrainingDates,
+  view: DatesView | null,
+): { rows: TrainingDateRow[]; folded: TrainingDateRow[] } {
+  if (view) return { rows: { toEnter, upcoming }[view], folded: [] };
+  return {
+    rows: [...toEnter, ...past.filter(holdsPeople), ...upcoming],
+    folded: past.filter((row) => !holdsPeople(row)),
+  };
+}
+
+/** The dates, one row each: a row shows the people of its date beside the list. */
 export function DateList({
-  title,
-  rows,
-  empty,
+  dates,
+  query,
+  chosen,
   today,
-  folded = false,
+  action,
 }: {
-  title: string;
-  rows: TrainingDateRow[];
-  empty: string;
+  dates: TrainingDates;
+  query: DatesQuery;
+  /** Key of the date in the address, once found. */
+  chosen: string | null;
   today: Date;
-  /** The names are behind « Voir les inscrits ». */
-  folded?: boolean;
+  /** « Ajouter une date ». */
+  action: React.ReactNode;
 }) {
+  const { rows, folded } = datesShown(dates, query.view);
+  const { title, empty } = query.view ? VIEWS[query.view] : EVERYTHING;
+  const list = (some: TrainingDateRow[]) => (
+    <ul className="-mx-3 flex flex-col divide-y divide-line border-y border-line">
+      {some.map((row) => {
+        const key = dateKey(row);
+        return (
+          <DateItem
+            key={key}
+            {...{ row, today }}
+            query={{ ...query, date: key }}
+            chosen={key === chosen}
+          />
+        );
+      })}
+    </ul>
+  );
   return (
-    <section
-      aria-label={title}
-      tabIndex={-1}
-      data-focus-after=""
-      className="rounded-card focus-ring"
-    >
+    <section aria-labelledby="liste-dates" className="min-w-0">
       <Card>
-        <CardHeader>
-          <CardTitle as="h2">{title}</CardTitle>
+        <CardHeader className="items-center">
+          <CardTitle id="liste-dates">{title}</CardTitle>
+          {action}
         </CardHeader>
-        <CardContent>
-          {rows.length === 0 ? (
-            <p>{empty}</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-line">
-              {rows.map((row) => (
-                <DateItem
-                  key={row.sessionId ?? `${row.referenceId}-${isoDay(row.startDate)}`}
-                  row={row}
-                  today={today}
-                  folded={folded}
-                />
-              ))}
-            </ul>
+        <CardContent className="flex flex-col gap-3">
+          {rows.length > 0 ? list(rows) : <p>{empty}</p>}
+          {folded.length > 0 && (
+            <details open={folded.some((row) => dateKey(row) === chosen)}>
+              <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-inner text-small font-semibold text-ink underline underline-offset-4 focus-ring">
+                {`Dates passées ou annulées (${String(folded.length)})`}
+              </summary>
+              {list(folded)}
+            </details>
           )}
         </CardContent>
       </Card>
@@ -55,88 +99,55 @@ export function DateList({
   );
 }
 
-function DateItem({ row, today, folded }: { row: TrainingDateRow; today: Date; folded: boolean }) {
-  const title = `${row.code} — ${row.label}`;
-  const people = <DatePeople row={row} today={today} />;
+function DateItem({
+  row,
+  query,
+  chosen,
+  today,
+}: {
+  row: TrainingDateRow;
+  query: DatesQuery;
+  chosen: boolean;
+  today: Date;
+}) {
   return (
-    <li className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col">
-          {row.sessionId ? (
-            <Link
-              href={`/formations/sessions/${row.sessionId}`}
-              className="inline-flex min-h-11 w-fit items-center rounded-inner font-semibold text-ink underline underline-offset-4 focus-ring"
-            >
-              {title}
-            </Link>
-          ) : (
-            <span className="font-semibold text-ink">{title}</span>
-          )}
-          <span className="text-small text-ink">
-            {[periodText(row), row.place].filter(Boolean).join(", ")}
-          </span>
-          <span className="text-small text-ink">{registeredText(row.people.length)}</span>
-        </div>
-        {row.cancelledAt && <Chip tone="danger">Date annulée</Chip>}
-        {!row.sessionId && (
-          <OpenDateButton
-            referenceId={row.referenceId}
-            day={isoDay(row.startDate)}
-            place={row.place}
-            label={`${row.code} du ${formatDate(row.startDate)}`}
-          />
+    <li className="py-1">
+      <Link
+        id={dateLinkId(dateKey(row))}
+        href={formationsHref(query)}
+        scroll={false}
+        aria-current={chosen ? "true" : undefined}
+        className={cn(
+          "flex min-h-11 items-center gap-2 rounded-inner px-3 py-2.5 text-ink focus-ring hover:bg-veil",
+          chosen && [chosenMark, "bg-band font-normal"],
         )}
-      </div>
-      {row.cancelledAt && row.people.some((p) => p.result === "REGISTERED") && (
-        <p className="text-small text-ink">
-          Des personnes sont encore inscrites à cette date annulée. Ouvre-la pour les retirer.
-        </p>
-      )}
-      {row.people.length > 0 &&
-        (folded ? (
-          <details>
-            <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-inner text-small font-semibold text-ink underline underline-offset-4 focus-ring">
-              Voir les inscrits
-            </summary>
-            {people}
-          </details>
-        ) : (
-          people
-        ))}
+      >
+        <span className="flex min-w-0 flex-1 flex-col text-small wrap-anywhere">
+          <span>
+            <span className={cn("text-body", chosen ? "font-bold" : "font-semibold")}>
+              {row.code}
+            </span>{" "}
+            {row.label}
+          </span>
+          <span>{periodInWords(row, today)}</span>
+          {row.place && <span>{row.place}</span>}
+        </span>
+        <State row={row} today={today} />
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
+      </Link>
     </li>
   );
 }
 
-function DatePeople({ row, today }: { row: TrainingDateRow; today: Date }) {
-  const last = lastDayOf(row);
+/** What waits, in words; otherwise how many people. */
+function State({ row, today }: { row: TrainingDateRow; today: Date }) {
+  if (row.cancelledAt)
+    return <Chip tone="danger">{holdsPeople(row) ? "Inscrits à retirer" : "Date annulée"}</Chip>;
+  const over = (row.endDate ?? row.startDate).getTime() < today.getTime();
+  const missing = row.people.filter((p) => isPending(p.result)).length;
+  if (over && missing > 0)
+    return <Chip tone="danger">{`Résultat${missing > 1 ? "s" : ""} à saisir`}</Chip>;
   return (
-    <ul className="flex flex-col gap-1">
-      {row.people.map((p) => (
-        <li key={p.recordId} className="flex min-h-11 flex-wrap items-center justify-between gap-2">
-          <span className="flex min-w-0 flex-col">
-            <Link
-              href={personHref(p.ref, "formations")}
-              className="relative w-fit rounded-inner text-ink underline-offset-4 focus-ring after:absolute after:inset-x-0 after:-inset-y-[11px] hover:underline"
-            >
-              {p.name}
-            </Link>
-            <span className="text-small text-ink">
-              {resultText(p.result, last.getTime() < today.getTime())}
-            </span>
-          </span>
-          {!row.cancelledAt && isPending(p.result) && (
-            <ValidateTraining
-              recordId={p.recordId}
-              code={row.code}
-              name={p.name}
-              start={isoDay(row.startDate)}
-              day={isoDay(last)}
-              today={isoDay(today)}
-              comesBack={p.comesBackAfterMiss}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+    <Chip className="border border-action bg-surface">{registeredText(row.people.length)}</Chip>
   );
 }
