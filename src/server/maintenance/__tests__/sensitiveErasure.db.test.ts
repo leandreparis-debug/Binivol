@@ -432,6 +432,29 @@ describe("old import reports", () => {
     expect((await erase(0)).code).toBe(1);
     expect(await sensitiveRows(db)).toEqual(before);
   });
+
+  it("not masked either when the setting goes OFF with the last person", async () => {
+    await volunteer(db, {});
+    const { id } = await report([QUOTED]);
+    await db.$executeRawUnsafe(`
+      CREATE FUNCTION test_turn_off() RETURNS trigger AS $$
+      BEGIN UPDATE settings SET value = 'OFF' WHERE key = 'SENSITIVE_ERASURE'; RETURN NULL; END
+      $$ LANGUAGE plpgsql`);
+    await db.$executeRawUnsafe(`
+      CREATE TRIGGER test_turn_off AFTER UPDATE ON person_sensitive
+      FOR EACH ROW EXECUTE FUNCTION test_turn_off()`);
+    try {
+      const { code, text } = await erase(1);
+      expect(code).toBe(1);
+      expect(text).toContain("Fiches effacées : 1 sur 1.");
+      expect(text).toContain("Les rapports d'import ne sont pas masqués.");
+    } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER test_turn_off ON person_sensitive");
+      await db.$executeRawUnsafe("DROP FUNCTION test_turn_off()");
+    }
+    const kept = await db.importRun.findUniqueOrThrow({ where: { id } });
+    expect((kept.report as { issues: unknown }).issues).toEqual([QUOTED]);
+  });
 });
 
 describe("--old-marks, after a rollback", () => {
