@@ -35,7 +35,7 @@ describe("/admin/reglages, alert rules", () => {
     render(await SettingsPage());
     const text = screen.getByTestId("rules").textContent;
     expect(text).toContain("Formation qui expire bientôt");
-    expect(text.includes("Adresse et naissance à effacer")).toBe(shown);
+    expect(text.includes("Données à effacer après le NIVOL")).toBe(shown);
   });
 });
 

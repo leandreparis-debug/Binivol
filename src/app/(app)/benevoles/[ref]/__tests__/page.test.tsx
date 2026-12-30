@@ -121,7 +121,7 @@ vi.mock("@/server/services/candidacies", () => ({ integrationTab: m.integrationT
 vi.mock("@/server/services/dossiers", () => ({ dossierBlock: () => Promise.resolve({}) }));
 vi.mock("@/server/services/gaia", () => ({ gaiaBlock: m.gaiaBlock }));
 vi.mock("@/server/services/erasureView", () => ({
-  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null } }),
+  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null, contacts: null } }),
   sensitiveErasure: m.sensitiveErasure,
 }));
 vi.mock("@/server/sensitive", () => ({ listPersonDocuments: m.listPersonDocuments }));
@@ -466,12 +466,14 @@ describe("the erasure of the address and birth", () => {
   it("the card says it, only for who may read the sensitive data", async () => {
     m.sensitiveErasure.mockResolvedValue({
       before: null,
-      erased: { address: day, birth: day },
+      erased: { address: day, birth: day, contacts: day },
       birthWaits: false,
       waiting: null,
     });
     await show({ onglet: "dossier" });
-    expect(screen.getByText("Adresse et naissance effacées le 2 janvier 2027.")).toBeVisible();
+    expect(
+      screen.getByText("Adresse, naissance et personnes à prévenir effacées le 2 janvier 2027."),
+    ).toBeVisible();
     cleanup();
     m.sensitiveErasure.mockClear();
     m.header.permissions = { ...permissions, readSensitive: false };

@@ -38,7 +38,8 @@ function ErasureNote({
   const wait = waiting && waitNotice(waiting, { attestation: "none", canUndo: false });
   const text = [
     erasedOn(erased),
-    birthWaits && "Naissance gardée jusqu'à ses 18 ans, puis effacée automatiquement.",
+    birthWaits &&
+      "Naissance et personnes à prévenir gardées jusqu'à ses 18 ans, puis effacées automatiquement.",
     before && beforeErasure(before),
     wait?.text,
   ]
@@ -60,7 +61,7 @@ function ErasureNote({
   );
 }
 
-const gone = (word: "Effacée" | "Effacé", date: Date | null) =>
+const gone = (word: "Effacée" | "Effacées" | "Effacé", date: Date | null) =>
   date && `${word} le ${formatLongDate(date)}`;
 
 /**
@@ -174,7 +175,9 @@ export function SensitivePanel({
                       </li>
                     ))}
                   </ul>
-                ) : null}
+                ) : (
+                  gone("Effacées", data.contactsErasedAt)
+                )}
               </Row>
             </dl>
           </>

@@ -25,9 +25,18 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+it("erased once the NIVOL was added: says when and where to look, reads and offers nothing", () => {
+  render(<EmergencyContacts personId="p1" erasedAt={new Date("2027-01-02T10:00:00.000Z")} />);
+  expect(
+    screen.getByText("Personnes à prévenir effacées le 2 janvier 2027. Regarde dans Gaia."),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(revealEmergencyContactsAction).not.toHaveBeenCalled();
+});
+
 it("reads nothing before the button, then shows who to call", async () => {
   revealEmergencyContactsAction.mockResolvedValue({ ok: true, data: [paul] });
-  render(<EmergencyContacts personId="p1" />);
+  render(<EmergencyContacts personId="p1" erasedAt={null} />);
   expect(revealEmergencyContactsAction).not.toHaveBeenCalled();
   expect(screen.getByText(/Chaque consultation est enregistrée\./)).toBeInTheDocument();
 
@@ -49,7 +58,7 @@ it.each([
 ])("a contact with %s: says that no number is noted", async (_, email) => {
   const data = [{ ...paul, phone1: null, phone2: null, email }];
   revealEmergencyContactsAction.mockResolvedValue({ ok: true, data });
-  render(<EmergencyContacts personId="p1" />);
+  render(<EmergencyContacts personId="p1" erasedAt={null} />);
   await userEvent.click(show());
   expect(await screen.findByText("Paul Exemple, frère")).toBeInTheDocument();
   expect(screen.getByText("Aucun numéro noté.")).toBeInTheDocument();
@@ -58,7 +67,7 @@ it.each([
 
 it("« Masquer » forgets the values: showing them again is a new consultation", async () => {
   revealEmergencyContactsAction.mockResolvedValue({ ok: true, data: [paul] });
-  render(<EmergencyContacts personId="p1" />);
+  render(<EmergencyContacts personId="p1" erasedAt={null} />);
   await userEvent.click(show());
   const hide = await screen.findByRole("button", { name: "Masquer la personne à prévenir" });
   await waitFor(() => {
@@ -77,7 +86,7 @@ it("« Masquer » forgets the values: showing them again is a new consultation",
 
 it("a refusal shows its message and no value", async () => {
   revealEmergencyContactsAction.mockResolvedValue({ ok: false, error: "Accès refusé." });
-  render(<EmergencyContacts personId="p1" />);
+  render(<EmergencyContacts personId="p1" erasedAt={null} />);
   await userEvent.click(show());
   expect(await screen.findByRole("alert")).toHaveTextContent("Accès refusé.");
   expect(show()).toBeInTheDocument();
@@ -85,14 +94,14 @@ it("a refusal shows its message and no value", async () => {
 
 it("a lost connection is told", async () => {
   revealEmergencyContactsAction.mockRejectedValue(new TypeError("Failed to fetch"));
-  render(<EmergencyContacts personId="p1" />);
+  render(<EmergencyContacts personId="p1" erasedAt={null} />);
   await userEvent.click(show());
   expect(await screen.findByRole("alert")).toHaveTextContent("Connexion perdue. Réessaie.");
 });
 
 it("says when nobody is noted", async () => {
   revealEmergencyContactsAction.mockResolvedValue({ ok: true, data: [] });
-  render(<EmergencyContacts personId="p1" />);
+  render(<EmergencyContacts personId="p1" erasedAt={null} />);
   await userEvent.click(show());
   expect(await screen.findByText("Aucune personne à prévenir n'est notée.")).toBeInTheDocument();
 });

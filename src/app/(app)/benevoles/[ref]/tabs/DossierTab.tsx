@@ -267,7 +267,13 @@ export async function DossierTab({
       followUpHref={permissions.readFollowUp ? personHref(person.ref, "suivi") : undefined}
     />,
     <Contacts key="contacts" header={header} />,
-    permissions.readSensitive && <EmergencyContacts key="emergency" personId={person.id} />,
+    permissions.readSensitive && (
+      <EmergencyContacts
+        key="emergency"
+        personId={person.id}
+        erasedAt={erasure?.erased.contacts ?? null}
+      />
+    ),
     permissions.readSensitive && (
       <SensitivePanel
         key="sensitive"
