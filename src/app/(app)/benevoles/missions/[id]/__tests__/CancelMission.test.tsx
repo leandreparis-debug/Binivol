@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CancelMission } from "../CancelMission";
@@ -29,7 +29,9 @@ it("says what is lost, asks for no name, then sends the reason", async () => {
     missionId: "m1",
     reason: "Tournoi reporté",
   });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 it("a missing reason is said on its field, and the dialog stays open", async () => {
@@ -39,7 +41,10 @@ it("a missing reason is said on its field, and the dialog stays open", async () 
     fieldErrors: { reason: ["Le motif est obligatoire."] },
   });
   await click();
-  expect(screen.getByRole("textbox", { name: /Motif/ })).toHaveAccessibleDescription(
-    /Le motif est obligatoire\./,
-  );
+  await waitFor(() => {
+    expect(screen.getByRole("textbox", { name: /Motif/ })).toHaveAccessibleDescription(
+      /Le motif est obligatoire\./,
+    );
+  });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
 });

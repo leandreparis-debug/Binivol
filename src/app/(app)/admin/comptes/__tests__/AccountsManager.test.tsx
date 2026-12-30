@@ -102,6 +102,10 @@ describe("/admin/comptes", () => {
       userId: "u1",
       profiles: ["TOPAZE"],
     });
+    // The boxes are locked until the answer.
+    await waitFor(() => {
+      expect(within(row()).getByRole("checkbox", { name: /TOPAZE/ })).toBeEnabled();
+    });
 
     await userEvent.click(within(row()).getByRole("checkbox", { name: /TOPAZE/ }));
     await save();

@@ -221,7 +221,9 @@ it("sends the next task even if the list is still being refreshed", async () => 
   await show();
   await userEvent.type(field(), "Acheter des piles{Enter}");
   await openDialog();
-  expect(field()).toHaveValue("");
+  await waitFor(() => {
+    expect(field()).toHaveValue("");
+  });
   await userEvent.type(field(), "Appeler le garage{Enter}");
   expect(createTodoAction).toHaveBeenCalledTimes(2);
 });

@@ -191,7 +191,11 @@ describe("« Modifier » a training", () => {
     const dialog = screen.getByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText(/^Libellé/), " (fictif)");
     await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
-    await userEvent.click(await within(dialog).findByRole("button", { name: "Recharger" }));
+    expect(await within(dialog).findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+    });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Recharger" }));
     expect(await within(dialog).findByRole("status")).toHaveTextContent(
       "Changé entre-temps : validité, interdit aux mineurs. Vérifie avant d'enregistrer.",
     );

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as Navigation from "next/navigation";
 import { notFound, redirect } from "next/navigation";
@@ -68,17 +68,20 @@ it("a lost network keeps the form and its values, and can be tried again", async
   render(<Form call={call} />);
   await userEvent.type(screen.getByLabelText("Texte"), "Bonjour");
   await submit();
-  expect(screen.getByRole("alert")).toHaveTextContent(LOST);
+  expect(await screen.findByRole("alert")).toHaveTextContent(LOST);
   expect(screen.getByLabelText("Texte")).toHaveValue("Bonjour");
   expect(refresh).not.toHaveBeenCalled();
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+  });
   await submit();
-  expect(screen.getByRole("status")).toHaveTextContent("Enregistré.");
+  expect(await screen.findByRole("status")).toHaveTextContent("Enregistré.");
 });
 
 it("a form can say it in its own words", async () => {
   render(<Form call={() => Promise.reject(new TypeError("x"))} lost="Réessaie." />);
   await submit();
-  expect(screen.getByRole("alert")).toHaveTextContent("Réessaie.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Réessaie.");
 });
 
 it.each([
@@ -88,7 +91,7 @@ it.each([
   render(<Form call={() => Promise.reject(new Error(message))} lost="Réessaie." />);
   await userEvent.type(screen.getByLabelText("Texte"), "Bonjour");
   await submit();
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(await screen.findByRole("alert")).toHaveTextContent(
     "Une erreur est survenue. On ne sait pas si c'est enregistré. Recharge la page et vérifie.",
   );
   expect(screen.getByLabelText("Texte")).toHaveValue("Bonjour");
@@ -97,7 +100,7 @@ it.each([
 it("an answer cut on the way is a lost network", async () => {
   render(<Form call={() => Promise.reject(new Error("Connection closed."))} />);
   await submit();
-  expect(screen.getByRole("alert")).toHaveTextContent(LOST);
+  expect(await screen.findByRole("alert")).toHaveTextContent(LOST);
 });
 
 it.each([
