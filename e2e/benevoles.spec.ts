@@ -23,6 +23,14 @@ async function expectNoSeriousViolation(page: Page) {
 /** « 45 bénévoles », above the list. */
 const total = (page: Page) => page.getByRole("status").filter({ hasText: /^\d+ bénévoles?$/ });
 
+/**
+ * Two screens that must give the same number. Another spec, run at the same
+ * time, may add somebody between the two: then both are read again. A real
+ * difference stays, and fails.
+ */
+const sameNumbers = (compare: () => Promise<void>) =>
+  expect(compare).toPass({ timeout: 25_000, intervals: [500] });
+
 test("les quatre onglets s'ouvrent, un seul est choisi", async ({ page }) => {
   await loginAs(page, "sans-fonction");
   await page.goto("/benevoles");
@@ -82,58 +90,64 @@ test("chaque page : axe, et aucun défilement horizontal", async ({ page }) => {
 
 test("une compétence, puis ses bénévoles dans l'annuaire", async ({ page }, testInfo) => {
   await loginAs(page, "laser");
-  await page.goto("/benevoles/competences");
-  await page.getByRole("link", { name: /^PSE\b/ }).click();
-  await expect(page).toHaveURL(/competence=PSE$/);
-  // Beside the list on a computer, in a dialog on a phone.
-  const people = isMobileProject(testInfo)
-    ? page.getByRole("dialog", { name: "PSE" })
-    : page.getByRole("region", { name: "PSE" });
-  const able = Number.parseInt(await people.getByText(/^\d+ personnes? peu/).innerText(), 10);
-  expect(able).toBeGreaterThan(0);
-  await people.getByRole("link", { name: "Voir dans l'annuaire" }).click();
-  await expect(page).toHaveURL(/\/benevoles\?avec=PSE$/);
-  await expect(total(page)).toHaveText(new RegExp(`^${String(able)} bénévoles?$`));
+  await sameNumbers(async () => {
+    await page.goto("/benevoles/competences");
+    await page.getByRole("link", { name: /^PSE\b/ }).click();
+    await expect(page).toHaveURL(/competence=PSE$/);
+    // Beside the list on a computer, in a dialog on a phone.
+    const people = isMobileProject(testInfo)
+      ? page.getByRole("dialog", { name: "PSE" })
+      : page.getByRole("region", { name: "PSE" });
+    const able = Number.parseInt(await people.getByText(/^\d+ personnes? peu/).innerText(), 10);
+    expect(able).toBeGreaterThan(0);
+    await people.getByRole("link", { name: "Voir dans l'annuaire" }).click();
+    await expect(page).toHaveURL(/\/benevoles\?avec=PSE$/);
+    await expect(total(page)).toHaveText(new RegExp(`^${String(able)} bénévoles?$`));
+  });
 });
 
 test("PSE sans ECG depuis le panneau, puis retour depuis une fiche", async ({ page }) => {
   await loginAs(page, "topaze");
-  await page.goto("/benevoles");
-  await page.getByRole("button", { name: "Filtres", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Filtres" });
-  await panel
-    .getByRole("group", { name: "Avec" })
-    .getByRole("button", { name: "PSE", exact: true })
-    .click();
-  // ECG is not among the skills shown first.
-  const without = panel.getByRole("group", { name: "Sans" });
-  await without.getByRole("button", { name: "Toutes les compétences" }).click();
-  await without.getByRole("button", { name: "ECG", exact: true }).click();
-  await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
-  await panel.getByRole("button", { name: /^Voir/ }).click();
-  await expect(panel).toBeHidden();
-  const found = await total(page).innerText();
-  await page.locator("a[href^='/benevoles/P-']:visible").first().click();
-  await page.waitForURL(/\/benevoles\/P-\d+/);
-  await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Annuaire");
-  await page.goBack();
-  await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
-  await expect(page.getByRole("button", { name: "Filtres 2" })).toBeVisible();
-  await expect(total(page)).toHaveText(found);
+  await sameNumbers(async () => {
+    await page.goto("/benevoles");
+    await page.getByRole("button", { name: "Filtres", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Filtres" });
+    await panel
+      .getByRole("group", { name: "Avec" })
+      .getByRole("button", { name: "PSE", exact: true })
+      .click();
+    // ECG is not among the skills shown first.
+    const without = panel.getByRole("group", { name: "Sans" });
+    await without.getByRole("button", { name: "Toutes les compétences" }).click();
+    await without.getByRole("button", { name: "ECG", exact: true }).click();
+    await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
+    await panel.getByRole("button", { name: /^Voir/ }).click();
+    await expect(panel).toBeHidden();
+    const found = await total(page).innerText();
+    await page.locator("a[href^='/benevoles/P-']:visible").first().click();
+    await page.waitForURL(/\/benevoles\/P-\d+/);
+    await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Annuaire");
+    await page.goBack();
+    await expect(page).toHaveURL(/avec=PSE&sans=ECG$/);
+    await expect(page.getByRole("button", { name: "Filtres 2" })).toBeVisible();
+    await expect(total(page)).toHaveText(found);
+  });
 });
 
 test("l'export contient les personnes de la liste filtrée", async ({ page }) => {
   await loginAs(page, "action");
-  await page.goto("/benevoles?avec=PSE&sans=ECG");
-  const people = Number.parseInt(await total(page).innerText(), 10);
-  expect(people).toBeGreaterThan(0);
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("link", { name: "Exporter la liste (CSV)" }).click(),
-  ]);
-  const chunks: Buffer[] = [];
-  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
-  const lines = Buffer.concat(chunks).toString("utf8").trim().split(/\r?\n/);
-  // The first line holds the titles of the columns.
-  expect(lines).toHaveLength(people + 1);
+  await sameNumbers(async () => {
+    await page.goto("/benevoles?avec=PSE&sans=ECG");
+    const people = Number.parseInt(await total(page).innerText(), 10);
+    expect(people).toBeGreaterThan(0);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Exporter la liste (CSV)" }).click(),
+    ]);
+    const chunks: Buffer[] = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
+    const lines = Buffer.concat(chunks).toString("utf8").trim().split(/\r?\n/);
+    // The first line holds the titles of the columns.
+    expect(lines).toHaveLength(people + 1);
+  });
 });
