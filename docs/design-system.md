@@ -210,13 +210,13 @@ résume et « Voir les données » déplie le tableau. Un chiffre qui a une list
 Cinq rubriques, décrites dans un seul fichier, `src/components/layout/sections.ts`. Il range
 les pages existantes sous chaque rubrique.
 
-| Rubrique    | Onglets                                                |
-| ----------- | ------------------------------------------------------ |
-| Aujourd'hui | En bref, Ma liste, Confiées, Projets, Rappels, Alertes |
-| Bénévoles   | Annuaire, Suivi, Compétences, Missions                 |
-| Parcours    | Candidats, Stagiaires                                  |
-| Formations  | Inscriptions, À inscrire, Référentiel                  |
-| Chiffres    | Effectifs (`/chiffres`), Activité                      |
+| Rubrique    | Onglets                                |
+| ----------- | -------------------------------------- |
+| Aujourd'hui | Ma liste, Confiées, Projets            |
+| Bénévoles   | Annuaire, Suivi, Compétences, Missions |
+| Parcours    | Candidats, Stagiaires                  |
+| Formations  | Inscriptions, À inscrire, Référentiel  |
+| Chiffres    | Effectifs (`/chiffres`), Activité      |
 
 - Les onglets que la spec prévoit sans page existante arrivent avec leur lot.
 - Une page interdite n'a pas d'onglet. Une rubrique sans page permise est masquée. Une
@@ -229,7 +229,10 @@ les pages existantes sous chaque rubrique.
 - Le titre d'une page de rubrique est le nom de la rubrique ; l'onglet dit le reste. Le titre
   de l'onglet du navigateur garde le nom de la page. Fiches, dates de formation et projets gardent leur
   propre titre.
-- `/` garde les tâches, les rappels et les alertes. Les tableaux de bord sont sur `/chiffres`.
+- `/` rassemble tout ce qui est à faire (`docs/a-faire.md`). Les tableaux de bord sont sur `/chiffres`.
+- La pastille d'**Aujourd'hui** est le compteur « En retard » de la page, jamais un autre calcul.
+- Titre d'une rangée d'**Aujourd'hui** : `rowTitleClasses`. Un lien de 44 px qui ne prend que la place de son
+  texte : l'espace avant la deuxième ligne est le même, que le titre tienne sur une ligne ou deux.
 
 ## Coquille
 

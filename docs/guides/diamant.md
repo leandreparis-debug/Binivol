@@ -40,15 +40,15 @@ demande un nouveau lien à un autre responsable.
 ## Rappels
 
 Quand les rappels automatiques sont activés, la cloche signale chaque matin les candidatures sans
-action, les dossiers non signés, les points de suivi et les reprises de pause. La liste complète est
-dans **Aujourd'hui**, onglet **Rappels**. Le guide TOPAZE dit comment vérifier s'ils sont activés.
+action, les dossiers non signés, les points de suivi et les reprises de pause. Les plus anciens sont
+aussi dans la cloche. Le guide TOPAZE dit comment vérifier s'ils sont activés.
 
 Ne compte pas seulement sur eux :
 
-- **Aujourd'hui**, onglet **Alertes**, montre toujours les relances échues, les points de suivi en
-  retard et les reprises de pause dépassées.
+- **Aujourd'hui** montre toujours les candidats à rappeler, les points de suivi et les retours de pause, en
+  retard ou de la semaine.
 - Un dossier non signé ne donne pas d'alerte à lui seul. Garde une date de relance à jour (« Modifier
-  le suivi ») : une fois dépassée, elle devient une alerte.
+  le suivi ») : ce jour-là, la personne est dans ta liste.
 
 ## Qui contacter
 

@@ -7,7 +7,7 @@ un appel de la route chaque jour. Sans elle, il n'y a :
 - aucun récapitulatif, aucune relance de dossier, aucun message d'anniversaire ;
 - aucun avis de fiche à purger, et aucune purge automatique.
 
-Les alertes (`/alertes`) ne sont pas concernées : elles sont calculées à l'ouverture de la page. La
+**Aujourd'hui** (lignes et « À corriger ») n'est pas concernée : tout est calculé à l'ouverture de la page. La
 purge à la main (`/admin/purge`) fonctionne aussi sans la tâche.
 
 ## Ce qu'elle fait

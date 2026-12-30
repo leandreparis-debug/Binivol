@@ -1485,3 +1485,46 @@ pouvait inscrire au PSE quelqu'un qui n'avait rien fait de tout cela.
 **Conséquences.** Une migration, qui ajoute une table vide. Une pause ou une suspension laisse le parcours
 ouvert ; les personnes suspendues ou inactives sont comptées à part. Un PSE qui expire ne rouvre rien. Le
 retour en arrière est décrit dans `docs/deploy.md`.
+
+## ADR-083 — Aujourd'hui : une seule liste, un fait une ligne
+
+Complète l'ADR-067 (tâches), l'ADR-074 (fonctions) et l'ADR-058 (alertes calculées).
+
+**Contexte.** Le travail d'un responsable était sur quatre pages : En bref, Ma liste, Rappels, Alertes. Un
+candidat à rappeler était une alerte, un rappel et une ligne de Parcours. Les présences à confirmer n'étaient
+nulle part.
+
+**Décision.**
+
+- **Des lignes et des corrections.** Ce qui a un jour est une ligne : en retard, aujourd'hui, cette semaine.
+  Ce qui est faux ou manque dans une fiche est « À corriger », sans jour, donc jamais en retard, B3 compris.
+- **Un fait, une ligne.** Chaque ligne sait quelles alertes elle dit. Une alerte dite par une de mes lignes
+  n'est pas répétée dans mes corrections. Aucune règle n'est écartée par son nom : une alerte sans ligne reste
+  toujours visible. Une ligne par candidat et par date de formation, quel que soit le nombre de raisons.
+- **À moi** : ma liste de tâches, ce que mes fonctions suivent, ce dont je suis personnellement responsable.
+  La personne responsable s'ajoute aux fonctions, elle ne les remplace pas. Ce que personne ne suit va à tous.
+- **Présences à confirmer, selon le type** : ACTION pour les postes et le réseau, LASER pour l'urgence, TOPAZE
+  pour tout, et la personne qui a créé la mission.
+- **La pastille du menu est le compteur « En retard »** : le même calcul, une fois par requête. Toute action
+  qui change une source la met à jour, un test le vérifie.
+- **Rappels, récapitulatif et notifications ne changent pas** : mêmes règles, destinataires, textes et
+  adresses. Les anciennes adresses redirigent. « Rappels » devient la cloche.
+- **« Toutes »** reste, dans « À corriger » seulement : des fiches, jamais la liste d'un collègue.
+
+**Précisions.**
+
+- **Une pause en cours peut recevoir une nouvelle date**, à partir de demain. Sans cela, la ligne « Retour de
+  pause » ne se fermait que par un faux statut. L'écran envoie la date qu'il montrait : si elle a changé,
+  l'enregistrement est refusé. L'historique dit « Pause prolongée » ou « Pause raccourcie », motif ou non.
+- **Reporter un candidat compare aussi l'étape et la prochaine étape affichées**, pas seulement la date. Deux
+  responsables ne s'écrasent pas.
+- **Un module expiré d'un stagiaire est dit une fois**, par sa rangée de stagiaire, avec le mot « expirée ».
+  Cette rangée prend la priorité la plus haute de ce qu'elle remplace, et son groupe aussi.
+- **Un poste passé encore « Inscrit » attend sa confirmation** : Stagiaires et **Aujourd'hui** disent la même
+  chose, et « Placer » n'est pas proposé.
+- Quand rien n'est en retard ni pour aujourd'hui, la page le dit et ne garde d'« À corriger » que le compteur.
+
+**Conséquences.** Aucune migration, aucun droit, aucun réglage. Les lignes sont calculées à chaque page, pour la
+pastille : 24 requêtes au plus. La liste des B3 quitte Suivi et dépend de la règle `B3_DUE` : la désactiver la
+retire. En cas de retour en arrière, seuls les favoris vers `/confiees`, `/projets` et `/?voir=` ne mènent plus
+au bon endroit.

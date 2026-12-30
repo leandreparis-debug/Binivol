@@ -72,7 +72,8 @@ Ni la fiche (ADR-079) ni la page « Suivi » ne les montrent plus. Les données 
   lecture passe par `readPersonSensitive` (journalisée dans `access_logs`).
 - L'audit (`field = "b3Check"`) ne retient que la date ; la frise affiche « B3 vérifié » sans
   l'issue.
-- Liste « B3 à vérifier cette année », repliée en bas de `/benevoles/suivi` : des dates, jamais l'issue.
+- Liste « B3 à vérifier » : dans **Aujourd'hui**, « À corriger » (`/?voir=corriger&regle=B3_DUE`), et non plus
+  dans Suivi. Des dates, jamais l'issue. Elle suit la règle d'alerte `B3_DUE` : désactivée, la liste disparaît.
 
 ## Pauses, départs et retours
 
@@ -90,13 +91,13 @@ transitions sont décidées par `decideStatusChange` :
 Un départ ferme le parcours de stagiaire, un retour le reprend (`docs/integration.md`).
 
 Une personne candidate ne change de statut que par son intégration ; un retour au statut
-candidat est refusé. La reprise prévue d'une pause donne une alerte une
-fois dépassée, et un rappel quand la tâche quotidienne tourne (`docs/alertes.md`).
+candidat est refusé. La reprise prévue d'une pause est une ligne d'**Aujourd'hui** la semaine où elle
+tombe, une alerte une fois dépassée, et un rappel quand la tâche quotidienne tourne (`docs/alertes.md`).
 
 ## Frise chronologique
 
-Points de suivi, « B3 vérifié » (sans l'issue), pauses, départ et « Retour d'un ancien bénévole »
-apparaissent dans « Historique complet », en bas de l'onglet Dossier.
+Points de suivi, « B3 vérifié » (sans l'issue), pauses, « Pause prolongée » ou « Pause raccourcie » (avec la
+nouvelle date, même sans motif), départ et « Retour d'un ancien bénévole » apparaissent dans « Historique complet », en bas de l'onglet Dossier.
 
 ## Seed de démonstration
 

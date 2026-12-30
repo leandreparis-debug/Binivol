@@ -2,7 +2,7 @@
 
 Chaque responsable connecté a sa propre liste de travail. Il peut aussi mettre une tâche dans la
 liste d'un autre, la partager à plusieurs, ou monter un projet commun. Guide utilisateur :
-`docs/guides/a-faire.md` (affiché sur `/aide` pour tout le monde). Décisions : ADR-067 et ADR-074.
+`docs/guides/a-faire.md` (affiché sur `/aide` pour tout le monde). Décisions : ADR-067, ADR-074 et ADR-083.
 
 ## Modèle
 
@@ -90,17 +90,60 @@ matin dépend de la tâche quotidienne : elle n'arrive que si celle-ci est branc
   ses tâches (`person_id` à nul) sans les supprimer.
 - **Restauration** : une tâche ou un projet archivé se restaure pendant 30 jours.
 
+## « Aujourd'hui » (ADR-083)
+
+`/` montre, pour le compte connecté, tout ce qui est à faire d'ici dimanche : ses tâches, et ce que ses
+fonctions suivent. Règles pures dans `src/server/today.ts` (les cas de `today.test.ts` font foi), base de
+données dans `src/server/services/today.ts`, écran dans `src/app/(app)/(aujourdhui)`. Rien n'est stocké.
+
+- **Trois groupes**, par jour de Paris (`todoGroup`) : En retard, Aujourd'hui, Cette semaine (de demain à
+  dimanche, vide le dimanche).
+- **À moi** : une tâche de ma liste, ce qu'une de mes fonctions suit (`concern.ts`), ou ce dont je suis
+  personnellement responsable. Ce que personne ne suit va à tout le monde.
+- **Un fait, une ligne, un bouton.** La ligne part quand le fait est réglé, par n'importe qui et sur
+  n'importe quel écran. Rien ne se masque.
+
+| Ligne                   | Jour                             | Bouton                                           |
+| ----------------------- | -------------------------------- | ------------------------------------------------ |
+| Tâche                   | échéance                         | « Terminer », avec « Annuler » pendant 5 s       |
+| Point de suivi          | date prévue                      | « Noter »                                        |
+| Arrivée d'un candidat   | relance, ou signature du dossier | « Appeler », « Relancer », ou la page du dossier |
+| Résultat de formation   | dernier jour de la date          | « Saisir », ou « Valider » pour une personne     |
+| Présences d'une mission | jour de la mission               | « Confirmer »                                    |
+| Retour de pause         | reprise prévue                   | « Changer le statut »                            |
+| Matériel d'un stagiaire | date prévue                      | « Valider »                                      |
+
+- **Qui confirme les présences** : ACTION (poste, réseau), LASER (urgence), TOPAZE (tout), et la personne
+  qui a créé la mission.
+- **À corriger** (`/?voir=corriger`) : les alertes que mes lignes ne disent pas déjà (`docs/alertes.md`).
+  Elles n'ont pas de jour et ne sont jamais en retard.
+- **À venir** : au plus cinq missions et formations des 14 prochains jours, sans nom, en lecture seule.
+- **Compteurs** : En retard, Aujourd'hui, Semaine et À corriger, calculés sans aucun filtre.
+- **Pastille du menu = compteur « En retard »**, par le même calcul (`todayForRequest`, une fois par
+  requête). Après une navigation douce, Next garde le menu déjà affiché : la page lui donne son compte
+  (`TodayBadge`). Si le calcul échoue, la pastille disparaît et la page reste.
+- **Mise à jour** : toute action qui change une de ces sources appelle `refreshToday()`.
+  `refreshToday.test.ts` liste les actions qui n'en ont pas besoin ; une nouvelle action y échoue par défaut.
+- **Écran périmé** : le serveur compare ce que l'écran montrait (étape, date, prochaine étape) et refuse
+  s'il a changé. « Recharger » garde ce qui était tapé.
+- **Coût** : 24 requêtes au plus pour les lignes, 60 pour la page, quel que soit le nombre de personnes
+  (`today.db.test.ts`, `page.db.test.ts`).
+
 ## Écrans
 
-- `/a-faire` (Ma liste), `/a-faire/confiees`, `/a-faire/projets`, `/a-faire/projets/[id]` ;
-  panneau d'une tâche par `?tache=<id>` (côté droit sur ordinateur, plein écran sur téléphone).
+- `/` (Ma liste), `/confiees`, `/projets`, `/projets/[id]` ; panneau d'une tâche par `?tache=<id>` (côté
+  droit sur ordinateur, plein écran sur téléphone). `?voir=` choisit un compteur : `retard`,
+  `aujourdhui`, `semaine`, `corriger`.
+- `/a-faire/*`, `/alertes` et `/rappels` redirigent vers ces pages avec leurs paramètres. Les
+  notifications et les e-mails gardent les anciennes adresses.
+- « Plus tard et sans date », « Terminées » et « Supprimées récemment » sont repliées sous la liste. On
+  n'y déplace une tâche à la main que dans la première : ailleurs, le jour décide.
+- « Confier » et « Reporter à demain » sont dans le panneau d'une tâche.
 - Ajout rapide (`src/lib/todos.ts`, `parseQuickAdd`) : « aujourd'hui », « demain »,
   « après-demain », un jour de la semaine (le prochain, jamais aujourd'hui), « 12/11 » (cette
   année, ou la suivante si passée), « 12/11/2026 » ; `@Prénom` (ou `@prénom.nom`) ; `#projet`.
-  Tout est aussi choisissable par menus (« Options »). Depuis la fiche d'une personne, l'envoi
+  Tout est aussi choisissable par boutons. Depuis la fiche d'une personne, l'envoi
   attend qu'elle soit trouvée ; si elle ne l'est pas, l'écran le dit avant d'ajouter la tâche.
 - **Projets** : « Mes projets » (ceux dont on est membre), puis « Autres projets ».
-- Navigation : rubrique **Aujourd'hui** (onglets Ma liste, Confiées, Projets), avec le nombre de
-  tâches en retard ou du jour ; sur **En bref** (`/`) : carte
-  « Mes tâches » ; fiche d'une personne : « Tâches liées » (toutes, sauf les tâches privées des autres) et
+- Fiche d'une personne : « Tâches liées » (toutes, sauf les tâches privées des autres) et
   « Ajouter une tâche ».

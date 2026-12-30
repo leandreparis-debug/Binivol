@@ -61,8 +61,9 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 | référentiel | `reference.manage`       | TOPAZE, FORMAT                                                                         |
 
 - **Pour moi** : ce que suit une des fonctions du compte, et les alertes d'intégration des candidats
-  dont il est responsable (candidature ouverte), quelle que soit sa fonction. C'est le nombre d'**Aujourd'hui**, la vue
-  par défaut de `/alertes` et le contenu du récapitulatif par e-mail.
+  dont il est responsable (candidature ouverte), quelle que soit sa fonction. C'est le contenu du
+  récapitulatif par e-mail. Sur **Aujourd'hui**, une alerte déjà dite par une de mes lignes n'est pas
+  répétée dans « À corriger ».
 - **Toutes** : la même liste pour tout le monde. C'est aussi le compte affiché dans l'annuaire et en
   tête d'une fiche.
 - **Rien ne se perd** : une alerte qu'aucun compte actif ne suit par ses fonctions est « pour moi »
@@ -72,13 +73,16 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 
 ## Affichage
 
-- `/alertes` (rubrique « Aujourd'hui », onglet « Alertes ») : choix « Pour moi » ou « Toutes »
-  (`?pour=moi`, `?pour=tous`), regroupées par priorité, filtres priorité, règle,
-  responsable (« Mes candidats » : responsable de la candidature ouverte, sinon de la dernière) ; un clic ouvre la
-  fiche au bon onglet. `?personne=P-00012` limite à une personne. Un lien avec une règle ou une
-  personne, sans `pour`, ouvre « Toutes ».
-- Le **nombre d'alertes** s'affiche dans l'annuaire (pastille près du nom) et en tête de la
-  fiche (lien vers `/alertes?personne=…`).
+- **Aujourd'hui**, partie « À corriger », puis `/?voir=corriger` : choix « Pour moi » ou « Toutes »
+  (`&pour=tous`), une rangée par personne, regroupées par ce qu'il faut corriger, la priorité la plus haute
+  en premier. Filtres priorité, règle, responsable (« Mes candidats » : responsable de la candidature
+  ouverte, sinon de la dernière). `&personne=P-00012` limite à une personne. Une règle ou une personne,
+  sans `pour`, ouvre « Toutes ».
+- **« Pour moi » ne répète pas** ce qu'une de mes lignes dit déjà ; « Toutes » montre tout.
+- **Un stagiaire a une seule rangée** : sa prochaine étape, et ce qui manque à son tronc commun. Elle dit
+  aussi un module expiré, et prend la priorité la plus haute de ce qu'elle remplace.
+- `/alertes?…` redirige ici avec ses filtres.
+- Le **nombre d'alertes** s'affiche dans l'annuaire (pastille près du nom) et en tête de la fiche.
 - Calcul à la demande en sept requêtes groupées, sans N+1 ; testé à 500 personnes sous une
   seconde (`automation.db.test.ts`).
 - Les faits sensibles nécessaires (âge, date du dernier B3, autorisation parentale) sortent
@@ -118,5 +122,5 @@ de 6 mois n'est pas concernée.
 `TRAINING_EXPIRING:<personne>:<formation>:2026-12-31`), unique par destinataire en base :
 jamais deux fois la même notification, même si la tâche est rejouée.
 
-**Cloche** : nombre de non lus, panneau des 8 derniers, « Tout marquer comme lu », lien vers
-`/rappels`.
+**Cloche** : nombre de non lus, panneau des derniers rappels, avec les plus anciens à la demande,
+« Tout marquer comme lu ». Il n'y a plus de page à part.

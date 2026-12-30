@@ -1,7 +1,7 @@
 # Guide TOPAZE (DLUS)
 
 Tu suis toute l'unité : toutes les alertes sont pour toi. Les autres responsables ont les mêmes droits que toi. **Chiffres** montre l'effectif de l'unité et ce que chacun fait.
-**Aujourd'hui** compte les alertes par priorité.
+**Aujourd'hui** montre ce qui est à faire, puis ce qui est à corriger.
 
 ![Aujourd'hui, fonction TOPAZE](../captures/accueil-topaze-1440.png)
 
@@ -37,11 +37,10 @@ Les pages d'administration sont dans le menu du compte, **Administration**.
   autre membre. Ses tâches privées restent cachées, personne ne les voit : avant son départ,
   demande-lui de les confier à quelqu'un ou de les ranger dans un projet. Réactiver le compte ne
   rend pas les tâches confiées.
-- **Traiter les alertes** : **Aujourd'hui**, onglet **Alertes**, filtre « Haute ». « Toutes »
-  montre celles de tout le monde. Clique une
-  alerte : la fiche s'ouvre au bon onglet. Une alerte disparaît dès que la donnée est corrigée.
-- **Vérifier un B3 (bulletin n° 3 du casier judiciaire)** : **Bénévoles**, onglet **Suivi**, partie « B3 à vérifier ». Ouvre la fiche,
-  « Toutes les actions », « Enregistrer la vérification du B3 » (date et issue, jamais de copie du casier).
+- **Corriger les fiches** : **Aujourd'hui**, carte **À corriger**. Ouvre un groupe : chaque personne a un
+  bouton. « Toutes » montre celles de tout le monde. Une ligne disparaît dès que la donnée est corrigée.
+- **Vérifier un B3 (bulletin n° 3 du casier judiciaire)** : **Aujourd'hui**, **À corriger**,
+  groupe « B3 à vérifier », bouton « Vérifier » (date et issue, jamais de copie du casier).
 - **Changer un statut** (pause, départ, retour) : sur la fiche, « Changer le statut ». Au départ,
   les nominations se terminent (case cochée par défaut).
 - **Purger** : **Purge RGPD**, coche les fiches, tape **PURGER**.
@@ -58,8 +57,8 @@ Les rappels du matin et les e-mails ne partent que si le serveur est réglé pou
 
 - **Les rappels** : « Alertes, rappels et e-mails », partie « Tâche quotidienne ». Si elle dit « Pas
   encore exécutée », aucun rappel n'arrive dans la cloche. Sinon, regarde la date de la dernière
-  exécution : si elle n'est pas d'aujourd'hui ou d'hier, les rappels se sont arrêtés. Sers-toi alors de **Alertes**
-  (dans **Aujourd'hui**) et de **Suivi** (dans **Bénévoles**), qui sont toujours à jour.
+  exécution : si elle n'est pas d'aujourd'hui ou d'hier, les rappels se sont arrêtés. **Aujourd'hui** et
+  **Suivi** (dans **Bénévoles**) restent toujours à jour.
 - **Les e-mails** : si la ligne « E-mails » existe dans **Administration**, aucun e-mail ne
   part. Les messages y sont seulement gardés. Transmets toi-même les liens et les documents.
 

@@ -10,7 +10,7 @@ import { ALERT_PRIORITIES, isAlertCode, type AlertCode, type AlertPriority } fro
 import type { DbOrTx } from "../db";
 import type { Actor } from "../policy/types";
 
-/** Filters of /alertes (query string). */
+/** Filters of « À corriger » (query string). */
 export interface AlertFilters {
   priority: AlertPriority | null;
   code: AlertCode | null;
@@ -74,7 +74,7 @@ export const matchesFilters = (
   (!filters.ownCandidates || row.ownerId === actor.userId) &&
   (filters.personRef === null || (person !== null && row.personId === person.id));
 
-/** Alerts of /alertes, filtered; `null` when the actor may see no alert at all. */
+/** Alerts of the former page /alertes, filtered; `null` when the actor may see no alert at all. */
 export async function alertsPage(
   db: DbOrTx,
   actor: Actor,

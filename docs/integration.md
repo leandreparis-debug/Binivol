@@ -85,7 +85,7 @@ responsable reçoit « La candidature a changé entre-temps : recharge la page. 
   warn. Le filtre « Relances en retard » de `/parcours/candidats` les montre, et la
   pastille de la rubrique « Parcours » les compte.
 - **Sans action depuis N jours** : depuis le dernier événement de la candidature.
-- Une relance échue donne une alerte. Les rappels et la relance du candidat par e-mail dépendent de la
+- Une relance échue est une ligne d'**Aujourd'hui**, en retard, et une alerte. Les rappels et la relance du candidat par e-mail dépendent de la
   tâche quotidienne et de l'envoi d'e-mails (`docs/alertes.md`, `docs/taches.md`).
 
 ## Création et doublons
@@ -209,7 +209,8 @@ base de données dans `src/server/services/trainees.ts`, écrans sous `/parcours
 | PSE          | PSE, PSE1 ou PSE2 valide : le parcours se ferme     | inscription à un jour connu                |
 
 - **Liste** (`/parcours/stagiaires`) : quatre cartes filtrent (`?etape=tronc`, `materiel`, `poste`, `pse`).
-  Chaque ligne a un seul bouton, la prochaine étape. Elle montre les personnes actives ou en pause ;
+  Chaque ligne a un seul bouton, la prochaine étape. Un poste passé où la personne est encore « Inscrit » se
+  lit « Présence à confirmer » : le bouton mène à la mission, « Placer » n'est pas proposé. Elle montre les personnes actives ou en pause ;
   `?retrait=1` montre celles qui sont suspendues ou inactives.
 - **Page d'un stagiaire** : ses étapes et son journal, le même que sur la fiche. Sans parcours ouvert,
   elle mène à la fiche.

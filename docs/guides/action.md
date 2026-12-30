@@ -28,8 +28,8 @@ demande un nouveau lien à un autre responsable.
   (délai réglable). Pour les inscrire : **Formations**, onglet **À inscrire**. L'onglet **Compétences** de **Bénévoles** montre tout le monde d'un coup d'œil.
 - **Nommer à une fonction** (chef de poste…) : ouvre la fiche, onglet Formations, partie « Fonctions », « Nommer ». Un
   mineur ne peut pas être nommé à une fonction interdite aux mineurs.
-- **Alertes** : **Aujourd'hui**, onglet **Alertes**. « Pour moi » montre les formations qu'ACTION suit,
-  « Toutes » celles de toute l'unité.
+- **Aujourd'hui** : tes tâches, les présences à confirmer et les résultats à saisir. **À corriger** montre les
+  formations qu'ACTION suit, « Toutes » celles de toute l'unité.
 
 ## Qui contacter
 
