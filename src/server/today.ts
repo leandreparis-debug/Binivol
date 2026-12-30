@@ -315,19 +315,25 @@ export interface CandidateStep {
   signed: boolean;
 }
 
+/** Once she is engaged, what comes next is to send her the dossier, unless her row says otherwise. */
+const sendsDossier = ({ signedOn, candidacy }: ArrivalFacts) =>
+  !signedOn &&
+  candidacy?.stage === "CONFIRMED" &&
+  /^envoyer\b.*\bdossier\b/i.test(
+    (candidacy.nextAction ?? DEFAULT_NEXT_ACTIONS.CONFIRMED ?? "").trim(),
+  );
+
 /**
- * The same button as her line in « Aujourd'hui ». Without a line, nothing is
- * due: once she is committed, what comes next is to send her the dossier (its
- * link takes her to the next stage).
+ * The button says the same step as the row. Apart from the dossier to send, it
+ * is the one of her line in « Aujourd'hui », which only knows how to call her.
  */
 export function candidateStep(a: ArrivalFacts, today: string): CandidateStep {
   const reason = arrivalReason(a, today);
   const stage = a.candidacy?.stage;
   return {
-    action:
-      !reason && stage === "CONFIRMED"
-        ? { type: "link", label: "Envoyer le dossier", href: personHref(a.ref, "arrivee") }
-        : arrivalAction(a),
+    action: sendsDossier(a)
+      ? { type: "link", label: "Envoyer", href: personHref(a.ref, "arrivee") }
+      : arrivalAction(a),
     reason:
       reason?.text ??
       a.candidacy?.nextAction ??

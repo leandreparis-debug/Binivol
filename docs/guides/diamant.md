@@ -16,7 +16,7 @@ Tu accueilles les candidats et tu suis les nouveaux bénévoles, pendant leurs 1
 ## Un candidat, du premier contact à Gaia
 
 1. [Candidats](/parcours/candidats), **Nouveau candidat**. Note ses coordonnées. Une date de relance se met seule.
-2. Au bout de sa ligne, le bouton dit la prochaine étape : **Appeler**, **Envoyer le dossier**,
+2. Au bout de sa ligne, le bouton dit la prochaine étape : **Appeler**, **Envoyer**,
    **Contresigner**. Ou touche son nom : sa fiche s'ouvre sur **Dossier**, partie **Arrivée**. Un bouton le
    fait passer à l'étape suivante : rencontre, engagement, dossier, Gaia.
 3. À l'étape **Dossier**, touche **Créer un lien de dossier**, **Créer le lien**, puis **Copier le lien**.

@@ -422,8 +422,25 @@ describe("what is mine", () => {
     const refs = new Map(cards.map((c) => [`arrival:${c.personId}`, c.candidacyId]));
     for (const line of lines) {
       const id = refs.get(line.key) ?? line.key.slice("arrival:".length);
-      expect(steps.get(id)?.action, line.title).toEqual(line.action);
+      const step = steps.get(id);
+      // An engaged candidate whose row says to send the dossier: « Envoyer ».
+      if (step?.action.label === "Envoyer") expect(line.action.label).toBe("Appeler");
+      else expect(step?.action, line.title).toEqual(line.action);
     }
+    // The row, its button and its window say the same name.
+    const person = await makePerson(db, { firstName: "Iris", usageName: "Usage" });
+    const { id } = await db.candidacy.create({ data: { personId: person.id } });
+    const board = await candidacyBoard(
+      db,
+      who("laser"),
+      { owner: "all", overdueOnly: false, source: null, showAbandoned: false },
+      day,
+    );
+    expect(board.cards.find((c) => c.candidacyId === id)?.name).toBe("Iris Usage");
+    const [action] = [...(await candidateSteps(db, who("laser"), day))]
+      .filter(([key]) => key === id)
+      .map(([, step]) => step.action);
+    expect(action).toMatchObject({ name: "Iris Usage" });
   });
 
   it("the owner of a candidacy sees it on top of the functions, and her points later", async () => {

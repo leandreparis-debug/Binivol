@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ContactButtons } from "@/components/person/ContactButtons";
 import type { FormFeedback } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
@@ -30,10 +30,7 @@ export interface ArrivalDraft {
 
 const STEP_MAX = 200;
 const TOO_EARLY = "Choisis une date à partir de demain.";
-const GONE: FormFeedback = {
-  tone: "danger",
-  text: "Cette personne n'est plus dans ta liste, copie ton texte avant de fermer.",
-};
+const GONE = "Cette personne n'est plus dans ta liste, copie ton texte avant de fermer.";
 
 /** What is missing to reach her, in words; null when nothing is. */
 function missingContact({ phone, email }: Pick<Arrival, "phone" | "email">): string | null {
@@ -46,6 +43,8 @@ interface ArrivalFormProps {
   arrival: Arrival;
   /** She left the list since the dialog opened: nothing can be saved. */
   gone: boolean;
+  /** Why, when it is something else than leaving the list. */
+  goneText?: string | undefined;
   /** Paris day, `AAAA-MM-JJ`. */
   today: string;
   draft: ArrivalDraft | undefined;
@@ -95,6 +94,7 @@ export function ArrivalDialog({
 function ArrivalForm({
   arrival,
   gone,
+  goneText = GONE,
   today,
   draft,
   onDraft,
@@ -108,9 +108,11 @@ function ArrivalForm({
     followUpAt: addDaysIso(today, 7),
     seen: arrival,
   };
+  // One object: a new one would take the focus at each render.
+  const left = useMemo<FormFeedback>(() => ({ tone: "danger", text: goneText }), [goneText]);
   // While sending, the line may go away just before the answer.
   const lost = gone && !pending;
-  const message = lost ? GONE : (feedback ?? note);
+  const message = lost ? left : (feedback ?? note);
   const form = useRefusalFocus(message, !pending);
   const { reload, reloading } = useReload(() => {
     reset();

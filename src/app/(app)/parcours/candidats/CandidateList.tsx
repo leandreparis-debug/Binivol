@@ -128,6 +128,11 @@ export function CandidateList({
           arrival={shown.arrival}
           reason={shown.reason}
           gone={!fresh}
+          goneText={
+            rows.some((row) => row.card.candidacyId === id)
+              ? "L'étape de cette personne a changé, copie ton texte avant de fermer."
+              : undefined
+          }
           today={today}
           hint="À rappeler ce jour-là."
           control={{
@@ -179,9 +184,7 @@ function CandidateRow({
       >
         <span className="grid min-w-0 flex-1 gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1fr)_15rem] md:items-center">
           <span className="flex min-w-0 flex-col items-start gap-0.5">
-            <span className="max-w-full font-semibold wrap-anywhere">
-              {card.firstName} {card.lastName}
-            </span>
+            <span className="max-w-full font-semibold wrap-anywhere">{card.name}</span>
             <Reason card={card} signed={step?.signed ?? false} today={today} />
           </span>
           <span className="flex flex-col gap-1">
@@ -206,7 +209,7 @@ function CandidateRow({
         </span>
         {!step && <ChevronRight aria-hidden="true" className="size-5 shrink-0" />}
       </Link>
-      {step && <StepButton step={step} name={`${card.firstName} ${card.lastName}`} onAct={onAct} />}
+      {step && <StepButton step={step} name={card.name} onAct={onAct} />}
     </li>
   );
 }

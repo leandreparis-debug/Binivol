@@ -523,7 +523,7 @@ describe("candidateStep: the button of a row of « Candidats »", () => {
   it("the same button as the line of « Aujourd'hui », when there is one", () => {
     for (const facts of [
       arrival(),
-      candidacy({ stage: "CONFIRMED" }),
+      candidacy({ stage: "CONFIRMED", nextAction: "Proposer un café" }),
       candidacy({ stage: "FILE", followUpAt: "2026-11-01" }),
       candidacy({ stage: "GAIA" }),
       candidacy({ stage: "CONFIRMED" }, { signedOn: "2026-11-02" }),
@@ -544,14 +544,36 @@ describe("candidateStep: the button of a row of « Candidats »", () => {
       candidateStep(candidacy({ stage, followUpAt: later }), TODAY);
     expect(next("FIRST_CONTACT").action).toMatchObject({ type: "arrival", label: "Appeler" });
     expect(next("MEETING").action).toMatchObject({ type: "arrival", label: "Appeler" });
-    expect(next("CONFIRMED").action).toEqual({
-      type: "link",
-      label: "Envoyer le dossier",
-      href: page,
-    });
     expect(next("FILE").action).toMatchObject({ type: "arrival", label: "Relancer" });
     expect(next("GAIA").action).toEqual({ type: "link", label: "Ajouter le NIVOL", href: page });
     expect(next("MEETING")).toMatchObject({ due: false, signed: false });
+  });
+
+  it.each([
+    ["Envoyer le dossier bénévole", true],
+    [" envoyer le dossier", true],
+    [null, true],
+    ["Rappeler après les fêtes", false],
+    ["Envoyer un message", false],
+  ])("engaged, her row says « %s »: « Envoyer » is %s, due or not", (nextAction, sends) => {
+    for (const followUpAt of [later, "2026-11-01", TODAY]) {
+      const facts = candidacy({ stage: "CONFIRMED", nextAction, followUpAt });
+      const { action, due } = candidateStep(facts, TODAY);
+      expect(action).toEqual(
+        sends
+          ? { type: "link", label: "Envoyer", href: page }
+          : expect.objectContaining({ type: "arrival", label: "Appeler" }),
+      );
+      expect(due).toBe(followUpAt !== later);
+    }
+    // « Aujourd'hui » keeps its own rule.
+    const late = candidacy({ stage: "CONFIRMED", nextAction, followUpAt: "2026-11-01" });
+    expect(only({ arrivals: [late] }).action).toMatchObject({ label: "Appeler" });
+  });
+
+  it("another stage never sends the dossier, whatever is written", () => {
+    const facts = candidacy({ stage: "MEETING", nextAction: "Envoyer le dossier" });
+    expect(candidateStep(facts, TODAY).action).toMatchObject({ label: "Appeler" });
   });
 
   it("the reason says the next step, or the usual one of the stage", () => {

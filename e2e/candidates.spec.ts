@@ -87,7 +87,7 @@ test("le bouton de la prochaine étape : appeler, un écran dépassé, puis envo
   await page.goto(arrival);
   await move(page, "Passer à « Engagement confirmé »");
   await page.goto("/parcours/candidats?etape=CONFIRMED");
-  await page.getByRole("link", { name: `Envoyer le dossier : ${name}` }).click();
+  await page.getByRole("link", { name: `Envoyer : ${name}` }).click();
   await page.waitForURL(/voir=arrivee/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(page.getByRole("button", { name: "Créer un lien de dossier" })).toBeVisible();

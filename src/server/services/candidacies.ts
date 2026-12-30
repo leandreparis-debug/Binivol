@@ -756,6 +756,8 @@ export interface CandidateCard {
   legacyRef: string | null;
   firstName: string;
   lastName: string;
+  /** On screen: first name and usage name, as in « Aujourd'hui ». */
+  name: string;
   stage: CandidacyStage;
   nextAction: string | null;
   followUpAt: Date | null;
@@ -843,7 +845,9 @@ export async function candidacyBoard(
         source: true,
         createdAt: true,
         owner: { select: { name: true } },
-        person: { select: { id: true, ref: true, firstName: true, lastName: true } },
+        person: {
+          select: { id: true, ref: true, firstName: true, lastName: true, usageName: true },
+        },
       },
     }),
     db.candidacyEvent.groupBy({
@@ -872,6 +876,7 @@ export async function candidacyBoard(
         legacyRef: row.legacyRef,
         firstName: row.person.firstName,
         lastName: row.person.lastName,
+        name: `${row.person.firstName} ${row.person.usageName ?? row.person.lastName}`,
         stage: row.stage,
         nextAction: row.nextAction,
         followUpAt: row.followUpAt,

@@ -38,6 +38,7 @@ const card = (firstName: string, rest: Partial<CandidateCard> = {}): CandidateCa
     legacyRef: null,
     firstName,
     lastName: "Fictif",
+    name: `${firstName} Fictif`,
     stage: "FIRST_CONTACT",
     nextAction: null,
     followUpAt: null,
@@ -186,7 +187,7 @@ describe("the button of the next step", () => {
 
   it("a page to open is a link, beside the row, which still opens the arrival", async () => {
     steps(
-      [card("Adalbaude", { stage: "CONFIRMED" }), link("Envoyer le dossier", "/envoyer")],
+      [card("Adalbaude", { stage: "CONFIRMED" }), link("Envoyer", "/envoyer")],
       [
         card("Fleur", { stage: "FILE" }),
         link("Contresigner", "/contresigner", { signed: true, due: true }),
@@ -195,9 +196,10 @@ describe("the button of the next step", () => {
     await open();
     const [first, second] = list().getAllByRole("listitem");
     if (!first || !second) throw new Error("rows");
-    expect(
-      within(first).getByRole("link", { name: "Envoyer le dossier : Adalbaude Fictif" }),
-    ).toHaveAttribute("href", "/envoyer");
+    expect(within(first).getByRole("link", { name: "Envoyer : Adalbaude Fictif" })).toHaveAttribute(
+      "href",
+      "/envoyer",
+    );
     expect(within(first).getAllByRole("link")[0]).toHaveAttribute(
       "href",
       "/benevoles/P-00001?onglet=dossier&voir=arrivee#arrivee",
@@ -269,6 +271,34 @@ describe("the button of the next step", () => {
     expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
     expect(list().getByRole("button", { name: /^Appeler : Maud/ })).toHaveFocus();
+  });
+
+  it("somebody else moved her on: says so, and her row keeps the focus", async () => {
+    const ascelin = card("Ascelin");
+    steps([ascelin, call(ascelin)]);
+    const view = await open();
+    await userEvent.click(list().getByRole("button", { name: /^Appeler : Ascelin/ }));
+    steps([{ ...ascelin, stage: "GAIA" }, link("Ajouter le NIVOL", "/nivol")]);
+    view.rerender(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "L'étape de cette personne a changé, copie ton texte avant de fermer.",
+    );
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(list().getByRole("link", { name: /^Ajouter le NIVOL : Ascelin/ })).toHaveFocus();
+  });
+
+  it("the row, its button and its window say the same name", async () => {
+    const ascelin = card("Ascelin", { name: "Ascelin Usage" });
+    const step = call(ascelin);
+    steps([
+      ascelin,
+      { ...step, action: { ...step.action, name: "Ascelin Usage" } as typeof step.action },
+    ]);
+    await open();
+    expect(list().getByTestId("candidate-row")).toHaveTextContent("Ascelin Usage");
+    await userEvent.click(list().getByRole("button", { name: "Appeler : Ascelin Usage" }));
+    expect(screen.getByRole("dialog", { name: "Ascelin Usage" })).toBeInTheDocument();
   });
 
   it("the last one of a filter leaves: the message stays, the focus is on the list", async () => {
