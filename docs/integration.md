@@ -194,6 +194,10 @@ n'y sont pas.
 `/parcours/candidats` montre tout le monde, les relances en retard d'abord. « Où en sont-ils ? » filtre par
 étape (`?etape=`), « Seulement avec moi » par responsable (`?responsable=moi`), « Relances en retard »
 (`?retard=1`). Gaia, abandons et source sont sous « Plus de filtres ». Une ligne ouvre « Arrivée ».
+Au bout de la ligne, le bouton de la prochaine étape (`candidateSteps`) : **Contresigner**, **Ajouter le
+NIVOL**, **Appeler** ou **Relancer**. C'est la règle, la fenêtre et la protection contre un écran dépassé
+d'**Aujourd'hui** (ADR-083). À l'étape « Engagement confirmé », sans relance à faire cette semaine, il devient
+**Envoyer le dossier** et mène à « Arrivée ». Une candidature abandonnée n'a pas de bouton.
 `/candidats` y mène avec les mêmes paramètres ; l'ancien `relance=1` devient `retard=1`.
 
 ## Stagiaires

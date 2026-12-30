@@ -133,7 +133,7 @@ tout le monde, et non les seules personnes que la fonction suivait.
 | LASER : TCAU valides                         | **Bénévoles**, onglet **Compétences**, ou `/benevoles?qualification=TCAU`                                       |
 | LASER : CI et CI SDIS nommés                 | Effectifs, « Nominations »                                                                                      |
 | LASER : expirations à venir                  | **Formations**, onglet **À inscrire**                                                                           |
-| FORMAT : dates à venir, résultats à reporter | **Formations**, onglet **Inscriptions**, « Dates à venir » et « Résultats à saisir »                            |
+| FORMAT : dates à venir, résultats à reporter | **Formations**, onglet **Inscriptions**, compteurs « À venir » et « Résultats »                                 |
 | FORMAT : demandes enregistrées               | **Formations**, onglet **À inscrire**                                                                           |
 | FORMAT GP : formateurs et assistants         | Effectifs, et `/benevoles?statut=ACTIVE&perimetre=FORMAT_GP`                                                    |
 | FORMAT GP : recyclages FCPSE et FCCI         | **Formations**, onglet **À inscrire**                                                                           |

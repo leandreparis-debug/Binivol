@@ -1264,6 +1264,9 @@ une date annulée, la personne était oubliée (spec, § 7).
 - **Avertissements acceptés** : l'audit garde des codes, une entrée par ligne. Une commande remplace
   d'anciens textes par des codes.
 
+**Précision (30/12/2026).** « Inscriptions » suit la maquette : trois compteurs, la liste des dates, et la date
+choisie à côté (dans l'adresse, `?date=`). Une date annulée qui garde des inscrits compte parmi ce qui attend.
+
 **Conséquences.** Aucune migration. Les anciennes adresses redirigent. Le calcul lit les formations
 de toutes les personnes présentes à chaque affichage, ce qui suffit pour une unité. Le lot 6 lira
 « qui est stagiaire » dans le même calcul (`openTraineeIds`).
@@ -1522,6 +1525,9 @@ nulle part.
   Cette rangée prend la priorité la plus haute de ce qu'elle remplace, et son groupe aussi.
 - **Un poste passé encore « Inscrit » attend sa confirmation** : Stagiaires et **Aujourd'hui** disent la même
   chose, et « Placer » n'est pas proposé.
+- **« Candidats » porte le même bouton que la ligne d'Aujourd'hui** (30/12/2026), pour chaque candidat, suivi
+  par moi ou non. Sans ligne, rien n'est à faire tout de suite : une personne engagée reçoit alors « Envoyer le
+  dossier ».
 - Quand rien n'est en retard ni pour aujourd'hui, la page le dit et ne garde d'« À corriger » que le compteur.
 
 **Conséquences.** Aucune migration, aucun droit, aucun réglage. Les lignes sont calculées à chaque page, pour la

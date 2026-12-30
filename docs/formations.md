@@ -75,7 +75,7 @@ rubrique **Bénévoles**. Chaque page vérifie son action :
 
 | Page         | Adresse                     | Qui                      | Contenu                                                                                    |
 | ------------ | --------------------------- | ------------------------ | ------------------------------------------------------------------------------------------ |
-| Inscriptions | `/formations`               | `trainingSession.manage` | résultats à saisir, dates à venir, dates passées ou annulées ; « Ajouter une date »        |
+| Inscriptions | `/formations`               | `trainingSession.manage` | trois compteurs, les dates, et les personnes de la date choisie ; « Ajouter une date »     |
 | Une date     | `/formations/sessions/<id>` | idem                     | inscrits, « Valider », résultats en lot, inscription, « Modifier », « Annuler cette date » |
 | À inscrire   | `/formations/a-inscrire`    | idem                     | par formation, qui attend et pourquoi ; cocher, choisir une date, « Inscrire »             |
 | Compétences  | `/benevoles/competences`    | `training.read`          | par compétence ou en tableau (voir « Compétences »)                                        |
@@ -85,6 +85,20 @@ rubrique **Bénévoles**. Chaque page vérifie son action :
 `/formations/a-inscrire`. `/formations/trouver` mène à l'annuaire avec les mêmes compétences,
 `/formations/matrice` au tableau des compétences avec la même catégorie. L'accès est vérifié avant de
 rediriger.
+
+### Inscriptions
+
+![Inscriptions](captures/formations-1440.png)
+
+- **Trois compteurs** : « Résultats » et « À venir » montrent leurs dates seules (`?voir=resultats`,
+  `?voir=a-venir`), « À inscrire » compte les personnes, une fois chacune, et ouvre leur page.
+- **La liste** : d'abord ce qui attend (résultats à saisir, dates annulées qui gardent des inscrits), puis
+  les dates à venir. Les dates passées ou annulées sont repliées.
+- **La date choisie est dans l'adresse** (`?date=<id>`, ou `<formation>_<jour>` pour un jour importé sans
+  page). Sur un ordinateur, elle est à côté de la liste ; sans choix, c'est la première. Sur un téléphone, elle
+  s'ouvre dans une fenêtre. Les adresses s'écrivent dans `src/lib/trainingAddresses.ts` seulement.
+- **Dans une date** : d'abord les personnes à valider ; celles qui ont un résultat sont repliées. « Ouvrir
+  cette date » mène à sa page, pour inscrire, changer le jour ou annuler.
 
 ### Dates
 

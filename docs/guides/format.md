@@ -16,11 +16,13 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
 
 - Ajouter une date : [Inscriptions](/formations), **Ajouter une date**. Choisis la formation et le jour,
   coche les personnes.
-- Valider une formation prévue : dans la même page, **Valider** sur la ligne de la personne. Pour plusieurs
-  personnes, ouvre la date, partie **Saisir plusieurs résultats**.
-- Changer une date : ouvre-la, puis **Modifier la date**. Les inscrits suivent le nouveau jour. Quand un
-  résultat est saisi, le jour ne change plus.
-- Annuler une date : ouvre-la, puis **Annuler cette date**. Un message dit qui revient dans À inscrire.
+- Valider une formation prévue : dans la même page, touche la date, puis **Valider** à côté du nom. Ce qui
+  attend un résultat est en haut de la liste. Pour plusieurs personnes, **Ouvrir cette date**, partie **Saisir
+  plusieurs résultats**.
+- Changer une date : touche-la, **Ouvrir cette date**, puis **Modifier la date**. Les inscrits suivent le
+  nouveau jour. Quand un résultat est saisi, le jour ne change plus.
+- Annuler une date : touche-la, **Ouvrir cette date**, puis **Annuler cette date**. Un message dit qui revient
+  dans À inscrire.
 - [À inscrire](/formations/a-inscrire) se remplit tout seul : demande notée, échec, absence, date annulée,
   formation à recycler, module du tronc commun qui manque à un stagiaire. Coche les personnes, choisis une
   date, puis **Inscrire**.
