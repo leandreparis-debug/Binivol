@@ -641,6 +641,7 @@ describe("planCandidacyReminder: « Prochaine relance » from « Aujourd'hui »"
       // The usual date of a new candidate.
       seenFollowUpAt: "2026-11-12",
       seenNextAction: DEFAULT_NEXT_ACTIONS.FIRST_CONTACT,
+      seenStage: "FIRST_CONTACT",
       ...over,
     });
   const read = (id: string) => db.candidacy.findUniqueOrThrow({ where: { id } });
@@ -734,6 +735,37 @@ describe("planCandidacyReminder: « Prochaine relance » from « Aujourd'hui »"
       day,
     );
     expect((await read(none.candidacyId)).followUpAt).toEqual(d("2026-11-19"));
+  });
+
+  it("refuses a stage changed meanwhile, or a step, even without any date", async () => {
+    for (const followUpAt of [d("2026-11-12"), null]) {
+      const { candidacyId } = await created();
+      const seenFollowUpAt = followUpAt === null ? "" : "2026-11-12";
+      const send = (over: Record<string, unknown> = {}) =>
+        planCandidacyReminder(
+          db,
+          who("laser"),
+          input(candidacyId, { seenFollowUpAt, ...over }),
+          day,
+        );
+      const nextAction = DEFAULT_NEXT_ACTIONS.FIRST_CONTACT ?? null;
+      const change = (data: { stage?: "MEETING"; nextAction?: string | null }) =>
+        db.candidacy.update({
+          where: { id: candidacyId },
+          data: { stage: "FIRST_CONTACT", nextAction, followUpAt, ...data },
+        });
+      await change({ stage: "MEETING" });
+      await expect(send()).rejects.toMatchObject({ code: "STALE_CANDIDACY" });
+      await change({ nextAction: "Autre étape (fictive)." });
+      await expect(send()).rejects.toMatchObject({ code: "STALE_CANDIDACY" });
+      expect((await read(candidacyId)).followUpAt).toEqual(followUpAt);
+      await change({});
+      await expect(send({ seenFollowUpAt: "2026-11-13" })).rejects.toMatchObject({
+        code: "STALE_CANDIDACY",
+      });
+      await send();
+      expect((await read(candidacyId)).followUpAt).toEqual(d("2026-11-19"));
+    }
   });
 
   it("refuses a closed one, and one that does not exist", async () => {

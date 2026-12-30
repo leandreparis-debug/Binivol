@@ -488,9 +488,9 @@ export async function updateCandidacy(db: Db, actor: Actor, input: CandidacyUpda
 
 /**
  * The next reminder of an open candidacy, from tomorrow, and what to do then;
- * nothing else changes. `seenFollowUpAt` and `seenNextAction` are what the
- * screen showed, null when it showed none: a reminder or a step changed
- * meanwhile is refused, never overwritten.
+ * nothing else changes. `seenFollowUpAt`, `seenNextAction` and `seenStage` are
+ * what the screen showed, null when it showed none: whatever changed meanwhile
+ * is refused, never overwritten.
  */
 export async function planCandidacyReminder(
   db: Db,
@@ -510,6 +510,7 @@ export async function planCandidacyReminder(
     if (before.closedAt) throw new DomainError("INVALID_DATA", "Cette candidature est close.");
     // The form trims the step it sends back.
     if (
+      before.stage !== input.seenStage ||
       before.followUpAt?.getTime() !== input.seenFollowUpAt?.getTime() ||
       (before.nextAction ?? "").trim() !== (input.seenNextAction ?? "")
     )

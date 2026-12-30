@@ -127,6 +127,8 @@ export const candidacyReminderSchema = z.object({
   seenFollowUpAt: optionalDay,
   /** The next step it showed, empty when it showed none. */
   seenNextAction: text(200),
+  /** The stage it showed. */
+  seenStage: z.enum(STAGES),
 });
 export type CandidacyReminderInput = z.input<typeof candidacyReminderSchema>;
 
