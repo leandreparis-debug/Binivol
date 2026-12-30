@@ -175,14 +175,19 @@ async function fillFirstSteps(page: Page, birthDate: string) {
 }
 
 export async function fillProfile(page: Page) {
-  await page.getByText("Formation du public", { exact: true }).click();
+  await page.getByText("Formation", { exact: true }).click();
   await choose(page, "dossier-crf-alreadyVolunteer");
   await page.locator("#dossier-crf-nivol").fill("00012345678A");
-  await page.locator("#dossier-profile-profession").fill("Comptable");
   await page.getByRole("button", { name: "Ajouter une compétence" }).click();
   await page.locator("#dossier-skill-0").fill("Informatique");
+  await choose(page, "dossier-profile-hasLicense");
   await page.getByText("B", { exact: true }).click();
   await expectSaved(page);
+}
+
+/** The only answer « Ton profil » requires. */
+export async function sayNoLicence(page: Page) {
+  await choose(page, "dossier-profile-hasLicense-1");
 }
 
 /** The four steps of an adult: ends on « Ton profil », filled. */

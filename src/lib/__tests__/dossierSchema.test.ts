@@ -39,6 +39,7 @@ function complete(overrides: Partial<DossierDraft> = {}): DossierDraft {
       email: "camille.exemple@exemple.test",
     },
     crf: { alreadyVolunteer: false, hasNivol: false, hasCrfEmail: false },
+    profile: { hasLicense: false },
     emergency: {
       lastName: "Exemple",
       firstName: "Dominique",
@@ -49,6 +50,22 @@ function complete(overrides: Partial<DossierDraft> = {}): DossierDraft {
     ...overrides,
   };
 }
+
+/** What the form asked until version 4. */
+const OLD_EMERGENCY = {
+  address: "2 rue des Exemples",
+  postalCode: "78000",
+  city: "Versailles",
+  country: "France",
+};
+const OLD_PROFILE: DossierDraft["profile"] = {
+  profession: "Comptable",
+  sector: "Services",
+  company: "Exemple SA",
+  diplomas: [{ code: "PSC", label: "PSC" }],
+};
+/** What the database gives back: JSON, so no key holding `undefined`. */
+const stored = (draft: DossierDraft) => JSON.parse(JSON.stringify(draft)) as unknown;
 
 const fields = (draft: DossierDraft, kinds: string[] = []) =>
   submissionIssues(draft, { day, attachmentKinds: kinds }).map((i) => `${i.section}.${i.field}`);
@@ -124,6 +141,45 @@ describe("submission rules", () => {
     expect(Object.keys(sent ?? {}).filter((key) => key.startsWith("pro"))).toEqual([]);
   });
 
+  it("asks for the driving licence, then for its categories after « Oui »", () => {
+    const at = (profile: DossierDraft["profile"]) => fields(complete({ profile }));
+    expect(at(undefined)).toEqual(["profile.hasLicense"]);
+    expect(at({ licenses: ["B"] })).toEqual(["profile.hasLicense"]);
+    expect(at({ hasLicense: false, licenses: ["B"] })).toEqual([]);
+    expect(at({ hasLicense: true })).toEqual(["profile.licenses"]);
+    expect(at({ hasLicense: true, licenses: [] })).toEqual(["profile.licenses"]);
+    expect(at({ hasLicense: true, licenses: ["B"] })).toEqual([]);
+    const issue = submissionIssues(complete({ profile: {} }), { day, attachmentKinds: [] })[0];
+    expect(issue).toMatchObject({ step: "profil", message: "Dis si tu as le permis de conduire." });
+  });
+
+  it("an empty NIVOL never blocks, a wrong one does", () => {
+    const at = (nivol: string) => fields(complete({ crf: { alreadyVolunteer: true, nivol } }));
+    expect(at("")).toEqual([]);
+    expect(at("123")).toEqual(["crf.nivol"]);
+    expect(at("00012345678A")).toEqual([]);
+  });
+
+  it("what is no longer asked, even wrong, neither blocks nor leaves", () => {
+    const base = complete();
+    const old = complete({
+      identity: { ...base.identity, usageName: "Usage", secondFirstName: "Lou" },
+      contact: { ...base.contact, addressComplement: "Bâtiment B" },
+      emergency: {
+        ...base.emergency,
+        civility: "M",
+        ...OLD_EMERGENCY,
+        phone2: "12",
+        email: "faux",
+      },
+      profile: { hasLicense: false, licenses: ["B"], ...OLD_PROFILE },
+    });
+    expect(fields(old)).toEqual([]);
+    expect(stored(normalizeSubmission(old, day))).toEqual(
+      stored(normalizeSubmission(complete(), day)),
+    );
+  });
+
   it("requires the birth department only for a birth in France", () => {
     const id = complete().identity;
     expect(fields(complete({ identity: { ...id, birthDepartment: "" } }))).toContain(
@@ -186,6 +242,7 @@ describe("submission rules", () => {
     const old = complete({
       crf: { hasNivol: false, nivol: "123", hasCrfEmail: false, crfEmail: "a@gmail.com" },
       profile: {
+        hasLicense: false,
         skills: [{ label: "Informatique" }],
         languages: [{ label: "Anglais" }],
         diplomas: [
@@ -297,13 +354,17 @@ describe("age and steps", () => {
       missing: 2,
     });
     expect(at("urgence", complete())).toEqual({ state: "done", missing: 0 });
-    // Optional step: an untouched row is not an answer, « Non » is one.
+    // An untouched row is not an answer, « Non » is one.
     expect(at("profil", { profile: { skills: [{ label: "", level: "EXPERT" }] } })).toEqual({
       state: "empty",
-      missing: 0,
+      missing: 1,
     });
-    expect(at("profil", { crf: { alreadyVolunteer: false } }).state).toBe("done");
-    expect(at("profil", { crf: { nivol: "123" } })).toEqual({ state: "missing", missing: 1 });
+    const profile = { hasLicense: false };
+    expect(at("profil", { profile }).state).toBe("done");
+    expect(at("profil", { crf: { nivol: "123" }, profile })).toEqual({
+      state: "missing",
+      missing: 1,
+    });
   });
 });
 
@@ -387,26 +448,56 @@ describe("modernizeDraft", () => {
       "Formation grand public",
       "Communication et vie associative",
     ]);
-    expect(mapped).toEqual([
-      "Secourisme",
-      "Urgence et crises",
-      "Formation du public",
-      "Communication",
+    expect(mapped).toEqual(["Secours", "Urgence", "Formation", "Autre"]);
+    expect(activities(["Secourisme", "Urgence et crises", "Formation du public"])).toEqual([
+      "Secours",
+      "Urgence",
+      "Formation",
     ]);
+    expect(activities(["Logistique", "Communication"])).toEqual(["Autre"]);
     for (const label of mapped ?? []) expect(ACTIVITY_OPTIONS).toContain(label);
   });
 
   it("merges an old label with its new one, and keeps an unknown label", () => {
     expect(
       activities(["Formation grand public", "Ancien choix", "Formation du public", "Logistique"]),
-    ).toEqual(["Formation du public", "Ancien choix", "Logistique"]);
+    ).toEqual(["Formation", "Ancien choix", "Autre"]);
   });
 
   it("forgets the work contacts, asked before lot 13", () => {
-    const contact = { ...complete().contact, addressComplement: "Bâtiment B" };
+    const contact = complete().contact;
     const once = modernizeDraft({ contact: { ...contact, proPhone: "12", proEmail: "faux" } });
     expect(once).toEqual({ contact });
     expect(modernizeDraft(once)).toEqual(once);
+  });
+
+  it("forgets what the form no longer asks", () => {
+    const base = complete();
+    const once = modernizeDraft({
+      ...base,
+      identity: { ...base.identity, usageName: "Usage", secondFirstName: "Lou" },
+      contact: { ...base.contact, addressComplement: "Bâtiment B" },
+      emergency: { ...base.emergency, civility: "M", ...OLD_EMERGENCY, phone2: "1", email: "x" },
+      profile: { hasLicense: false, ...OLD_PROFILE },
+    });
+    expect(once).toEqual(base);
+  });
+
+  it("a name at birth typed apart becomes the name: it is the one asked today", () => {
+    const at = (birthName: string) =>
+      modernizeDraft({ identity: { lastName: "Exemple", birthName } }).identity;
+    expect(at("Fictif")).toEqual({ lastName: "Fictif" });
+    expect(at(" ")).toEqual({ lastName: "Exemple" });
+  });
+
+  it("licence categories already chosen are a « Oui »", () => {
+    const at = (profile: DossierDraft["profile"]) => modernizeDraft({ profile }).profile;
+    expect(at({ licenses: ["B"] })).toEqual({ hasLicense: true, licenses: ["B"] });
+    expect(at({ licenses: [] })).toEqual({ licenses: [] });
+    expect(at({ hasLicense: false, licenses: ["B"] })).toEqual({
+      hasLicense: false,
+      licenses: ["B"],
+    });
   });
 
   it("changes nothing else, and gives the same result twice", () => {
@@ -414,13 +505,13 @@ describe("modernizeDraft", () => {
       crf: { hasNivol: false, nivol: "123", activities: ["Formation grand public"] },
       profile: {
         skills: [{ label: "Informatique", level: "EXPERT" }],
-        diplomas: [{ label: "BAFA", year: "2019", issuer: "OTHER" }],
+        languages: [{ label: "Anglais", level: "FLUENT" }],
       },
     });
     const once = modernizeDraft(draft);
     expect(once).toEqual({
       ...draft,
-      crf: { hasNivol: false, nivol: "123", activities: ["Formation du public"] },
+      crf: { hasNivol: false, nivol: "123", activities: ["Formation"] },
     });
     expect(modernizeDraft(once)).toEqual(once);
     expect(draft.crf?.activities).toEqual(["Formation grand public"]);
@@ -430,14 +521,18 @@ describe("modernizeDraft", () => {
 
   it("is not part of reading: a sent dossier keeps its labels, levels and years", () => {
     const sent = {
+      identity: { lastName: "Exemple", birthName: "Fictif" },
+      emergency: OLD_EMERGENCY,
       contact: { proPhone: "0639980004", proEmail: "pro@exemple.test" },
       crf: { activities: ["Formation grand public"] },
       profile: {
         skills: [{ label: "Informatique", level: "EXPERT" }],
         diplomas: [{ label: "BAFA", year: "2019", issuer: "OTHER" }],
+        profession: "Comptable",
+        licenses: ["B"],
       },
     };
-    for (const version of [3, DOSSIER_SCHEMA_VERSION]) {
+    for (const version of [3, 4, DOSSIER_SCHEMA_VERSION]) {
       expect(migrateDossierData(sent, version)).toEqual({ data: sent, warnings: [] });
     }
   });
@@ -568,9 +663,14 @@ const VERSION_3_SCHEMA = z.strictObject({
   structure: z.string().max(100).optional(),
 });
 
-describe("version 4 is readable by version 3", () => {
-  /** What the database gives back: JSON, so no key holding `undefined`. */
-  const stored = (draft: DossierDraft) => JSON.parse(JSON.stringify(draft)) as unknown;
+/** The only key added since: an older version leaves it out, the categories stay. */
+const WITHOUT_LICENCE_ANSWER = (draft: DossierDraft): DossierDraft => {
+  if (!draft.profile) return draft;
+  const { hasLicense: _answer, ...profile } = draft.profile;
+  return { ...draft, profile };
+};
+
+describe("version 5 is readable by version 3", () => {
   const full = complete({
     identity: {
       ...complete().identity,
@@ -606,6 +706,7 @@ describe("version 4 is readable by version 3", () => {
       skills: [{ label: "Informatique" }, { label: "Cuisine" }],
       languages: [{ label: "Anglais" }],
       diplomas: [{ code: "PSC", label: "PSC" }, { label: "BAFA" }],
+      hasLicense: true,
       licenses: ["B"],
       profession: "Comptable",
       sector: "Services",
@@ -620,8 +721,8 @@ describe("version 4 is readable by version 3", () => {
     },
   });
 
-  it("is version 4", () => {
-    expect(DOSSIER_SCHEMA_VERSION).toBe(4);
+  it("is version 5", () => {
+    expect(DOSSIER_SCHEMA_VERSION).toBe(5);
   });
 
   it.each([
@@ -640,13 +741,13 @@ describe("version 4 is readable by version 3", () => {
     ["a draft", modernizeDraft(full)],
     ["a draft just started", modernizeDraft({ identity: { firstName: "Camille" } })],
   ])("%s", (_name, draft) => {
-    const json = stored(draft);
+    const json = stored(WITHOUT_LICENCE_ANSWER(draft));
     expect(VERSION_3_SCHEMA.parse(json)).toEqual(json);
   });
 });
 
 describe("normalisation at submission", () => {
-  it("keeps labels and codes only: no level, year or issuer", () => {
+  it("keeps labels only: no level, and no diploma", () => {
     const { profile } = normalizeSubmission(
       complete({
         profile: {
@@ -662,7 +763,7 @@ describe("normalisation at submission", () => {
     );
     expect(profile?.skills).toEqual([{ label: "Informatique" }]);
     expect(profile?.languages).toEqual([{ label: "Anglais" }]);
-    expect(profile?.diplomas).toEqual([{ code: "PSC", label: "PSC" }, { label: "BAFA" }]);
+    expect(profile).not.toHaveProperty("diplomas");
   });
 
   it("answers « Oui » only with a declared NIVOL or e-mail, and keeps « Non »", () => {
@@ -695,7 +796,7 @@ describe("normalisation at submission", () => {
       complete({
         contact: { ...complete().contact, email: " Camille.Exemple@Exemple.TEST " },
         crf: { hasNivol: true, nivol: "000 1234 5678 a" },
-        profile: { licenses: ["b"] },
+        profile: { hasLicense: true, licenses: ["b"] },
       }),
       day,
     );
@@ -707,9 +808,9 @@ describe("normalisation at submission", () => {
 });
 
 describe("attachment kinds", () => {
-  it("never accepts a diploma copy (ADR-049)", async () => {
+  it("never accepts a diploma copy (ADR-049) nor a membership form (ADR-098)", async () => {
     const { DOSSIER_ATTACHMENT_KINDS, RETIRED_DOCUMENT_KINDS } = await import("@/lib/dossierForms");
-    expect(DOSSIER_ATTACHMENT_KINDS).toEqual(["PARENTAL_AUTH", "ADHESION"]);
-    expect(RETIRED_DOCUMENT_KINDS).toEqual(["DIPLOMA_COPY", "B3_ATTESTATION"]);
+    expect(DOSSIER_ATTACHMENT_KINDS).toEqual(["PARENTAL_AUTH"]);
+    expect(RETIRED_DOCUMENT_KINDS).toEqual(["DIPLOMA_COPY", "B3_ATTESTATION", "ADHESION"]);
   });
 });

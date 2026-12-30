@@ -12,7 +12,7 @@ import { formatPhone } from "./phone";
 export interface GaiaChecklistItem {
   key: string;
   label: string;
-  /** Shown only when the candidate asked for a membership (ADHESION piece). */
+  /** Shown only when a membership form was deposited: none is accepted since ADR-098. */
   onlyIfAdhesion?: boolean;
 }
 

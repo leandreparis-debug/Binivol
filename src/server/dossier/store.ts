@@ -1,6 +1,8 @@
 import type { DocumentKind, SubmissionStatus } from "@/generated/prisma/enums";
 import { formatDate, toParisDay } from "@/lib/dates";
+import { DOSSIER_ATTACHMENT_KINDS, type DossierAttachmentKind } from "@/lib/dossierForms";
 import {
+  activitiesToday,
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
   modernizeDraft,
@@ -30,7 +32,6 @@ import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { newStorageKey, StorageUnavailableError, type StorageService } from "../storage";
 import {
-  activitiesToday,
   buildComparison,
   EMERGENCY_KEYS,
   LIST_KEYS,
@@ -223,9 +224,6 @@ export async function saveDraft(
   });
 }
 
-export const ATTACHMENT_KINDS = ["PARENTAL_AUTH", "ADHESION"] as const;
-export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
-
 /**
  * Adds a file to a draft: checked by signature and size, stored under a random
  * key, then recorded. Storage down or not configured: clear message, the draft
@@ -234,7 +232,7 @@ export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export async function addAttachment(
   db: DbOrTx,
   storage: StorageService,
-  input: { submissionId: string; kind: AttachmentKind; fileName: string; bytes: Uint8Array },
+  input: { submissionId: string; kind: DossierAttachmentKind; fileName: string; bytes: Uint8Array },
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<DraftAttachment> {
   const draft = await db.dossierSubmission.findUnique({
@@ -243,8 +241,8 @@ export async function addAttachment(
   });
   if (draft?.status !== "DRAFT")
     throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
-  // Even called without the form: only the kinds still accepted (no diploma copy, ADR-049).
-  if (!(ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
+  // Even called without the form: only the kinds still accepted (ADR-049, ADR-098).
+  if (!(DOSSIER_ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError("INVALID_DATA", "Ce type de pièce n'est plus accepté.");
   }
   const type = checkDocumentFile(input.bytes);
@@ -315,7 +313,7 @@ export async function removeAttachment(
 export type SubmitOutcome = { ok: true; submittedAt: Date } | { ok: false; issues: DossierIssue[] };
 
 /**
- * Submits a draft: old activity labels renamed, complete rules (minors on the
+ * Submits a draft: answers of an older form converted, complete rules (minors on the
  * submission day, in Paris), normalised data stored with its `schemaVersion`,
  * attachments turned into documents of the person. All in one transaction;
  * nothing written when the dossier is incomplete.
@@ -583,7 +581,11 @@ export async function readDossierForReview(
   await db.accessLog.create({
     data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context: "dossier" },
   });
-  const rows = buildComparison(found.data, current, { nivolHolder, closed: closed.keys });
+  const rows = buildComparison(found.data, current, {
+    nivolHolder,
+    pageHasNivol: nivol !== null,
+    closed: closed.keys,
+  });
   return {
     submissionId: found.row.id,
     submittedAt: found.row.submittedAt,

@@ -83,15 +83,53 @@ describe("dossier review table", () => {
       );
     };
     // Each side is still shown as it was written.
-    expect(activities(["Formation grand public"], ["Formation du public"])).toMatchObject({
+    expect(activities(["Formation grand public"], ["Formation"])).toMatchObject({
       current: "Formation grand public",
-      proposed: "Formation du public",
+      proposed: "Formation",
       differs: false,
     });
+    expect(activities(["Secourisme"], ["Secours"])?.differs).toBe(false);
+    expect(activities(["Urgence et réponse aux crises"], ["Urgence"])?.differs).toBe(false);
     expect(activities(["Secourisme"], ["Secourisme (postes de secours)"])?.differs).toBe(false);
     expect(
       activities(["Formation grand public"], ["Formation du public", "Logistique"])?.differs,
     ).toBe(true);
+  });
+
+  it("two activities now under « Autre » stay two activities", () => {
+    const now = current();
+    now.lists.activities = ["Logistique"];
+    const rows = buildComparison({ crf: { activities: ["Communication"] } }, now);
+    expect(rows.find((r) => r.key === "activities")?.differs).toBe(true);
+  });
+
+  it("a volunteer without a NIVOL: to complete, unless the page has it", () => {
+    const sent = { crf: { alreadyVolunteer: true } };
+    const nivolRow = (options: Parameters<typeof buildComparison>[2]) =>
+      buildComparison(sent, current(), options).find((r) => r.key === "nivol");
+    expect(nivolRow({})).toMatchObject({
+      proposed: null,
+      reportable: false,
+      warning: "NIVOL à compléter : demande-le à la personne.",
+    });
+    expect(nivolRow({ pageHasNivol: true })).toBeUndefined();
+    const newcomer = buildComparison({ crf: { alreadyVolunteer: false } }, current());
+    expect(newcomer.find((r) => r.key === "nivol")).toBeUndefined();
+  });
+
+  it("the licence: its categories to report, « Non » for information", () => {
+    const at = (profile: DossierDraft["profile"], key: string) =>
+      buildComparison({ profile }, current()).find((r) => r.key === key);
+    expect(at({ hasLicense: true, licenses: ["B"] }, "licenses")).toMatchObject({
+      proposed: "B",
+      defaultChecked: true,
+    });
+    expect(at({ hasLicense: true, licenses: ["B"] }, "hasLicense")).toBeUndefined();
+    expect(at({ hasLicense: false }, "hasLicense")).toMatchObject({
+      label: "Permis de conduire",
+      proposed: "Non",
+      reportable: false,
+    });
   });
 
   it("does not offer a field the dossier leaves empty", () => {

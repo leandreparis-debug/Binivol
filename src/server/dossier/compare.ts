@@ -1,5 +1,5 @@
 import { diplomaPdfText } from "@/lib/diplomas";
-import { modernizeDraft, type DossierDraft } from "@/lib/dossierSchema";
+import { activitiesToday, declaredCrf, type DossierDraft } from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
 
 /**
@@ -78,6 +78,7 @@ export const INFO_KEYS = [
   "alreadyVolunteer",
   "nivol",
   "crfEmail",
+  "hasLicense",
   "guardian",
 ] as const;
 
@@ -135,6 +136,7 @@ const LABELS: Record<ReportKey | InfoKey, string> = {
   alreadyVolunteer: "Déjà bénévole",
   nivol: "NIVOL déclaré",
   crfEmail: "E-mail Croix-Rouge déclaré",
+  hasLicense: "Permis de conduire",
   guardian: "Représentant légal",
 };
 
@@ -235,20 +237,19 @@ function groupOf(k: ReportKey | InfoKey): string {
   return "Pour information";
 }
 
-/** Wished activities under the labels offered today, only to compare them: never stored nor shown. */
-export function activitiesToday(labels: readonly string[]): string[] {
-  const activities = labels.map((label) => label.trim());
-  return modernizeDraft({ crf: { activities } }).crf?.activities ?? [];
-}
-
 /**
  * Builds the review table. `nivolHolder` names the page already holding the declared
- * NIVOL. `closed`: shown, but no longer written in the page (ADR-084).
+ * NIVOL. `pageHasNivol`: nothing to ask to a volunteer who gave none.
+ * `closed`: shown, but no longer written in the page (ADR-084).
  */
 export function buildComparison(
   draft: DossierDraft,
   current: CurrentValues,
-  options: { nivolHolder?: string | null; closed?: readonly ReportKey[] } = {},
+  options: {
+    nivolHolder?: string | null;
+    pageHasNivol?: boolean;
+    closed?: readonly ReportKey[];
+  } = {},
 ): ComparisonRow[] {
   const proposed = proposedValues(draft);
   const currentOf = (k: ReportKey): string | null => {
@@ -299,9 +300,14 @@ export function buildComparison(
     [
       "nivol",
       v(crf.nivol),
-      options.nivolHolder ? `Ce NIVOL est déjà attribué à ${options.nivolHolder}.` : undefined,
+      options.nivolHolder
+        ? `Ce NIVOL est déjà attribué à ${options.nivolHolder}.`
+        : crf.alreadyVolunteer && !options.pageHasNivol && declaredCrf(draft).nivol === ""
+          ? "NIVOL à compléter : demande-le à la personne."
+          : undefined,
     ],
     ["crfEmail", v(crf.crfEmail), undefined],
+    ["hasLicense", draft.profile?.hasLicense === false ? "Non" : null, undefined],
     [
       "guardian",
       v([g.firstName, g.lastName].filter(Boolean).join(" ")) &&
@@ -310,7 +316,7 @@ export function buildComparison(
     ],
   ];
   for (const [k, value, warning] of info) {
-    if (value === null || value === "") continue;
+    if (!value && !warning) continue;
     rows.push({
       key: k,
       group: "Pour information",

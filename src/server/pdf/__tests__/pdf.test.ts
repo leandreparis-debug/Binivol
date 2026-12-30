@@ -106,9 +106,44 @@ describe("mappings", () => {
     expect(fields["Compétence 1"]).toBe("Informatique");
     expect(fields["Langue 1"]).toBe("Anglais");
     expect(fields["Structure de rattachement"]).toBe("Unité locale de Versailles");
-    // Declared diplomas: the label alone; empty boxes stay empty.
-    expect(fields["Diplome 1"]).toBe("PSC (Prévention et secours civiques, ex-PSC1)");
-    expect(fields["Diplome 2"]).toBe("");
+    expect([1, 2, 3, 4].map((n) => fields[`Activité ${String(n)}`])).toEqual([
+      "Secours",
+      "Formation",
+      "",
+      "",
+    ]);
+  });
+
+  it("what the form no longer asks leaves its place blank", () => {
+    const { fields } = MAPPINGS.dossier(context());
+    for (const box of [
+      "Nom d'usage",
+      "Complément adresse résidence",
+      "Adresse urgence",
+      "Code Postal et ville urgence",
+      "Pays urgence",
+      "Email urgence",
+      "Téléphone 2 urgence",
+      "Profession",
+      "Secteur professionnel",
+      "Entreprise",
+      "Diplome 1",
+    ]) {
+      expect(fields[box], box).toBe("");
+    }
+    expect(fields["Civilité urgence - Mme"]).toBe(false);
+  });
+
+  it("a dossier already signed keeps what was signed", () => {
+    const { data } = context();
+    const old = {
+      ...data,
+      identity: { ...data.identity, birthName: "Fictif", usageName: "Exemple" },
+      profile: { ...data.profile, profession: "Comptable", diplomas: [{ label: "BAFA" }] },
+    };
+    const { fields } = MAPPINGS.dossier(context({ data: old }));
+    expect([fields["Nom de naissance"], fields["Nom d'usage"]]).toEqual(["Fictif", "Exemple"]);
+    expect([fields.Profession, fields["Diplome 1"]]).toEqual(["Comptable", "BAFA"]);
   });
 
   it("a dossier sent before version 4 keeps its levels and its year", () => {
@@ -132,7 +167,7 @@ describe("mappings", () => {
     expect(JSON.stringify(mapping.fields)).not.toMatch(/pro@exemple|39 98 00 04/);
   });
 
-  it("empty boxes of a version 4 dossier", async () => {
+  it("empty boxes of a dossier sent today", async () => {
     const { data } = context();
     const levels = [
       ...[1, 2, 3, 4].flatMap((n) =>
@@ -166,7 +201,7 @@ describe("mappings", () => {
     expect([fields["Compétence 4"], fields["Langue 3"], fields["Diplome 1"]]).toEqual([
       "Dessin",
       "Arabe",
-      "BAFA",
+      "",
     ]);
     const crfBoxes = [
       "Déjà bénévole - OUI",

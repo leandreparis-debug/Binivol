@@ -5,7 +5,13 @@ import { newCandidateSchema, stageChangeSchema } from "@/lib/candidacyForms";
 import { migrateDossierData, type DossierDraft } from "@/lib/dossierSchema";
 import { MAIL_NOT_SENT } from "@/lib/mailTexts";
 import { loadActor } from "@/server/auth/loadActor";
-import { loadDraft, readDossierForReview, saveDraft, submitDraft } from "@/server/dossier/store";
+import {
+  applyDossier,
+  loadDraft,
+  readDossierForReview,
+  saveDraft,
+  submitDraft,
+} from "@/server/dossier/store";
 import { DomainError } from "@/server/errors";
 import { logMail } from "@/server/mail";
 import type { MailMessage, MailService } from "@/server/mail/types";
@@ -75,12 +81,12 @@ function dossier(first: string, last: string, birthDate: string, email: string):
     },
     crf: { alreadyVolunteer: false, hasNivol: false, hasCrfEmail: false },
     emergency: {
-      civility: "M",
       lastName: "Fictif",
       firstName: "Paul",
       relationship: "Père",
       phone1: "06 39 98 43 21",
     },
+    profile: { hasLicense: false },
     consent: { rgpd: true },
   };
 }
@@ -355,16 +361,20 @@ describe("signature, countersignature and final documents", () => {
   it("a dossier signed before the update keeps its content", async () => {
     const s = await submitted();
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: s.submissionId } });
-    // As sent with version 3: work contacts, old activity label, level and year.
+    // As sent with version 3: all the answers no longer asked since (ADR-090, ADR-098).
     const sent = row.data as DossierDraft;
     const data = {
       ...sent,
+      identity: { ...sent.identity, birthName: "Naissancefictive", usageName: "Usagefictif" },
+      emergency: { ...sent.emergency, civility: "M", address: "3 rue du Parent" },
       contact: { ...sent.contact, proPhone: "0639980004", proEmail: "pro@exemple.test" },
       crf: { hasNivol: false, activities: ["Formation grand public"] },
       profile: {
         skills: [{ label: "Informatique", level: "CONFIRMED" }],
         languages: [{ label: "Anglais", level: "FLUENT" }],
         diplomas: [{ code: "PSC", label: "PSC fictif", year: "2019", issuer: "OTHER" }],
+        profession: "Métierfictif",
+        licenses: ["B"],
       },
     };
     await db.dossierSubmission.update({
@@ -394,6 +404,17 @@ describe("signature, countersignature and final documents", () => {
     const text = await pdfText(new Uint8Array(storage.files.get(document.storageKey) ?? []));
     expect(text).toContain("Formation grand public");
     expect(text).toContain("PSC fictif (2019)");
+    for (const signed of ["Naissancefictive", "Usagefictif", "3 rue du Parent", "Métierfictif"]) {
+      expect(text, signed).toContain(signed);
+    }
+    // They are still reported to the page.
+    const keys = ["usageName", "profession", "emergency.street", "diplomas", "licenses"] as const;
+    const { written } = await applyDossier(db, who("diamant"), {
+      personId: s.personId,
+      submissionId: s.submissionId,
+      keys,
+    });
+    expect(written).toBe(keys.length);
     // The answers keep them, the PDF leaves the place blank (ADR-090).
     expect(text).not.toMatch(/pro@exemple\.test|39 98 00 04/);
     const { fields } = MAPPINGS.dossier({

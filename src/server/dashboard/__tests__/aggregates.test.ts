@@ -82,4 +82,17 @@ describe("periods, median and activities", () => {
       "autre",
     );
   });
+
+  it.each([
+    ["secours", ["Secourisme (postes de secours)", "Secourisme", "Secours"]],
+    ["urgence", ["Urgence et réponse aux crises", "Urgence et crises", "Urgence"]],
+    ["formation", ["Formation grand public", "Formation du public", "Formation"]],
+    ["autre", ["Logistique", "Communication", "Autre"]],
+  ])("counts the labels of every version of the dossier together: %s", (expected, labels) => {
+    for (const label of labels) {
+      expect(arrivalActivity({ firstTrainingPerimeters: [], wishedActivities: [label] })).toBe(
+        expected,
+      );
+    }
+  });
 });

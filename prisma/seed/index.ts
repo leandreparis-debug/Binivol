@@ -208,27 +208,18 @@ export function seedDossierData(
       hasNivol: declaredNivol !== null,
       ...(declaredNivol ? { nivol: declaredNivol } : {}),
       hasCrfEmail: false,
-      activities: ["Secourisme", "Formation du public"],
+      activities: ["Secours", "Formation"],
     },
     emergency: {
-      civility: "MME",
       lastName: p.lastName,
       firstName: "Dominique",
       relationship: p.minor ? "Mère" : "Sœur",
       phone1: fictionalMobile(7000 + p.index),
-      email: `dominique.${slug(p.lastName)}${p.index}@exemple.test`,
     },
     profile: {
-      profession: p.minor ? "Lycéen" : "Comptable",
-      sector: p.minor ? "Étudiant" : "Services",
       skills: [{ label: "Informatique" }],
       languages: [{ label: "Anglais" }],
-      diplomas: [
-        {
-          code: "PSC",
-          label: "PSC (Prévention et secours civiques, ex-PSC1)",
-        },
-      ],
+      hasLicense: !p.minor,
       licenses: p.minor ? [] : ["B"],
     },
     ...(p.minor

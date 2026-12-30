@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { ageOn } from "./age";
 import { DIPLOMA_ISSUERS } from "./diplomas";
-import type { ACTIVITY_OPTIONS } from "./dossierForms";
 import { normalizeNivol } from "./nivol";
 import { parsePhone } from "./phone";
 
@@ -17,9 +16,11 @@ import { parsePhone } from "./phone";
  * (step 8, she signs with her own code). 3: declared diplomas are objects
  * (catalogue code, label, year, issuer; step 16) — a plain text of an older
  * version is read as `{ label }`. 4: same shape, readable by version 3; new
- * activity labels, and a sent dossier holds no level, year or issuer.
+ * activity labels, and a sent dossier holds no level, year or issuer. 5
+ * (ADR-098): `profile.hasLicense`, four activities, and fewer questions. The
+ * fields no longer asked stay in the shape, to read the dossiers already sent.
  */
-export const DOSSIER_SCHEMA_VERSION = 4;
+export const DOSSIER_SCHEMA_VERSION = 5;
 
 export const DOSSIER_STEPS = [
   "accueil",
@@ -164,6 +165,8 @@ export const dossierDraftSchema = z.object({
         .max(LIMITS.languages)
         .optional(),
       diplomas: z.array(diploma).max(LIMITS.diplomas).optional(),
+      /** « As-tu le permis de conduire ? » Undefined in a dossier sent before version 5. */
+      hasLicense: yesNo,
       licenses: z.array(text(10)).max(LIMITS.licenses).optional(),
     })
     .partial()
@@ -337,8 +340,13 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   required("emergency", "firstName", e.firstName, "Le prénom");
   required("emergency", "relationship", e.relationship, "Le lien de parenté");
   phone("emergency", "phone1", e.phone1, true);
-  phone("emergency", "phone2", e.phone2, false);
-  email("emergency", "email", e.email, false);
+
+  const p = draft.profile ?? {};
+  if (p.hasLicense === undefined) {
+    add("profile", "hasLicense", "Dis si tu as le permis de conduire.");
+  } else if (p.hasLicense && !answered(p.licenses)) {
+    add("profile", "licenses", "Choisis au moins une catégorie.");
+  }
 
   const age = birth ? ageOn(birth, ctx.day) : null;
   if (age !== null && age < 18) {
@@ -391,7 +399,7 @@ function answered(value: unknown): boolean {
 
 /**
  * Where a step stands. `missing` counts the answers to give or to correct;
- * `empty` is a step without any answer, which is fine for an optional one.
+ * `empty` is a step without any answer.
  */
 export function stepState(
   step: DossierStep,
@@ -470,37 +478,90 @@ export function migrateDossierData(raw: unknown, version: number): MigratedDraft
   return { data: data, warnings };
 }
 
-/** Activity labels offered before version 4 → the ones offered today. */
-const RENAMED_ACTIVITIES: ReadonlyMap<string, (typeof ACTIVITY_OPTIONS)[number]> = new Map([
-  ["Secourisme (postes de secours)", "Secourisme"],
-  ["Urgence et réponse aux crises", "Urgence et crises"],
-  ["Formation grand public", "Formation du public"],
+/** Activity labels offered before version 5 → the same activity today. */
+const RENAMED_ACTIVITIES: ReadonlyMap<string, string> = new Map([
+  ["Secourisme (postes de secours)", "Secours"],
+  ["Secourisme", "Secours"],
+  ["Urgence et réponse aux crises", "Urgence"],
+  ["Urgence et crises", "Urgence"],
+  ["Formation grand public", "Formation"],
+  ["Formation du public", "Formation"],
   ["Communication et vie associative", "Communication"],
 ]);
+/** Activities that are no longer offered by name. */
+const OTHER_ACTIVITIES: readonly string[] = ["Logistique", "Communication"];
 
 /**
- * Draft only, any version, idempotent: old activity labels become the new
- * ones, without duplicates, and the work contacts, no longer asked, are left out. **Never on a dossier already sent**: its PDFs are
- * generated after the signature and must show what was signed, which is why
- * `migrateDossierData` does not call it.
+ * Wished activities, a renamed one under its label of today. Two different
+ * ones never become the same: this is what compares a dossier and a page.
+ */
+export function activitiesToday(labels: readonly string[]): string[] {
+  return [...new Set(labels.map((l) => RENAMED_ACTIVITIES.get(l.trim()) ?? l.trim()))];
+}
+
+/**
+ * Draft only, any version, idempotent: the answers of an older form become
+ * those of the form of today (ADR-098), and what it no longer asks is left
+ * out, since the candidate would send it unseen. A name at birth typed apart
+ * becomes the name, licence categories already chosen a « Oui ».
+ * **Never on a dossier already sent**: its PDFs are generated after the
+ * signature and must show what was signed, which is why `migrateDossierData`
+ * does not call it.
  */
 export function modernizeDraft(draft: DossierDraft): DossierDraft {
   const today = { ...draft };
+  if (draft.identity) {
+    const { birthName, usageName: _usage, secondFirstName: _second, ...identity } = draft.identity;
+    today.identity = blank(birthName) ? identity : { ...identity, lastName: birthName };
+  }
   if (draft.contact) {
-    const { proPhone: _phone, proEmail: _email, ...contact } = draft.contact;
+    const {
+      addressComplement: _complement,
+      proPhone: _phone,
+      proEmail: _email,
+      ...contact
+    } = draft.contact;
     today.contact = contact;
   }
   if (draft.crf?.activities) {
-    const renamed = draft.crf.activities.map((label) => RENAMED_ACTIVITIES.get(label) ?? label);
-    today.crf = { ...draft.crf, activities: [...new Set(renamed)] };
+    const activities = activitiesToday(draft.crf.activities).map((label) =>
+      OTHER_ACTIVITIES.includes(label) ? "Autre" : label,
+    );
+    today.crf = { ...draft.crf, activities: [...new Set(activities)] };
+  }
+  if (draft.emergency) {
+    const {
+      civility: _civility,
+      address: _address,
+      postalCode: _postalCode,
+      city: _city,
+      country: _country,
+      phone2: _phone2,
+      email: _email,
+      ...emergency
+    } = draft.emergency;
+    today.emergency = emergency;
+  }
+  if (draft.profile) {
+    const {
+      profession: _profession,
+      sector: _sector,
+      company: _company,
+      diplomas: _diplomas,
+      ...profile
+    } = draft.profile;
+    today.profile =
+      profile.hasLicense === undefined && answered(profile.licenses)
+        ? { ...profile, hasLicense: true }
+        : profile;
   }
   return today;
 }
 
 /**
  * Normalises a submitted draft (trimmed texts, phones, e-mails, NIVOL), ready
- * to store. Levels, years, issuers and work contacts of an older draft are left out: no
- * screen shows them any more, so the candidate would sign them unseen. Same
+ * to store. What the form does not show is left out, the candidate would sign
+ * it unseen: levels and fields of an older draft, categories after « Non ». Same
  * for the parent's details once the candidate is an adult on `day`, the day of
  * submission.
  */
@@ -534,10 +595,7 @@ export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraf
     identity: {
       civility: id.civility,
       lastName: t(id.lastName),
-      birthName: t(id.birthName),
-      usageName: t(id.usageName),
       firstName: t(id.firstName),
-      secondFirstName: t(id.secondFirstName),
       birthDate: t(id.birthDate),
       birthCity: t(id.birthCity),
       birthDepartment: t(id.birthDepartment),
@@ -545,7 +603,6 @@ export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraf
     },
     contact: {
       street: t(c.street),
-      addressComplement: t(c.addressComplement),
       postalCode: t(c.postalCode),
       city: t(c.city),
       country: t(c.country),
@@ -561,35 +618,20 @@ export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraf
       activities: list(crf.activities),
     },
     emergency: {
-      civility: e.civility,
       lastName: t(e.lastName),
       firstName: t(e.firstName),
       relationship: t(e.relationship),
-      address: t(e.address),
-      postalCode: t(e.postalCode),
-      city: t(e.city),
-      country: t(e.country),
       phone1: p(e.phone1),
-      phone2: p(e.phone2),
-      email: m(e.email),
     },
     profile: {
       skills: (pr.skills ?? [])
         .filter((s) => !blank(s.label))
         .map((s) => ({ label: s.label.trim() })),
-      profession: t(pr.profession),
-      sector: t(pr.sector),
-      company: t(pr.company),
       languages: (pr.languages ?? [])
         .filter((l) => !blank(l.label))
         .map((l) => ({ label: l.label.trim() })),
-      diplomas: (pr.diplomas ?? [])
-        .filter((d) => !blank(d.label))
-        .map((d) => ({
-          label: d.label.trim(),
-          ...(d.code ? { code: d.code } : {}),
-        })),
-      licenses: list(pr.licenses).map((l) => l.toUpperCase()),
+      hasLicense: pr.hasLicense,
+      licenses: pr.hasLicense === false ? [] : list(pr.licenses).map((l) => l.toUpperCase()),
     },
     ...(age !== null && age >= 18
       ? {}

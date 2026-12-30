@@ -153,7 +153,7 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
   dossier (« Voir le dossier »).
 - **Liste à cocher**, enregistrée sur la candidature (`gaia_checklist`) avec qui et quand :
   « Personne créée dans Gaia », « Adhésion enregistrée » (seulement si une demande d'adhésion
-  figure dans les documents), « Rattachement à l'UL de Versailles », « Compte @croix-rouge.fr
+  figure dans les documents ; aucune n'est plus acceptée depuis l'ADR-098), « Rattachement à l'UL de Versailles », « Compte @croix-rouge.fr
   demandé ». La liste est le paramètre `GAIA_CHECKLIST` (clé, libellé, adhésion seulement).
 - **Saisie du résultat** : « Finaliser l'intégration » (ci-dessus). Le NIVOL passe par
   `normalizeNivol()` ; un doublon est refusé avec le nom de la fiche si l'acteur peut la voir. L'e-

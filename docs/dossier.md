@@ -39,40 +39,44 @@ responsable suivi de « (sur place) ».
 
 Quatre étapes, cinq avant 18 ans (ADR-077). L'accueil et la relecture n'ont pas de numéro.
 
-| Étape                   | Contenu                                                                                                                                                                 |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accueil                 | « Bonjour <prénom> », la liste des étapes avec leur état (« À remplir », « 2 à compléter », « Complet », « Facultatif »)                                                |
-| 1. Ton identité         | Civilité, prénom, nom, naissance ; repliés : nom de naissance, nom d'usage, second prénom                                                                               |
-| 2. Te joindre           | Téléphone, e-mail, adresse, pays ; replié : complément d'adresse                                                                                                        |
-| 3. Personne à prévenir  | Prénom, nom, lien, téléphone ; repliés : civilité, autre téléphone, e-mail, adresse                                                                                     |
-| 4. Ton parent ou tuteur | **Avant 18 ans seulement** : qualité, prénom, nom, téléphone, e-mail, autorisation parentale                                                                            |
-| 4 ou 5. Ton profil      | **Tout est facultatif** : 4 activités, déjà bénévole (puis NIVOL et e-mail Croix-Rouge), 5 diplômes, 4 permis, profession, 3 langues, 4 compétences, demande d'adhésion |
-| Relis ton dossier       | Points à compléter par étape, résumé (« Modifier »), information RGPD, envoi                                                                                            |
+| Étape                   | Contenu                                                                                                                                                                                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accueil                 | « Bonjour <prénom> », la liste des étapes avec leur état (« À remplir », « 2 à compléter », « Complet »)                                                                                                                                       |
+| 1. Ton identité         | Civilité, prénom, nom (celui de naissance), naissance                                                                                                                                                                                          |
+| 2. Te joindre           | Téléphone, e-mail, adresse, pays                                                                                                                                                                                                               |
+| 3. Personne à prévenir  | Prénom, nom, lien, téléphone                                                                                                                                                                                                                   |
+| 4. Ton parent ou tuteur | **Avant 18 ans seulement** : qualité, prénom, nom, téléphone, e-mail, autorisation parentale                                                                                                                                                   |
+| 4 ou 5. Ton profil      | Activités souhaitées (Secours, Urgence, Formation, Autre), déjà bénévole (puis NIVOL et e-mail Croix-Rouge), 3 langues, 4 compétences : facultatifs. **Permis de conduire : obligatoire**, oui ou non, puis au moins une catégorie (4 au plus) |
+| Relis ton dossier       | Points à compléter par étape, résumé (« Modifier »), information RGPD, envoi                                                                                                                                                                   |
 
 - **Rien ne bloque avant l'envoi.** Dans une étape incomplète, le premier « Continuer » montre les
   réponses manquantes ; le bouton devient « Continuer quand même ». Seul l'envoi est refusé, avec la
   liste des points et leur étape.
-- **Champs repliés** : affichés d'office s'ils ont déjà une valeur.
-- **NIVOL et e-mail Croix-Rouge** : affichés après « Oui », ou si le brouillon en contient un.
-- **Plus demandés** : téléphone et e-mail professionnels, niveaux des compétences et des langues,
-  année et organisme des diplômes, « As-tu un NIVOL ? », « As-tu un e-mail Croix-Rouge ? ». «
-  Structure de rattachement » n'est plus affichée, mais reste remplie dans le PDF.
-- Le B3 et le permis de conduire ne sont **jamais** demandés : seulement les catégories de permis.
-  Les deux champs de fichier le rappellent.
+- **« Nom »** : le PDF officiel l'écrit dans « Nom de naissance », le champ demande donc ce nom.
+- **NIVOL et e-mail Croix-Rouge** : affichés après « Oui », ou si le brouillon en contient un. Un NIVOL
+  vide ne bloque pas : la relecture dit « NIVOL : À compléter », et la revue le signale au responsable. Un
+  NIVOL tapé par le candidat reste une déclaration : il n'est jamais écrit dans la fiche par le report et
+  n'efface rien (ADR-084). Le responsable le vérifie, puis le saisit à la finalisation.
+- **Plus demandés** (ADR-077, ADR-090, ADR-098) : autres noms et prénoms, complément d'adresse, autres
+  coordonnées de la personne à prévenir, téléphone et e-mail professionnels, diplômes, profession,
+  secteur, entreprise, demande d'adhésion, niveaux des compétences et des langues. Un responsable peut
+  encore compléter la fiche. « Structure de rattachement » n'est pas affichée, mais reste remplie dans le PDF.
+- Le B3, la copie du permis et son numéro ne sont **jamais** demandés. Le champ de fichier le rappelle.
 
 ## Données et validation
 
 - `src/lib/dossierSchema.ts` (partagé client et serveur) :
   - `dossierDraftSchema` : brouillon, tout facultatif, seulement les types et les longueurs ;
   - `submissionIssues()` : règles de l'envoi, chaque problème avec son étape ;
-  - `DOSSIER_SCHEMA_VERSION` (4), enregistrée avec les données ; `migrateDossierData()` relit
+  - `DOSSIER_SCHEMA_VERSION` (5), enregistrée avec les données ; `migrateDossierData()` relit
     une ancienne version (la version 0 à champs plats est convertie ; une section illisible est
     ignorée avec un avertissement, sans casser le formulaire) ;
-  - `modernizeDraft()` : **brouillons seulement**, à la lecture et à l'envoi ; les anciens libellés
-    d'activité deviennent les nouveaux ;
+  - `modernizeDraft()` : **brouillons seulement**, à la lecture et à l'envoi. Les anciens libellés
+    d'activité deviennent ceux d'aujourd'hui, les réponses qui ne sont plus demandées partent, un nom de
+    naissance noté à part devient le nom, et des catégories de permis déjà choisies valent « Oui » ;
   - `normalizeSubmission()` : téléphones en chiffres, e-mails en minuscules, NIVOL normalisé,
-    permis en majuscules. Les niveaux, années et organismes d'un ancien brouillon ne sont pas
-    envoyés, ni les coordonnées du parent d'un candidat devenu majeur : aucun écran ne les montre.
+    permis en majuscules. Ce qu'aucun écran ne montre n'est pas envoyé : niveaux d'un ancien brouillon,
+    catégories de permis après « Non », coordonnées du parent d'un candidat devenu majeur.
 - Règles de l'envoi : champs obligatoires ; téléphone (10 chiffres ou international) ; e-mail ;
   code postal à 5 chiffres en France ; département de naissance si né en France ; date de
   naissance ni future, ni au-delà de 100 ans ; case RGPD cochée. Le NIVOL (11 chiffres et une
@@ -215,10 +219,10 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
 
 ## Diplômes déclarés
 
-- Le champ « Diplômes » (5 au plus) se choisit dans une liste avec recherche, groupée (grand
-  public, secourisme en équipe, encadrement opérationnel, aquatique, formateurs, autres), puis
-  « Autre (préciser) » en texte libre. Catalogue : paramètre `DECLARED_DIPLOMA_CATALOG`
-  (Paramètres → Dossier en ligne, une ligne « code | libellé | groupe | référentiel »).
+- Le dossier ne les demande plus depuis la version 5 (ADR-098). Ce qui suit ne concerne que les dossiers
+  envoyés avant : leur PDF, leur report et la proposition dans la fiche marchent encore.
+- Le paramètre `DECLARED_DIPLOMA_CATALOG` (Paramètres → Dossier en ligne, une ligne « code | libellé |
+  groupe | référentiel ») relie leurs codes au référentiel.
 - Codes alignés sur le référentiel quand il a la même chose (PSC, GQS, FCPSE, FPSC, FPSE,
   TCAU) ; PSE1 et PSE2 renvoient à l'item `PSE` du référentiel (qui ne distingue pas les
   niveaux) ; IPS, SST, AFGSU, BNSSA, SSA, CE, CP, formateur SST, formateur de formateurs n'y
@@ -402,6 +406,4 @@ au hasard et jetés : aucun n'est connu. Les tests créent leurs liens par le se
 ## Points ouverts
 
 - Le texte `RGPD_NOTICE` du seed est un **brouillon à faire valider par le DPO**.
-- La liste des activités proposées (`ACTIVITY_OPTIONS`, `src/lib/dossierForms.ts`) est à
-  confirmer avec l'unité locale.
 - La charte réserve le bloc parent aux moins de 16 ans ; Binivole le fait signer pour tout mineur.

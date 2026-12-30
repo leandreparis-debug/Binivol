@@ -1648,3 +1648,33 @@ journal d'audit. Le seed n'ajoute que ce qui manque, il ne pouvait pas le faire.
 
 **Conséquences.** Une base de démonstration déjà remplie garde l'ancienne fonction, car elle a des
 nominations fictives : la recréer. Un retour en arrière ne défait pas le changement et n'en souffre pas.
+
+## ADR-098 — Dossier en ligne : seulement les questions utiles
+
+**Contexte.** Le responsable du projet trouve le dossier trop long. Il veut les activités en quatre mots, le
+permis de conduire et le NIVOL des personnes déjà bénévoles. Il ne veut plus des autres noms, des compléments
+de contact, des diplômes, de la profession ni de l'adhésion.
+
+**Décision.**
+
+- **Une question retirée l'est partout** : formulaire, résumé, relecture. Elle n'est posée nulle part ailleurs ;
+  un responsable peut compléter la fiche.
+- **« Nom » demande le nom de naissance** : c'est la case du PDF officiel. Le nom d'usage se note sur la
+  fiche. Dans un brouillon, un nom de naissance déjà noté à part devient le nom.
+- **Activités : Secours, Urgence, Formation, Autre.** Les anciens libellés d'un brouillon sont convertis ;
+  Logistique et Communication deviennent Autre. Chiffres compte ensemble les anciens et les nouveaux. Pour
+  comparer un dossier à la fiche, deux activités différentes ne deviennent jamais la même.
+- **Permis de conduire : la seule question obligatoire de « Ton profil ».** Après « Oui », au moins une
+  catégorie. Ni copie, ni numéro. Le PDF officiel n'a pas de case « Non » : il reste vide, et la revue le dit.
+- **NIVOL demandé après « Déjà bénévole : Oui », sans bloquer l'envoi.** Il reste une déclaration.
+- **La demande d'adhésion n'est plus acceptée**, ni dans le dossier ni sur la fiche. Les fichiers déjà
+  déposés se lisent. Dans un brouillon, celui qui est là peut seulement être retiré.
+- **Un dossier déjà envoyé n'est jamais converti** : il s'ouvre, se reporte et se contresigne avec ses
+  réponses, et son PDF montre ce qui a été signé.
+
+**Gardés**, car il ne les a pas cités : e-mail Croix-Rouge, langues, autres compétences, parent ou tuteur.
+
+**Conséquences.** Version 5 du dossier, aucune migration de la base. Un brouillon perd à son ouverture les
+réponses qui ne sont plus demandées. L'étape « Adhésion enregistrée » de la liste Gaia n'apparaît que pour une
+demande déjà déposée. En cas de retour en arrière, l'ancienne version ignore la réponse sur le permis et garde
+les catégories.

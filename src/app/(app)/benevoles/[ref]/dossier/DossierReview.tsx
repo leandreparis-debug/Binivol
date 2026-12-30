@@ -121,7 +121,7 @@ export function DossierReview({ personId }: { personId: string }) {
     );
   }
 
-  const rows = review.rows.filter((r) => r.current !== null || r.proposed !== null);
+  const rows = review.rows.filter((r) => r.current !== null || r.proposed !== null || r.warning);
   const groups = GROUP_ORDER.map((g) => ({
     name: g,
     rows: rows.filter((r) => r.group === g),
@@ -339,10 +339,10 @@ function ReviewRow({
           />
         ) : (
           <span className="text-small text-muted">
-            {row.target === "info" || (row.differs && !row.reportable)
-              ? "Non reporté"
-              : row.proposed === null
-                ? ""
+            {row.proposed === null
+              ? ""
+              : row.target === "info" || (row.differs && !row.reportable)
+                ? "Non reporté"
                 : "Identique"}
           </span>
         )}
