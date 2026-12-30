@@ -488,8 +488,9 @@ export async function updateCandidacy(db: Db, actor: Actor, input: CandidacyUpda
 
 /**
  * The next reminder of an open candidacy, from tomorrow, and what to do then;
- * nothing else changes. `seenFollowUpAt` is the date on the screen, null when
- * it showed none: a reminder changed meanwhile is refused, never overwritten.
+ * nothing else changes. `seenFollowUpAt` and `seenNextAction` are what the
+ * screen showed, null when it showed none: a reminder or a step changed
+ * meanwhile is refused, never overwritten.
  */
 export async function planCandidacyReminder(
   db: Db,
@@ -507,7 +508,11 @@ export async function planCandidacyReminder(
     await tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${input.candidacyId} FOR UPDATE`;
     const before = await tx.candidacy.findUniqueOrThrow({ where: { id: input.candidacyId } });
     if (before.closedAt) throw new DomainError("INVALID_DATA", "Cette candidature est close.");
-    if (before.followUpAt?.getTime() !== input.seenFollowUpAt?.getTime())
+    // The form trims the step it sends back.
+    if (
+      before.followUpAt?.getTime() !== input.seenFollowUpAt?.getTime() ||
+      (before.nextAction ?? "").trim() !== (input.seenNextAction ?? "")
+    )
       throw new DomainError("STALE_CANDIDACY", STALE_MESSAGE);
     const after = await tx.candidacy.update({
       where: { id: before.id },

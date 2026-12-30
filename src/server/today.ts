@@ -472,6 +472,7 @@ const TRAINEE_WORDS: Partial<Record<NextStep, string>> = {
   MODULE: "Inscrire",
   GEAR: "Fixer",
   POST: "Placer",
+  ARRIVAL: "Finir l'arrivée",
   PSE: "Inscrire au PSE",
 };
 
@@ -508,7 +509,10 @@ const alertRow = (alert: LoadedAlert): CorrectionRow => ({
   action: alertAction(alert),
 });
 
-/** The next step of a trainee without a date; null when nothing waits for somebody. */
+/**
+ * The next step of a trainee without a date; null when nothing waits for
+ * somebody, or when her arrival, all that is left, is told in `told`.
+ */
 function traineeRow(
   { personId, ref, name, ownerId, steps }: TraineeStep,
   told: ReadonlySet<string>,
@@ -519,7 +523,7 @@ function traineeRow(
   );
   const step = nextStep(steps, missing.length === 0);
   const label = TRAINEE_WORDS[step];
-  if (!label) return null;
+  if (!label || (step === "ARRIVAL" && told.has(arrivalKey(personId)))) return null;
   const href = traineeHref(ref);
   return {
     key: `TRAINEE|${personId}`,
@@ -530,7 +534,11 @@ function traineeRow(
     subject: name,
     message: traineeMessage(step, missing, steps),
     href,
-    action: { type: "link", label, href },
+    action: {
+      type: "link",
+      label,
+      href: step === "ARRIVAL" ? personHref(ref, "arrivee") : href,
+    },
   };
 }
 
@@ -541,6 +549,7 @@ function traineeMessage(
 ): string {
   if (step === "GEAR") return "Découverte du matériel, sans date.";
   if (step === "POST") return "Poste de secours à trouver.";
+  if (step === "ARRIVAL") return "Arrivée à finir avant le PSE.";
   if (step === "PSE") return "Tout est fait. Reste l'inscription au PSE.";
   const names = missingNames(missing).join(", ");
   if (pse.state === "REGISTERED")
@@ -554,6 +563,13 @@ function traineeMessage(
 
 const resultKey = (personId: string, referenceId: string) =>
   alertKey({ personId, code: "RESULT_PENDING", referenceId });
+
+/** What a line « arrival » tells, or the alert of her late reminder. */
+const arrivalKey = (personId: string) =>
+  alertKey({ personId, code: "CANDIDACY_FOLLOW_UP_LATE", referenceId: null });
+
+const lateArrivals = (alerts: readonly LoadedAlert[]) =>
+  alerts.filter((a) => a.code === "CANDIDACY_FOLLOW_UP_LATE").map(alertKey);
 
 /** Every module is done, still to come, or waits for a result that is told. */
 const modulesSettled = (
@@ -602,7 +618,8 @@ export function corrections(
   today: string,
 ): CorrectionGroup[] {
   const told = toldBy(lines);
-  const steps = trainees.flatMap((t) => traineeRow(t, told) ?? []);
+  const arrivals = new Set([...told, ...lateArrivals(alerts)]);
+  const steps = trainees.flatMap((t) => traineeRow(t, arrivals) ?? []);
   const results = new Set([...told, ...alerts.map(alertKey)]);
   const settled = new Set([
     ...steps.map((r) => r.personId),
@@ -624,8 +641,9 @@ export function matchingCorrections(
   trainees: readonly TraineeStep[],
 ): CorrectionGroup[] {
   const core = new Set(alerts.flatMap((a) => (a.code === "CORE_INCOMPLETE" ? [a.personId] : [])));
+  const arrivals = new Set(lateArrivals(alerts));
   const steps = trainees.flatMap((t) => {
-    const row = traineeRow(t, new Set());
+    const row = traineeRow(t, arrivals);
     return row && !(t.steps.next === "MODULE" && core.has(t.personId)) ? [row] : [];
   });
   return grouped([...alerts.map(alertRow), ...steps]);

@@ -4,6 +4,7 @@ import { statusChangeSchema } from "@/lib/personForms";
 import { addDaysIso, isoDay } from "@/lib/todos";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import { loadActor } from "@/server/auth/loadActor";
+import { automationSettings } from "@/server/automationSettings";
 import { createDb, type Db } from "@/server/db";
 import { dossierSignedDays } from "@/server/dossier/signing";
 import { dossiersToCountersign } from "@/server/dossier/store";
@@ -32,6 +33,7 @@ import {
   validateTraining,
 } from "@/server/services/trainingDates";
 import type { CorrectionGroup, LineKind, TodayLine } from "@/server/today";
+import { coreCodesFor } from "@/server/trainees";
 import {
   makeMission,
   makePerson,
@@ -220,6 +222,55 @@ describe("one fact, once, for each account", () => {
   });
 });
 
+describe("an arrival to finish", () => {
+  /** What each account sees of her arrival: her line, or a correction. */
+  const seenBy = async (personId: string, everybody = false) =>
+    Object.fromEntries(
+      await Promise.all(
+        KEYS.map(async (key) => {
+          const lines = await linesOf(who(key));
+          const filters = parseAlertFilters(everybody ? { pour: "tous" } : {});
+          const { groups } = await todayCorrections(db, who(key), lines, filters, day);
+          const told = [
+            ...(everybody ? [] : lines.filter((l) => l.key === `arrival:${personId}`)),
+            ...rows(groups).filter(
+              (r) =>
+                r.personId === personId &&
+                (r.code === "TRAINEE" || r.code === "CANDIDACY_FOLLOW_UP_LATE"),
+            ),
+          ];
+          return [key, told.map((t) => ("kind" in t ? t.kind : t.code))] as const;
+        }),
+      ),
+    );
+
+  it.each([
+    ["a reminder to come", plus(20), 0],
+    ["a reminder today", day, 1],
+    ["a late reminder", plus(-3), 1],
+  ])("%s: one line or one correction, never two", async (_, followUpAt, listed) => {
+    const p = await volunteer();
+    await makeTrack(db, { personId: p.id, startedOn: plus(-30), gearPlannedOn: plus(20) });
+    const { coreTrainingCodes } = await automationSettings(db);
+    for (const code of coreCodesFor(coreTrainingCodes, true)) {
+      const { id: referenceId } = await db.referenceItem.findUniqueOrThrow({ where: { code } });
+      await db.trainingRecord.create({
+        data: { personId: p.id, referenceId, result: "PASSED", date: plus(-40) },
+      });
+    }
+    await db.candidacy.create({
+      data: { personId: p.id, stage: "MEETING", followUpAt, ownerId: who("diamant").userId },
+    });
+    const mine = await seenBy(p.id);
+    expect(Object.values(mine).every((told) => told.length <= 1)).toBe(true);
+    // Her owner has the line as soon as it has a day; before, those who follow the trainees.
+    expect(mine.diamant).toEqual(listed ? ["ARRIVAL"] : ["TRAINEE"]);
+    expect(mine.format).toEqual(["TRAINEE"]);
+    const all = await seenBy(p.id, true);
+    expect(Object.values(all).every((told) => told.length === 1)).toBe(true);
+  });
+});
+
 describe("what is mine", () => {
   it("an account without a function sees its tasks, what it is in charge of, and what nobody follows", async () => {
     const actor = who(NO_FUNCTION);
@@ -378,7 +429,8 @@ describe("same people as before", () => {
 
   it("the trainees are those of the board, with the same steps", async () => {
     const board = (await traineeBoard(db, who("format"), {}, day)).rows;
-    const waiting = board.filter((r) => ["MODULE", "GEAR", "POST", "PSE"].includes(r.steps.next));
+    const undated = ["MODULE", "GEAR", "POST", "ARRIVAL", "PSE"];
+    const waiting = board.filter((r) => undated.includes(r.steps.next));
     expect(waiting.length).toBeGreaterThan(0);
     const { groups } = await todayCorrections(db, who("format"), [], NO_FILTER, day);
     const shown = rows(groups).filter((r) => r.code === "TRAINEE");
@@ -597,7 +649,7 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
     const reminded = await create();
     await leaves("diamant", `arrival:${reminded}`, (line) => {
       if (line.action.type !== "arrival") throw new Error("action");
-      const { candidacyId, followUpAt } = line.action;
+      const { candidacyId, followUpAt, nextAction } = line.action;
       return planCandidacyReminder(
         db,
         who("diamant"),
@@ -606,6 +658,7 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
           followUpAt: plus(4),
           nextAction: null,
           seenFollowUpAt: followUpAt === null ? null : d(followUpAt),
+          seenNextAction: nextAction,
         },
         day,
       );
@@ -704,7 +757,7 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
     );
   });
 
-  it("a pause: active again, or a departure told by somebody else", async () => {
+  it("a pause: active again, a new date, or a departure told by somebody else", async () => {
     const create = async () =>
       (await volunteer({ status: "PAUSED", pausedAt: plus(-60), pauseUntil: plus(-1) })).id;
     const back = await create();
@@ -713,6 +766,19 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
         db,
         who("diamant"),
         statusChangeSchema.parse({ personId: back, status: "ACTIVE" }),
+        day,
+      ),
+    );
+    const longer = await create();
+    await leaves("topaze", `pause:${longer}`, () =>
+      changePersonStatus(
+        db,
+        who("diamant"),
+        statusChangeSchema.parse({
+          personId: longer,
+          status: "PAUSED",
+          pauseUntil: isoDay(plus(30)),
+        }),
         day,
       ),
     );

@@ -11,6 +11,7 @@ import {
 import { statusChangeSchema } from "@/lib/personForms";
 import { loadActor } from "@/server/auth/loadActor";
 import { isOpenStage } from "@/server/candidacy/machine";
+import { DEFAULT_NEXT_ACTIONS } from "@/server/candidacy/rules";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import {
@@ -639,6 +640,7 @@ describe("planCandidacyReminder: « Prochaine relance » from « Aujourd'hui »"
       nextAction: "Rappeler jeudi (fictif).",
       // The usual date of a new candidate.
       seenFollowUpAt: "2026-11-12",
+      seenNextAction: DEFAULT_NEXT_ACTIONS.FIRST_CONTACT,
       ...over,
     });
   const read = (id: string) => db.candidacy.findUniqueOrThrow({ where: { id } });
@@ -691,10 +693,47 @@ describe("planCandidacyReminder: « Prochaine relance » from « Aujourd'hui »"
     await planCandidacyReminder(
       db,
       who("laser"),
-      input(candidacyId, { followUpAt: "2026-11-27", seenFollowUpAt: "2026-11-19" }),
+      input(candidacyId, {
+        followUpAt: "2026-11-27",
+        seenFollowUpAt: "2026-11-19",
+        seenNextAction: first.nextAction,
+      }),
       day,
     );
     expect((await read(candidacyId)).followUpAt).toEqual(d("2026-11-27"));
+  });
+
+  it("refuses a next step changed meanwhile, on the same date", async () => {
+    const { candidacyId } = await created();
+    const change = (nextAction: string | null) =>
+      db.candidacy.update({ where: { id: candidacyId }, data: { nextAction } });
+    const send = (seenNextAction?: string | null) =>
+      planCandidacyReminder(db, who("laser"), input(candidacyId, { seenNextAction }), day);
+    for (const now of ["Attendre son appel (fictif).", null]) {
+      await change(now);
+      await expect(send(DEFAULT_NEXT_ACTIONS.FIRST_CONTACT)).rejects.toMatchObject({
+        code: "STALE_CANDIDACY",
+      });
+      expect(await read(candidacyId)).toMatchObject({
+        nextAction: now,
+        followUpAt: d("2026-11-12"),
+      });
+    }
+    // A screen that says nothing of the step did not see this one.
+    await change("Attendre son appel (fictif).");
+    await expect(send(undefined)).rejects.toMatchObject({ code: "STALE_CANDIDACY" });
+    // Spaces around it are no change, and none is « none ».
+    await change(" Attendre son appel (fictif). ");
+    await send("Attendre son appel (fictif).");
+    const none = await created();
+    await db.candidacy.update({ where: { id: none.candidacyId }, data: { nextAction: null } });
+    await planCandidacyReminder(
+      db,
+      who("laser"),
+      input(none.candidacyId, { seenNextAction: "" }),
+      day,
+    );
+    expect((await read(none.candidacyId)).followUpAt).toEqual(d("2026-11-19"));
   });
 
   it("refuses a closed one, and one that does not exist", async () => {

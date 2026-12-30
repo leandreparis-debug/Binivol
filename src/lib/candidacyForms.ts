@@ -125,6 +125,8 @@ export const candidacyReminderSchema = z.object({
   nextAction: text(200),
   /** The date the screen showed, empty when it showed none (concurrency check). */
   seenFollowUpAt: optionalDay,
+  /** The next step it showed, empty when it showed none. */
+  seenNextAction: text(200),
 });
 export type CandidacyReminderInput = z.input<typeof candidacyReminderSchema>;
 

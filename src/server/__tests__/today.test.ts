@@ -616,6 +616,47 @@ describe("corrections: trainees", () => {
     );
   });
 
+  const arriving = trainee({
+    tcas: [passed("b")],
+    gearPlannedOn: d("2026-11-10"),
+    arrivalOpen: true,
+  });
+
+  it("an arrival to finish has one row, or the line that tells it", () => {
+    expect(rows(arriving, [], [])).toMatchObject([
+      {
+        code: "TRAINEE",
+        message: "Arrivée à finir avant le PSE.",
+        href: "/parcours/stagiaires/P-00001",
+        action: {
+          type: "link",
+          label: "Finir l'arrivée",
+          href: "/benevoles/P-00001?onglet=dossier&voir=arrivee#arrivee",
+        },
+      },
+    ]);
+    const line = lines({ arrivals: [arrival()] });
+    expect(line).toHaveLength(1);
+    expect(rows(arriving, line, [])).toEqual([]);
+    // The line of somebody else says nothing of her.
+    const other = lines({
+      arrivals: [arrival({ personId: "p9" })],
+    });
+    expect(rows(arriving, other, [])).toHaveLength(1);
+  });
+
+  it("an arrival to finish and its late reminder are one row", () => {
+    const late = alert("CANDIDACY_FOLLOW_UP_LATE");
+    expect(rows(arriving, [], [late]).map((r) => r.code)).toEqual(["CANDIDACY_FOLLOW_UP_LATE"]);
+    expect(codes(matchingCorrections([late], [arriving]))).toEqual(["CANDIDACY_FOLLOW_UP_LATE"]);
+    expect(codes(matchingCorrections([], [arriving]))).toEqual(["TRAINEE"]);
+  });
+
+  it("another step to do is not hidden by the line of her arrival", () => {
+    const line = lines({ arrivals: [arrival()] });
+    expect(rows(trainee({ arrivalOpen: true }), line, [])[0]?.action.label).toBe("Inscrire");
+  });
+
   it("every module dated, the rest planned: no row, and no alert", () => {
     expect(
       rows(trainee({ tcas: [registered("2026-11-20")], gearPlannedOn: d("2026-11-10") })),
