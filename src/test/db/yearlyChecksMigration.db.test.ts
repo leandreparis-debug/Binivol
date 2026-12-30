@@ -1,23 +1,13 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, expect, it } from "vitest";
 import { makePerson, testNivol } from "./factories";
+import { migrationSql } from "./migrationFile";
 import { getTestDb, resetDatabase } from "./testDatabase";
 
 /** The migration of lot 13, run again over rows written by the previous version (ADR-092, ADR-093). */
 const db = getTestDb();
-const sql = readFileSync(
-  "prisma/migrations/20270104100000_yearly_checks_and_contacts_erasure/migration.sql",
-  "utf8",
-);
+const sql = migrationSql("_yearly_checks_and_contacts_erasure");
 
 class Undo extends Error {}
-
-/** One statement at a time; the body of a function holds semicolons. */
-const statements = sql
-  .replace(/^--.*$/gm, "")
-  .split(/;\s*\n(?=\n|$)/)
-  .map((s) => s.trim())
-  .filter(Boolean);
 
 beforeEach(async () => {
   await resetDatabase(db);
@@ -55,7 +45,7 @@ it("keeps the day and who, forgets the outcome, and the previous version still w
     await insert(never ?? "", "REQUESTED", "NULL");
     const before = await page();
 
-    for (const statement of statements) await tx.$executeRawUnsafe(statement);
+    await tx.$executeRawUnsafe(sql);
 
     const same = before.map((r) => ({ ...r, b3_status: null, contacts_erased_at: null }));
     expect(await page()).toEqual(same);

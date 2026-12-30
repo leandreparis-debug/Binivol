@@ -9,6 +9,11 @@
 -- `instead`: the people whose FCFPSE decides, with that pass. Their line FCPSE is the one of the
 -- FCFPSE, and it replaces the FCPSE they passed: never an expired line beside a valid one.
 -- Nothing else changes: everybody else keeps every line as it is written.
+--
+-- Waiting behind a long read would make Binitenue wait too: it gives up after 5 s (docs/deploy.md).
+DO $migration$
+BEGIN
+SET LOCAL lock_timeout = '5s';
 CREATE OR REPLACE VIEW binivol_share.qualifications AS
 WITH counting AS (
   SELECT DISTINCT ON (tr.person_id, r.code)
@@ -72,3 +77,5 @@ FROM instead i
 JOIN reference_items fcpse ON fcpse.code = 'FCPSE'
 JOIN persons p ON p.id = i.person_id
 WHERE p.status <> 'CANDIDATE' AND p.archived_at IS NULL;
+
+END $migration$;

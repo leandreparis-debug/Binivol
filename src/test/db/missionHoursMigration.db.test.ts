@@ -1,14 +1,12 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Tx } from "@/server/db";
 import { engagementMinutes } from "@/lib/missions";
 import { makeMission, makePerson, testNivol } from "./factories";
+import { migrationSql } from "./migrationFile";
 import { getTestDb, resetDatabase } from "./testDatabase";
 
 /** Lot 13: the hours of the missions, added over rows written by the previous version. */
 const db = getTestDb();
-const folder = readdirSync("prisma/migrations").find((name) => name.endsWith("_mission_hours"));
-const sql = () => readFileSync(`prisma/migrations/${folder ?? "missing"}/migration.sql`, "utf8");
 
 class Undo extends Error {}
 /** Runs `work`, then undoes everything: the other tests find the schema as it was. */
@@ -66,7 +64,7 @@ describe("migration mission_hours", () => {
       await attendance(tx, "a_unknown", "unknown", personId, 60);
       await attendance(tx, "a_days", "days", personId, 1500);
 
-      await tx.$executeRawUnsafe(sql());
+      await tx.$executeRawUnsafe(migrationSql("_mission_hours"));
 
       expect(await missionHours(tx, "day")).toEqual({ start: "08:30", end: "15:00", minutes: 390 });
       expect(await missionHours(tx, "night")).toEqual({

@@ -18,6 +18,8 @@ DECLARE
   who CONSTANT text := 'Mise à jour';
   item record;
 BEGIN
+  -- Behind a long transaction, it gives up after 5 s, nothing done (docs/deploy.md).
+  PERFORM set_config('lock_timeout', '5s', true);
   LOCK TABLE appointments IN SHARE MODE;
 
   SELECT r.id, r.managed_by INTO item

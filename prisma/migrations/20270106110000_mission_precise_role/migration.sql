@@ -1,5 +1,11 @@
 -- The precise role somebody had at a mission (PSE, CI, driver...), beside « Bénévole » or « Stagiaire »,
 -- which the figures and the way of a trainee read (ADR-100). Works with the previous version.
+-- All or nothing, in one block (Prisma commits each statement on its own), while nobody writes there. A long
+-- transaction elsewhere makes it give up after 5 s, nothing done: docs/deploy.md.
+DO $migration$
+BEGIN
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE "mission_attendances" IN ACCESS EXCLUSIVE MODE;
 ALTER TABLE "mission_attendances" ADD COLUMN "role_reference_id" TEXT;
 
 ALTER TABLE "mission_attendances"
@@ -25,3 +31,5 @@ END $$;
 
 CREATE TRIGGER "mission_attendances_role_follows" BEFORE UPDATE ON "mission_attendances"
   FOR EACH ROW EXECUTE FUNCTION "binivol_attendance_role"();
+
+END $migration$;

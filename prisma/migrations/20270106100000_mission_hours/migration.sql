@@ -1,5 +1,13 @@
 -- Missions: a start and an end instead of a length, and whose mission it is (ADR-096, ADR-097).
 -- The version online while this runs goes on writing a length without an end: see the triggers.
+-- All or nothing, tables locked. One block, because Prisma commits each statement on its own: a
+-- length written between the end computed here and its check would stop the deployment half-way.
+-- A long transaction elsewhere makes it give up after 5 s, nothing done (docs/deploy.md).
+
+DO $migration$
+BEGIN
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE "missions", "mission_attendances" IN ACCESS EXCLUSIVE MODE;
 
 -- CreateEnum
 CREATE TYPE "MissionOrganizer" AS ENUM ('UL_VERSAILLES', 'DT78', 'AUTRE');
@@ -94,3 +102,5 @@ END $$;
 
 CREATE TRIGGER "mission_attendances_hours_follow" BEFORE UPDATE ON "mission_attendances"
   FOR EACH ROW EXECUTE FUNCTION "binivol_attendance_hours"();
+
+END $migration$;

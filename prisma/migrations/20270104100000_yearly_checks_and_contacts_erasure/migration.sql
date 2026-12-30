@@ -1,6 +1,14 @@
 -- Lot 13: the yearly checks (ADR-092) and the date of the erasure of the people to notify (ADR-093).
 -- Nobody is marked, nothing is erased from a page, no setting changes.
 -- The version still online keeps working: a new table, a new empty column, nothing removed.
+-- All or nothing, in one block (Prisma commits each statement on its own), while nobody writes there. A long
+-- transaction elsewhere makes it give up after 5 s, nothing done: docs/deploy.md.
+
+DO $migration$
+BEGIN
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE "persons" IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE "person_sensitive" IN ACCESS EXCLUSIVE MODE;
 
 -- CreateEnum
 CREATE TYPE "YearlyCheckKind" AS ENUM ('B3', 'DRIVING');
@@ -54,3 +62,5 @@ INSERT INTO "yearly_checks" ("id", "person_id", "kind", "year", "checked_on", "c
 SELECT gen_random_uuid()::text, "person_id", 'B3', EXTRACT(YEAR FROM "b3_checked_at")::int,
        "b3_checked_at", "b3_checked_by_id", CURRENT_TIMESTAMP
 FROM "person_sensitive" WHERE "b3_checked_at" IS NOT NULL;
+
+END $migration$;
