@@ -27,7 +27,7 @@ export const PARAMETER_THEME_LABELS: Record<ParameterTheme, string> = {
   emails: "Textes",
   dossier: "Dossier en ligne",
   gaia: "Gaia",
-  tableau: "Tableau de bord DLUS",
+  tableau: "Chiffres",
 };
 
 export type ParameterKind =
@@ -75,7 +75,7 @@ export const PARAMETERS: readonly ParameterDef[] = [
     key: "ALERT_DAYS_BEFORE_EXPIRY",
     theme: "delais",
     label: "Alerte avant échéance (jours)",
-    help: "Une formation qui expire dans ce délai est « proche » (alertes, rappels, matrice).",
+    help: "Une formation qui expire dans ce délai est « proche » (« À corriger », rappels, Compétences).",
     kind: "int",
     min: 1,
     max: 365,

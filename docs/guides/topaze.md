@@ -24,7 +24,7 @@ Tous les responsables voient les mêmes. Touche un chiffre : la liste de ce qu'i
   6 mois. Seules les présences confirmées comptent.
 - Choisis la période en haut. « 12 mois glissants » commence toujours le 1er d'un mois.
 - Les définitions des effectifs se règlent dans **Administration**, « Paramètres de l'unité locale », partie
-  « Tableau de bord DLUS » (« Aperçu » avant d'enregistrer).
+  « Chiffres » (« Aperçu » avant d'enregistrer).
 
 ## Tâches courantes
 
