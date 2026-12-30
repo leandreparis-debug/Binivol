@@ -993,11 +993,17 @@ export async function dossiersToCountersign(db: DbOrTx): Promise<string[]> {
 export async function dossierFootprint(
   db: DbOrTx,
   personId: string,
-): Promise<{ rowIds: string[]; storageKeys: string[]; emails: (string | null)[] }> {
+): Promise<{
+  rowIds: string[];
+  storageKeys: string[];
+  emails: (string | null)[];
+  names: { lastName: string; firstName: string }[];
+}> {
   const submissions = await db.dossierSubmission.findMany({
     where: { personId },
-    select: { id: true },
+    select: { id: true, data: true, schemaVersion: true },
   });
+  const answers = submissions.map((s) => migrateDossierData(s.data, s.schemaVersion).data);
   const submissionIds = submissions.map((s) => s.id);
   const [attachments, signatures, challenges, links] = await Promise.all([
     db.dossierAttachment.findMany({
@@ -1006,7 +1012,7 @@ export async function dossierFootprint(
     }),
     db.signature.findMany({
       where: { submissionId: { in: submissionIds } },
-      select: { id: true, imageKey: true, verifiedEmail: true },
+      select: { id: true, imageKey: true, verifiedEmail: true, signerRole: true },
     }),
     db.otpChallenge.findMany({
       where: { submissionId: { in: submissionIds } },
@@ -1015,8 +1021,28 @@ export async function dossierFootprint(
     db.dossierLink.findMany({ where: { personId }, select: { id: true } }),
   ]);
   return {
-    /** Of every signer: hers, her parent's, and the responsible who countersigned. */
-    emails: [...signatures.map((g) => g.verifiedEmail), ...challenges.map((c) => c.email)],
+    /**
+     * Hers and her parent's, never the responsible's who countersigned. Signed by the link
+     * (ADR-072), a dossier has them in its answers only.
+     */
+    emails: [
+      ...signatures.flatMap((g) =>
+        g.signerRole === "CRF_REPRESENTATIVE" ? [] : [g.verifiedEmail],
+      ),
+      ...challenges.map((c) => c.email),
+      ...answers.flatMap((a) => [
+        a.contact?.email ?? null,
+        a.contact?.proEmail ?? null,
+        a.crf?.crfEmail ?? null,
+        a.guardian?.email ?? null,
+      ]),
+    ],
+    /** As typed in each dossier: her files are named after them. */
+    names: answers.flatMap(({ identity }) =>
+      identity?.lastName && identity.firstName
+        ? [{ lastName: identity.lastName, firstName: identity.firstName }]
+        : [],
+    ),
     rowIds: [
       ...submissionIds,
       ...[...attachments, ...signatures, ...challenges, ...links].map((r) => r.id),

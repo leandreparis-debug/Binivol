@@ -147,7 +147,7 @@ async function footprint(tx: Tx, personId: string) {
   return {
     ids,
     storageKeys: [...sensitive.storageKeys, ...dossier.storageKeys],
-    emails: dossier.emails,
+    dossier: { emails: dossier.emails, names: dossier.names },
   };
 }
 
@@ -174,12 +174,19 @@ async function addressesOfHersAlone(tx: Tx, personId: string, emails: string[]):
   return rows.map((r) => r.mine);
 }
 
+type Attachments = { filename: string; size: number }[];
+
 /**
  * What names her outside her own rows: the e-mails kept by the `log` driver, and her NIVOL in the
- * reports of the imports. An e-mail goes when every recipient is hers alone; one that somebody
- * else received too stays, without her addresses nor her name on the attached files.
+ * reports of the imports. An e-mail goes when every recipient is hers alone, or when it carries
+ * her files and went to nobody but her addresses, even one that a sibling's dossier uses too. One
+ * that somebody else received stays, without the addresses of hers alone nor her name on the files.
  */
-async function eraseMentions(tx: Tx, personId: string, dossierEmails: (string | null)[]) {
+async function eraseMentions(
+  tx: Tx,
+  personId: string,
+  dossier: { emails: (string | null)[]; names: { lastName: string; firstName: string }[] },
+) {
   const person = await tx.person.findUniqueOrThrow({
     where: { id: personId },
     select: {
@@ -191,25 +198,37 @@ async function eraseMentions(tx: Tx, personId: string, dossierEmails: (string | 
       crfEmail: true,
     },
   });
-  const emails = [person.email, person.proEmail, person.crfEmail, ...dossierEmails].flatMap((e) =>
+  const emails = [person.email, person.proEmail, person.crfEmail, ...dossier.emails].flatMap((e) =>
     e?.trim() ? [e.trim().toLowerCase()] : [],
   );
-  const alone = await addressesOfHersAlone(tx, personId, emails);
-  await tx.$executeRaw`
-    DELETE FROM outbound_mails
-    WHERE string_to_array(lower("to"), ', ') && ${alone}::text[]
-      AND string_to_array(lower("to"), ', ') <@ ${alone}::text[]`;
-  // « NOM_Prénom_ », the start of the name of her files.
-  const fileStart = documentFileName(person.lastName, person.firstName, "").replace(/\.pdf$/, "");
-  await tx.$executeRaw`
-    UPDATE outbound_mails SET
-      "to" = (
-        SELECT string_agg(
-          CASE WHEN lower(address) = ANY(${alone}::text[]) THEN 'effacé' ELSE address END,
-          ', ' ORDER BY place)
-        FROM unnest(string_to_array("to", ', ')) WITH ORDINALITY AS r(address, place)),
-      attachments = replace(attachments::text, ${fileStart}, 'effacé_')::jsonb
-    WHERE string_to_array(lower("to"), ', ') && ${alone}::text[]`;
+  const alone = new Set(await addressesOfHersAlone(tx, personId, emails));
+  // « NOM_Prénom_ », the start of the name of her files: a longer first name never starts so.
+  const starts = [person, ...dossier.names].map((n) =>
+    documentFileName(n.lastName, n.firstName, "").replace(/\.pdf$/, ""),
+  );
+  const mails = await tx.$queryRaw<{ id: string; to: string; attachments: Attachments }[]>`
+    SELECT id, "to", attachments FROM outbound_mails
+    WHERE string_to_array(lower("to"), ', ') && ${emails}::text[]`;
+  for (const mail of mails) {
+    const to = mail.to.split(", ");
+    const hersAlone = (address: string) => alone.has(address.toLowerCase());
+    const files = mail.attachments.map((file) => {
+      const start = starts.find((s) => file.filename.startsWith(s));
+      return start ? { ...file, filename: `effacé_${file.filename.slice(start.length)}` } : file;
+    });
+    const herFiles = files.some((file, i) => file !== mail.attachments[i]);
+    const onlyHers = to.every((address) => emails.includes(address.toLowerCase()));
+    if (to.every(hersAlone) || (herFiles && onlyHers))
+      await tx.outboundMail.delete({ where: { id: mail.id } });
+    else if (herFiles || to.some(hersAlone))
+      await tx.outboundMail.update({
+        where: { id: mail.id },
+        data: {
+          to: to.map((address) => (hersAlone(address) ? "effacé" : address)).join(", "),
+          attachments: files,
+        },
+      });
+  }
   if (person.nivol)
     await tx.$executeRaw`
       UPDATE import_runs SET report = replace(report::text, ${person.nivol}, 'effacé')::jsonb
@@ -275,8 +294,8 @@ export async function purgePeople(
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
         if (locked.length === 0) return null;
-        const { ids, storageKeys, emails } = await footprint(tx, personId);
-        await eraseMentions(tx, personId, emails);
+        const { ids, storageKeys, dossier } = await footprint(tx, personId);
+        await eraseMentions(tx, personId, dossier);
         const alias = pseudonym();
         await tx.$executeRawUnsafe("SET LOCAL binivol.allow_purge = 'on'");
         await tx.$executeRaw`

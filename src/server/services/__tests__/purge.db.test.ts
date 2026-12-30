@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
+import { DOSSIER_SCHEMA_VERSION } from "@/lib/dossierSchema";
 import { documentFileName } from "@/lib/fileNames";
 import { loadActor } from "@/server/auth/loadActor";
 import { withAudit } from "@/server/audit";
@@ -310,13 +311,17 @@ describe("GDPR purge", () => {
     async function purgeAfterMails(options: {
       mails: string[];
       sibling?: "code" | "answers" | "contact";
+      /** Signed by the link, as today: no address on the signature, only in the answers. */
+      byLink?: boolean;
+      herFiles?: boolean;
+      nameOnPage?: string;
     }) {
       const parent = `parent.${String(Math.random()).slice(2)}@exemple.test`;
       const hers = `enfant.${String(Math.random()).slice(2)}@exemple.test`;
       const signedAt = new Date("2020-01-10T00:00:00.000Z");
       const { id } = await makePerson(db, {
         email: hers,
-        lastName: "Fictive-Purge",
+        lastName: options.nameOnPage ?? "Fictive-Purge",
         firstName: "Élodie",
         status: "LEFT",
         leftAt: new Date("2020-02-01T00:00:00.000Z"),
@@ -326,13 +331,20 @@ describe("GDPR purge", () => {
         data: {
           personId: id,
           status: "COMPLETE",
+          ...(options.byLink && {
+            schemaVersion: DOSSIER_SCHEMA_VERSION,
+            data: {
+              identity: { firstName: "Élodie", lastName: "Fictive-Purge" },
+              guardian: { email: parent },
+            },
+          }),
           signatures: {
             create: {
               signerRole: "PARENT",
               signerName: "Parent Fictif",
               imageKey: `purge/${id}`,
-              method: "OTP_EMAIL",
-              verifiedEmail: parent,
+              method: options.byLink ? "DOSSIER_LINK" : "OTP_EMAIL",
+              verifiedEmail: options.byLink ? null : parent,
               signedAt,
             },
           },
@@ -367,7 +379,9 @@ describe("GDPR purge", () => {
             subject: "Bonjour",
             payload: "chiffre",
             attachments: [
-              { filename: documentFileName("Fictive-Purge", "Élodie", "FI"), size: 1 },
+              ...(options.herFiles === false
+                ? []
+                : [{ filename: documentFileName("Fictive-Purge", "Élodie", "FI"), size: 1 }]),
               { filename: "Charte.pdf", size: 1 },
             ],
           },
@@ -390,10 +404,18 @@ describe("GDPR purge", () => {
     });
 
     it.each(["code", "answers", "contact"] as const)(
-      "keeps the mail of a parent shared with a sibling whose dossier is not signed (%s)",
+      "keeps a mail without her files to a parent shared with a sibling who has not signed (%s)",
       async (sibling) => {
-        const left = await purgeAfterMails({ mails: ["PARENT"], sibling });
+        const left = await purgeAfterMails({ mails: ["PARENT"], sibling, herFiles: false });
         expect(left.map((m) => m.to)).toEqual(["PARENT"]);
+      },
+    );
+
+    it.each(["code", "answers", "contact"] as const)(
+      "deletes the mail of her own files, even to a parent shared with a sibling (%s)",
+      async (sibling) => {
+        const mails = ["PARENT", "HERS, PARENT", "HERS"];
+        expect(await purgeAfterMails({ mails, sibling })).toEqual([]);
       },
     );
 
@@ -402,9 +424,96 @@ describe("GDPR purge", () => {
       expect(await purgeAfterMails({ mails: ["HERS, autre.fictif@exemple.test"] })).toEqual([
         { to: "effacé, autre.fictif@exemple.test", files },
       ]);
-      expect(await purgeAfterMails({ mails: ["HERS, PARENT"], sibling: "answers" })).toEqual([
-        { to: "effacé, PARENT", files },
+      // Whoever the address is shared with, her files no longer name her.
+      const mails = [
+        "HERS, PARENT, autre.fictif@exemple.test",
+        "PARENT, autre.fictif@exemple.test",
+      ];
+      expect(await purgeAfterMails({ mails, sibling: "answers" })).toEqual([
+        { to: "effacé, PARENT, autre.fictif@exemple.test", files },
+        { to: "PARENT, autre.fictif@exemple.test", files },
       ]);
+      expect(
+        await purgeAfterMails({ mails: ["HERS, PARENT"], sibling: "answers", herFiles: false }),
+      ).toEqual([{ to: "effacé, PARENT", files: ["Charte.pdf"] }]);
+    });
+
+    it("signed by the link: the parent's address is only in the answers, the mail goes", async () => {
+      const mails = ["HERS, PARENT", "PARENT"];
+      expect(await purgeAfterMails({ mails, byLink: true })).toEqual([]);
+      expect(await purgeAfterMails({ mails, byLink: true, herFiles: false })).toEqual([]);
+      expect(await purgeAfterMails({ mails, byLink: true, sibling: "answers" })).toEqual([]);
+    });
+
+    it("finds her files by the name typed in the dossier, when her page says another one", async () => {
+      expect(
+        await purgeAfterMails({
+          mails: ["HERS, PARENT"],
+          byLink: true,
+          sibling: "answers",
+          nameOnPage: "Autre-Nom",
+        }),
+      ).toEqual([]);
+    });
+
+    it("two siblings, « Marie » and « Marie Anne »: each purge takes only her own mails", async () => {
+      const parent = "parent.fratrie@exemple.test";
+      for (const [purged, kept] of [
+        ["Marie", "Marie Anne"],
+        ["Marie Anne", "Marie"],
+      ] as const) {
+        const ids: Record<string, string> = {};
+        const mails: Record<string, string[]> = {};
+        for (const firstName of [purged, kept]) {
+          const email = `${firstName.replace(" ", ".")}@exemple.test`.toLowerCase();
+          const { id } = await makePerson(db, {
+            email,
+            firstName,
+            lastName: "Fratrie",
+            status: "LEFT",
+            leftAt: new Date("2020-02-01T00:00:00.000Z"),
+            purgeEligibleAt: new Date("2023-02-01T00:00:00.000Z"),
+          });
+          ids[firstName] = id;
+          await db.dossierSubmission.create({
+            data: {
+              personId: id,
+              status: "COMPLETE",
+              schemaVersion: DOSSIER_SCHEMA_VERSION,
+              data: {
+                identity: { firstName, lastName: "Fratrie" },
+                contact: { email },
+                guardian: { email: parent },
+              },
+            },
+          });
+          mails[firstName] = [];
+          for (const to of [`${email}, ${parent}`, parent]) {
+            const mail = await db.outboundMail.create({
+              data: {
+                to,
+                subject: "Bonjour",
+                payload: "chiffre",
+                attachments: [
+                  { filename: documentFileName("Fratrie", firstName, "FI"), size: 1 },
+                  { filename: "Charte.pdf", size: 1 },
+                ],
+              },
+            });
+            mails[firstName].push(mail.id);
+          }
+        }
+        const all = { id: { in: Object.values(mails).flat() } };
+        const others = { id: { in: mails[kept] ?? [] } };
+        const before = await db.outboundMail.findMany({ where: others, orderBy: { id: "asc" } });
+        await purgePeople(db, storage(), who("topaze"), { personIds: [ids[purged] ?? ""] }, day);
+        expect(await db.outboundMail.findMany({ where: all, orderBy: { id: "asc" } })).toEqual(
+          before,
+        );
+        // The last of the family: nothing is left.
+        await purgePeople(db, storage(), who("topaze"), { personIds: [ids[kept] ?? ""] }, day);
+        expect(await db.outboundMail.count({ where: all })).toBe(0);
+      }
     });
   });
 

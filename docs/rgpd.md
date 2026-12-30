@@ -109,8 +109,10 @@ quitte l'équipe doit être désactivé le jour même.
      personne reste : n'y écris pas le nom de quelqu'un d'autre.
      Un e-mail consigné est supprimé si toutes ses adresses sont à elle seule. Une adresse qu'un
      compte, ou la fiche, le dossier ou la personne à prévenir de quelqu'un d'autre utilise aussi
-     (un parent de deux enfants) n'est pas à elle seule. Si l'e-mail a d'autres destinataires, il
-     reste : seuls ses adresses à elle et son nom dans les fichiers joints y sont remplacés par
+     (un parent de deux enfants) n'est pas à elle seule. L'e-mail qui porte ses documents est
+     supprimé même s'il est parti à une telle adresse. Un e-mail sans document envoyé à une adresse
+     partagée reste : rien ne dit de qui il parle. Si quelqu'un d'autre l'a reçu aussi, l'e-mail
+     reste : les adresses à elle seule et son nom dans les fichiers joints y sont remplacés par
      « effacé ». Son NIVOL est effacé des rapports d'import ;
   4. une **trace minimale** est écrite : « 1 fiche purgée, par X, règle Y » (action `PURGE`,
      sans donnée personnelle) ;
