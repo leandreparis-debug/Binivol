@@ -27,7 +27,10 @@ export function StepChart({
   return (
     <Card>
       <CardTitle id="etapes">Où en sont-ils ?</CardTitle>
-      <nav aria-labelledby="etapes" className="mt-3 grid grid-cols-5 items-end gap-1">
+      <nav
+        aria-labelledby="etapes"
+        className="mt-3 grid grid-cols-5 items-end gap-1 max-sm:gap-0.5"
+      >
         {OPEN_STAGES.map((stage) => {
           const chosen = query.etape === stage;
           const count = counts[stage];
