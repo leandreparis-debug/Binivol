@@ -1520,9 +1520,9 @@ sauvegarde.
 
 **Précisions.**
 
-- **Dans le doute, garder.** Une date illisible, un dossier signé et jamais terminé, une attestation perdue :
-  rien n'est effacé, et une alerte le dit. Un dossier signé par une personne mineure et jamais par son
-  parent attend donc sans fin.
+- **Dans le doute, garder.** Une date illisible, une date inconnue alors qu'un parent a signé ou autorisé,
+  un dossier signé et jamais terminé, une attestation perdue : rien n'est effacé, et une alerte le dit. Un
+  dossier signé par une personne mineure et jamais par son parent attend donc sans fin.
 - **« Classer ce dossier »** débloque un dossier envoyé que personne n'a signé, seulement sur ON et quand un
   effacement l'attend. Ses réponses restent jusqu'à l'effacement.
 - **Un retour abandonné n'efface que ce que cette candidature a apporté.** Une personne arrivée avant le
@@ -1531,12 +1531,21 @@ sauvegarde.
   `--old-marks` les retire avant de remettre ON.
 - **La commande ne touche pas aux personnes mineures**, adresse comprise, et ne les marque pas : une date
   corrigée plus tard ferait partir une naissance sans que personne ne l'ait compté.
-- **Sur ON, une date valide du classeur remplace une naissance douteuse** ou celle d'une personne mineure.
-- **Les journaux du serveur** disent où une requête a échoué, plus jamais le texte de l'erreur : il peut
-  citer une valeur. Le texte entier reste affiché en développement.
+- **Ni à aucune personne dont la naissance est inconnue**, avec ou sans trace d'un parent : elle les compte
+  à part. Il faut saisir la date, ou décider à part avec le responsable du projet.
+- **`--old-marks` retire aussi la marque d'une personne mineure.** La garder ne servirait à rien, elle ne
+  couvre plus rien ; en poser une neuve effacerait son adresse sans l'avoir comptée. Il faut relancer la
+  commande à ses 18 ans.
+- **Sur ON, une date valide du classeur remplace une naissance douteuse** ou celle d'une personne mineure,
+  et remplit une naissance inconnue partout s'il reste une adresse ou un lieu de naissance.
+- **Les journaux de l'application** ne reçoivent d'une erreur imprévue que sa classe, son code et l'endroit,
+  jamais son texte : il peut citer une valeur. Les actions et les routes relancent une erreur réduite à
+  cela ; pour les pages et tout ce que Next affiche lui-même, la console est filtrée au démarrage. C'est
+  vrai aussi sur OFF. Le texte entier reste affiché en développement. PostgreSQL tient ses propres
+  journaux, que Binivole ne règle pas.
 
-**Ce qui reste.** Les PDF signés et leurs versions, le B3, l'autorisation parentale, les personnes à
-prévenir, les textes libres, les sauvegardes jusqu'à leur suppression (`docs/rgpd.md`).
+**Ce qui reste.** Les PDF signés et leurs versions, les fichiers déposés, le B3, l'autorisation parentale,
+les personnes à prévenir, les textes libres, les sauvegardes jusqu'à leur suppression (`docs/rgpd.md`).
 
 **Conséquences.** Une migration, trois colonnes vides, aucune donnée modifiée. Une personne effacée n'a plus
 d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblige à ressaisir. Une panne est
