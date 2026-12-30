@@ -130,6 +130,10 @@ describe("a task of somebody else", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Note")).toHaveValue("Note de Camille");
     });
+    // The fresh note shows before the button is free again.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(actions.updateTodoAction).toHaveBeenLastCalledWith({ todoId: "t1" });
   });

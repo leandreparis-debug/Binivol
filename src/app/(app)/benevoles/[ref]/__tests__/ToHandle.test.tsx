@@ -191,7 +191,9 @@ describe("« À traiter »", () => {
     await show([alert(code, "Alerte")]);
     await userEvent.click(screen.getByRole("button", { name: button }));
     await userEvent.click(screen.getByRole("button", { name: save }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
     // The dialog hands the focus back in a timer, once it is gone.
     await waitFor(() => {
       expect(screen.getByRole("region", { name: "À traiter" })).toHaveFocus();
@@ -261,8 +263,12 @@ describe("« Inscrire en … »", () => {
       date: "",
       acceptedWarnings: null,
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toHaveAttribute("data-focus-after");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toHaveAttribute("data-focus-after");
+    });
   });
 
   it("another date: asked before anything is sent", async () => {
@@ -290,11 +296,18 @@ describe("« Inscrire en … »", () => {
     const form = await open();
     await userEvent.click(form.getByRole("button", { name: "Inscrire" }));
     expect(await form.findByText("PSC manquant.")).toBeInTheDocument();
-    await userEvent.click(form.getByRole("button", { name: "Enregistrer quand même" }));
+    // The warnings show before the button is free again.
+    const anyway = form.getByRole("button", { name: "Enregistrer quand même" });
+    await waitFor(() => {
+      expect(anyway).toBeEnabled();
+    });
+    await userEvent.click(anyway);
     expect(m.recordForPersonAction).toHaveBeenLastCalledWith(
       expect.objectContaining({ acceptedWarnings: "k1" }),
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("a refusal stays in the form", async () => {
