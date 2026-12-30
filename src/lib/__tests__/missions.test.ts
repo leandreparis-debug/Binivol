@@ -6,10 +6,14 @@ import {
   canJoinMission,
   createMissionSchema,
   defaultAttendanceState,
+  endsNextDay,
+  engagementMinutes,
   formatDuration,
+  formatHours,
+  formatMissionWhen,
   missionSchema,
   missionStatus,
-  parseDuration,
+  organizerText,
   registerSchema,
   removeSchema,
   updateMissionSchema,
@@ -20,14 +24,14 @@ const TODAY = day("2026-11-06");
 const YESTERDAY = day("2026-11-05");
 const TOMORROW = day("2026-11-07");
 
-const DURATION_MESSAGE = "Durée invalide. Exemple : 8 h ou 1 h 30.";
-
 const input = {
   type: "POSTE",
   name: "Poste du parc",
   date: "2026-11-07",
   startTime: "08:30",
-  durationMinutes: "8 h",
+  endTime: "16:30",
+  organizer: "UL_VERSAILLES",
+  organizerOther: "",
   place: "Parc (fictif)",
 };
 
@@ -108,39 +112,63 @@ describe("canBePresent", () => {
   });
 });
 
-describe("durations", () => {
+describe("the commitment time", () => {
   it.each([
-    ["8", 480],
-    ["8 h", 480],
-    [" 8H ", 480],
-    ["8,5", 510],
-    ["8.5 h", 510],
-    ["1 h 30", 90],
-    ["1h30", 90],
-    ["1 h 30 min", 90],
-    ["1 h 05", 65],
-    ["45 min", 45],
-    ["90 min", 90],
-    ["168 h", 10_080],
-  ])("reads « %s »", (raw, minutes) => {
-    expect(parseDuration(raw)).toBe(minutes);
+    ["09:00", "15:30", 390],
+    ["00:00", "23:59", 1439],
+    ["08:00", "08:01", 1],
+    // An end before the start is the next day.
+    ["19:00", "07:00", 720],
+    ["23:59", "00:00", 1],
+    ["08:01", "08:00", 1439],
+  ])("from %s to %s: %i minutes", (start, end, minutes) => {
+    expect(engagementMinutes(start, end)).toBe(minutes);
+    expect(endsNextDay(start, end)).toBe(end < start);
   });
 
-  it.each(["", "0", "0 h", "abc", "200 h", "168 h 01", "1 h 60", "-1", "8 h 5,5", "8 9", "0,001"])(
-    "refuses « %s »",
-    (raw) => {
-      expect(parseDuration(raw)).toBeNull();
-    },
-  );
+  it.each([
+    ["08:00", "08:00"],
+    ["", "08:00"],
+    ["08:00", ""],
+    ["8:00", "09:00"],
+    ["08:00", "24:00"],
+    [null, "08:00"],
+    ["08:00", null],
+  ])("nothing from %j to %j", (start, end) => {
+    expect(engagementMinutes(start, end)).toBeNull();
+  });
 
-  it("writes them, and reads back every one it writes", () => {
+  it("is written in hours and minutes", () => {
     expect(formatDuration(480)).toBe("8 h");
     expect(formatDuration(90)).toBe("1 h 30");
     expect(formatDuration(65)).toBe("1 h 05");
     expect(formatDuration(45)).toBe("45 min");
-    for (let m = 1; m <= 10_080; m += 1) {
-      if (parseDuration(formatDuration(m)) !== m) throw new Error(String(m));
-    }
+  });
+});
+
+describe("texts", () => {
+  it("says the hours, and the next day", () => {
+    expect(formatHours("09:00", "12:00")).toBe("09:00 à 12:00");
+    expect(formatHours("19:00", "07:00")).toBe("19:00 à 07:00 le lendemain");
+  });
+
+  it("says when a mission is, with the hours known", () => {
+    const date = day("2026-10-24");
+    const when = (startTime: string | null, endTime: string | null) =>
+      formatMissionWhen({ date, startTime, endTime });
+    expect(when("09:00", "15:30")).toBe("Samedi 24 octobre 2026 de 09:00 à 15:30");
+    expect(when("19:00", "07:00")).toBe("Samedi 24 octobre 2026 de 19:00 à 07:00 le lendemain");
+    expect(when("09:00", null)).toBe("Samedi 24 octobre 2026 à 09:00");
+    expect(when(null, null)).toBe("Samedi 24 octobre 2026");
+  });
+
+  it("says whose mission it is, or nothing", () => {
+    expect(organizerText({ organizer: "UL_VERSAILLES", organizerOther: null })).toBe(
+      "UL Versailles",
+    );
+    expect(organizerText({ organizer: "DT78", organizerOther: null })).toBe("DT78");
+    expect(organizerText({ organizer: "AUTRE", organizerOther: "UL fictive" })).toBe("UL fictive");
+    expect(organizerText({ organizer: null, organizerOther: null })).toBeNull();
   });
 });
 
@@ -151,18 +179,62 @@ describe("missionSchema", () => {
       name: "Poste du parc",
       date: TOMORROW,
       startTime: "08:30",
-      durationMinutes: 480,
+      endTime: "16:30",
+      organizer: "UL_VERSAILLES",
+      organizerOther: null,
       place: "Parc (fictif)",
     });
   });
 
-  it("the start time and the place are optional", () => {
-    expect(missionSchema.parse({ ...input, startTime: "", place: "  " })).toMatchObject({
-      startTime: null,
-      place: null,
-    });
-    const { startTime: _s, place: _p, ...rest } = input;
-    expect(missionSchema.parse(rest)).toMatchObject({ startTime: null, place: null });
+  it("the place is optional", () => {
+    expect(missionSchema.parse({ ...input, place: "  " })).toMatchObject({ place: null });
+    const { place: _p, ...rest } = input;
+    expect(missionSchema.parse(rest)).toMatchObject({ place: null });
+  });
+
+  it("asks for both hours, and refuses an end equal to the start", () => {
+    expect(errors(missionSchema, { ...input, startTime: "", endTime: "" })).toEqual([
+      ["startTime", "Donne l'heure de début."],
+      ["endTime", "Donne l'heure de fin."],
+    ]);
+    expect(errors(missionSchema, { ...input, endTime: undefined })).toEqual([
+      ["endTime", "Donne l'heure de fin."],
+    ]);
+    expect(errors(missionSchema, { ...input, endTime: "08:30" })).toEqual([
+      ["endTime", "La fin est à la même heure que le début."],
+    ]);
+    expect(missionSchema.safeParse({ ...input, endTime: "02:00" }).success).toBe(true);
+  });
+
+  it("asks whose mission it is, and which other", () => {
+    expect(errors(missionSchema, { ...input, organizer: "" })).toEqual([
+      ["organizer", "Choisis pour qui est la mission."],
+    ]);
+    expect(errors(missionSchema, { ...input, organizer: "AUTRE", organizerOther: " " })).toEqual([
+      ["organizerOther", "Précise pour qui est la mission."],
+    ]);
+    expect(
+      errors(missionSchema, { ...input, organizer: "AUTRE", organizerOther: "N".repeat(61) }),
+    ).toEqual([["organizerOther", "60 caractères au maximum."]]);
+    expect(
+      missionSchema.parse({ ...input, organizer: "AUTRE", organizerOther: " UL\tfictive " }),
+    ).toMatchObject({ organizer: "AUTRE", organizerOther: "UL fictive" });
+    // A text left from « Autre » is not kept with another choice.
+    expect(
+      missionSchema.parse({ ...input, organizer: "DT78", organizerOther: "UL fictive" }),
+    ).toMatchObject({ organizer: "DT78", organizerOther: null });
+  });
+
+  it("says every error at once", () => {
+    expect(
+      errors(missionSchema, {
+        ...input,
+        name: "",
+        endTime: "08:30",
+        organizer: "AUTRE",
+        organizerOther: "",
+      }).map(([field]) => field),
+    ).toEqual(["name", "endTime", "organizerOther"]);
   });
 
   it("tabs, line breaks and runs of spaces become one space", () => {
@@ -213,17 +285,17 @@ describe("missionSchema", () => {
     }
   });
 
-  it("refuses a wrong duration, time or type", () => {
-    for (const durationMinutes of ["", "0", "abc", "200 h"]) {
-      expect(errors(missionSchema, { ...input, durationMinutes })).toEqual([
-        ["durationMinutes", DURATION_MESSAGE],
-      ]);
+  it("refuses a wrong time or type, and never reads a duration", () => {
+    for (const wrong of ["25:00", "9:30", "12:60"]) {
+      for (const field of ["startTime", "endTime"]) {
+        expect(errors(missionSchema, { ...input, [field]: wrong })).toEqual([
+          [field, "Heure invalide. Exemple : 08:30."],
+        ]);
+      }
     }
-    for (const startTime of ["25:00", "9:30", "12:60"]) {
-      expect(errors(missionSchema, { ...input, startTime })).toEqual([
-        ["startTime", "Heure invalide. Exemple : 08:30."],
-      ]);
-    }
+    expect(missionSchema.parse({ ...input, durationMinutes: 5 })).not.toHaveProperty(
+      "durationMinutes",
+    );
     expect(errors(missionSchema, { ...input, type: "FETE" })).toEqual([
       ["type", "Choisis un type de mission."],
     ]);
@@ -252,6 +324,22 @@ describe("the other inputs", () => {
     expect(removeSchema.safeParse({ attendanceId: "a" }).success).toBe(false);
   });
 
+  it("a change may leave out what an old mission does not say: both hours, or for whom", () => {
+    const old = { ...input, missionId: "m", startTime: "", endTime: "", organizer: null };
+    expect(updateMissionSchema.parse(old)).toMatchObject({
+      startTime: null,
+      endTime: null,
+      organizer: null,
+      organizerOther: null,
+    });
+    expect(errors(updateMissionSchema, { ...old, startTime: "08:00" })).toEqual([
+      ["endTime", "Donne l'heure de fin."],
+    ]);
+    expect(errors(updateMissionSchema, { ...old, endTime: "08:00" })).toEqual([
+      ["startTime", "Donne l'heure de début."],
+    ]);
+  });
+
   it("a cancellation needs a reason, cleaned, of 500 characters at most", () => {
     const parse = (reason: string) => cancelMissionSchema.safeParse({ missionId: "m", reason });
     expect(parse(" Alerte\n\nmétéo ").data?.reason).toBe("Alerte météo");
@@ -264,59 +352,56 @@ describe("the other inputs", () => {
     }
   });
 
-  it("own hours are typed as text, or sent back as the minutes loaded", () => {
-    const line = {
-      attendanceId: "a",
-      from: "REGISTERED",
-      fromRole: "VOLUNTEER",
-      fromMinutes: null,
-      state: "PRESENT",
-      role: "TRAINEE",
-    };
-    const minutes = (value: unknown) =>
-      attendanceSchema.parse({ missionId: "m", lines: [{ ...line, minutes: value }] }).lines[0]
-        ?.minutes;
-    expect(minutes("1 h 30")).toBe(90);
-    expect(minutes(90)).toBe(90);
-    expect(minutes("")).toBeNull();
-    expect(minutes(null)).toBeNull();
-    expect(minutes(undefined)).toBeNull();
-    for (const wrong of ["abc", "200 h", 0, 10_081, 1.5]) {
-      expect(
-        errors(attendanceSchema, { missionId: "m", lines: [{ ...line, minutes: wrong }] }),
-      ).toEqual([["lines.0.minutes", DURATION_MESSAGE]]);
-    }
+  const line = {
+    attendanceId: "a",
+    from: "PRESENT",
+    fromRole: "VOLUNTEER",
+    fromStartTime: null,
+    fromEndTime: null,
+    fromMinutes: 90,
+    state: "PRESENT",
+    role: "TRAINEE",
+    startTime: null,
+    endTime: null,
+  };
+
+  it("own hours are a start and an end, or neither", () => {
+    const hours = (startTime: unknown, endTime: unknown) => ({
+      missionId: "m",
+      lines: [{ ...line, startTime, endTime }],
+    });
+    expect(attendanceSchema.parse(hours("22:00", "06:00")).lines[0]).toMatchObject({
+      startTime: "22:00",
+      endTime: "06:00",
+    });
+    for (const none of ["", null, undefined])
+      expect(attendanceSchema.parse(hours(none, none)).lines[0]).toMatchObject({
+        startTime: null,
+        endTime: null,
+      });
+    expect(errors(attendanceSchema, hours("08:00", ""))).toEqual([
+      ["lines.0.endTime", "Donne l'heure de fin."],
+    ]);
+    expect(errors(attendanceSchema, hours("", "08:00"))).toEqual([
+      ["lines.0.startTime", "Donne l'heure de début."],
+    ]);
+    expect(errors(attendanceSchema, hours("08:00", "08:00"))).toEqual([
+      ["lines.0.endTime", "La fin est à la même heure que le début."],
+    ]);
   });
 
   it("a line says everything that was loaded", () => {
-    const line = {
-      attendanceId: "a",
-      from: "PRESENT",
-      fromRole: "VOLUNTEER",
-      fromMinutes: 90,
-      state: "PRESENT",
-      role: "VOLUNTEER",
-      minutes: null,
-    };
     const parse = (value: unknown) =>
       attendanceSchema.safeParse({ missionId: "m", lines: [value] });
     expect(parse(line).data?.lines[0]).toEqual(line);
-    for (const key of ["from", "fromRole", "fromMinutes"]) {
+    for (const key of ["from", "fromRole", "fromStartTime", "fromEndTime", "fromMinutes"]) {
       expect(parse({ ...line, [key]: undefined }).success, key).toBe(false);
     }
   });
 
   it("saves at most 200 lines", () => {
     const lines = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({
-        attendanceId: `a${String(i)}`,
-        from: "REGISTERED",
-        fromRole: "VOLUNTEER",
-        fromMinutes: 90,
-        state: "ABSENT",
-        role: "VOLUNTEER",
-        minutes: null,
-      }));
+      Array.from({ length: n }, (_, i) => ({ ...line, attendanceId: `a${String(i)}` }));
     expect(attendanceSchema.safeParse({ missionId: "m", lines: lines(200) }).success).toBe(true);
     expect(attendanceSchema.safeParse({ missionId: "m", lines: lines(201) }).success).toBe(false);
   });

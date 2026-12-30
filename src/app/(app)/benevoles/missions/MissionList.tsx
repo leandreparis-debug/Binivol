@@ -3,11 +3,16 @@ import { CalendarHeart, Ellipsis, Heart, RefreshCw, Siren, type LucideIcon } fro
 import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
 import { EmptyState } from "@/components/ui/EmptyState";
-import type { MissionType } from "@/generated/prisma/enums";
+import type { MissionOrganizer, MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import { formatDayWithWeekday } from "@/lib/dates";
 import { MISSION_TYPE_LABELS } from "@/lib/labels";
-import { formatMissionStart, MISSION_TYPE_FILTERS } from "@/lib/missions";
+import {
+  formatMissionWhen,
+  MISSION_ORGANIZER_FILTERS,
+  MISSION_TYPE_FILTERS,
+  organizerText,
+} from "@/lib/missions";
 import type { MissionRow } from "@/server/services/missions";
 
 const PATH = "/benevoles/missions";
@@ -23,24 +28,33 @@ export const TYPE_MARKS: Record<MissionType, { Icon: LucideIcon; tone: string }>
   AUTRE: { Icon: Ellipsis, tone: "bg-warn" },
 };
 
-/** `?type=` and `?passees=` of the address. Anything unknown means « Tout », 50 past. */
-export function parseListQuery(raw: Record<string, string | string[] | undefined>): {
+/** The filters chosen; null = all of them. */
+interface Filters {
   type: MissionType | null;
-  pastLimit: number;
-} {
+  organizer: MissionOrganizer | null;
+}
+
+/** `?type=`, `?pour=` and `?passees=` of the address. Anything unknown means everything, 50 past. */
+export function parseListQuery(
+  raw: Record<string, string | string[] | undefined>,
+): Filters & { pastLimit: number } {
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const param = first(raw.type);
+  const organizer = first(raw.pour);
   const past = Number(first(raw.passees));
   return {
     type: MISSION_TYPE_FILTERS.find((f) => f.param === param)?.type ?? null,
+    organizer: MISSION_ORGANIZER_FILTERS.find((f) => f.param === organizer)?.organizer ?? null,
     pastLimit: Number.isInteger(past) ? Math.min(Math.max(past, PAST_STEP), PAST_MAX) : PAST_STEP,
   };
 }
 
-function listHref(type: MissionType | null, pastLimit?: number): string {
+function listHref({ type, organizer }: Filters, pastLimit?: number): string {
   const query = new URLSearchParams();
   const param = MISSION_TYPE_FILTERS.find((f) => f.type === type)?.param;
   if (param) query.set("type", param);
+  const whose = MISSION_ORGANIZER_FILTERS.find((f) => f.organizer === organizer)?.param;
+  if (whose) query.set("pour", whose);
   if (pastLimit) query.set("passees", String(pastLimit));
   return query.size > 0 ? `${PATH}?${query.toString()}` : PATH;
 }
@@ -66,7 +80,8 @@ function MissionLine({ mission }: { mission: MissionRow }) {
   const day = formatDayWithWeekday(mission.date);
   const facts = [
     MISSION_TYPE_LABELS[mission.type],
-    formatMissionStart(mission).toLowerCase(),
+    organizerText(mission),
+    formatMissionWhen(mission).toLowerCase(),
     mission.place,
   ]
     .filter(Boolean)
@@ -140,44 +155,85 @@ function MissionSection({
   );
 }
 
-export interface MissionListProps {
+/** One row of filters, named on screen: two rows have a word for « all ». */
+function FilterRow({
+  label,
+  items,
+}: {
+  label: string;
+  items: { label: string; href: string; chosen: boolean }[];
+}) {
+  return (
+    <nav aria-label={label} className="flex flex-col gap-1.5">
+      <span aria-hidden="true" className="text-small font-medium text-ink">
+        {label}
+      </span>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => (
+          <Link
+            key={item.label}
+            href={item.href}
+            aria-current={item.chosen ? "true" : undefined}
+            className={filterClasses(item.chosen)}
+          >
+            <SteadyLabel>{item.label}</SteadyLabel>
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+export interface MissionListProps extends Filters {
   toConfirm: MissionRow[];
   upcoming: MissionRow[];
   past: MissionRow[];
   morePast: boolean;
-  type: MissionType | null;
   pastLimit: number;
 }
 
-/** The filters by type, then « À confirmer », « À venir » and « Passées ». */
+/** The filters by type and by organizer, then « À confirmer », « À venir » and « Passées ». */
 export function MissionList({
   toConfirm,
   upcoming,
   past,
   morePast,
   type,
+  organizer,
   pastLimit,
 }: MissionListProps) {
   const empty = toConfirm.length + upcoming.length + past.length === 0;
   return (
     <div className="flex flex-col gap-6">
-      <nav aria-label="Type de mission" className="flex flex-wrap gap-2">
-        {MISSION_TYPE_FILTERS.map((f) => (
-          <Link
-            key={f.label}
-            href={listHref(f.type)}
-            aria-current={f.type === type ? "true" : undefined}
-            className={filterClasses(f.type === type)}
-          >
-            <SteadyLabel>{f.label}</SteadyLabel>
-          </Link>
-        ))}
-      </nav>
+      <div className="flex flex-col gap-4">
+        <FilterRow
+          label="Type de mission"
+          items={MISSION_TYPE_FILTERS.map((f) => ({
+            label: f.label,
+            href: listHref({ type: f.type, organizer }),
+            chosen: f.type === type,
+          }))}
+        />
+        <FilterRow
+          label="Pour"
+          items={MISSION_ORGANIZER_FILTERS.map((f) => ({
+            label: f.label,
+            href: listHref({ type, organizer: f.organizer }),
+            chosen: f.organizer === organizer,
+          }))}
+        />
+      </div>
       {empty ? (
         <EmptyState
           icon={<CalendarHeart />}
-          title={type ? "Aucune mission de ce type." : "Aucune mission pour l'instant."}
-          description={type ? undefined : "Ajoute la première."}
+          title={
+            organizer
+              ? "Aucune mission avec ces filtres."
+              : type
+                ? "Aucune mission de ce type."
+                : "Aucune mission pour l'instant."
+          }
+          description={type || organizer ? undefined : "Ajoute la première."}
         />
       ) : (
         <>
@@ -199,7 +255,7 @@ export function MissionList({
             {morePast && (
               <div className="mt-3 flex justify-center">
                 <Button asChild variant="outline">
-                  <Link href={listHref(type, pastLimit + PAST_STEP)} scroll={false}>
+                  <Link href={listHref({ type, organizer }, pastLimit + PAST_STEP)} scroll={false}>
                     Voir plus
                   </Link>
                 </Button>

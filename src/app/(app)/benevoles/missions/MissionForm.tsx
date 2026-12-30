@@ -5,34 +5,41 @@ import { useMemo, useState } from "react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
-import { Field, Input } from "@/components/ui/Field";
-import { MissionType } from "@/generated/prisma/enums";
+import { Field, fieldErrorClasses, Input } from "@/components/ui/Field";
+import { MissionOrganizer, MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
-import { MISSION_TYPE_LABELS } from "@/lib/labels";
+import { MISSION_ORGANIZER_LABELS, MISSION_TYPE_LABELS } from "@/lib/labels";
 import {
-  formatDuration,
   MISSION_NAME_MAX,
   MISSION_PLACE_MAX,
-  missionSchema,
-  parseDuration,
+  missionDaySchema,
+  ORGANIZER_OTHER_MAX,
 } from "@/lib/missions";
 import { isoDay } from "@/lib/todos";
 import type { MissionCandidate, MissionRow } from "@/server/services/missions";
 import { createMissionAction, updateMissionAction } from "./actions";
+import { Choices } from "./Choices";
+import { HoursFields, oldLengthNote, type TypedHours } from "./HoursFields";
 import { PeopleField } from "./PeoplePicker";
 import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 
+const ORGANIZERS = Object.values(MissionOrganizer).map(
+  (o) => [o, MISSION_ORGANIZER_LABELS[o]] as const,
+);
 const NO_NAME_HINT = "Ne mets pas de nom de personne ici.";
 
 /** Creates a mission (with `people` to choose from), or changes `mission`. Then opens it. */
 export function MissionForm({
   mission,
+  ownHours = 0,
   people,
   initialPersonIds,
   today,
 }: {
   mission?: MissionRow;
+  /** People of the mission with their own hours: new hours do not change theirs. */
+  ownHours?: number;
   people?: MissionCandidate[];
   /** People chosen at the start, among `people`. */
   initialPersonIds?: readonly string[];
@@ -50,19 +57,26 @@ export function MissionForm({
     type: mission?.type ?? MissionType.POSTE,
     name: mission?.name ?? "",
     date: mission ? isoDay(mission.date) : today,
-    startTime: mission?.startTime ?? "",
-    durationMinutes: mission ? formatDuration(mission.durationMinutes) : "",
+    organizer: mission?.organizer ?? null,
+    organizerOther: mission?.organizerOther ?? "",
     place: mission?.place ?? "",
   });
+  const initialHours: TypedHours = {
+    start: mission?.startTime ?? "",
+    end: mission?.endTime ?? "",
+  };
+  const [hours, setHours] = useState(initialHours);
+  const hoursChanged = hours.start !== initialHours.start || hours.end !== initialHours.end;
+  // An old mission keeps its length as long as its hours are not given.
+  const oldLength = mission?.endTime === null ? mission.durationMinutes : null;
+  const keepsLength = oldLength !== null && !hoursChanged;
+  const organizerRequired = mission?.organizer !== null;
+  const organizerError = errorOf("organizer");
   const change = (patch: Partial<typeof fields>) => {
     setFields((f) => ({ ...f, ...patch }));
   };
   // Null while a year is being typed (0002, 0020…): the people are left alone.
-  const date = useMemo(
-    () => missionSchema.shape.date.safeParse(fields.date).data ?? null,
-    [fields.date],
-  );
-  const minutes = parseDuration(fields.durationMinutes);
+  const date = useMemo(() => missionDaySchema.safeParse(fields.date).data ?? null, [fields.date]);
 
   return (
     <form
@@ -72,11 +86,16 @@ export function MissionForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
+        const input = {
+          ...fields,
+          startTime: keepsLength ? "" : hours.start,
+          endTime: keepsLength ? "" : hours.end,
+        };
         run(
           () =>
             mission
-              ? updateMissionAction({ missionId: mission.id, ...fields })
-              : createMissionAction({ ...fields, personIds: [...selected] }),
+              ? updateMissionAction({ missionId: mission.id, ...input })
+              : createMissionAction({ ...input, personIds: [...selected] }),
           {
             // Nothing to compare with yet: a second try could create it twice.
             ...(!mission && {
@@ -134,31 +153,64 @@ export function MissionForm({
               }}
             />
           </Field>
-          <Field label="Heure de début (facultatif)" error={errorOf("startTime")}>
-            <Input
-              type="time"
-              value={fields.startTime}
-              onChange={(e) => {
-                change({ startTime: e.target.value });
-              }}
-            />
-          </Field>
+          <HoursFields
+            value={hours}
+            onChange={setHours}
+            errors={{ start: errorOf("startTime"), end: errorOf("endTime") }}
+            required={oldLength === null}
+            note={
+              oldLength === null
+                ? "Le temps d'engagement se calcule avec les deux heures."
+                : oldLengthNote(oldLength)
+            }
+            className="sm:col-span-2"
+          />
+        </div>
+        {hoursChanged && ownHours > 0 && (
+          <p role="status" className="rounded-inner bg-warn px-4 py-2.5 text-small text-ink">
+            {ownHours === 1
+              ? "1 personne a ses propres heures. Elles ne changent pas : vérifie-les ensuite."
+              : `${String(ownHours)} personnes ont leurs propres heures. Elles ne changent pas : vérifie-les ensuite.`}
+          </p>
+        )}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-small font-medium text-ink" aria-hidden="true">
+            Pour{organizerRequired && " *"}
+          </span>
+          <Choices
+            label="Pour"
+            name="organizer"
+            value={fields.organizer}
+            options={ORGANIZERS}
+            required={organizerRequired}
+            errorId={organizerError && "organizer-error"}
+            onChange={(organizer) => {
+              change({ organizer });
+            }}
+          />
+          {organizerError && (
+            <p id="organizer-error" role="alert" className={fieldErrorClasses}>
+              {organizerError}
+            </p>
+          )}
+        </div>
+        {fields.organizer === "AUTRE" && (
           <Field
-            label="Durée"
-            // A number alone is in hours: « 90 » typed for minutes must be seen.
-            hint={minutes === null ? "Exemple : 8 h" : `Soit ${formatDuration(minutes)}`}
-            error={errorOf("durationMinutes")}
+            label="Précise"
+            hint="Une autre UL, par exemple. Pas de nom de personne."
+            error={errorOf("organizerOther")}
             required
           >
             <Input
-              value={fields.durationMinutes}
+              value={fields.organizerOther}
+              maxLength={ORGANIZER_OTHER_MAX}
               autoComplete="off"
               onChange={(e) => {
-                change({ durationMinutes: e.target.value });
+                change({ organizerOther: e.target.value });
               }}
             />
           </Field>
-        </div>
+        )}
         <Field label="Lieu (facultatif)" hint={NO_NAME_HINT} error={errorOf("place")}>
           <Input
             value={fields.place}

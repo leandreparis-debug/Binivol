@@ -16,6 +16,7 @@ import {
   TRAINEE_END_REASON_LABELS,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
+import { organizerText } from "@/lib/missions";
 import { declaredLevel } from "./personProfile";
 import type { DbOrTx } from "../db";
 import { dossiersForGdprExport } from "../dossier/store";
@@ -273,10 +274,14 @@ export async function gdprExport(
       nom: a.mission.name,
       date: iso(a.mission.date),
       debut: a.mission.startTime,
+      fin: a.mission.endTime,
       duree_minutes: a.mission.durationMinutes,
+      pour: organizerText(a.mission),
       lieu: a.mission.place,
       etat: MISSION_ATTENDANCE_STATE_LABELS[a.state],
       role: MISSION_ROLE_LABELS[a.role],
+      debut_de_la_personne: a.startTime,
+      fin_de_la_personne: a.endTime,
       minutes_de_la_personne: a.minutes,
       mission_annulee: a.mission.cancelledAt !== null,
       retiree_le: a.removedAt ? iso(toParisDay(a.removedAt)) : null,

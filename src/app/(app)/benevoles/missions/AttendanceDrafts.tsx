@@ -3,14 +3,15 @@
 import { createContext, useContext, useState } from "react";
 import type { MissionAttendanceState, MissionRole } from "@/generated/prisma/enums";
 import type { AttendanceLine } from "@/server/services/missions";
+import type { TypedHours } from "./HoursFields";
 
 /** What the responsible chose for one person, and the line as it was at that moment. */
 export interface AttendanceDraft {
   loaded: AttendanceLine;
   state?: MissionAttendanceState;
   role?: MissionRole;
-  /** Text typed. */
-  hours?: string;
+  /** Both hours, as typed. */
+  hours?: TypedHours;
 }
 
 /** The choices not saved yet of one mission, by line. */
@@ -63,7 +64,11 @@ export function validDrafts(
     if (!draft) continue;
     const { loaded, role } = draft;
     const same =
-      loaded.state === line.state && loaded.role === line.role && loaded.minutes === line.minutes;
+      loaded.state === line.state &&
+      loaded.role === line.role &&
+      loaded.startTime === line.startTime &&
+      loaded.endTime === line.endTime &&
+      loaded.minutes === line.minutes;
     const impossible = draft.state === "PRESENT" && line.state !== "PRESENT" && !line.canBePresent;
     if (!same) continue;
     if (!confirmable) {

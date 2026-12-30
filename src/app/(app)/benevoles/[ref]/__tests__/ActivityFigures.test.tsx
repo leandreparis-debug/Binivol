@@ -44,6 +44,8 @@ const mission = (patch: Partial<PersonMission>): PersonMission => ({
   name: "Cross fictif",
   date: day("2026-11-05"),
   startTime: null,
+  organizer: null,
+  organizerOther: null,
   place: null,
   state: "PRESENT",
   role: "VOLUNTEER",
@@ -138,6 +140,16 @@ describe("« Dernières missions »", () => {
     expect(item).toHaveTextContent("5 novembre 2026, 1 h 30");
     expect(item).toHaveTextContent("Rôle : stagiaire");
     expect(item).not.toHaveTextContent("Présent");
+  });
+
+  it("says for whom the mission was, and nothing for an old one", () => {
+    show([
+      mission({ missionId: "a", organizer: "AUTRE", organizerOther: "UL fictive" }),
+      mission({ missionId: "b" }),
+    ]);
+    const [other, old] = screen.getAllByRole("listitem");
+    expect(other).toHaveTextContent("Pour : UL fictive");
+    expect(old).not.toHaveTextContent("Pour");
   });
 
   it("registered and absent, in words; no hours for an absence", () => {

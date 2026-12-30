@@ -412,6 +412,8 @@ async function someoneWithEverything() {
       missionId: mission.id,
       personId,
       state: "PRESENT",
+      startTime: "10:11",
+      endTime: "11:28",
       minutes: 77,
       removedAt: date(),
       removedById: responsible,

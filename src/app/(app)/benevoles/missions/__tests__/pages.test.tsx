@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RegisterPage from "../[id]/inscrire/page";
 import EditPage from "../[id]/modifier/page";
@@ -29,7 +29,10 @@ const mission = {
   name: "Forum",
   date: new Date("2027-01-02T00:00:00.000Z"),
   startTime: null,
+  endTime: null,
   durationMinutes: 480,
+  organizer: null,
+  organizerOther: null,
   place: null,
   status: "UPCOMING",
   registered: 0,
@@ -75,6 +78,28 @@ describe.each([
     missionDetail.mockResolvedValue({ ...mission, status: "CANCELLED" });
     await expect(Page(at("mission1"))).rejects.toThrow("redirect /benevoles/missions/mission1");
   });
+});
+
+it("/modifier warns about the people with their own hours, once the hours change", async () => {
+  const line = { startTime: null, endTime: null, minutes: null };
+  missionDetail.mockResolvedValue({
+    ...mission,
+    startTime: "08:00",
+    endTime: "16:00",
+    lines: [
+      line,
+      { ...line, startTime: "08:00", endTime: "09:00", minutes: 60 },
+      { ...line, minutes: 30 },
+    ],
+  });
+  render(await EditPage(at("mission1")));
+  expect(screen.queryByText(/leurs propres heures/)).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^Fin/), { target: { value: "18:00" } });
+  expect(
+    screen.getByText(
+      "2 personnes ont leurs propres heures. Elles ne changent pas : vérifie-les ensuite.",
+    ),
+  ).toBeVisible();
 });
 
 it("/nouvelle asks for the right and offers the people", async () => {

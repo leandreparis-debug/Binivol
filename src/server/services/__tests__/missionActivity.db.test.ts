@@ -229,7 +229,17 @@ describe("personActivity", () => {
   it("lists every live line, upcoming included, latest first, with more to come", async () => {
     const p = await volunteer();
     const old = await went(p.id, "2024-02-01", {}, { name: "old" });
-    await went(p.id, "2026-11-20", { state: "REGISTERED" }, { name: "upcoming", place: "Parc" });
+    await went(
+      p.id,
+      "2026-11-20",
+      { state: "REGISTERED" },
+      {
+        name: "upcoming",
+        place: "Parc",
+        organizer: "AUTRE",
+        organizerOther: "UL fictive",
+      },
+    );
     await went(p.id, "2026-10-08", { state: "ABSENT" }, { name: "absent" });
     await went(p.id, "2026-10-09", {}, { name: "morning", startTime: "08:00" });
     await went(p.id, "2026-10-09", {}, { name: "evening", startTime: "19:00" });
@@ -251,6 +261,8 @@ describe("personActivity", () => {
       date: day("2026-11-20"),
       startTime: null,
       place: "Parc",
+      organizer: "AUTRE",
+      organizerOther: "UL fictive",
       state: "REGISTERED",
       role: "VOLUNTEER",
       minutes: 480,

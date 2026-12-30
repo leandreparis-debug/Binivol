@@ -440,6 +440,20 @@ describe("seed: missions", () => {
     const own = lines.filter((l) => l.minutes !== null);
     expect(own).toHaveLength(1);
     expect(own[0]?.minutes).not.toBe(own[0]?.mission.durationMinutes);
+    expect(own[0]?.startTime).not.toBeNull();
+  });
+
+  it("has missions for each organizer, nights, and two noted before the hours were asked", async () => {
+    const missions = await load();
+    expect(new Set(missions.map((m) => m.organizer))).toEqual(
+      new Set(["UL_VERSAILLES", "DT78", "AUTRE", null]),
+    );
+    expect(missions.some((m) => m.startTime && m.endTime && m.endTime < m.startTime)).toBe(true);
+    const old = missions.filter((m) => m.endTime === null);
+    expect(old.map((m) => [m.startTime, m.organizer])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
   });
 
   it("has one person idle for 7 months, and one who left after her mission", async () => {

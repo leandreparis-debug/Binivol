@@ -6,8 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UserMinus } from "lucide-react";
 import { useFormAction, type FormFeedback } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
-import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
-import { Field, Input } from "@/components/ui/Field";
 import type { MissionAttendanceState, MissionRole } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import {
@@ -15,7 +13,7 @@ import {
   MISSION_ROLE_LABELS,
   PERSON_STATUS_LABELS,
 } from "@/lib/labels";
-import { formatDuration, parseDuration, RELOAD_REFUSALS } from "@/lib/missions";
+import { engagementMinutes, formatDuration, formatHours, RELOAD_REFUSALS } from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
 import { ConfirmButton } from "../../../(aujourdhui)/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
@@ -25,9 +23,17 @@ import {
   type AttendanceDraft,
   type KeptChoices,
 } from "../AttendanceDrafts";
+import { Choices } from "../Choices";
+import { engagementText, HoursFields, oldLengthNote, type TypedHours } from "../HoursFields";
 import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { personHref } from "@/lib/personTabs";
+
+/** Wrong hours of one line, by field. */
+interface HoursErrors {
+  start: string | undefined;
+  end: string | undefined;
+}
 
 /** A line as shown: the choices over the values of the page. */
 interface Row {
@@ -35,17 +41,46 @@ interface Row {
   loaded: AttendanceLine;
   state: MissionAttendanceState;
   role: MissionRole;
-  hours: string;
-  /** What is sent: the text typed, or the number loaded (« 90 » as text means 90 hours). */
-  minutes: string | number | null;
+  /** As shown: typed, otherwise hers, otherwise the mission's. */
+  hours: TypedHours;
+  /** What is sent, and null for none of her own: `{ startTime, endTime }`. */
+  own: OwnHours;
 }
 
-const hoursText = (minutes: number | null) => (minutes === null ? "" : formatDuration(minutes));
+/** The hours of the mission; an old one may have only its length. */
+interface MissionHours {
+  startTime: string | null;
+  endTime: string | null;
+  durationMinutes: number;
+}
+type OwnHours = Pick<AttendanceLine, "startTime" | "endTime">;
+
+const NONE: OwnHours = { startTime: null, endTime: null };
+const sameHours = (a: TypedHours, b: TypedHours) => a.start === b.start && a.end === b.end;
+const sameOwn = (a: OwnHours, b: OwnHours) =>
+  a.startTime === b.startTime && a.endTime === b.endTime;
+/** Present with a length noted before, and no hours to show. */
+const hasOldLength = (line: AttendanceLine) => line.minutes !== null && line.startTime === null;
+
+/** The hours of a line nobody touched. An old length is not the mission's: nothing is proposed. */
+function hoursOf(line: AttendanceLine, mission: MissionHours): TypedHours {
+  if (hasOldLength(line)) return { start: "", end: "" };
+  const { startTime, endTime } = line.startTime !== null || !mission.endTime ? line : mission;
+  return { start: startTime ?? "", end: endTime ?? "" };
+}
+
+/** The hours typed, as they are sent: none when they are as loaded without any, or both empty. */
+function toOwn(hours: TypedHours, loaded: AttendanceLine, mission: MissionHours): OwnHours {
+  if (sameHours(hours, hoursOf(loaded, mission)))
+    return { startTime: loaded.startTime, endTime: loaded.endTime };
+  return { startTime: hours.start || null, endTime: hours.end || null };
+}
 
 function toRow(
   line: AttendanceLine,
   draft: AttendanceDraft | undefined,
   confirmable: boolean,
+  mission: MissionHours,
 ): Row {
   const loaded = draft?.loaded ?? line;
   // « Présent » is proposed on screen only: nothing is recorded before the button.
@@ -53,20 +88,19 @@ function toRow(
     confirmable && line.state === "REGISTERED" && line.canBePresent ? "PRESENT" : line.state;
   // Before the day, a state kept from an earlier date of the mission would be refused.
   const state = (confirmable ? draft?.state : undefined) ?? proposed;
-  const hours = draft?.hours ?? hoursText(loaded.minutes);
-  const typed = hours === hoursText(loaded.minutes) ? loaded.minutes : hours.trim() || null;
+  const hours = draft?.hours ?? hoursOf(loaded, mission);
   return {
     line,
     loaded,
     state,
     role: draft?.role ?? line.role,
     hours,
-    minutes: state === "PRESENT" ? typed : null,
+    own: state === "PRESENT" ? toOwn(hours, loaded, mission) : NONE,
   };
 }
 
-const toSave = ({ line, state, role, minutes }: Row) =>
-  state !== line.state || role !== line.role || minutes !== line.minutes;
+const toSave = ({ line, state, role, own }: Row) =>
+  state !== line.state || role !== line.role || !sameOwn(own, line);
 
 /**
  * The choices kept on fresh lines (`validDrafts`), and the people whose choice
@@ -77,22 +111,20 @@ function settleDrafts(
   { drafts, lost: before }: KeptChoices,
   lines: AttendanceLine[],
   confirmable: boolean,
-  durationMinutes: number,
+  mission: MissionHours,
 ): KeptChoices {
   const kept = validDrafts(drafts, lines, confirmable);
-  // Own hours equal to the duration of the mission are stored as none.
-  const own = (hours: string) => {
-    const minutes = hours.trim() === "" ? null : (parseDuration(hours) ?? hours);
-    return minutes === durationMinutes ? null : minutes;
-  };
+  // Own hours equal to those of the mission are stored as none, and so are empty ones.
+  const stored = ({ start, end }: TypedHours) =>
+    start === (mission.startTime ?? "") && end === (mission.endTime ?? "") ? "" : start + end;
   const shown = (line: AttendanceLine, draft: AttendanceDraft) => {
-    const row = toRow(line, kept[line.id], confirmable);
+    const row = toRow(line, kept[line.id], confirmable, mission);
     return (
       (draft.state ?? row.state) === row.state &&
       (draft.role ?? row.role) === row.role &&
       (draft.hours === undefined ||
         draft.state === "ABSENT" ||
-        (row.state === "PRESENT" && own(draft.hours) === own(row.hours)))
+        (row.state === "PRESENT" && stored(draft.hours) === stored(row.hours)))
     );
   };
   const present = new Set(lines.map((l) => l.id));
@@ -145,12 +177,13 @@ function idleNote(left: number): string {
  */
 export function AttendanceForm({
   missionId,
-  durationMinutes,
+  hours: mission,
   confirmable,
   lines,
 }: {
   missionId: string;
-  durationMinutes: number;
+  /** Those of the mission. */
+  hours: MissionHours;
   /** From the day of the mission. */
   confirmable: boolean;
   lines: AttendanceLine[];
@@ -158,7 +191,7 @@ export function AttendanceForm({
   const router = useRouter();
   const { pending, feedback, run, reset } = useFormAction<unknown>();
   const store = useAttendanceDrafts();
-  const settle = (all: KeptChoices) => settleDrafts(all, lines, confirmable, durationMinutes);
+  const settle = (all: KeptChoices) => settleDrafts(all, lines, confirmable, mission);
   const [found] = useState(() => {
     const before = store.get(missionId);
     return before ? settle(before) : null;
@@ -172,7 +205,7 @@ export function AttendanceForm({
   const [takenOff, setTakenOff] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   /** Wrong hours, by line. */
-  const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<string, HoursErrors>>>({});
   // The page still holds the old values: the new ones come with the next `lines`.
   const [stale, setStale] = useState<false | "saved" | "reloading">(false);
   const [seen, setSeen] = useState(lines);
@@ -212,7 +245,7 @@ export function AttendanceForm({
     reloading.current = false;
   }, [feedback, busy, stale]);
 
-  const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable));
+  const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable, mission));
   const changed = rows.filter(toSave);
   const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
   const lostNote: FormFeedback | null =
@@ -250,20 +283,23 @@ export function AttendanceForm({
       async () => {
         const result = await saveAttendanceAction({
           missionId,
-          lines: changed.map(({ line, loaded, state, role, minutes }) => ({
+          lines: changed.map(({ line, loaded, state, role, own }) => ({
             attendanceId: line.id,
             from: loaded.state,
             fromRole: loaded.role,
+            fromStartTime: loaded.startTime,
+            fromEndTime: loaded.endTime,
             fromMinutes: loaded.minutes,
             state,
             role,
-            minutes,
+            ...own,
           })),
         });
         const wrong = result.ok ? undefined : result.fieldErrors;
         const found = ids.flatMap((id, i) => {
-          const message = wrong?.[`lines.${String(i)}.minutes`]?.[0];
-          return message ? [[id, message] as const] : [];
+          const start = wrong?.[`lines.${String(i)}.startTime`]?.[0];
+          const end = wrong?.[`lines.${String(i)}.endTime`]?.[0];
+          return start || end ? [[id, { start, end }] as const] : [];
         });
         setErrors(Object.fromEntries(found));
         setOpened((now) => new Set([...now, ...found.map(([id]) => id)]));
@@ -303,7 +339,7 @@ export function AttendanceForm({
               key={row.line.id}
               row={row}
               confirmable={confirmable}
-              durationMinutes={durationMinutes}
+              mission={mission}
               open={opened.has(row.line.id)}
               onToggle={() => {
                 setOpened((now) => {
@@ -387,7 +423,7 @@ function impossibleReason({ personStatus }: AttendanceLine, confirmable: boolean
 function AttendanceRow({
   row,
   confirmable,
-  durationMinutes,
+  mission,
   open,
   onToggle,
   error,
@@ -396,25 +432,31 @@ function AttendanceRow({
 }: {
   row: Row;
   confirmable: boolean;
-  durationMinutes: number;
+  mission: MissionHours;
   open: boolean;
   onToggle: () => void;
-  error: string | undefined;
+  error: HoursErrors | undefined;
   onChange: (patch: Omit<AttendanceDraft, "loaded">) => void;
   onRemove: () => void;
 }) {
-  const { line, state, role, hours, minutes } = row;
+  const { line, loaded, state, role, hours, own } = row;
   const impossible = !line.canBePresent && line.state !== "PRESENT";
   const reason =
     impossible && line.state === "REGISTERED" ? impossibleReason(line, confirmable) : null;
   const recorded = !confirmable || line.state !== "REGISTERED";
   const unsaved = !recorded ? "À confirmer" : toSave(row) ? "Pas encore enregistré" : null;
-  const understood = parseDuration(hours);
+  const { startTime, endTime } = own;
+  const minutes = engagementMinutes(startTime, endTime);
+  const present = state === "PRESENT";
   const facts = [
     line.archived && "Fiche archivée",
     line.personStatus !== "ACTIVE" && PERSON_STATUS_LABELS[line.personStatus],
     role === "TRAINEE" && MISSION_ROLE_LABELS.TRAINEE,
-    minutes !== null && understood !== null && formatDuration(understood),
+    startTime && endTime && minutes !== null
+      ? `${formatHours(startTime, endTime)}, ${formatDuration(minutes)}`
+      : present && startTime === endTime && hasOldLength(loaded) && loaded.minutes !== null
+        ? formatDuration(loaded.minutes)
+        : null,
   ].filter(Boolean);
   const options = confirmable ? "Heures ou rôle" : "Rôle";
   const panelId = `options-${line.id}`;
@@ -515,77 +557,24 @@ function AttendanceRow({
               onBand
             />
           </div>
-          {confirmable && state === "PRESENT" && (
-            <Field
-              label="Heures"
-              htmlFor={`hours-${line.id}`}
-              className="max-w-xs"
-              hint={
-                hours.trim() === ""
-                  ? `Laisse vide pour ${formatDuration(durationMinutes)}, la durée de la mission.`
-                  : understood === null
-                    ? "Exemple : 8 h ou 1 h 30."
-                    : `Soit ${formatDuration(understood)}`
+          {confirmable && present && (
+            <HoursFields
+              value={hours}
+              onChange={(next) => {
+                onChange({ hours: next });
+              }}
+              errors={error ?? {}}
+              note={
+                loaded.minutes !== null && hasOldLength(loaded)
+                  ? oldLengthNote(loaded.minutes)
+                  : `Laisse vide pour les heures de la mission : ${engagementText(mission.durationMinutes)}.`
               }
-              {...(error && { error })}
-            >
-              <Input
-                value={hours}
-                autoComplete="off"
-                onChange={(event) => {
-                  onChange({ hours: event.target.value });
-                }}
-              />
-            </Field>
+              className="max-w-sm"
+            />
           )}
           {!impossible && <div className="-ml-4">{remove}</div>}
         </div>
       )}
     </li>
-  );
-}
-
-/** A short single choice as pills of 44 px: real radio inputs, named after the person. */
-function Choices<T extends string>({
-  label,
-  name,
-  value,
-  options,
-  onChange,
-  onBand = false,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-  /** On the pale green: the pills not chosen are white. */
-  onBand?: boolean;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex shrink-0 gap-2">
-      {options.map(([option, text]) => (
-        <label
-          key={option}
-          className={cn(
-            filterClasses(value === option),
-            "relative press has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
-            onBand && value !== option && "bg-surface",
-          )}
-        >
-          <input
-            type="radio"
-            className="sr-only"
-            name={name}
-            value={option}
-            checked={value === option}
-            onChange={() => {
-              onChange(option);
-            }}
-          />
-          <SteadyLabel>{text}</SteadyLabel>
-        </label>
-      ))}
-    </div>
   );
 }

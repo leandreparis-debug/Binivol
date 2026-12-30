@@ -26,7 +26,10 @@ const mission: MissionRow = {
   name: "Réseau du samedi",
   date: new Date("2027-01-02T00:00:00.000Z"),
   startTime: "08:30",
+  endTime: "10:00",
   durationMinutes: 90,
+  organizer: "AUTRE",
+  organizerOther: "UL fictive",
   place: "Parc",
   status: "UPCOMING",
   registered: 0,
@@ -38,6 +41,11 @@ const mission: MissionRow = {
 const text = (name: string) => screen.getByRole("textbox", { name });
 const dateField = () => screen.getByLabelText(/^Date/);
 const setDate = (value: string) => fireEvent.change(dateField(), { target: { value } });
+const start = () => screen.getByLabelText(/^Début/);
+const end = () => screen.getByLabelText(/^Fin/);
+const setTime = (field: HTMLElement, value: string) =>
+  fireEvent.change(field, { target: { value } });
+const choice = (name: string) => screen.getByRole("radio", { name });
 const save = () => screen.getByRole("button", { name: "Enregistrer la mission" });
 
 beforeEach(() => {
@@ -49,7 +57,7 @@ describe("a new mission", () => {
     createMissionAction.mockResolvedValue({
       ok: false,
       error: "Certaines valeurs sont invalides.",
-      fieldErrors: { durationMinutes: ["Durée invalide."], name: ["Le nom est obligatoire."] },
+      fieldErrors: { endTime: ["Donne l'heure de fin."], name: ["Le nom est obligatoire."] },
     });
     render(<MissionForm people={people} today={TODAY} />);
     await userEvent.click(save());
@@ -87,10 +95,9 @@ describe("a new mission", () => {
     expect(screen.getByRole("button", { name: "Poste" })).toHaveAttribute("aria-pressed", "false");
     await userEvent.type(text("Nom"), "Crue");
     setDate("2026-12-28");
-    fireEvent.change(screen.getByLabelText("Heure de début (facultatif)"), {
-      target: { value: "09:00" },
-    });
-    await userEvent.type(text("Durée"), "1h30");
+    setTime(start(), "09:00");
+    setTime(end(), "10:30");
+    await userEvent.click(choice("DT78"));
     await userEvent.type(text("Lieu (facultatif)"), "Mairie");
     await userEvent.click(screen.getByRole("checkbox", { name: "Anne Adam" }));
     await userEvent.click(save());
@@ -99,7 +106,9 @@ describe("a new mission", () => {
       name: "Crue",
       date: "2026-12-28",
       startTime: "09:00",
-      durationMinutes: "1h30",
+      endTime: "10:30",
+      organizer: "DT78",
+      organizerOther: "",
       place: "Mairie",
       personIds: ["p1"],
     });
@@ -144,17 +153,47 @@ describe("a new mission", () => {
     expect(question()).toBe("Qui est inscrit ?");
   });
 
-  it("says how the duration is understood as soon as it is valid", async () => {
+  it("computes the commitment time at once, and says when it ends the next day", () => {
     render(<MissionForm people={people} today={TODAY} />);
-    const duration = text("Durée");
-    expect(duration).toHaveAccessibleDescription("Exemple : 8 h");
-    await userEvent.type(duration, "90");
-    expect(duration).toHaveAccessibleDescription("Soit 90 h");
-    await userEvent.type(duration, " min");
-    expect(duration).toHaveAccessibleDescription("Soit 1 h 30");
-    await userEvent.clear(duration);
-    await userEvent.type(duration, "abc");
-    expect(duration).toHaveAccessibleDescription("Exemple : 8 h");
+    expect(screen.queryByLabelText(/Durée/)).toBeNull();
+    expect(start()).toBeRequired();
+    expect(end()).toBeRequired();
+    setTime(start(), "09:00");
+    expect(screen.queryByText(/\d d'engagement/)).toBeNull();
+    setTime(end(), "15:30");
+    expect(end()).toHaveAccessibleDescription("6 h 30 d'engagement");
+    setTime(start(), "19:00");
+    setTime(end(), "07:00");
+    expect(end()).toHaveAccessibleDescription("12 h d'engagement, fin le lendemain");
+    setTime(end(), "19:00");
+    expect(end()).toHaveAccessibleDescription("La fin est à la même heure que le début.");
+  });
+
+  it("asks whose mission it is, without a default, and which other", async () => {
+    render(<MissionForm people={people} today={TODAY} />);
+    expect(screen.getByRole("radiogroup", { name: "Pour" })).toBeRequired();
+    for (const name of ["UL Versailles", "DT78", "Autre"]) expect(choice(name)).not.toBeChecked();
+    expect(screen.queryByRole("textbox", { name: "Précise" })).toBeNull();
+    await userEvent.click(choice("Autre"));
+    expect(text("Précise")).toBeRequired();
+    await userEvent.click(choice("DT78"));
+    expect(screen.queryByRole("textbox", { name: "Précise" })).toBeNull();
+  });
+
+  it("without a choice for whom, the focus goes to it", async () => {
+    createMissionAction.mockResolvedValue({
+      ok: false,
+      error: "Certaines valeurs sont invalides.",
+      fieldErrors: { organizer: ["Choisis pour qui est la mission."] },
+    });
+    render(<MissionForm people={people} today={TODAY} />);
+    await userEvent.click(save());
+    await waitFor(() => {
+      expect(choice("UL Versailles")).toHaveFocus();
+    });
+    expect(screen.getByRole("radiogroup", { name: "Pour" })).toHaveAccessibleDescription(
+      "Choisis pour qui est la mission.",
+    );
   });
 
   it("links each error to its field and keeps what was typed", async () => {
@@ -165,14 +204,17 @@ describe("a new mission", () => {
         name: ["Erreur du nom."],
         date: ["Erreur de la date."],
         startTime: ["Erreur de l'heure."],
-        durationMinutes: ["Erreur de la durée."],
+        endTime: ["Erreur de la fin."],
+        organizerOther: ["Erreur du texte."],
         place: ["Erreur du lieu."],
         personIds: ["Erreur des personnes."],
       },
     });
     render(<MissionForm people={people} today={TODAY} />);
     await userEvent.type(text("Nom"), "Forum");
-    await userEvent.type(text("Durée"), "abc");
+    setTime(end(), "12:00");
+    await userEvent.click(choice("Autre"));
+    await userEvent.type(text("Précise"), "UL fictive");
     await userEvent.click(screen.getByRole("checkbox", { name: "Anne Adam" }));
     await userEvent.click(save());
     // The errors show a little before the button is free again.
@@ -183,8 +225,9 @@ describe("a new mission", () => {
     for (const [field, message] of [
       [text("Nom"), "Erreur du nom."],
       [dateField(), "Erreur de la date."],
-      [screen.getByLabelText("Heure de début (facultatif)"), "Erreur de l'heure."],
-      [text("Durée"), "Erreur de la durée."],
+      [start(), "Erreur de l'heure."],
+      [end(), "Erreur de la fin."],
+      [text("Précise"), "Erreur du texte."],
       [text("Lieu (facultatif)"), "Erreur du lieu."],
     ] as const) {
       expect(field).toBeInvalid();
@@ -195,7 +238,8 @@ describe("a new mission", () => {
     );
     expect(screen.getByText("Certaines valeurs sont invalides.")).toBeInTheDocument();
     expect(text("Nom")).toHaveValue("Forum");
-    expect(text("Durée")).toHaveValue("abc");
+    expect(end()).toHaveValue("12:00");
+    expect(text("Précise")).toHaveValue("UL fictive");
     expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeChecked();
     expect(replace).not.toHaveBeenCalled();
   });
@@ -221,7 +265,8 @@ describe("an existing mission", () => {
     updateMissionAction.mockResolvedValue({ ok: true, data: null });
     render(<MissionForm mission={mission} today={TODAY} />);
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(text("Durée")).toHaveValue("1 h 30");
+    expect(end()).toHaveAccessibleDescription("1 h 30 d'engagement");
+    expect(choice("Autre")).toBeChecked();
     await userEvent.type(text("Nom"), " matin");
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer les changements" }));
     expect(updateMissionAction).toHaveBeenCalledWith({
@@ -230,10 +275,49 @@ describe("an existing mission", () => {
       name: "Réseau du samedi matin",
       date: "2027-01-02",
       startTime: "08:30",
-      durationMinutes: "1 h 30",
+      endTime: "10:00",
+      organizer: "AUTRE",
+      organizerOther: "UL fictive",
       place: "Parc",
     });
     expect(replace).toHaveBeenCalledWith("/benevoles/missions/m1");
+  });
+
+  describe("noted before the hours were asked", () => {
+    const old = (startTime: string | null): MissionRow => ({
+      ...mission,
+      startTime,
+      endTime: null,
+      durationMinutes: 1500,
+      organizer: null,
+      organizerOther: null,
+    });
+    const send = () =>
+      userEvent.click(screen.getByRole("button", { name: "Enregistrer les changements" }));
+
+    it.each([[null], ["08:00"]])("start %j: keeps its length when nothing is given", async (at) => {
+      updateMissionAction.mockResolvedValue({ ok: true, data: null });
+      render(<MissionForm mission={old(at)} today={TODAY} />);
+      expect(end()).toHaveAccessibleDescription(
+        "25 h d'engagement, notées avant. Donne le début et la fin pour les remplacer.",
+      );
+      expect(end()).not.toBeRequired();
+      await send();
+      expect(updateMissionAction).toHaveBeenCalledWith(
+        expect.objectContaining({ startTime: "", endTime: "", organizer: null }),
+      );
+    });
+
+    it("sends the hours once one is given", async () => {
+      updateMissionAction.mockResolvedValue({ ok: true, data: null });
+      render(<MissionForm mission={old("08:00")} today={TODAY} />);
+      setTime(end(), "12:00");
+      expect(end()).toHaveAccessibleDescription("4 h d'engagement");
+      await send();
+      expect(updateMissionAction).toHaveBeenCalledWith(
+        expect.objectContaining({ startTime: "08:00", endTime: "12:00" }),
+      );
+    });
   });
 
   it("shows a refusal of the service", async () => {

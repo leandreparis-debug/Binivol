@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
-import { formatMissionStart } from "@/lib/missions";
+import { formatMissionWhen } from "@/lib/missions";
 import { Message, useFocusAfter, useReload } from "../../formations/formTools";
 import { placeTraineeAction } from "./actions";
 
@@ -14,6 +14,7 @@ export interface ComingPost {
   name: string;
   date: Date;
   startTime: string | null;
+  endTime: string | null;
   place: string | null;
 }
 
@@ -65,7 +66,7 @@ export function PostDialog({
           ) : (
             <ul className="flex flex-col divide-y divide-line border-y border-line">
               {posts.map((post) => {
-                const start = formatMissionStart(post);
+                const start = formatMissionWhen(post);
                 return (
                   <li key={post.id} className="flex items-center justify-between gap-3 py-3">
                     <span className="flex min-w-0 flex-col">

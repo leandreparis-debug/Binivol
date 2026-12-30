@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as Navigation from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,8 +26,22 @@ const line = (id: string, name: string, more: Partial<AttendanceLine> = {}): Att
   canBePresent: true,
   state: "REGISTERED",
   role: "VOLUNTEER",
+  startTime: null,
+  endTime: null,
   minutes: null,
   ...more,
+});
+/** Own hours, with the commitment time the server computed. */
+const own = (startTime: string, endTime: string, minutes: number) => ({
+  startTime,
+  endTime,
+  minutes,
+});
+/** The same, as loaded with the page and sent back. */
+const from = (startTime: string, endTime: string, minutes: number) => ({
+  fromStartTime: startTime,
+  fromEndTime: endTime,
+  fromMinutes: minutes,
 });
 const three = () => [line("1", "Anne Démo"), line("2", "Basile Démo"), line("3", "Chloé Démo")];
 /** A line sent by the form: loaded as registered, volunteer, without own hours. */
@@ -35,19 +49,28 @@ const change = (attendanceId: string, state: string, more = {}) => ({
   attendanceId,
   from: "REGISTERED",
   fromRole: "VOLUNTEER",
+  fromStartTime: null,
+  fromEndTime: null,
   fromMinutes: null,
   state,
   role: "VOLUNTEER",
-  minutes: null,
+  startTime: null,
+  endTime: null,
   ...more,
 });
 
-const form = (lines: AttendanceLine[], confirmable = true, missionId = "m1") => (
+const MISSION = { startTime: "08:00", endTime: "16:00", durationMinutes: 480 };
+const form = (
+  lines: AttendanceLine[],
+  confirmable = true,
+  missionId = "m1",
+  mission: { startTime: string | null; endTime: string | null; durationMinutes: number } = MISSION,
+) => (
   <AttendanceDraftsProvider>
     <AttendanceForm
       key={missionId}
       missionId={missionId}
-      durationMinutes={480}
+      hours={mission}
       confirmable={confirmable}
       lines={lines}
     />
@@ -67,6 +90,10 @@ const choose = (name: string, state: "Présent" | "Absent") =>
   userEvent.click(attendance(name).getByRole("radio", { name: state }));
 const toggleOptions = (name: string) =>
   userEvent.click(screen.getByRole("button", { name: `Heures ou rôle, ${name}` }));
+const startField = () => screen.getByLabelText("Début");
+const endField = () => screen.getByLabelText("Fin");
+const setTime = (field: HTMLElement, value: string) =>
+  fireEvent.change(field, { target: { value } });
 const confirmButton = () => screen.queryByRole("button", { name: /^Confirmer/ });
 /** Once the button is free: it stays busy a little after an answer shows. */
 const confirm = async () => {
@@ -117,13 +144,13 @@ describe("from the day of the mission", () => {
     render(form(three()));
     await choose("Basile Démo", "Absent");
     await toggleOptions("Chloé Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+    setTime(endField(), "10:00");
     await confirm();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "La liste a changé. Recharge la page.",
     );
     expect(attendance("Basile Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
-    expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
+    expect(endField()).toHaveValue("10:00");
   });
 
   it.each([
@@ -149,19 +176,19 @@ describe("from the day of the mission", () => {
     await choose("Anne Démo", "Absent");
     await choose("Basile Démo", "Absent");
     await toggleOptions("Chloé Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+    setTime(endField(), "10:00");
     await confirm();
     await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
     view.rerender(
       form([
         line("1", "Anne Démo"),
-        line("2", "Basile Démo", { state: "PRESENT", minutes: 60 }),
+        line("2", "Basile Démo", { state: "PRESENT", ...own("08:00", "09:00", 60) }),
         line("3", "Chloé Démo"),
       ]),
     );
     expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(attendance("Basile Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
-    expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
+    expect(endField()).toHaveValue("10:00");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "La liste a changé. Vérifie : Basile Démo.",
     );
@@ -169,7 +196,10 @@ describe("from the day of the mission", () => {
       expect(screen.getByRole("alert")).toHaveFocus();
     });
     await confirm();
-    expect(sent()).toEqual([change("1", "ABSENT"), change("3", "PRESENT", { minutes: "2 h" })]);
+    expect(sent()).toEqual([
+      change("1", "ABSENT"),
+      change("3", "PRESENT", { startTime: "08:00", endTime: "10:00" }),
+    ]);
   });
 
   it("« Recharger » pressed as soon as the refusal shows still leads to the message", async () => {
@@ -249,13 +279,13 @@ describe("from the day of the mission", () => {
     });
     const changed = [
       line("2", "Basile Démo", { state: "PRESENT" }),
-      line("3", "Chloé Démo", { state: "PRESENT", minutes: 60 }),
+      line("3", "Chloé Démo", { state: "PRESENT", ...own("08:00", "09:00", 60) }),
     ];
     const make = async () => {
       await choose("Anne Démo", "Absent");
       await choose("Basile Démo", "Absent");
       await toggleOptions("Chloé Démo");
-      await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+      setTime(endField(), "10:00");
     };
     // Anne was taken off the list, Basile and Chloé were confirmed otherwise.
     const LOST = "La liste a changé. Vérifie : Basile Démo, Chloé Démo, Anne Démo.";
@@ -278,9 +308,10 @@ describe("from the day of the mission", () => {
     const view = render(form(three()));
     await choose("Anne Démo", "Absent");
     await toggleOptions("Basile Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "8 h");
+    setTime(endField(), "17:00");
+    setTime(endField(), "16:00");
     view.rerender(elsewhere);
-    // A colleague noted the same: 8 h is the duration of the mission.
+    // A colleague noted the same: these are the hours of the mission.
     view.rerender(
       form([
         line("1", "Anne Démo", { state: "ABSENT" }),
@@ -331,11 +362,12 @@ describe("from the day of the mission", () => {
   it("Enter never saves the list", async () => {
     render(form(three()));
     await toggleOptions("Anne Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "2 h{Enter}");
+    setTime(endField(), "10:00");
+    await userEvent.type(endField(), "{Enter}");
     attendance("Basile Démo").getByRole("radio", { name: "Présent" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(actions.saveAttendanceAction).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Heures")).toHaveValue("2 h");
+    expect(endField()).toHaveValue("10:00");
   });
 
   it("a lost network keeps the choices and says to try again", async () => {
@@ -367,31 +399,31 @@ describe("from the day of the mission", () => {
     expect(row("Basile Démo").queryByText("Pas encore enregistré")).not.toBeInTheDocument();
   });
 
-  it("correcting one duration clears the error of that person only", async () => {
-    const wrong = ["Durée invalide. Exemple : 8 h ou 1 h 30."];
+  it("correcting one hour clears the error of that person only", async () => {
+    const wrong = ["Donne l'heure de fin."];
     actions.saveAttendanceAction.mockResolvedValue({
       ok: false,
       error: "Certaines valeurs sont invalides.",
-      fieldErrors: { "lines.0.minutes": wrong, "lines.2.minutes": wrong },
+      fieldErrors: { "lines.0.endTime": wrong, "lines.2.endTime": wrong },
     });
     render(form(three()));
     await toggleOptions("Anne Démo");
     await toggleOptions("Chloé Démo");
-    const [anne, chloe] = screen.getAllByLabelText("Heures");
+    const [anne, chloe] = screen.getAllByLabelText("Fin");
     if (!anne || !chloe) throw new Error("champs");
-    await userEvent.type(anne, "abc");
-    await userEvent.type(chloe, "def");
+    setTime(anne, "");
+    setTime(chloe, "");
     await confirm();
     await waitFor(() => {
       expect(anne).toHaveFocus();
     });
     expect(anne).toBeInvalid();
     expect(chloe).toBeInvalid();
-    await userEvent.type(anne, "{Backspace}");
+    setTime(anne, "12:00");
     expect(anne).not.toBeInvalid();
     expect(chloe).toBeInvalid();
     expect(screen.getByText("Certaines valeurs sont invalides.")).toBeVisible();
-    await userEvent.type(chloe, "{Backspace}");
+    setTime(chloe, "12:00");
     expect(chloe).not.toBeInvalid();
     expect(screen.queryByText("Certaines valeurs sont invalides.")).not.toBeInTheDocument();
   });
@@ -423,21 +455,22 @@ describe("from the day of the mission", () => {
     const view = render(form(three()));
     await choose("Basile Démo", "Absent");
     await toggleOptions("Anne Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "8 h");
+    setTime(endField(), "16:00");
     await confirm();
     await screen.findByText("Présences enregistrées.");
     // Until the page is refreshed, nothing can be changed on the old values.
     expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeDisabled();
 
-    // The server stored no own hours: 8 h is the duration of the mission.
+    // The server stored no own hours: she has those of the mission.
     view.rerender(
       form([
         line("1", "Anne Démo", { state: "PRESENT" }),
         line("2", "Basile Démo", { state: "ABSENT" }),
-        line("3", "Chloé Démo", { state: "PRESENT", minutes: 90 }),
+        line("3", "Chloé Démo", { state: "PRESENT", ...own("08:00", "09:30", 90) }),
       ]),
     );
-    expect(screen.getByLabelText("Heures")).toHaveValue("");
+    expect(startField()).toHaveValue("08:00");
+    expect(endField()).toHaveValue("16:00");
     expect(confirmButton()).toBeDisabled();
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveFocus();
@@ -449,7 +482,7 @@ describe("from the day of the mission", () => {
     await confirm();
     expect(sent()).toEqual([
       change("2", "PRESENT", { from: "ABSENT" }),
-      change("3", "ABSENT", { from: "PRESENT", fromMinutes: 90 }),
+      change("3", "ABSENT", { from: "PRESENT", ...from("08:00", "09:30", 90) }),
     ]);
   });
 
@@ -461,7 +494,11 @@ describe("from the day of the mission", () => {
     view.rerender(
       form([
         line("1", "Anne Démo"),
-        line("2", "Basile Démo", { state: "PRESENT", role: "TRAINEE", minutes: 60 }),
+        line("2", "Basile Démo", {
+          state: "PRESENT",
+          role: "TRAINEE",
+          ...own("08:00", "09:00", 60),
+        }),
       ]),
     );
     expect(attendance("Anne Démo").getByRole("radio", { name: "Absent" })).toBeChecked();
@@ -537,62 +574,128 @@ describe("from the day of the mission", () => {
 
   it("does not send again a confirmed line nobody touched", async () => {
     render(
-      form([line("1", "Anne Démo", { state: "PRESENT", minutes: 90 }), line("2", "Basile Démo")]),
+      form([
+        line("1", "Anne Démo", { state: "PRESENT", ...own("08:00", "09:30", 90) }),
+        line("2", "Basile Démo"),
+      ]),
     );
     await confirm();
     expect(sent()).toEqual([change("2", "PRESENT")]);
   });
 
-  it("changes the role alone and sends the hours loaded as a number", async () => {
-    render(form([line("1", "Anne Démo", { state: "PRESENT", minutes: 90 })]));
-    expect(screen.getByText("1 h 30")).toBeVisible();
+  it("changes the role alone and sends her own hours back as loaded", async () => {
+    render(form([line("1", "Anne Démo", { state: "PRESENT", ...own("08:00", "09:30", 90) })]));
+    expect(screen.getByText("08:00 à 09:30, 1 h 30")).toBeVisible();
     expect(confirmButton()).toBeDisabled();
     await toggleOptions("Anne Démo");
-    expect(screen.getByLabelText("Heures")).toHaveValue("1 h 30");
+    expect(endField()).toHaveValue("09:30");
     await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
     await confirm();
     expect(sent()).toEqual([
-      change("1", "PRESENT", { from: "PRESENT", fromMinutes: 90, role: "TRAINEE", minutes: 90 }),
+      change("1", "PRESENT", {
+        from: "PRESENT",
+        ...from("08:00", "09:30", 90),
+        role: "TRAINEE",
+        startTime: "08:00",
+        endTime: "09:30",
+      }),
     ]);
   });
 
-  it("sends hours as typed, and says how they are understood", async () => {
-    render(form(three()));
+  it("proposes the hours of the mission, and computes hers as they change", async () => {
+    render(form([line("1", "Anne Démo", { state: "PRESENT" })]));
     await toggleOptions("Anne Démo");
-    const hours = screen.getByLabelText("Heures");
-    expect(hours).toHaveAccessibleDescription("Laisse vide pour 8 h, la durée de la mission.");
-    await userEvent.type(hours, "90");
-    expect(hours).toHaveAccessibleDescription("Soit 90 h");
-    await userEvent.type(hours, " min");
-    expect(hours).toHaveAccessibleDescription("Soit 1 h 30");
+    expect(startField()).toHaveValue("08:00");
+    expect(endField()).toHaveValue("16:00");
+    expect(endField()).toHaveAccessibleDescription("8 h d'engagement");
+    expect(confirmButton()).toBeDisabled();
+    setTime(startField(), "14:00");
+    setTime(endField(), "02:00");
+    expect(endField()).toHaveAccessibleDescription("12 h d'engagement, fin le lendemain");
+    expect(screen.getByText("14:00 à 02:00 le lendemain, 12 h")).toBeVisible();
     await confirm();
-    expect(sent()?.[0]).toEqual(change("1", "PRESENT", { minutes: "90 min" }));
+    expect(sent()).toEqual([
+      change("1", "PRESENT", { from: "PRESENT", startTime: "14:00", endTime: "02:00" }),
+    ]);
+  });
+
+  it("back to the hours of the mission, or both emptied, there is nothing to save", async () => {
+    render(form([line("1", "Anne Démo", { state: "PRESENT" })]));
+    await toggleOptions("Anne Démo");
+    setTime(endField(), "12:00");
+    expect(confirmButton()).toBeEnabled();
+    setTime(endField(), "16:00");
+    expect(confirmButton()).toBeDisabled();
+    setTime(startField(), "");
+    setTime(endField(), "");
+    expect(confirmButton()).toBeDisabled();
+    expect(endField()).toHaveAccessibleDescription(
+      "Laisse vide pour les heures de la mission : 8 h d'engagement.",
+    );
+  });
+
+  it("a length noted before is shown and kept, until her hours are given", async () => {
+    render(form([line("1", "Anne Démo", { state: "PRESENT", minutes: 180 })]));
+    expect(screen.getByText("3 h")).toBeVisible();
+    await toggleOptions("Anne Démo");
+    expect(startField()).toHaveValue("");
+    expect(endField()).toHaveValue("");
+    expect(endField()).toHaveAccessibleDescription(
+      "3 h d'engagement, notées avant. Donne le début et la fin pour les remplacer.",
+    );
+    expect(confirmButton()).toBeDisabled();
+    setTime(startField(), "08:00");
+    setTime(endField(), "16:00");
+    await confirm();
+    expect(sent()).toEqual([
+      change("1", "PRESENT", {
+        from: "PRESENT",
+        fromMinutes: 180,
+        startTime: "08:00",
+        endTime: "16:00",
+      }),
+    ]);
+  });
+
+  it("an old mission without its hours: hers can be given all the same", async () => {
+    const old = { startTime: null, endTime: null, durationMinutes: 300 };
+    render(form([line("1", "Anne Démo", { state: "PRESENT" })], true, "m1", old));
+    await toggleOptions("Anne Démo");
+    expect(endField()).toHaveValue("");
+    expect(endField()).toHaveAccessibleDescription(
+      "Laisse vide pour les heures de la mission : 5 h d'engagement.",
+    );
+    setTime(startField(), "09:00");
+    await confirm();
+    expect(sent()?.[0]).toMatchObject({ startTime: "09:00", endTime: null });
   });
 
   it("asks no hours for an absent person, and sends none", async () => {
-    render(form([line("1", "Anne Démo", { state: "PRESENT", minutes: 90 })]));
+    render(form([line("1", "Anne Démo", { state: "PRESENT", ...own("08:00", "09:30", 90) })]));
     await toggleOptions("Anne Démo");
     await choose("Anne Démo", "Absent");
-    expect(screen.queryByLabelText("Heures")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Fin")).not.toBeInTheDocument();
     await confirm();
-    expect(sent()).toEqual([change("1", "ABSENT", { from: "PRESENT", fromMinutes: 90 })]);
+    expect(sent()).toEqual([
+      change("1", "ABSENT", { from: "PRESENT", ...from("08:00", "09:30", 90) }),
+    ]);
   });
 
   it("shows wrong hours on the right person, even with her options closed", async () => {
     actions.saveAttendanceAction.mockResolvedValue({
       ok: false,
       error: "Certaines valeurs sont invalides.",
-      fieldErrors: { "lines.0.minutes": ["Durée invalide. Exemple : 8 h ou 1 h 30."] },
+      fieldErrors: { "lines.0.endTime": ["Donne l'heure de fin."] },
     });
     // Anne is confirmed and not sent: line 0 of the save is Basile.
     render(form([line("1", "Anne Démo", { state: "PRESENT" }), line("2", "Basile Démo")]));
     await toggleOptions("Basile Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "abc");
+    setTime(endField(), "");
     await toggleOptions("Basile Démo");
-    expect(screen.queryByLabelText("Heures")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Fin")).not.toBeInTheDocument();
     await confirm();
-    const hours = await screen.findByLabelText("Heures");
-    expect(hours).toHaveAccessibleDescription(/Durée invalide/);
+    const hours = await screen.findByLabelText("Fin");
+    expect(hours).toHaveAccessibleDescription(/Donne l'heure de fin/);
     await waitFor(() => {
       expect(hours).toHaveFocus();
     });
@@ -711,11 +814,16 @@ describe("somebody who cannot be present", () => {
     expect(attendance("Anne Démo").getByRole("radio", { name: "Présent" })).toBeChecked();
     expect(screen.queryByText(/n'était plus bénévole/)).not.toBeInTheDocument();
     await toggleOptions("Anne Démo");
-    await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+    setTime(endField(), "10:00");
     await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
     await confirm();
     expect(sent()).toEqual([
-      change("1", "PRESENT", { from: "PRESENT", role: "TRAINEE", minutes: "2 h" }),
+      change("1", "PRESENT", {
+        from: "PRESENT",
+        role: "TRAINEE",
+        startTime: "08:00",
+        endTime: "10:00",
+      }),
     ]);
   });
 });
@@ -727,7 +835,7 @@ describe("before the day", () => {
     expect(confirmButton()).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Rôle, Basile Démo" }));
-    expect(screen.queryByLabelText("Heures")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Fin")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(sent()).toEqual([change("2", "REGISTERED", { role: "TRAINEE" })]);
@@ -740,7 +848,7 @@ describe("before the day", () => {
       const view = render(form(three()));
       await choose("Anne Démo", "Absent");
       await toggleOptions("Basile Démo");
-      await userEvent.type(screen.getByLabelText("Heures"), "2 h");
+      setTime(endField(), "10:00");
       await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
       if (way === "coming back") view.rerender(elsewhere);
       view.rerender(form(three(), false));

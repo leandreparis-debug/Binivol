@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type {
   MissionAttendanceState,
+  MissionOrganizer,
   MissionRole,
   MissionType,
   PersonStatus,
@@ -56,7 +57,7 @@ export interface DoneLine {
   personId: string;
   type: MissionType;
   date: Date;
-  /** Her own duration, otherwise the one of the mission. */
+  /** Her own commitment time, otherwise the one of the mission. */
   minutes: number;
   role: MissionRole;
 }
@@ -204,9 +205,11 @@ export interface PersonMission {
   date: Date;
   startTime: string | null;
   place: string | null;
+  organizer: MissionOrganizer | null;
+  organizerOther: string | null;
   state: MissionAttendanceState;
   role: MissionRole;
-  /** Her own duration, otherwise the one of the mission. */
+  /** Her own commitment time, otherwise the one of the mission. */
   minutes: number;
 }
 
@@ -266,6 +269,8 @@ export async function personActivity(
             date: true,
             startTime: true,
             place: true,
+            organizer: true,
+            organizerOther: true,
             durationMinutes: true,
           },
         },
@@ -284,6 +289,8 @@ export async function personActivity(
       date: mission.date,
       startTime: mission.startTime,
       place: mission.place,
+      organizer: mission.organizer,
+      organizerOther: mission.organizerOther,
       state,
       role,
       minutes: minutes ?? mission.durationMinutes,
