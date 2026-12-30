@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatrixView } from "@/server/services/matrix";
@@ -66,5 +66,16 @@ describe("the day of a line", () => {
       await userEvent.selectOptions(form.getByLabelText(/^Résultat/), "REGISTERED");
       expect(form.getByLabelText("Date")).not.toHaveAttribute("max");
     }
+  });
+});
+
+it("gives the focus back to its cell when the window closes", async () => {
+  render(<MatrixTable view={view} today={TODAY} />);
+  const button = screen.getByRole("button", { name: /PSE : aucune/ });
+  await userEvent.click(button);
+  await screen.findByTestId("matrix-cell");
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(button).toHaveFocus();
   });
 });

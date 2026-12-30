@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
@@ -44,6 +44,8 @@ interface Selected {
  */
 export function MatrixTable({ view, today }: { view: MatrixView; today: string }) {
   const [selected, setSelected] = useState<Selected | null>(null);
+  /** The cell of the open window: it gets the focus back. */
+  const opener = useRef<HTMLButtonElement>(null);
   return (
     <Card className="hidden md:block">
       <CardContent className="p-0">
@@ -126,7 +128,8 @@ export function MatrixTable({ view, today }: { view: MatrixView; today: string }
                           aria-haspopup="dialog"
                           data-cell={`${r.ref}:${column.code}`}
                           className="inline-flex min-h-11 w-full min-w-20 items-center justify-center px-2 focus-ring hover:bg-veil"
-                          onClick={() => {
+                          onClick={(event) => {
+                            opener.current = event.currentTarget;
                             setSelected({
                               personId: r.id,
                               personName: r.name,
@@ -160,6 +163,10 @@ export function MatrixTable({ view, today }: { view: MatrixView; today: string }
             title={`${selected.code} — ${selected.personName}`}
             description={selected.label}
             className={DIALOG}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current?.focus();
+            }}
           >
             <CellEditor
               key={`${selected.personId}:${selected.referenceId}`}
