@@ -37,6 +37,8 @@ export type WaitReason =
   | "OPEN_CANDIDACY"
   | "DOSSIER_IN_PROGRESS"
   | "ATTESTATION"
+  /** A birth is known, but the signed dossier has none: its attestation would be the only proof, without it. */
+  | "ATTESTATION_BIRTH"
   /** A birth (or a whole section) is there but cannot be read: she may be a minor. */
   | "UNREADABLE";
 
@@ -47,8 +49,8 @@ export interface ErasureFacts {
   openCandidacy: boolean;
   /** Sent, signed, being countersigned, or a draft whose link still works. */
   dossierInProgress: boolean;
-  /** `NONE`: no complete dossier, so nothing to file. */
-  attestation: "NONE" | "PENDING" | "FILED";
+  /** `NONE`: no complete dossier, so nothing to file. `NO_BIRTH`: see `ATTESTATION_BIRTH`. */
+  attestation: "NONE" | "PENDING" | "FILED" | "NO_BIRTH";
   /** Every known birth date: the page and all the dossiers. */
   births: readonly Date[];
   /** A dossier holds something that `readDossierBirth` could not read. */
@@ -83,6 +85,7 @@ function waitReason(facts: ErasureFacts): WaitReason | null {
   if (facts.openCandidacy) return "OPEN_CANDIDACY";
   if (facts.dossierInProgress) return "DOSSIER_IN_PROGRESS";
   if (facts.attestation === "PENDING") return "ATTESTATION";
+  if (facts.attestation === "NO_BIRTH") return "ATTESTATION_BIRTH";
   if (facts.unreadable || facts.births.some((b) => b.getUTCFullYear() < FIRST_BIRTH_YEAR)) {
     return "UNREADABLE";
   }
@@ -135,10 +138,19 @@ export function correctsBirth(
   return isDoubtfulBirth(stored, day) || isMinorOn(stored, day);
 }
 
-/** Something owed and not erased, for the alert. Says what, never the values. */
+/** Something owed and not erased (`erasureOverdue`). Says what and why, never the values. */
 export interface OverdueErasure {
-  /** `LATE`: everything was ready for the last daily task, and it was not done. */
-  reason: "ATTESTATION" | "UNREADABLE" | "LATE";
+  /**
+   * `READY`: nothing is missing, the next try erases. `LATE`: it was so for the
+   * last daily task already. `ATTESTATION_FILE`: only the file of the attestation
+   * is missing, or the storage cannot be reached.
+   */
+  reason: WaitReason | "READY" | "LATE" | "ATTESTATION_FILE";
+  /**
+   * With `UNREADABLE`: only an unsent draft cannot be read (a birth typed
+   * halfway). It never solves itself: somebody has to correct that draft.
+   */
+  unreadableDraft: boolean;
   address: boolean;
   birth: boolean;
 }
@@ -170,13 +182,4 @@ export function readDossierBirth(data: unknown): { birth: Date | null; unreadabl
   const birth = parseIsoDay(text);
   // « 0020-05-04 » is read as 1920 by `Date.UTC`: it must give the same text back.
   return birth?.toISOString().slice(0, 10) === text ? { birth, unreadable: false } : doubt;
-}
-
-/** Does a dossier still hold an address, a birth? Only in the sections that the erasure cleans. */
-export function dossierHolds(data: unknown): { address: boolean; birth: boolean } {
-  const { contact, identity } = isObject(data) ? data : {};
-  return {
-    address: isObject(contact) && ADDRESS_FIELDS.some((f) => !isEmpty(contact[f])),
-    birth: isObject(identity) && BIRTH_FIELDS.some((f) => !isEmpty(identity[f])),
-  };
 }

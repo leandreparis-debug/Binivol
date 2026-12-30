@@ -242,7 +242,14 @@ describe("alert rules", () => {
     ["PROFILE_INCOMPLETE", { email: null }, { email: "x@exemple.test" }],
     [
       "ERASURE_PENDING",
-      { overdueErasure: { reason: "ATTESTATION", address: true, birth: true } },
+      {
+        overdueErasure: {
+          reason: "ATTESTATION",
+          unreadableDraft: false,
+          address: true,
+          birth: true,
+        },
+      },
       { overdueErasure: null },
     ],
   ];
@@ -437,28 +444,58 @@ describe("erasure of the address and birth (ADR-084)", () => {
     });
   });
 
+  const owed = { address: true, birth: true, unreadableDraft: false };
   it.each([
     [
-      { reason: "ATTESTATION", address: true, birth: true },
+      "ATTESTATION",
+      owed,
       "Adresse et naissance à effacer : l'attestation n'est pas rangée.",
       "arrivee",
     ],
     [
-      { reason: "ATTESTATION", address: true, birth: false },
+      "ATTESTATION",
+      { ...owed, birth: false },
       "Adresse à effacer : l'attestation n'est pas rangée.",
       "arrivee",
     ],
     [
-      { reason: "UNREADABLE", address: true, birth: true },
+      "ATTESTATION_BIRTH",
+      owed,
+      "Adresse et naissance à effacer : le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
+      "arrivee",
+    ],
+    [
+      "ATTESTATION_FILE",
+      owed,
+      "Adresse et naissance à effacer : le fichier de l'attestation n'a pas pu être relu.",
+      "arrivee",
+    ],
+    [
+      "DOSSIER_IN_PROGRESS",
+      owed,
+      "Adresse et naissance à effacer : un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
+      "dossier",
+    ],
+    [
+      "UNREADABLE",
+      owed,
       "Adresse et naissance à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
       "dossier",
     ],
     [
-      { reason: "LATE", address: false, birth: true },
+      "UNREADABLE",
+      { ...owed, unreadableDraft: true },
+      "Adresse et naissance à effacer : un brouillon de dossier est illisible. Ouvre-le sur place et corrige la date de naissance.",
+      "dossier",
+    ],
+    [
+      "LATE",
+      { ...owed, address: false },
       "Naissance à effacer : l'effacement n'a pas encore eu lieu.",
       "dossier",
     ],
-  ] as const)("ERASURE_PENDING %o", (overdueErasure, message, place) => {
+  ] as const)("ERASURE_PENDING %s %o", (reason, what, message, place) => {
+    const overdueErasure = { reason, ...what };
     const [alert] = personAlerts(clean({ overdueErasure }), REFS, config());
     expect(alert).toMatchObject({
       code: "ERASURE_PENDING",
@@ -468,6 +505,14 @@ describe("erasure of the address and birth (ADR-084)", () => {
       href: personHref("P-00001", place),
     });
   });
+
+  it.each(["OFF", "NO_NIVOL", "OPEN_CANDIDACY", "READY"] as const)(
+    "%s: nothing is wrong yet, no alert",
+    (reason) => {
+      const overdueErasure = { reason, ...owed };
+      expect(personAlerts(clean({ overdueErasure }), REFS, config())).toEqual([]);
+    },
+  );
 });
 
 describe("recordProblems (« Fiche à corriger »)", () => {

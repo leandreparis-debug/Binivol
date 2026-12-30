@@ -13,7 +13,7 @@ import { purgeEligibleAt } from "../statusRules";
 import {
   loadSensitiveForImport,
   lockSensitiveForImport,
-  markForErasure,
+  markImported,
   sensitiveChangedSince,
   writeSensitiveForImport,
   type ImportedSensitive,
@@ -600,7 +600,7 @@ async function writeSensitive(
   );
   const mayMark = holder.hasNivol && (isNew || isErased(stored));
   if (birthWritten && mayMark && isMinorsBirth(accepted.birthDate, ctx.today)) {
-    await markForErasure(db, audit, personId, ctx.now);
+    await markImported(db, audit, personId, ctx.now);
   }
 }
 

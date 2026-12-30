@@ -5,13 +5,14 @@ import {
   migrateDossierData,
   modernizeDraft,
   normalizeSubmission,
+  parseIsoDay,
   submissionIssues,
   type DossierDraft,
   type DossierIssue,
 } from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
-import { withAudit, type Actor as AuditActor } from "../audit";
-import { sensitiveErasureOn } from "../automationSettings";
+import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
+import { automationSettings, erasureSwitch } from "../automationSettings";
 import type { DbOrTx, Tx } from "../db";
 import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
 import {
@@ -23,6 +24,7 @@ import {
   type AddressAndBirth,
 } from "../erasure";
 import { DomainError } from "../errors";
+import { lockArrival } from "../locks";
 import { authorize, can } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
@@ -167,7 +169,27 @@ export async function submissionToSign(
   return row ? { submissionId: row.id, linkId: row.linkId } : null;
 }
 
-/** Saves a draft (last write wins, two tabs never crash). Refused once submitted. */
+/**
+ * Locks a dossier before it is read, then written: an erasure (ADR-084) that
+ * commits in between would otherwise see its values written back.
+ */
+const lockDossier = (tx: Tx, submissionId: string) =>
+  tx.$queryRaw`SELECT id FROM dossier_submissions WHERE id = ${submissionId} FOR UPDATE`;
+
+/** Does a link of the person still open her dossier? */
+async function hasWorkingLink(db: DbOrTx, personId: string, now: Date): Promise<boolean> {
+  const links = await db.dossierLink.count({
+    where: { personId, revokedAt: null, usedAt: null, expiresAt: { gt: now } },
+  });
+  return links > 0;
+}
+
+/**
+ * Saves a draft (last write wins, two tabs never crash). Refused once submitted.
+ * While addresses and births are erased (ADR-084), refused too once no link
+ * works any more: an erasure may just have emptied this draft, and what the
+ * screen sends would write everything back.
+ */
 export async function saveDraft(
   db: DbOrTx,
   submissionId: string,
@@ -175,9 +197,22 @@ export async function saveDraft(
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<Date> {
   return withAudit(db, actor, async (tx, audit) => {
+    await lockDossier(tx, submissionId);
     const before = await tx.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
     if (before.status !== "DRAFT") {
       throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
+    }
+    if (
+      (await automationSettings(tx)).sensitiveErasure === "ON" &&
+      !(await hasWorkingLink(tx, before.personId, new Date()))
+    ) {
+      throw new DomainError(
+        "DOSSIER_SESSION_EXPIRED",
+        // On site, the unit is the one typing.
+        actor.userId
+          ? "Ce dossier n'est plus ouvert. Rouvre-le sur place."
+          : "Ce lien n'est plus valable. Contacte l'unité locale.",
+      );
     }
     const after = await tx.dossierSubmission.update({
       where: { id: submissionId },
@@ -291,6 +326,12 @@ export async function submitDraft(
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<SubmitOutcome> {
   return withAudit(db, actor, async (tx, audit) => {
+    const { personId } = await tx.dossierSubmission.findUniqueOrThrow({
+      where: { id: input.submissionId },
+      select: { personId: true },
+    });
+    await lockArrival(tx, personId);
+    await lockDossier(tx, input.submissionId);
     const before = await tx.dossierSubmission.findUniqueOrThrow({
       where: { id: input.submissionId },
       include: { attachments: { where: { archivedAt: null } } },
@@ -347,6 +388,35 @@ export async function submitDraft(
     // once every required signer has signed (signing.ts, ADR-044).
     return { ok: true as const, submittedAt };
   });
+}
+
+/**
+ * « Classer ce dossier »: a dossier sent and never signed becomes VOID. Its
+ * answers are not touched. Refused as soon as one signature exists. The caller
+ * (`setDossierAside`) authorised it and holds the locks of the arrival.
+ */
+export async function voidSentDossier(
+  tx: Tx,
+  audit: AuditRecorder,
+  actorId: string,
+  personId: string,
+  submissionId: string,
+): Promise<void> {
+  await lockDossier(tx, submissionId);
+  const before = await tx.dossierSubmission.findFirst({
+    where: { id: submissionId, personId, status: "SUBMITTED", signatures: { none: {} } },
+  });
+  if (!before) {
+    throw new DomainError(
+      "SIGNATURE_STATE",
+      "Ce dossier est déjà signé ou classé. Recharge la page.",
+    );
+  }
+  const after = await tx.dossierSubmission.update({
+    where: { id: submissionId },
+    data: { status: "VOID", updatedById: actorId },
+  });
+  audit.updated("DossierSubmission", submissionId, before, after);
 }
 
 export interface DossierStatus {
@@ -528,7 +598,8 @@ function isoToDay(value: string | undefined): Date | null {
  * Once the NIVOL is added, with the erasure ON or something already erased
  * (ADR-084), the address and birth are left out and `leftOut` says so. Only a
  * minor's birth is still written, or with the erasure ON a date that corrects a
- * doubtful birth or a minor's. The person is locked first, as an erasure does.
+ * doubtful birth or a minor's. Locks in the common order (`locks.ts`),
+ * then the person, as an erasure does.
  */
 export async function applyDossier(
   db: DbOrTx,
@@ -538,7 +609,8 @@ export async function applyDossier(
 ): Promise<{ written: number; leftOut: string | null }> {
   const keys = new Set(input.keys);
   return withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
-    const erasureOn = await sensitiveErasureOn(tx);
+    await lockArrival(tx, input.personId);
+    const { on: erasureOn } = await erasureSwitch(tx);
     const [person] = await tx.$queryRaw<{ nivol: string | null }[]>`
       SELECT nivol FROM persons WHERE id = ${input.personId} FOR UPDATE`;
     const submission = await tx.dossierSubmission.findFirst({
@@ -945,17 +1017,14 @@ export async function dossiersForGdprExport(db: DbOrTx, actor: Actor, personId: 
  * signed, or a draft while one of her links still works. Takes no lock: a
  * signature under way holds its dossier and then needs the person's row.
  */
-export async function dossierInProgress(tx: Tx, personId: string, now: Date): Promise<boolean> {
-  const rows = await tx.dossierSubmission.findMany({
+export async function dossierInProgress(db: DbOrTx, personId: string, now: Date): Promise<boolean> {
+  const rows = await db.dossierSubmission.findMany({
     where: { personId, status: { in: ["DRAFT", "SUBMITTED", "SIGNED"] } },
     select: { status: true },
   });
   if (rows.some((r) => r.status !== "DRAFT")) return true;
   if (rows.length === 0) return false;
-  const links = await tx.dossierLink.count({
-    where: { personId, revokedAt: null, usedAt: null, expiresAt: { gt: now } },
-  });
-  return links > 0;
+  return hasWorkingLink(db, personId, now);
 }
 
 /** What the dossiers say, read under their locks. */
@@ -989,13 +1058,14 @@ export async function lockDossiersForErasure(tx: Tx, personId: string): Promise<
 
 /**
  * Removes the address and / or the birth (nine keys at most) from **every**
- * dossier of a person, and nothing else: `updated_at` does not move, the latest
- * dossier is found by it. Returns the number of dossiers changed.
+ * dossier of a person (or only from `ids`), and nothing else: `updated_at` does
+ * not move, the latest dossier is found by it. Returns the number of dossiers changed.
  */
 export async function eraseDossierAnswers(
   tx: Tx,
   personId: string,
   what: { address: boolean; birth: boolean },
+  ids: readonly string[] | null = null,
 ): Promise<number> {
   const contact = what.address ? [...ADDRESS_FIELDS] : [];
   const identity = what.birth ? [...BIRTH_FIELDS] : [];
@@ -1007,10 +1077,115 @@ export async function eraseDossierAnswers(
       || CASE WHEN jsonb_typeof(data -> 'identity') = 'object'
            THEN jsonb_build_object('identity', (data -> 'identity') - ${identity}::text[])
            ELSE '{}'::jsonb END
-    WHERE person_id = ${personId} AND (
+    WHERE person_id = ${personId}
+      AND (${ids === null} OR id = ANY(${ids ?? []}::text[])) AND (
       (jsonb_typeof(data -> 'contact') = 'object' AND (data -> 'contact') ?| ${contact}::text[])
       OR (jsonb_typeof(data -> 'identity') = 'object' AND (data -> 'identity') ?| ${identity}::text[])
     )`;
+}
+
+const holds = (section: unknown, fields: readonly string[]) =>
+  section !== null &&
+  typeof section === "object" &&
+  fields.some((f) => {
+    const value = (section as Record<string, unknown>)[f];
+    return value !== undefined && value !== null && value !== "";
+  });
+
+/** What her dossiers hold, without a lock: to announce an erasure or say that one is late. */
+export interface DossierHoldings {
+  births: Date[];
+  /** See `readDossierBirth`. */
+  unreadable: boolean;
+  /** Only unsent drafts are unreadable: a birth typed halfway, whose link no longer works. */
+  unreadableDraft: boolean;
+  address: boolean;
+  birth: boolean;
+}
+
+/** `ids`: `address` and `birth` speak of these dossiers only, the births of all of them. */
+export async function dossierHoldings(
+  db: DbOrTx,
+  personId: string,
+  ids: readonly string[] | null = null,
+): Promise<DossierHoldings> {
+  const rows = await db.dossierSubmission.findMany({
+    where: { personId },
+    select: { id: true, status: true, data: true },
+  });
+  const read = rows.map((r) => {
+    const data = (r.data ?? {}) as Record<string, unknown>;
+    return {
+      status: r.status,
+      ...readDossierBirth(r.data),
+      address: (!ids || ids.includes(r.id)) && holds(data.contact, ADDRESS_FIELDS),
+      place: (!ids || ids.includes(r.id)) && holds(data.identity, BIRTH_FIELDS),
+    };
+  });
+  const unreadable = read.filter((r) => r.unreadable);
+  return {
+    births: read.flatMap((r) => r.birth ?? []),
+    unreadable: unreadable.length > 0,
+    unreadableDraft: unreadable.length > 0 && unreadable.every((r) => r.status === "DRAFT"),
+    address: read.some((r) => r.address),
+    birth: read.some((r) => r.place),
+  };
+}
+
+/** Apart from `covered`, does a dossier hold an address or a birth, or something unreadable? */
+export async function otherDossiersHold(
+  db: DbOrTx,
+  personId: string,
+  covered: readonly string[],
+): Promise<boolean> {
+  const others = await db.dossierSubmission.findMany({
+    where: { personId, id: { notIn: [...covered] } },
+    select: { id: true },
+  });
+  const ids = others.map((d) => d.id);
+  const { address, birth, unreadable } = await dossierHoldings(db, personId, ids);
+  return address || birth || unreadable;
+}
+
+/**
+ * The dossiers created or sent during an application, that hold an address or a
+ * birth (or something nobody can read).
+ */
+export async function dossiersBroughtBy(
+  db: DbOrTx,
+  personId: string,
+  application: { from: Date; to: Date },
+): Promise<string[]> {
+  const during = { gte: application.from, lte: application.to };
+  const rows = await db.dossierSubmission.findMany({
+    where: { personId, OR: [{ createdAt: during }, { submittedAt: during }] },
+    select: { id: true, data: true },
+  });
+  return rows
+    .filter(({ data }) => {
+      const { contact, identity } = (data ?? {}) as Record<string, unknown>;
+      return (
+        holds(contact, ADDRESS_FIELDS) ||
+        holds(identity, BIRTH_FIELDS) ||
+        readDossierBirth(data).unreadable
+      );
+    })
+    .map((r) => r.id);
+}
+
+/**
+ * Would an attestation made from the latest complete dossier have no date of
+ * birth? Read as the PDF reads it: a section refused by the schema is empty.
+ * False without a complete dossier.
+ */
+export async function completeWithoutBirth(db: DbOrTx, personId: string): Promise<boolean> {
+  const dossier = await latestComplete(db, personId);
+  if (!dossier) return false;
+  const { data, schemaVersion } = await db.dossierSubmission.findUniqueOrThrow({
+    where: { id: dossier.id },
+    select: { data: true, schemaVersion: true },
+  });
+  return !parseIsoDay(migrateDossierData(data, schemaVersion).data.identity?.birthDate);
 }
 
 /** The latest complete dossier of a person, if any (id and completion date). */
@@ -1064,16 +1239,20 @@ export interface FiledAttestation {
   sha256: string;
 }
 
+/** End of the name under which the hash of an attestation made with a NIVOL is kept. */
+export const NIVOL_VERSION = /\(NIVOL [^)]*\)$/;
+
 /**
- * The active attestation (UL copy) of the latest complete dossier, when its
- * hash is the one recorded for `nivol`; null otherwise. The file itself is read
- * back by `attestationFiled` (signing.ts).
+ * The attestation that counts for the latest complete dossier: the active one
+ * (UL copy) whose hash is recorded for `nivol` (null: for any NIVOL), otherwise
+ * the one a responsible filed by hand. Null without any. The file itself is
+ * read back by `attestationFile`.
  */
 export async function recordedAttestation(
   db: DbOrTx,
   personId: string,
-  nivol: string,
-): Promise<(FiledAttestation & { storageKey: string }) | null> {
+  nivol: string | null,
+): Promise<RecordedAttestation | null> {
   const dossier = await latestComplete(db, personId);
   if (!dossier) return null;
   const signature = await db.signature.findFirst({
@@ -1081,22 +1260,51 @@ export async function recordedAttestation(
     select: { documentHashes: true },
   });
   const recorded = Object.entries((signature?.documentHashes ?? {}) as Record<string, unknown>)
-    .filter(([name]) => name.endsWith(`(NIVOL ${nivol})`))
+    .filter(([name]) =>
+      nivol === null ? NIVOL_VERSION.test(name) : name.endsWith(`(NIVOL ${nivol})`),
+    )
     .map(([, hash]) => hash);
   const documents = await db.document.findMany({
     where: {
       personId,
-      submissionId: dossier.id,
       kind: "APTITUDE",
       copy: "UL",
       archivedAt: null,
       fileMissing: false,
+      OR: [{ submissionId: dossier.id }, { submissionId: null }],
     },
-    orderBy: { version: "desc" },
-    select: { id: true, sha256: true, storageKey: true },
+    orderBy: [{ version: "desc" }, { createdAt: "desc" }],
+    select: { id: true, sha256: true, storageKey: true, submissionId: true },
   });
-  const found = documents.find((d) => recorded.includes(d.sha256));
+  const found =
+    documents.find((d) => d.submissionId !== null && recorded.includes(d.sha256)) ??
+    documents.find((d) => d.submissionId === null);
   return found
-    ? { documentId: found.id, sha256: found.sha256, storageKey: found.storageKey }
+    ? {
+        documentId: found.id,
+        sha256: found.sha256,
+        storageKey: found.storageKey,
+        byHand: found.submissionId === null,
+      }
     : null;
+}
+
+export interface RecordedAttestation extends FiledAttestation {
+  storageKey: string;
+  /** Filed by a responsible, not made by Binivole. */
+  byHand: boolean;
+}
+
+/** Reads the file back and compares its hash; null when it is lost, changed, or out of reach. */
+export async function attestationFile(
+  storage: () => StorageService,
+  recorded: RecordedAttestation,
+): Promise<FiledAttestation | null> {
+  try {
+    const bytes = await storage().get(recorded.storageKey);
+    if (sha256Hex(bytes) !== recorded.sha256) return null;
+    return { documentId: recorded.documentId, sha256: recorded.sha256 };
+  } catch {
+    return null;
+  }
 }

@@ -43,6 +43,8 @@ export type DomainErrorCode =
   | "TEMPLATE_MODIFIED"
   | "SIGNATURE_INVALID"
   | "SIGNATURE_STATE"
+  /** An age typed again crosses 18 years: the same form, sent with « confirmed », is accepted. */
+  | "MINORITY_TO_CONFIRM"
   | "LAST_PROJECT_OWNER"
   | "WRITE_CONFLICT"
   | "NOT_FOUND";

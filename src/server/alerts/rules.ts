@@ -255,12 +255,39 @@ export function shownAlertCodes(erasure: "OFF" | "ON"): AlertCode[] {
   return ALERT_CODES.filter((code) => erasure === "ON" || code !== "ERASURE_PENDING");
 }
 
-/** Why an erasure is overdue, after « Adresse et naissance à effacer : ». */
-const OVERDUE_REASONS: Record<OverdueErasure["reason"], string> = {
-  ATTESTATION: "l'attestation n'est pas rangée.",
-  UNREADABLE: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
-  LATE: "l'effacement n'a pas encore eu lieu.",
+/**
+ * Why an erasure is overdue, after « Adresse et naissance à effacer : », and
+ * where it is settled. Null: nothing is wrong (yet), nobody is alerted.
+ */
+const OVERDUE_REASONS: Record<
+  OverdueErasure["reason"],
+  { text: string; place: "arrivee" | "dossier" } | null
+> = {
+  OFF: null,
+  NO_NIVOL: null,
+  OPEN_CANDIDACY: null,
+  READY: null,
+  DOSSIER_IN_PROGRESS: {
+    text: "un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
+    place: "dossier",
+  },
+  ATTESTATION: { text: "l'attestation n'est pas rangée.", place: "arrivee" },
+  ATTESTATION_BIRTH: {
+    text: "le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
+    place: "arrivee",
+  },
+  ATTESTATION_FILE: {
+    text: "le fichier de l'attestation n'a pas pu être relu.",
+    place: "arrivee",
+  },
+  UNREADABLE: {
+    text: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+    place: "dossier",
+  },
+  LATE: { text: "l'effacement n'a pas encore eu lieu.", place: "dossier" },
 };
+const UNREADABLE_DRAFT =
+  "un brouillon de dossier est illisible. Ouvre-le sur place et corrige la date de naissance.";
 
 const at = (d: Date) => d.getTime();
 
@@ -425,16 +452,12 @@ export function personAlerts(
       person.nivol === null ? "Pas de NIVOL." : `NIVOL invalide : ${person.nivol}.`,
     );
   }
-  if (person.overdueErasure) {
-    const { reason, address, birth } = person.overdueErasure;
+  const why = person.overdueErasure && OVERDUE_REASONS[person.overdueErasure.reason];
+  if (person.overdueErasure && why) {
+    const { address, birth, unreadableDraft } = person.overdueErasure;
     const what = address ? (birth ? "Adresse et naissance" : "Adresse") : "Naissance";
-    push(
-      "ERASURE_PENDING",
-      `${what} à effacer : ${OVERDUE_REASONS[reason]}`,
-      null,
-      // The attestation is completed in « Arrivée »; the rest is looked at in « Dossier ».
-      reason === "ATTESTATION" ? undefined : "dossier",
-    );
+    const text = unreadableDraft ? UNREADABLE_DRAFT : why.text;
+    push("ERASURE_PENDING", `${what} à effacer : ${text}`, null, why.place);
   }
   const inactiveLinks = new Set<string>();
   for (const a of activeAppointments) {

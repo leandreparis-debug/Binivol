@@ -7,6 +7,7 @@ import { PROFILE_LABELS } from "@/lib/labels";
 import { MAIL_NOT_SENT } from "@/lib/mailTexts";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import type { Db, DbOrTx, Tx } from "../db";
+import { inTransaction } from "../db";
 import { DomainError } from "../errors";
 import { finalDocumentsMail } from "../mail/templates";
 import { MailUnavailableError, type MailService } from "../mail/types";
@@ -26,11 +27,27 @@ import {
 } from "../pdf/templates";
 import type { Actor } from "../policy/types";
 import { derivedKey } from "../secrets";
+import { automationSettings, erasureSwitch } from "../automationSettings";
+import { lockArrival } from "../locks";
+import {
+  attestationBirthErased,
+  attestationLacksBirth,
+  countedAttestation,
+  eraseIfReady,
+  erasureDates,
+  lockPerson,
+} from "../sensitive";
 import { changeStage } from "../services/candidacies";
 import { dossierSettings } from "../settings";
 import { checkSignaturePng, checkTypedSignature } from "../signature/png";
 import { newStorageKey, type StorageService } from "../storage";
-import { latestComplete, recordedAttestation, type FiledAttestation } from "./store";
+import {
+  attestationFile,
+  latestComplete,
+  NIVOL_VERSION,
+  recordedAttestation,
+  type FiledAttestation,
+} from "./store";
 
 export type { FiledAttestation };
 
@@ -65,7 +82,9 @@ async function loadSubmission(db: DbOrTx, submissionId: string) {
   const data = migrateDossierData(row.data, row.schemaVersion).data;
   const day = toParisDay(row.submittedAt ?? new Date());
   const age = dossierAge(data, day);
-  const minor = age !== null && age < 18;
+  // A parent signed: she was a minor when she sent this dossier, even if her
+  // birth was erased or typed again since.
+  const minor = row.signatures.some((s) => s.signerRole === "PARENT") || (age !== null && age < 18);
   return { row, data, minor };
 }
 
@@ -143,6 +162,36 @@ export async function signingState(db: DbOrTx, submissionId: string): Promise<Si
 
 const SIGNING_ACTOR: AuditActor = { userId: null, label: "Signataire (dossier en ligne)" };
 
+/**
+ * After a failure, deletes the stored files that no row names. The connection
+ * may have dropped after the COMMIT: the rows are read again, once whatever was
+ * still writing about this person has ended (its rows hold hers). In doubt, the
+ * files stay: a file too many, never a proof lost.
+ */
+async function deleteUnrecorded(
+  db: DbOrTx,
+  storage: StorageService,
+  personId: string,
+  keys: readonly string[],
+): Promise<void> {
+  try {
+    const unnamed = await inTransaction(db, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
+      const found = [];
+      for (const key of keys) {
+        const rows =
+          (await tx.document.count({ where: { storageKey: key } })) +
+          (await tx.signature.count({ where: { imageKey: key } }));
+        if (rows === 0) found.push(key);
+      }
+      return found;
+    });
+    for (const key of unnamed) await storage.delete(key).catch(() => undefined);
+  } catch {
+    // Not sure: keep them.
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Signatures of the volunteer and of the legal guardian
 // ---------------------------------------------------------------------------
@@ -161,6 +210,8 @@ export function ipHash(ip: string | null | undefined): string | null {
   if (!ip) return null;
   return createHmac("sha256", derivedKey("ip-hash")).update(ip).digest("hex");
 }
+
+const ALREADY_SIGNED = "Cette signature a déjà été enregistrée.";
 
 /**
  * Signature of the volunteer or of the legal guardian: dossier link (or
@@ -231,6 +282,20 @@ export async function signAsParty(
       : SIGNING_ACTOR;
   try {
     await withAudit(db, actor, async (tx, audit) => {
+      await lockArrival(tx, loaded.row.personId);
+      // « Classer ce dossier » may have come since it was read.
+      const [current] = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status::text AS status FROM dossier_submissions
+        WHERE id = ${input.submissionId} FOR UPDATE`;
+      if (current?.status !== "SUBMITTED") {
+        const twice = await tx.signature.count({
+          where: { submissionId: input.submissionId, signerRole: input.role },
+        });
+        throw new DomainError(
+          "SIGNATURE_STATE",
+          twice > 0 ? ALREADY_SIGNED : "Ce dossier a changé d'état.",
+        );
+      }
       const signature = await tx.signature.create({
         data: {
           submissionId: input.submissionId,
@@ -276,13 +341,13 @@ export async function signAsParty(
       }
     });
   } catch (error) {
-    if (imageKey) await storage.delete(imageKey).catch(() => undefined);
+    if (imageKey) await deleteUnrecorded(db, storage, loaded.row.personId, [imageKey]);
     // Unique (dossier, role): someone signed for this role in the meantime.
     if (
       error instanceof Error &&
       /signatures_submission_id_signer_role_key|Unique constraint/.test(error.message)
     ) {
-      throw new DomainError("SIGNATURE_STATE", "Cette signature a déjà été enregistrée.", {
+      throw new DomainError("SIGNATURE_STATE", ALREADY_SIGNED, {
         cause: error,
       });
     }
@@ -321,9 +386,20 @@ async function imagesOf(
   return images;
 }
 
+/** Is the address or the birth of this dossier erased (ADR-084)? */
+async function answersErased(db: DbOrTx, loaded: Loaded): Promise<boolean> {
+  const { identity, contact } = loaded.data;
+  if (identity?.birthDate && contact?.street) return false;
+  const dates = await erasureDates(db, loaded.row.personId);
+  return (
+    (!contact?.street && dates.address !== null) || (!identity?.birthDate && dates.birth !== null)
+  );
+}
+
 /**
  * A document as it will be signed, generated on the fly (never stored),
- * marked « Aperçu », without signatures.
+ * marked « Aperçu », without signatures. Refused once the address or the birth
+ * is erased: it would no longer look like what was signed.
  */
 export async function previewDocument(
   db: DbOrTx,
@@ -332,6 +408,12 @@ export async function previewDocument(
   now = new Date(),
 ): Promise<{ bytes: Uint8Array; fileName: string; disposition: string }> {
   const loaded = await loadSubmission(db, submissionId);
+  if (await answersErased(db, loaded)) {
+    throw new DomainError(
+      "SIGNATURE_STATE",
+      "L'adresse ou la naissance est effacée : pas d'aperçu. Ouvre le PDF signé, dans Documents.",
+    );
+  }
   const settings = await dossierSettings(db);
   const id = loaded.data.identity ?? {};
   const bytes = await renderTemplate({
@@ -453,7 +535,12 @@ export async function countersign(
         data: { countersignStartedAt: null },
       })
       .catch(() => undefined);
-    for (const key of stored) await storage.delete(key).catch(() => undefined);
+    if (stored.length > 0) {
+      const { personId } = await db.dossierSubmission
+        .findUniqueOrThrow({ where: { id: input.submissionId }, select: { personId: true } })
+        .catch(() => ({ personId: null }));
+      if (personId) await deleteUnrecorded(db, storage, personId, stored);
+    }
   };
 
   let generated: Generated[];
@@ -588,6 +675,7 @@ export async function countersign(
   );
   try {
     await withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
+      await lockArrival(tx, loaded.row.personId);
       const fresh = await tx.dossierSubmission.updateMany({
         where: { id: input.submissionId, status: "SIGNED", countersignStartedAt: now },
         data: { status: "COMPLETE", completedAt: now, countersignStartedAt: null },
@@ -896,12 +984,16 @@ export async function signatureStatus(
 // Step 9: the aptitude certificate completed with the NIVOL
 // ---------------------------------------------------------------------------
 
-export type AttestationState = "none" | "pending" | "done";
+export type AttestationState = "none" | "pending" | "done" | "kept" | "noBirth";
 
 /**
  * Is the aptitude certificate still waiting for the NIVOL? `pending` when the
- * person has a NIVOL and a complete dossier, but no certificate generated
- * since the NIVOL was known (its version carries the NIVOL in the proof).
+ * person has a NIVOL and a complete dossier, but no active certificate made
+ * with this NIVOL (an archived one, after an undone closure, does not count) nor
+ * filed by hand. Two states where it cannot be made any more:
+ * `kept`: her NIVOL was corrected after her birth was erased. The certificate
+ * would have no birth: it keeps the old number.
+ * `noBirth`, setting ON: her signed dossier has no birth although one is known.
  */
 export async function attestationState(db: DbOrTx, personId: string): Promise<AttestationState> {
   const [person, submission] = await Promise.all([
@@ -909,20 +1001,18 @@ export async function attestationState(db: DbOrTx, personId: string): Promise<At
     latestComplete(db, personId),
   ]);
   if (!person.nivol || !submission) return "none";
-  const signature = await db.signature.findFirst({
-    where: { submissionId: submission.id, signerRole: "VOLUNTEER" },
-    select: { documentHashes: true },
-  });
-  const hashes = (signature?.documentHashes ?? {}) as Record<string, unknown>;
-  return Object.keys(hashes).some((k) => k.endsWith(`(NIVOL ${person.nivol ?? ""})`))
-    ? "done"
-    : "pending";
+  if (await recordedAttestation(db, personId, person.nivol)) return "done";
+  if (await attestationBirthErased(db, personId)) return "kept";
+  const { sensitiveErasure } = await automationSettings(db);
+  if (sensitiveErasure === "ON" && (await attestationLacksBirth(db, personId))) return "noBirth";
+  return "pending";
 }
 
 /**
- * Is the attestation of the current NIVOL really filed? Its file is read back
- * from the storage and its hash compared; null when anything is missing, or the
- * storage is down. `eraseIfReady` checks the rows again under its locks.
+ * Is the attestation that counts really filed (`countedAttestation`)? Its file
+ * is read back from the storage and its hash compared; null when anything is
+ * missing, or the storage is down. `eraseIfReady` checks the rows again under
+ * its locks.
  */
 export async function attestationFiled(
   db: DbOrTx,
@@ -931,21 +1021,43 @@ export async function attestationFiled(
 ): Promise<FiledAttestation | null> {
   const person = await db.person.findUnique({ where: { id: personId }, select: { nivol: true } });
   if (!person?.nivol) return null;
-  const recorded = await recordedAttestation(db, personId, person.nivol);
-  if (!recorded) return null;
-  const bytes = await storage.get(recorded.storageKey).catch(() => null);
-  if (!bytes || sha256(new Uint8Array(bytes)) !== recorded.sha256) return null;
-  return { documentId: recorded.documentId, sha256: recorded.sha256 };
+  const recorded = await countedAttestation(db, personId, person.nivol);
+  return recorded && attestationFile(() => storage, recorded);
 }
+
+const attestationNotStored = (cause?: unknown) =>
+  new DomainError(
+    "STORAGE_UNAVAILABLE",
+    "Le stockage des documents est indisponible : l'attestation sera complétée plus tard (« Compléter l'attestation »).",
+    { cause },
+  );
+const birthErased = () =>
+  new DomainError(
+    "SIGNATURE_STATE",
+    "La naissance est effacée : l'attestation garde l'ancien numéro.",
+  );
+const noBirth = () =>
+  new DomainError(
+    "SIGNATURE_STATE",
+    "Le dossier signé n'a pas de date de naissance lisible : l'attestation n'est pas faite, et rien n'est effacé.",
+  );
 
 /**
  * Regenerates the aptitude certificate with the person's NIVOL (step 9): a
  * new version of the UL copy, the previous one archived (never deleted), its
  * SHA-256 added to the proof (`documentHashes` of every signature, under
  * « <file> (NIVOL …) »). Storage down: nothing changes, clear message.
+ *
+ * For somebody marked for it (ADR-084), the address and birth are erased in the
+ * same transaction, right after, and only if the stored file was read back with
+ * its hash. Never made again once the birth is erased, nor, while the setting is
+ * ON, without a birth that is known elsewhere. A certificate filed by hand is
+ * never archived. The person is locked
+ * first, then what the PDF was made from is checked again: an undo, a purge or
+ * another attestation may have come meanwhile.
  */
 export async function completeAttestation(
-  db: Db,
+  db: DbOrTx,
   storage: StorageService,
   actor: Actor,
   personId: string,
@@ -960,6 +1072,8 @@ export async function completeAttestation(
   if (!submission) {
     throw new DomainError("INVALID_DATA", "Aucun dossier signé : pas d'attestation à compléter.");
   }
+  if (await attestationBirthErased(db, personId)) throw birthErased();
+  if ((await attestationState(db, personId)) === "noBirth") throw noBirth();
   const loaded = await loadSubmission(db, submission.id);
   const settings = await dossierSettings(db);
   const id = loaded.data.identity ?? {};
@@ -992,16 +1106,38 @@ export async function completeAttestation(
   try {
     await storage.put(key, Buffer.from(bytes), "application/pdf");
   } catch (error) {
-    throw new DomainError(
-      "STORAGE_UNAVAILABLE",
-      "Le stockage des documents est indisponible : l'attestation sera complétée plus tard (« Compléter l'attestation »).",
-      { cause: error },
-    );
+    throw attestationNotStored(error);
   }
   try {
+    const stored = await storage.get(key).catch(() => null);
+    const readBack = stored !== null && sha256(new Uint8Array(stored)) === hash;
     return await withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
+      const setting = await erasureSwitch(tx);
+      const { person: current } = await lockPerson(tx, personId);
+      if (await attestationBirthErased(tx, personId)) throw birthErased();
+      if (setting.on && (await attestationLacksBirth(tx, personId))) throw noBirth();
+      const dossier = await tx.dossierSubmission.findUnique({
+        where: { id: submission.id },
+        select: { data: true },
+      });
+      if (
+        current?.nivol !== person.nivol ||
+        (await latestComplete(tx, personId))?.id !== submission.id ||
+        JSON.stringify(dossier?.data) !== JSON.stringify(loaded.row.data)
+      ) {
+        throw new DomainError(
+          "SIGNATURE_STATE",
+          "La fiche a changé entre-temps : recharge la page.",
+        );
+      }
       const previous = await tx.document.findMany({
-        where: { personId, kind: "APTITUDE", copy: "UL", archivedAt: null },
+        where: {
+          personId,
+          kind: "APTITUDE",
+          copy: "UL",
+          archivedAt: null,
+          submissionId: { not: null },
+        },
         select: { id: true, version: true },
       });
       for (const p of previous) {
@@ -1045,18 +1181,27 @@ export async function completeAttestation(
         field: "nivol",
         newValue: "attestation complétée avec le NIVOL",
       });
+      const filed = readBack ? { documentId: document.id, sha256: hash } : null;
+      const erasure = await eraseIfReady(tx, audit, personId, filed, now, setting);
+      // An erasure is owed and the file is not safe: file nothing, so that
+      // « Compléter l'attestation » stays on the page.
+      if (!filed && erasure.status === "WAITING" && erasure.reason !== "OFF") {
+        throw attestationNotStored();
+      }
       return { documentId: document.id };
     });
   } catch (error) {
-    await storage.delete(key).catch(() => undefined);
+    await deleteUnrecorded(db, storage, personId, [key]);
     throw error;
   }
 }
 
 /**
- * Undo of a closure (step 9): the certificates generated with the NIVOL since
- * `since` are archived, and the latest earlier version is active again (no
- * file is deleted). Runs inside the caller's transaction.
+ * Undo of a closure (step 9): the certificates made with the NIVOL since `since`
+ * are archived, and the latest version signed **without** a NIVOL is active
+ * again: never one made with another number, nor with a birth corrected since.
+ * A certificate filed by hand is not touched; no file is deleted. Runs inside
+ * the caller's transaction.
  */
 export async function revertNivolAttestation(
   tx: Tx,
@@ -1066,10 +1211,26 @@ export async function revertNivolAttestation(
   since: Date,
   now = new Date(),
 ): Promise<number> {
-  const recent = await tx.document.findMany({
-    where: { personId, kind: "APTITUDE", copy: "UL", archivedAt: null, createdAt: { gte: since } },
-    select: { id: true },
+  const signatures = await tx.signature.findMany({
+    where: { submission: { personId } },
+    select: { documentHashes: true },
   });
+  // Countersigned: the hash is kept under the plain name of the file.
+  const plain = new Set(
+    signatures.flatMap((s) =>
+      Object.entries((s.documentHashes ?? {}) as Record<string, unknown>)
+        .filter(([name]) => !NIVOL_VERSION.test(name))
+        .map(([, hash]) => hash),
+    ),
+  );
+  const versions = await tx.document.findMany({
+    where: { personId, kind: "APTITUDE", copy: "UL", submissionId: { not: null } },
+    orderBy: [{ createdAt: "desc" }, { version: "desc" }],
+    select: { id: true, sha256: true, archivedAt: true, createdAt: true },
+  });
+  const recent = versions.filter(
+    (d) => !d.archivedAt && d.createdAt >= since && !plain.has(d.sha256),
+  );
   if (recent.length === 0) return 0;
   for (const d of recent) {
     await tx.document.update({
@@ -1078,20 +1239,16 @@ export async function revertNivolAttestation(
     });
     audit.archived("Document", d.id);
   }
-  const earlier = await tx.document.findFirst({
-    where: { personId, kind: "APTITUDE", copy: "UL", createdAt: { lt: since } },
-    orderBy: { version: "desc" },
-    select: { id: true },
-  });
-  if (earlier) {
+  const signed = versions.find((d) => plain.has(d.sha256));
+  if (signed?.archivedAt) {
     await tx.document.update({
-      where: { id: earlier.id },
+      where: { id: signed.id },
       data: { archivedAt: null, updatedById: actorId },
     });
     audit.log({
       action: "UPDATE",
       entity: "Document",
-      entityId: earlier.id,
+      entityId: signed.id,
       field: "archivedAt",
       newValue: "rétablie (clôture annulée)",
     });

@@ -49,7 +49,11 @@ export async function GET(
       },
     });
   } catch (error) {
-    if (error instanceof DomainError) return new Response(error.message, { status: 503 });
+    // 409: an erased dossier has no preview any more, trying again changes nothing.
+    if (error instanceof DomainError)
+      return new Response(error.message, {
+        status: error.code === "SIGNATURE_STATE" ? 409 : 503,
+      });
     throw error;
   }
 }

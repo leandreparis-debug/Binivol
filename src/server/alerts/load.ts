@@ -3,12 +3,13 @@ import type { Profile } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
+import type { OverdueErasure } from "../erasure";
 import { ALERT_TOPIC_ACTION, type AlertTopic } from "../policy/alerts";
 import { can, canSome } from "../policy/can";
 import { concernsActor, concernsSql, staffedProfiles, type PersonTopic } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
-import { alertSensitiveFacts, overdueErasures } from "../sensitive";
+import { alertSensitiveFacts, erasureOverdue, markedPeople } from "../sensitive";
 import { numericSettings } from "../settings";
 import { openTraineeIds } from "../services/trainees";
 import {
@@ -153,7 +154,12 @@ export async function loadAlertPeople(
     alertSensitiveFacts(db, list, day),
   ]);
   const trainees = await openTraineeIds(db, list, day);
-  const overdue = options.erasureOn ? await overdueErasures(db, list, day) : null;
+  const overdue = new Map<string, OverdueErasure | null>();
+  if (options.erasureOn) {
+    for (const id of await markedPeople(db, list)) {
+      overdue.set(id, await erasureOverdue(db, id, day));
+    }
+  }
 
   const group = <T extends { personId: string }>(rows: T[]) => {
     const map = new Map<string, T[]>();
@@ -182,7 +188,7 @@ export async function loadAlertPeople(
       b3CheckedAt: facts?.b3CheckedAt ?? null,
       parentalAuthorization: facts?.parentalAuthorization ?? false,
       birthErased: facts?.birthErased ?? false,
-      overdueErasure: overdue?.get(p.id) ?? null,
+      overdueErasure: overdue.get(p.id) ?? null,
       trainee: trainees.has(p.id),
       records: (recordsBy.get(p.id) ?? []).map((r) => ({
         referenceId: r.referenceId,

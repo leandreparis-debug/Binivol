@@ -78,7 +78,7 @@ export interface AutomationSettings {
   abandonedRetentionMonths: number;
   /**
    * Erasure of the address and birth once the NIVOL is added (ADR-084). To
-   * decide on an erasure, use `sensitiveErasureOn`, never this copy.
+   * decide on an erasure, use `erasureSwitch`, never this copy.
    */
   sensitiveErasure: "OFF" | "ON";
 }
@@ -178,4 +178,16 @@ export async function sensitiveErasureOn(tx: Tx): Promise<boolean> {
     SELECT value FROM settings WHERE key = ${key} FOR SHARE`;
   const parsed = SCHEMAS[key].safeParse(row?.value);
   return parsed.success && parsed.data === "ON";
+}
+
+declare const read: unique symbol;
+/** The setting as read, and locked, by this transaction. Only `erasureSwitch` makes one. */
+export interface ErasureSwitch {
+  readonly on: boolean;
+  readonly [read]: true;
+}
+
+/** Reads the setting once: everything a transaction announces, marks and erases follows it. */
+export async function erasureSwitch(tx: Tx): Promise<ErasureSwitch> {
+  return { on: await sensitiveErasureOn(tx) } as ErasureSwitch;
 }

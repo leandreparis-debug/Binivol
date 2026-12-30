@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toParisDay } from "@/lib/dates";
 import {
-  dossierHolds,
   erasurePlan,
   isDoubtfulBirth,
   isMinorsBirth,
@@ -103,6 +102,7 @@ describe("erasurePlan: each reason to wait", () => {
     ["OPEN_CANDIDACY", { openCandidacy: true }],
     ["DOSSIER_IN_PROGRESS", { dossierInProgress: true }],
     ["ATTESTATION", { attestation: "PENDING" }],
+    ["ATTESTATION_BIRTH", { attestation: "NO_BIRTH" }],
     ["UNREADABLE", { unreadable: true }],
     // A year typed halfway (« 0201 » for 2010) would pass for an adult.
     ["UNREADABLE", { births: [ADULT, d("1020-05-04")] }],
@@ -211,19 +211,5 @@ describe("a birth that may still be written (ADR-084)", () => {
   it("no birth is not a minor's", () => {
     expect(isMinorsBirth(null, today)).toBe(false);
     expect(isMinorsBirth(undefined, today)).toBe(false);
-  });
-});
-
-describe("dossierHolds", () => {
-  it("says what a dossier still holds, in its two sections only", () => {
-    expect(
-      dossierHolds({ contact: { city: "V", phone: "06" }, identity: { lastName: "F" } }),
-    ).toEqual({ address: true, birth: false });
-    expect(dossierHolds({ contact: { street: " " }, identity: { birthCity: "N" } })).toEqual({
-      address: false,
-      birth: true,
-    });
-    for (const data of [null, "x", [], {}, { emergency: { city: "V" } }, { contact: "V" }])
-      expect(dossierHolds(data)).toEqual({ address: false, birth: false });
   });
 });

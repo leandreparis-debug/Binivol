@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import type { SubmissionStatus } from "@/generated/prisma/enums";
+import type { DossierDraft } from "@/lib/dossierSchema";
 import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 import { withAudit } from "../audit";
 import type { DbOrTx } from "../db";
 import { attestationFiled, type FiledAttestation } from "../dossier/signing";
-import { eraseDossierAnswers, latestDossierId, submitDraft } from "../dossier/store";
+import { eraseDossierAnswers, latestDossierId, saveDraft, submitDraft } from "../dossier/store";
 import { sha256 } from "../pdf/templates";
 import { enterAgain, eraseIfReady, markForErasure, unmarkErasure } from "../sensitive";
 import { memoryStorage } from "../storage/memory";
@@ -578,24 +579,25 @@ describe("eraseIfReady: when nothing may happen", () => {
     const send = (tx: DbOrTx) => submitDraft(tx, { submissionId: id, now, structure: "UL" });
     return { personId, id, send };
   }
+  const attach = (submissionId: string) =>
+    db.dossierAttachment.create({
+      data: {
+        submissionId,
+        kind: "ADHESION",
+        storageKey: `dossiers/${submissionId}.pdf`,
+        fileName: "a.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1,
+        sha256: "a".repeat(64),
+      },
+    });
   const IN_PROGRESS = { status: "WAITING", reason: "DOSSIER_IN_PROGRESS" };
 
   it.each([false, true])(
     "a draft being sent by another transaction: waits, no deadlock (attachment: %s)",
     async (attached) => {
       const { personId, id, send } = await expiredDraft();
-      if (attached)
-        await db.dossierAttachment.create({
-          data: {
-            submissionId: id,
-            kind: "ADHESION",
-            storageKey: `dossiers/${id}.pdf`,
-            fileName: "a.pdf",
-            mimeType: "application/pdf",
-            sizeBytes: 1,
-            sha256: "a".repeat(64),
-          },
-        });
+      if (attached) await attach(id);
       let outcome: Promise<unknown> | undefined;
       await db.$transaction(async (tx) => {
         // The dossier is held first, as `submitDraft` does before it adds the documents.
@@ -608,6 +610,68 @@ describe("eraseIfReady: when nothing may happen", () => {
       expect(await page(personId)).toMatchObject({ ...ADDRESS, erasureDueAt: MARK });
     },
   );
+
+  const typed = answers() as DossierDraft;
+  /** Starts `write` while an erasure holds her rows, and lets it end after the erasure. */
+  async function duringErasure<T>(personId: string, write: () => Promise<T>) {
+    let writing: Promise<PromiseSettledResult<T>[]> | undefined;
+    await db.$transaction(async (tx) => {
+      const outcome = await withAudit(tx, ACTOR, (t, audit) =>
+        eraseIfReady(t, audit, personId, null, now),
+      );
+      expect(outcome).toMatchObject({ status: "DONE", address: true, birth: true });
+      writing = Promise.allSettled([write()]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    return (await writing)?.[0];
+  }
+
+  it("an autosave that ends after the erasure writes nothing back", async () => {
+    const { personId, id } = await expiredDraft();
+    const result = await duringErasure(personId, () => saveDraft(db, id, typed));
+    expect(result).toMatchObject({
+      status: "rejected",
+      reason: { code: "DOSSIER_SESSION_EXPIRED" },
+    });
+    const { data } = await db.dossierSubmission.findUniqueOrThrow({ where: { id } });
+    for (const value of VALUES) expect(JSON.stringify(data).includes(value)).toBe(false);
+  });
+
+  it.each([false, true])(
+    "a sending that ends after the erasure writes nothing back (attachment: %s)",
+    async (attached) => {
+      const { personId, id, send } = await expiredDraft();
+      if (attached) await attach(id);
+      const result = await duringErasure(personId, () => send(db));
+      expect(result).toMatchObject({ status: "fulfilled", value: { ok: false } });
+      const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id } });
+      expect(row.status).toBe("DRAFT");
+      expect(row.data).not.toHaveProperty("identity.birthDate");
+      expect(row.data).not.toHaveProperty("contact.street");
+    },
+  );
+
+  it("an autosave that holds the draft first: the erasure waits, no deadlock", async () => {
+    const { personId, id } = await expiredDraft();
+    await db.dossierLink.create({
+      data: { personId, tokenHash: "h", expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+    let outcome: unknown;
+    await db.$transaction(async (tx) => {
+      await saveDraft(tx, id, typed);
+      outcome = await erase(personId);
+    });
+    expect(outcome).toEqual(IN_PROGRESS);
+  });
+
+  it("OFF: an autosave without a working link is kept, as before", async () => {
+    const { id } = await expiredDraft();
+    await setting("OFF");
+    await saveDraft(db, id, typed);
+    expect((await db.dossierSubmission.findUniqueOrThrow({ where: { id } })).data).toEqual(
+      answers(),
+    );
+  });
 
   it("a draft sent between the first look and the lock: the status is read again", async () => {
     const { personId, send } = await expiredDraft();

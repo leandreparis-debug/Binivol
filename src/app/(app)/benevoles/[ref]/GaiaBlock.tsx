@@ -216,9 +216,11 @@ export function GaiaBlock({
           </>
         ) : (
           <>
-            <p className="text-body text-ink-2">
-              Intégration finalisée le {block.closedAt ? formatDateTime(block.closedAt) : ""}.
-            </p>
+            {block.closedAt && (
+              <p className="text-body text-ink-2">
+                Intégration finalisée le {formatDateTime(block.closedAt)}.
+              </p>
+            )}
             {block.attestation === "pending" && (
               <div className="flex flex-col gap-2">
                 <p className="text-small text-ink-2">
@@ -247,7 +249,9 @@ export function GaiaBlock({
               </p>
             )}
             <FormMessage feedback={feedback} />
-            {block.canUndo && <UndoDialog personId={personId} candidacyId={block.candidacyId} />}
+            {block.canUndo && block.candidacyId && (
+              <UndoDialog personId={personId} candidacyId={block.candidacyId} />
+            )}
           </>
         )}
       </CardContent>

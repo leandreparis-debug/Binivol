@@ -193,6 +193,37 @@ describe("« Reporter dans la fiche », NIVOL added, setting ON or already erase
 });
 
 describe("« Reporter dans la fiche » while an erasure is under way", () => {
+  it("waits behind the application without holding the person (common lock order)", async () => {
+    await setting("ON");
+    const ids = await dossierOf({});
+    const { id } = await db.candidacy.create({
+      data: { personId: ids.personId, stage: "FIRST_CONTACT" },
+    });
+    let reporting: ReturnType<typeof report> | undefined;
+    const free = await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${id} FOR UPDATE`;
+        reporting = report(ids, ["profession"]);
+        await expect
+          .poll(
+            async () =>
+              (
+                await db.$queryRaw<{ n: number }[]>`
+                  SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'`
+              )[0]?.n,
+            { timeout: 15_000 },
+          )
+          .toBe(1);
+        return tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM persons WHERE id = ${ids.personId} FOR UPDATE SKIP LOCKED`;
+      },
+      { timeout: 20_000 },
+    );
+    expect(free).toHaveLength(1);
+    expect(await reporting).toEqual({ written: 1, leftOut: null });
+  });
+
   it("waits for the NIVOL being added, then reports nothing of what was erased; no deadlock", async () => {
     await setting("ON");
     const ids = await dossierOf({

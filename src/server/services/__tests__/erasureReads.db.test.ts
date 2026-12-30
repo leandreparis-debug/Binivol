@@ -1,9 +1,11 @@
 import { inflateRawSync } from "node:zlib";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import { alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
+import { sha256Hex } from "@/server/documentFile";
 import type { Actor } from "@/server/policy/types";
+import { memoryStorage } from "@/server/storage/memory";
 import { DAILY_JOB, runGreetings } from "@/server/services/automation";
 import { saveAutomationSettings } from "@/server/services/automationAdmin";
 import { listDirectory, parseDirectoryQuery } from "@/server/services/directory";
@@ -36,6 +38,12 @@ const PLACE = {
   birthCountry: "Paysfictif",
 };
 let actor: Actor;
+/** The configured storage of these tests: the alerts read the attestation back from it. */
+const storage = memoryStorage();
+vi.mock("@/server/storage", async (original) => ({
+  ...(await original<object>()),
+  getStorage: () => storage,
+}));
 
 async function setting(key: string, value: Prisma.InputJsonValue) {
   const row = { value, updatedAt: LONG_AGO };
@@ -73,8 +81,11 @@ const complete = (personId: string, data: Prisma.InputJsonValue) =>
     },
   });
 
-/** The attestation of a complete dossier, recorded for the NIVOL. */
+/** The attestation of a complete dossier, recorded for the NIVOL, with its file. */
 async function file(submissionId: string, personId: string, nivol: string | null) {
+  const bytes = Buffer.from(`attestation fictive ${submissionId}`);
+  const sha256 = sha256Hex(bytes);
+  await storage.put(`documents/${submissionId}.pdf`, bytes, "application/pdf");
   await db.document.create({
     data: {
       personId,
@@ -86,7 +97,7 @@ async function file(submissionId: string, personId: string, nivol: string | null
       fileName: "attestation.pdf",
       mimeType: "application/pdf",
       sizeBytes: 12,
-      sha256: "f".repeat(64),
+      sha256,
     },
   });
   await db.signature.create({
@@ -97,7 +108,7 @@ async function file(submissionId: string, personId: string, nivol: string | null
       typedName: "Lina Fictif",
       method: "DOSSIER_LINK",
       signedAt: YESTERDAY,
-      documentHashes: { [`attestation.pdf (NIVOL ${nivol ?? ""})`]: "f".repeat(64) },
+      documentHashes: { [`attestation.pdf (NIVOL ${nivol ?? ""})`]: sha256 },
     },
   });
 }
@@ -253,14 +264,44 @@ describe("alert ERASURE_PENDING", () => {
     expect(await messages(inDossier.id)).toEqual(unreadable);
   });
 
-  it("not overdue while she applies again or fills in a dossier", async () => {
+  it("the file of the attestation is lost: said, and late again once it is back", async () => {
+    const p = await volunteer({ ...ADDRESS, erasureDueAt: YESTERDAY });
+    const dossier = await complete(p.id, {});
+    await file(dossier.id, p.id, p.nivol);
+    await ran(day);
+    const key = `documents/${dossier.id}.pdf`;
+    const bytes = storage.files.get(key);
+    storage.files.delete(key);
+    expect(await messages(p.id)).toEqual([
+      "Adresse à effacer : le fichier de l'attestation n'a pas pu être relu.",
+    ]);
+    await storage.put(key, bytes ?? Buffer.alloc(0), "application/pdf");
+    expect(await messages(p.id)).toEqual([
+      "Adresse à effacer : l'effacement n'a pas encore eu lieu.",
+    ]);
+  });
+
+  it("her birth is known and the signed dossier has none: said, without the value", async () => {
+    const p = await volunteer({ ...ADDRESS, birthDate: ADULT, erasureDueAt: TODAY });
+    await complete(p.id, {});
+    const said = await messages(p.id);
+    expect(said).toEqual([
+      "Adresse et naissance à effacer : le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
+    ]);
+    expect(JSON.stringify(said)).not.toMatch(/1990|allée/);
+  });
+
+  it("not overdue while she applies again; a dossier in progress without an application is said", async () => {
     const applying = await volunteer({ ...ADDRESS, erasureDueAt: YESTERDAY });
     await db.candidacy.create({ data: { personId: applying.id, stage: "FIRST_CONTACT" } });
     const signing = await volunteer({ ...ADDRESS, erasureDueAt: YESTERDAY });
     await db.dossierSubmission.create({
       data: { personId: signing.id, status: "SIGNED", data: {} },
     });
-    for (const p of [applying, signing]) expect(await messages(p.id)).toEqual([]);
+    expect(await messages(applying.id)).toEqual([]);
+    expect(await messages(signing.id)).toEqual([
+      "Adresse à effacer : un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
+    ]);
     await db.candidacy.updateMany({ data: { stage: "DONE", closedAt: YESTERDAY } });
     await ran(day);
     expect(await messages(applying.id)).toEqual([

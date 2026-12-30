@@ -5,6 +5,7 @@ import { GET as responsibleGet } from "@/app/(app)/benevoles/[ref]/dossier/aperc
 import { getActor } from "@/server/auth/actor";
 import { candidateSession } from "@/server/dossier/current";
 import { previewDocument, signatureStatus } from "@/server/dossier/signing";
+import { DomainError } from "@/server/errors";
 import { can } from "@/server/policy/can";
 import { lookupPerson } from "@/server/services/personProfile";
 
@@ -88,6 +89,16 @@ describe("responsible", () => {
 
   it.each(["reglement", "conduite"])("%s: served", async (key) => {
     await isEnclosure(await responsible(key));
+  });
+
+  it.each([
+    ["SIGNATURE_STATE", 409],
+    ["TEMPLATE_MODIFIED", 503],
+  ] as const)("a preview refused with %s: status %i and its message", async (code, status) => {
+    vi.mocked(previewDocument).mockRejectedValue(new DomainError(code, "Ouvre le PDF signé."));
+    const response = await responsible("dossier");
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe("Ouvre le PDF signé.");
   });
 
   it.each(["reglement", "charte"])("%s: same refusals as the other documents", async (key) => {

@@ -4,6 +4,7 @@ import { toParisDay } from "@/lib/dates";
 import { automationSettings } from "../automationSettings";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
+import { lockArrival } from "../locks";
 import { dossierFootprint } from "../dossier/store";
 import { authorize } from "../policy/can";
 import { holdersOrEveryone } from "../policy/concern";
@@ -195,6 +196,8 @@ export async function purgePeople(
     }
     const keys = await db.$transaction(
       async (tx) => {
+        // First what an arrival under way locks first (`lockArrival`): the purge waits for it.
+        await lockArrival(tx, personId);
         // Locked before `footprint()`: a row being added to her (its foreign key locks the
         // person too) is either committed and seen below, or refused once she is gone.
         // One person per transaction keeps a deadlock unlikely. If one happened, PostgreSQL
