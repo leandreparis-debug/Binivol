@@ -64,7 +64,7 @@ export default async function OutboundMailsPage() {
           {mails.map((mail) => (
             <li key={mail.id}>
               <Card>
-                <CardContent className="flex flex-col gap-2">
+                <CardContent className="flex flex-col gap-2 wrap-anywhere">
                   <p className="text-small text-muted">
                     {formatDateTime(mail.createdAt)}
                     {mail.createdBy ? ` · par ${mail.createdBy}` : ""} · à {mail.to}
