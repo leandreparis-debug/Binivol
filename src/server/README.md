@@ -5,15 +5,14 @@ appellent cette couche ; ils n'importent jamais `@/generated/prisma/client` dire
 
 ## Base commune
 
-| Fichier                               | Rôle                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `db.ts`                               | client Prisma partagé (`getDb()`, adaptateur `pg`), types `Db`, `Tx`, `DbOrTx`, `inTransaction()`       |
-| `audit.ts`                            | `withAudit(db, actor, fn)` : différentiel champ par champ, même transaction, valeurs sensibles masquées |
-| `errors.ts`                           | `DomainError` et `translateDbError()` : contraintes → message français                                  |
-| `reference.ts`                        | `computeExpiresAt()` : échéance d'une formation (mois ou 31/12)                                         |
-| `perimeter.ts`                        | `computePerimeters()` (pur) et `perimetersOf()` (requête) : périmètres ACTION, LASER, FORMAT_GP         |
-| `repositories/personRepository.ts`    | `findByRef()`, `search()` (sans accents, pagination par curseur), écritures techniques                  |
-| `repositories/referenceRepository.ts` | `list({ kind, active })`, `findByCode()`                                                                |
+| Fichier                            | Rôle                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `db.ts`                            | client Prisma partagé (`getDb()`, adaptateur `pg`), types `Db`, `Tx`, `DbOrTx`, `inTransaction()`       |
+| `audit.ts`                         | `withAudit(db, actor, fn)` : différentiel champ par champ, même transaction, valeurs sensibles masquées |
+| `errors.ts`                        | `DomainError` et `translateDbError()` : contraintes → message français                                  |
+| `reference.ts`                     | `computeExpiresAt()` : échéance d'une formation (mois ou 31/12)                                         |
+| `perimeter.ts`                     | `computePerimeters()` (pur) et `perimetersOf()` (requête) : périmètres ACTION, LASER, FORMAT_GP         |
+| `repositories/personRepository.ts` | `findByRef()`, `search()` (sans accents, pagination par curseur), écritures techniques                  |
 
 ## Connexion et droits
 

@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { personRepository } from "@/server/repositories/personRepository";
-import { referenceRepository } from "@/server/repositories/referenceRepository";
-import { makePerson, makeReference } from "@/test/db/factories";
+import { makePerson } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -123,27 +122,5 @@ describe("personRepository.findByRef", () => {
     expect((await repo.findByRef(created.ref.toLowerCase()))?.id).toBe(created.id);
     expect(await repo.findByRef("P-99999")).toBeNull();
     expect(await repo.findByRef("  ")).toBeNull();
-  });
-});
-
-describe("referenceRepository.list", () => {
-  it("filters by kind and activity, in display order", async () => {
-    await makeReference(db, { code: "ZZ_FN", kind: "FUNCTION", sortOrder: 2 });
-    await makeReference(db, { code: "AA_FN", kind: "FUNCTION", sortOrder: 1 });
-    await makeReference(db, { code: "OLD_FN", kind: "FUNCTION", sortOrder: 0, active: false });
-    const repoRef = referenceRepository(db);
-    expect((await repoRef.list({ kind: "FUNCTION" })).map((r) => r.code)).toEqual([
-      "AA_FN",
-      "ZZ_FN",
-    ]);
-    expect((await repoRef.list({ kind: "FUNCTION", active: null })).map((r) => r.code)).toEqual([
-      "OLD_FN",
-      "AA_FN",
-      "ZZ_FN",
-    ]);
-    expect((await repoRef.list({ kind: "FUNCTION", active: false })).map((r) => r.code)).toEqual([
-      "OLD_FN",
-    ]);
-    expect((await repoRef.findByCode("aa_fn"))?.code).toBe("AA_FN");
   });
 });
