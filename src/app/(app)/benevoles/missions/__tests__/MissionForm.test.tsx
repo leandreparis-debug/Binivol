@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as Navigation from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,6 +36,18 @@ const mission: MissionRow = {
   present: 0,
   absent: 0,
   cancelReason: null,
+};
+
+/** What the page showed, sent back with a change. */
+const seen = {
+  type: "RESEAU",
+  name: "Réseau du samedi",
+  date: new Date("2027-01-02T00:00:00.000Z"),
+  startTime: "08:30",
+  endTime: "10:00",
+  organizer: "AUTRE",
+  organizerOther: "UL fictive",
+  place: "Parc",
 };
 
 const text = (name: string) => screen.getByRole("textbox", { name });
@@ -262,7 +274,7 @@ describe("a new mission", () => {
 
 describe("an existing mission", () => {
   it("starts with its values, without the list of people, and saves the changes", async () => {
-    updateMissionAction.mockResolvedValue({ ok: true, data: null });
+    updateMissionAction.mockResolvedValue({ ok: true, data: { status: "saved" } });
     render(<MissionForm mission={mission} today={TODAY} />);
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(end()).toHaveAccessibleDescription("1 h 30 d'engagement");
@@ -279,6 +291,7 @@ describe("an existing mission", () => {
       organizer: "AUTRE",
       organizerOther: "UL fictive",
       place: "Parc",
+      seen,
     });
     expect(replace).toHaveBeenCalledWith("/benevoles/missions/m1");
   });
@@ -296,10 +309,10 @@ describe("an existing mission", () => {
       userEvent.click(screen.getByRole("button", { name: "Enregistrer les changements" }));
 
     it.each([[null], ["08:00"]])("start %j: keeps its length when nothing is given", async (at) => {
-      updateMissionAction.mockResolvedValue({ ok: true, data: null });
+      updateMissionAction.mockResolvedValue({ ok: true, data: { status: "saved" } });
       render(<MissionForm mission={old(at)} today={TODAY} />);
       expect(end()).toHaveAccessibleDescription(
-        "25 h d'engagement, notées avant. Donne le début et la fin pour les remplacer.",
+        "Temps noté avant : 25 h. Donne le début et la fin pour le remplacer.",
       );
       expect(end()).not.toBeRequired();
       await send();
@@ -309,7 +322,7 @@ describe("an existing mission", () => {
     });
 
     it("sends the hours once one is given", async () => {
-      updateMissionAction.mockResolvedValue({ ok: true, data: null });
+      updateMissionAction.mockResolvedValue({ ok: true, data: { status: "saved" } });
       render(<MissionForm mission={old("08:00")} today={TODAY} />);
       setTime(end(), "12:00");
       expect(end()).toHaveAccessibleDescription("4 h d'engagement");
@@ -317,6 +330,67 @@ describe("an existing mission", () => {
       expect(updateMissionAction).toHaveBeenCalledWith(
         expect.objectContaining({ startTime: "08:00", endTime: "12:00" }),
       );
+    });
+  });
+
+  describe("changed by somebody else meanwhile", () => {
+    const send = () =>
+      userEvent.click(screen.getByRole("button", { name: "Enregistrer les changements" }));
+    const now = { ...seen, name: "Réseau du parc", endTime: "18:00", durationMinutes: 570 };
+    const changed = (by: string | null) => ({
+      ok: true,
+      data: { status: "changed", mission: now, by },
+    });
+
+    it("says what changed, keeps what was typed, and takes the rest", async () => {
+      updateMissionAction.mockResolvedValueOnce(changed("Camille Démo"));
+      render(<MissionForm mission={mission} today={TODAY} />);
+      await userEvent.type(text("Nom"), " matin");
+      await send();
+      const box = await screen.findByRole("alert");
+      expect(box).toHaveTextContent("Camille Démo a changé cette mission pendant ce temps.");
+      expect(
+        within(box)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["Nom : Réseau du parc", "Heures : 08:30 à 18:00"]);
+      await waitFor(() => {
+        expect(box).toHaveFocus();
+      });
+      expect(replace).not.toHaveBeenCalled();
+      expect(text("Nom")).toHaveValue("Réseau du samedi matin");
+      expect(end()).toHaveValue("18:00");
+
+      updateMissionAction.mockResolvedValueOnce({ ok: true, data: { status: "saved" } });
+      await send();
+      const { durationMinutes: _, ...fresh } = now;
+      expect(updateMissionAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: "Réseau du samedi matin", endTime: "18:00", seen: fresh }),
+      );
+      expect(replace).toHaveBeenCalledWith("/benevoles/missions/m1");
+    });
+
+    it("keeps the hours typed, both of them, over the new ones", async () => {
+      updateMissionAction.mockResolvedValueOnce(changed(null));
+      render(<MissionForm mission={mission} today={TODAY} />);
+      setTime(start(), "09:00");
+      await send();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Cette mission a changé pendant ce temps.",
+      );
+      expect(start()).toHaveValue("09:00");
+      expect(end()).toHaveValue("10:00");
+      expect(text("Nom")).toHaveValue("Réseau du parc");
+    });
+
+    it("an old mission given its hours: they replace the length noted before", async () => {
+      const old = { ...mission, startTime: null, endTime: null, durationMinutes: 300 };
+      updateMissionAction.mockResolvedValueOnce(changed(null));
+      render(<MissionForm mission={old} today={TODAY} />);
+      await send();
+      await screen.findByRole("alert");
+      expect(start()).toHaveValue("08:30");
+      expect(end()).toBeRequired();
     });
   });
 

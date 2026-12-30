@@ -14,6 +14,7 @@ import {
   engagementMinutes,
   missionStatus,
   RELOAD_REFUSALS,
+  roleNotHeld,
   type MissionStatus,
 } from "@/lib/missions";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
@@ -131,7 +132,18 @@ export interface AttendanceChange {
   /** Her own hours. Neither: those of the mission, or the length noted before. */
   startTime: string | null;
   endTime: string | null;
+  /** True: the length noted before goes, the time of the mission counts for her. */
+  asMission?: boolean | undefined;
 }
+
+export type MissionOutcome =
+  | { status: "saved" }
+  /** Somebody else changed it since the page was opened: nothing is written, here it is. */
+  | {
+      status: "changed";
+      mission: MissionFields & { durationMinutes: number };
+      by: string | null;
+    };
 
 const NO_HOURS = "Donne l'heure de début et l'heure de fin.";
 const staleList = () => new DomainError("INVALID_DATA", RELOAD_REFUSALS.STALE_LIST);
@@ -457,8 +469,19 @@ async function requireRoles(
   if (chosen.length === 0) return;
   const personIds = chosen.map((c) => c.personId);
   const roles = await preciseRolesOn(tx, personIds, day);
-  if (chosen.every((c) => roles.get(c.personId)?.some((r) => r.id === c.roleReferenceId))) return;
-  throw new DomainError("INVALID_DATA", RELOAD_REFUSALS.ROLE_NOT_HELD);
+  const refused = chosen.filter(
+    (c) => !roles.get(c.personId)?.some((r) => r.id === c.roleReferenceId),
+  );
+  if (refused.length === 0) return;
+  const people = await tx.person.findMany({
+    where: { id: { in: refused.map((c) => c.personId) } },
+    orderBy: [{ lastName: "asc" }, { id: "asc" }],
+    select: { firstName: true, lastName: true, usageName: true },
+  });
+  throw new DomainError(
+    "INVALID_DATA",
+    roleNotHeld(people.map((p) => `${p.firstName} ${p.usageName ?? p.lastName}`)),
+  );
 }
 
 const NO_OWN_HOURS = { startTime: null, endTime: null, minutes: null };
@@ -583,22 +606,48 @@ export async function createMission(
   });
 }
 
+/** The fields of the form, without anything else the object may hold. */
+const fieldsOf = (m: MissionFields): MissionFields => ({
+  type: m.type,
+  name: m.name,
+  date: m.date,
+  startTime: m.startTime,
+  endTime: m.endTime,
+  organizer: m.organizer,
+  organizerOther: m.organizerOther,
+  place: m.place,
+});
+const sameFields = (a: MissionFields, b: MissionFields) =>
+  JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
+
 /**
- * Changes a mission. Its lines stay as they are: people without own hours
- * follow the new ones, those with own hours keep theirs, and the form says so
- * before saving. A mission
+ * Changes a mission, unless it is no longer the one `seen` on the page. Its
+ * lines stay as they are: people without own hours follow the new ones, those
+ * with own hours keep theirs, and the form says so before saving. A mission
  * with confirmed people does not move to the future, nor past the departure of
  * somebody present.
  */
 export async function updateMission(
   db: Db,
   actor: Actor,
-  input: MissionFields & { missionId: string },
+  input: MissionFields & { missionId: string; seen: MissionFields },
   today: Date = toParisDay(),
-): Promise<void> {
+): Promise<MissionOutcome> {
   authorize(actor, "mission.manage");
-  await withAudit(db, auditActor(actor), async (tx, audit) => {
+  return withAudit(db, auditActor(actor), async (tx, audit): Promise<MissionOutcome> => {
     const before = await lockMission(tx, input.missionId);
+    if (!sameFields(before, input.seen)) {
+      // The same save sent twice.
+      if (sameFields(before, input)) return { status: "saved" };
+      const author =
+        before.updatedById &&
+        (await tx.user.findUnique({ where: { id: before.updatedById }, select: { name: true } }));
+      return {
+        status: "changed",
+        mission: { ...fieldsOf(before), durationMinutes: before.durationMinutes },
+        by: author ? author.name : null,
+      };
+    }
     if (input.date > today) {
       const confirmed = await tx.missionAttendance.count({
         where: { missionId: before.id, removedAt: null, state: { not: "REGISTERED" } },
@@ -620,11 +669,12 @@ export async function updateMission(
       await requireCanBePresent(tx, personIds, input.date);
     }
     const data = missionData(input, before);
-    if (audit.updated("Mission", before.id, { ...before }, { ...data }) === 0) return;
-    await tx.mission.update({
-      where: { id: before.id },
-      data: { ...data, updatedById: actor.userId },
-    });
+    if (audit.updated("Mission", before.id, { ...before }, { ...data }) > 0)
+      await tx.mission.update({
+        where: { id: before.id },
+        data: { ...data, updatedById: actor.userId },
+      });
+    return { status: "saved" };
   });
 }
 
@@ -721,7 +771,7 @@ function ownHours(
   before: Hours & { minutes: number | null },
   mission: Hours,
 ): Hours & { minutes: number | null } {
-  if (line.state !== "PRESENT") return NO_OWN_HOURS;
+  if (line.state !== "PRESENT" || line.asMission) return NO_OWN_HOURS;
   const { startTime, endTime } = line;
   if (startTime === null && endTime === null)
     // A length noted before stays until her hours are given.
@@ -782,6 +832,7 @@ export async function saveAttendance(
         before.minutes === line.fromMinutes;
       // Sent back as loaded: left alone, even own hours the mission's have caught up with.
       const untouched =
+        !line.asMission &&
         line.state === line.from &&
         line.role === line.fromRole &&
         line.roleReferenceId === line.fromRoleReferenceId &&

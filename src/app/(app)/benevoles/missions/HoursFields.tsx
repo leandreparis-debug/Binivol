@@ -16,7 +16,7 @@ export const engagementText = (minutes: number) => `${formatDuration(minutes)} d
 
 /** Said while a length noted before the hours were asked is still the one that counts. */
 export const oldLengthNote = (minutes: number) =>
-  `${engagementText(minutes)}, notées avant. Donne le début et la fin pour les remplacer.`;
+  `Temps noté avant : ${formatDuration(minutes)}. Donne le début et la fin pour le remplacer.`;
 
 /** What the two hours give: the commitment time, that they are the same, or `fallback`. */
 function noteOf({ start, end }: TypedHours, fallback: string): string {

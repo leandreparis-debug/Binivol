@@ -1622,13 +1622,19 @@ heure de fin. Les chiffres lisent `duration_minutes`, qui est obligatoire.
 - **Heures de la mission changées ensuite** : les personnes sans heures propres suivent ; les autres gardent
   les leurs, car ce sont des heures constatées. Le formulaire dit combien elles sont, avant
   l'enregistrement, et la page de la mission montre leurs heures à côté du nom.
+- **Des heures loin de la mission sont signalées, pas refusées.** À plus d'une heure avant le début ou après
+  la fin, « Confirmer » nomme la personne et demande « Enregistrer quand même ». Pour une ancienne mission sans
+  heures, c'est la durée qui est comparée.
+- **Deux personnes modifient la même mission** : la seconde n'écrase rien. Le formulaire dit qui a changé quoi,
+  garde ce qu'elle a tapé et prend le reste. Elle enregistre ensuite.
 
-**Ce qui existait.** La migration calcule la fin quand le début est connu et que la durée est sous 24 h. Sinon
-rien n'est inventé : l'ancienne durée reste affichée et comptée jusqu'à ce qu'on donne les deux heures. Aucun
-chiffre passé ne change.
+**Ce qui existait.** La migration calcule la fin d'une mission quand le début est connu et que la durée est sous
+24 h. Sinon rien n'est inventé : l'ancienne durée reste affichée et comptée jusqu'à ce qu'on donne les deux
+heures. Pour une personne notée par une durée, on ne sait pas quand elle est venue : ses heures restent vides,
+et on peut les donner ou compter le temps de la mission. Aucun chiffre passé ne change.
 
-**La version précédente écrit encore pendant la migration.** Deux déclencheurs font suivre la fin quand une
-écriture ne change que le début ou la durée. Ils pourront partir quand aucun retour à cette version ne sera
+**La version précédente écrit encore pendant la migration.** Deux déclencheurs s'en chargent quand une écriture
+ne donne que la durée : la fin de la mission suit, les heures propres d'une personne sont vidées. Ils pourront partir quand aucun retour à cette version ne sera
 plus possible.
 
 ## ADR-097 — Missions : pour qui

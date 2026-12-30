@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel } from "@/components/ui/Chosen";
@@ -10,13 +10,22 @@ import { MissionOrganizer, MissionType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import { MISSION_ORGANIZER_LABELS, MISSION_TYPE_LABELS } from "@/lib/labels";
 import {
+  formatDuration,
+  formatHours,
   MISSION_NAME_MAX,
   MISSION_PLACE_MAX,
   missionDaySchema,
+  organizerText,
   ORGANIZER_OTHER_MAX,
 } from "@/lib/missions";
+import { formatDayWithWeekday } from "@/lib/dates";
 import { isoDay } from "@/lib/todos";
-import type { MissionCandidate, MissionRow } from "@/server/services/missions";
+import type {
+  MissionCandidate,
+  MissionFields,
+  MissionOutcome,
+  MissionRow,
+} from "@/server/services/missions";
 import { createMissionAction, updateMissionAction } from "./actions";
 import { Choices } from "./Choices";
 import { HoursFields, oldLengthNote, type TypedHours } from "./HoursFields";
@@ -28,6 +37,70 @@ const ORGANIZERS = Object.values(MissionOrganizer).map(
   (o) => [o, MISSION_ORGANIZER_LABELS[o]] as const,
 );
 const NO_NAME_HINT = "Ne mets pas de nom de personne ici.";
+
+/** A mission as the page knows it. */
+type Known = MissionFields & { durationMinutes: number };
+
+const fieldsOf = (m: Known) => ({
+  type: m.type,
+  name: m.name,
+  date: isoDay(m.date),
+  organizer: m.organizer,
+  organizerOther: m.organizerOther ?? "",
+  place: m.place ?? "",
+});
+/** Sent with a change, for the server to compare. */
+const sentBack = (m: Known): MissionFields => ({
+  type: m.type,
+  name: m.name,
+  date: m.date,
+  startTime: m.startTime,
+  endTime: m.endTime,
+  organizer: m.organizer,
+  organizerOther: m.organizerOther,
+  place: m.place,
+});
+type Fields = ReturnType<typeof fieldsOf>;
+const hoursOf = (m: Known): TypedHours => ({ start: m.startTime ?? "", end: m.endTime ?? "" });
+const sameHours = (a: TypedHours, b: TypedHours) => a.start === b.start && a.end === b.end;
+
+/** What the user has not touched takes the new value, what she typed stays. */
+function mergeFields(typed: Fields, before: Fields, now: Fields): Fields {
+  const pick = <K extends keyof Fields>(key: K) =>
+    typed[key] === before[key] ? now[key] : typed[key];
+  // « Pour » and its text go together.
+  const organizer =
+    typed.organizer === before.organizer && typed.organizerOther === before.organizerOther
+      ? now
+      : typed;
+  return {
+    type: pick("type"),
+    name: pick("name"),
+    date: pick("date"),
+    place: pick("place"),
+    organizer: organizer.organizer,
+    organizerOther: organizer.organizerOther,
+  };
+}
+
+/** What somebody else wrote, field by field: « Nom : Réseau du parc ». */
+function differences(before: Known, now: Known): string[] {
+  const texts = (m: Known) => ({
+    Type: MISSION_TYPE_LABELS[m.type],
+    Nom: m.name,
+    Date: formatDayWithWeekday(m.date),
+    Heures:
+      m.startTime && m.endTime
+        ? formatHours(m.startTime, m.endTime)
+        : [m.startTime, formatDuration(m.durationMinutes)].filter(Boolean).join(", "),
+    Pour: organizerText(m) ?? "aucun choix",
+    Lieu: m.place ?? "aucun",
+  });
+  const old = texts(before);
+  return Object.entries(texts(now)).flatMap(([label, text]) =>
+    text === old[label as keyof typeof old] ? [] : [`${label} : ${text}`],
+  );
+}
 
 /** Creates a mission (with `people` to choose from), or changes `mission`. Then opens it. */
 export function MissionForm({
@@ -47,33 +120,50 @@ export function MissionForm({
   today: string;
 }) {
   const router = useRouter();
-  const { pending, feedback, errorOf, run } = useFormAction<{ id: string } | null>();
+  const { pending, feedback, errorOf, run } = useFormAction<{ id: string } | MissionOutcome>();
   // Stays true until the mission opens: a second click would create it twice.
   const [saved, setSaved] = useState(false);
   const busy = pending || saved;
   const formRef = useRefusalFocus(feedback, !busy);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initialPersonIds));
-  const [fields, setFields] = useState({
-    type: mission?.type ?? MissionType.POSTE,
-    name: mission?.name ?? "",
-    date: mission ? isoDay(mission.date) : today,
-    organizer: mission?.organizer ?? null,
-    organizerOther: mission?.organizerOther ?? "",
-    place: mission?.place ?? "",
-  });
-  const initialHours: TypedHours = {
-    start: mission?.startTime ?? "",
-    end: mission?.endTime ?? "",
-  };
+  /** The mission these fields replace: the one of the page, then the one she was told of. */
+  const [seen, setSeen] = useState<Known | null>(mission ?? null);
+  /** What somebody else changed while this form was open. */
+  const [other, setOther] = useState<{ by: string | null; changes: string[] } | null>(null);
+  const otherRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (other) otherRef.current?.focus();
+  }, [other]);
+  const [fields, setFields] = useState<Fields>(
+    mission
+      ? fieldsOf(mission)
+      : {
+          type: MissionType.POSTE,
+          name: "",
+          date: today,
+          organizer: null,
+          organizerOther: "",
+          place: "",
+        },
+  );
+  const initialHours: TypedHours = seen ? hoursOf(seen) : { start: "", end: "" };
   const [hours, setHours] = useState(initialHours);
-  const hoursChanged = hours.start !== initialHours.start || hours.end !== initialHours.end;
+  const hoursChanged = !sameHours(hours, initialHours);
   // An old mission keeps its length as long as its hours are not given.
-  const oldLength = mission?.endTime === null ? mission.durationMinutes : null;
+  const oldLength = seen?.endTime === null ? seen.durationMinutes : null;
   const keepsLength = oldLength !== null && !hoursChanged;
-  const organizerRequired = mission?.organizer !== null;
+  const organizerRequired = seen?.organizer !== null;
   const organizerError = errorOf("organizer");
   const change = (patch: Partial<typeof fields>) => {
     setFields((f) => ({ ...f, ...patch }));
+  };
+  /** Changed meanwhile: nothing was saved, the form takes what the user had not touched. */
+  const takeOther = (now: Known, by: string | null) => {
+    if (!seen) return;
+    setFields((typed) => mergeFields(typed, fieldsOf(seen), fieldsOf(now)));
+    if (!hoursChanged) setHours(hoursOf(now));
+    setOther({ by, changes: differences(seen, now) });
+    setSeen(now);
   };
   // Null while a year is being typed (0002, 0020…): the people are left alone.
   const date = useMemo(() => missionDaySchema.safeParse(fields.date).data ?? null, [fields.date]);
@@ -93,8 +183,8 @@ export function MissionForm({
         };
         run(
           () =>
-            mission
-              ? updateMissionAction({ missionId: mission.id, ...input })
+            mission && seen
+              ? updateMissionAction({ missionId: mission.id, ...input, seen: sentBack(seen) })
               : createMissionAction({ ...input, personIds: [...selected] }),
           {
             // Nothing to compare with yet: a second try could create it twice.
@@ -102,8 +192,12 @@ export function MissionForm({
               lost: "Connexion perdue. Regarde la liste des missions avant de recommencer.",
             }),
             onSuccess: (data) => {
+              if ("status" in data && data.status === "changed") {
+                takeOther(data.mission, data.by);
+                return;
+              }
               setSaved(true);
-              const id = data?.id ?? mission?.id;
+              const id = "id" in data ? data.id : mission?.id;
               // `replace`: « back » must not show the form again.
               if (id) router.replace(`/benevoles/missions/${id}`);
             },
@@ -111,6 +205,29 @@ export function MissionForm({
         );
       }}
     >
+      {other && (
+        <div
+          ref={otherRef}
+          role="alert"
+          tabIndex={-1}
+          className="flex flex-col gap-1 rounded-inner bg-warn-soft p-4 text-small text-ink focus-ring"
+        >
+          <p className="font-semibold">
+            {other.by
+              ? `${other.by} a changé cette mission pendant ce temps.`
+              : "Cette mission a changé pendant ce temps."}
+          </p>
+          <ul className="list-disc pl-5 wrap-anywhere">
+            {other.changes.map((change) => (
+              <li key={change}>{change}</li>
+            ))}
+          </ul>
+          <p>
+            Rien n&apos;est encore enregistré. Ce que tu as tapé est resté, le reste est à jour.
+            Vérifie, puis enregistre.
+          </p>
+        </div>
+      )}
       <div className="flex flex-col gap-4">
         <div role="group" aria-label="Type de mission" className="flex flex-wrap gap-1.5 sm:gap-2">
           {Object.values(MissionType).map((type) => (

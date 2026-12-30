@@ -16,6 +16,7 @@ import {
   organizerText,
   registerSchema,
   removeSchema,
+  outsideMission,
   updateMissionSchema,
 } from "@/lib/missions";
 
@@ -33,6 +34,13 @@ const input = {
   organizer: "UL_VERSAILLES",
   organizerOther: "",
   place: "Parc (fictif)",
+};
+
+/** The mission as the page showed it. */
+const seen = {
+  ...input,
+  date: day("2026-11-07"),
+  organizerOther: null,
 };
 
 /** Messages of a refused input, by field. */
@@ -318,14 +326,15 @@ describe("the other inputs", () => {
   });
 
   it("a change and a removal name the mission", () => {
-    expect(updateMissionSchema.parse({ ...input, missionId: "m" }).missionId).toBe("m");
-    expect(updateMissionSchema.safeParse(input).success).toBe(false);
+    expect(updateMissionSchema.parse({ ...input, missionId: "m", seen }).missionId).toBe("m");
+    expect(updateMissionSchema.safeParse({ ...input, seen }).success).toBe(false);
+    expect(updateMissionSchema.safeParse({ ...input, missionId: "m" }).success).toBe(false);
     expect(removeSchema.safeParse({ missionId: "m", attendanceId: "a" }).success).toBe(true);
     expect(removeSchema.safeParse({ attendanceId: "a" }).success).toBe(false);
   });
 
   it("a change may leave out what an old mission does not say: both hours, or for whom", () => {
-    const old = { ...input, missionId: "m", startTime: "", endTime: "", organizer: null };
+    const old = { ...input, missionId: "m", seen, startTime: "", endTime: "", organizer: null };
     expect(updateMissionSchema.parse(old)).toMatchObject({
       startTime: null,
       endTime: null,
@@ -406,5 +415,34 @@ describe("the other inputs", () => {
       Array.from({ length: n }, (_, i) => ({ ...line, attendanceId: `a${String(i)}` }));
     expect(attendanceSchema.safeParse({ missionId: "m", lines: lines(200) }).success).toBe(true);
     expect(attendanceSchema.safeParse({ missionId: "m", lines: lines(201) }).success).toBe(false);
+  });
+});
+
+describe("own hours outside the mission", () => {
+  const hours = (startTime: string | null, endTime: string | null, durationMinutes = 0) => ({
+    startTime,
+    endTime,
+    durationMinutes: engagementMinutes(startTime, endTime) ?? durationMinutes,
+  });
+  const morning = hours("08:00", "12:00");
+  const night = hours("19:00", "07:00");
+  const old = hours(null, null, 300);
+
+  it.each([
+    ["the start and the end exchanged", "14:00", "10:00", morning, true],
+    ["another time of the day", "14:00", "16:00", morning, true],
+    ["more than an hour before", "06:59", "12:00", morning, true],
+    ["more than an hour after", "08:00", "13:01", morning, true],
+    ["an hour around", "07:00", "13:00", morning, false],
+    ["inside", "09:00", "10:00", morning, false],
+    ["the end of a night", "02:00", "07:00", night, false],
+    ["the start of a night", "18:30", "23:00", night, false],
+    ["the afternoon before a night", "14:00", "18:00", night, true],
+    ["around midnight", "23:30", "01:00", hours("00:15", "02:00"), false],
+    ["no longer than the old mission", "20:00", "02:00", old, false],
+    ["longer than the old mission", "20:00", "02:01", old, true],
+    ["one hour missing", "14:00", null, morning, false],
+  ])("%s", (_label, startTime, endTime, mission, expected) => {
+    expect(outsideMission({ startTime, endTime }, mission)).toBe(expected);
   });
 });

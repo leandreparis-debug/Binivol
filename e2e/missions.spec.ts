@@ -204,6 +204,46 @@ test("le rôle se choisit parmi ce que la personne peut faire", async ({ page })
   await expectNoSeriousViolation(page);
 });
 
+test("des heures loin de la mission, et deux personnes qui la modifient", async ({
+  page,
+}, info) => {
+  const name = missionName("Poste à deux", info);
+  await createMission(page, info, { name, date: day(-1), people: 2 });
+  const url = page.url();
+  await page
+    .getByRole("button", { name: /^Heures ou rôle, / })
+    .first()
+    .click();
+  await page.getByLabel("Fin", { exact: true }).fill("20:00");
+  await confirmButton(page).click();
+  await expect(page.getByText(/ : 22:00 à 20:00 le lendemain, 22 h\./)).toBeVisible();
+  await expectNoSeriousViolation(page);
+  await page.getByRole("button", { name: "Enregistrer quand même" }).click();
+  await expect(page.getByText("Présences enregistrées.")).toBeVisible();
+
+  const saveChanges = (on: Page) =>
+    on.getByRole("button", { name: "Enregistrer les changements" }).click();
+  await page.goto(`${url}/modifier`);
+  const second = await page.context().newPage();
+  await second.goto(`${url}/modifier`);
+  await second.getByLabel(/^Fin/).fill("05:00");
+  await saveChanges(second);
+  await expect(second).toHaveURL(url);
+  await second.close();
+
+  await page.getByLabel(/^Lieu/).fill("Salle (fictive)");
+  await saveChanges(page);
+  await expect(page.getByText(/ a changé cette mission pendant ce temps\./)).toBeVisible();
+  await expect(page.getByText("Heures : 22:00 à 05:00 le lendemain")).toBeVisible();
+  await expect(page.getByLabel(/^Fin/)).toHaveValue("05:00");
+  await expect(page.getByLabel(/^Lieu/)).toHaveValue("Salle (fictive)");
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await saveChanges(page);
+  await expect(page).toHaveURL(url);
+  await expect(page.getByText("7 h", { exact: true })).toBeVisible();
+});
+
 test("changer les heures, et retrouver la mission par son filtre", async ({ page }, info) => {
   const name = missionName("Poste filtré", info);
   await createMission(page, info, { name, date: day(-1), people: 2 });

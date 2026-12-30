@@ -16,7 +16,7 @@ import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 const db = getTestDb();
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const TODAY = day("2026-11-06");
-const NOT_HELD = "Un rôle choisi n'est plus possible à cette date. Recharge la page.";
+const NOT_HELD = "Anne Démo : ce rôle n'est plus possible à cette date. Recharge la page.";
 
 let actor: Actor;
 let person: { id: string };
@@ -27,7 +27,13 @@ beforeEach(async () => {
   await resetDatabase(db);
   const user = await makeUser(db, { name: "Alex Démo" });
   actor = { userId: user.id, name: "Alex Démo", email: user.email, profiles: new Set() };
-  person = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
+  person = await makePerson(db, {
+    status: "ACTIVE",
+    nivol: testNivol(),
+    firstName: "Anne",
+    lastName: "Naissance",
+    usageName: "Démo",
+  });
   const items: [string, string, "TRAINING" | "FUNCTION"][] = [
     ["PSE", "Premiers secours en équipe", "TRAINING"],
     ["ECG", "Formation ECG", "TRAINING"],
@@ -176,7 +182,8 @@ describe("the role noted", () => {
     await save(missionId, { roleReferenceId: ref("CI") });
     await db.appointment.update({ where: { id: job.id }, data: { endDate: day("2026-02-01") } });
     await db.referenceItem.update({ where: { code: "CI" }, data: { active: false } });
-    await updateMission(db, actor, { ...fields(day("2026-11-05")), missionId }, TODAY);
+    const moved = { ...fields(day("2026-11-05")), missionId, seen: fields(TODAY) };
+    await updateMission(db, actor, moved, TODAY);
     expect(await save(missionId, { startTime: "08:00", endTime: "10:00" })).toBe(1);
     const line = await lineOf(missionId);
     expect(line.precise?.label).toBe("CI");

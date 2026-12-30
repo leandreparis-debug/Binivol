@@ -163,6 +163,7 @@ describe("from the day of the mission", () => {
     "La liste a changé. Recharge la page.",
     "Une personne de la liste ne peut pas être notée présente à cette date.",
     "Cette mission est annulée.",
+    "Anne Démo, Basile Démo : ce rôle n'est plus possible à cette date. Recharge la page.",
   ])("« %s » offers to reload", async (error) => {
     actions.saveAttendanceAction.mockResolvedValue({ ok: false, error });
     render(form(three()));
@@ -249,6 +250,36 @@ describe("from the day of the mission", () => {
     );
     await confirm();
     expect(sent()).toEqual([change("2", "PRESENT"), change("3", "PRESENT")]);
+  });
+
+  it("reloading drops a role no longer offered, names her, and keeps her other choices", async () => {
+    actions.saveAttendanceAction.mockResolvedValue({
+      ok: false,
+      error: "Anne Démo : ce rôle n'est plus possible à cette date. Recharge la page.",
+    });
+    const pse = { id: "ref-pse", label: "PSE" };
+    const roles = [pse, { id: "ref-ci", label: "CI" }];
+    const [, basile] = three();
+    const both = (held: typeof roles) => [
+      line("1", "Anne Démo", { roles: held }),
+      { ...(basile ?? line("2", "Basile Démo")), roles: [pse] },
+    ];
+    const view = render(form(both(roles)));
+    await toggleOptions("Anne Démo");
+    await chooseRole("CI");
+    setTime(endField(), "10:00");
+    await toggleOptions("Anne Démo");
+    await toggleOptions("Basile Démo");
+    await chooseRole("PSE");
+    await confirm();
+    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+    view.rerender(form(both([pse])));
+    expect(screen.getByRole("alert")).toHaveTextContent("La liste a changé. Vérifie : Anne Démo.");
+    await confirm();
+    expect(sent()).toEqual([
+      change("1", "PRESENT", { startTime: "08:00", endTime: "10:00" }),
+      change("2", "PRESENT", { roleReferenceId: "ref-pse" }),
+    ]);
   });
 
   it("keeps the choices when leaving the page and coming back, by mission", async () => {
@@ -660,9 +691,56 @@ describe("from the day of the mission", () => {
     expect(endField()).toHaveAccessibleDescription("12 h d'engagement, fin le lendemain");
     expect(screen.getByText("14:00 à 02:00 le lendemain, 12 h")).toBeVisible();
     await confirm();
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer quand même" }));
     expect(sent()).toEqual([
       change("1", "PRESENT", { from: "PRESENT", startTime: "14:00", endTime: "02:00" }),
     ]);
+  });
+
+  describe("own hours far from those of the mission", () => {
+    const anyway = () => screen.queryByRole("button", { name: "Enregistrer quand même" });
+    const type = async (start: string, end: string) => {
+      render(form(three()));
+      await toggleOptions("Basile Démo");
+      setTime(startField(), start);
+      setTime(endField(), end);
+      await confirm();
+    };
+
+    it("are asked about before the save, by name, and saved if she insists", async () => {
+      await type("20:00", "18:00");
+      expect(actions.saveAttendanceAction).not.toHaveBeenCalled();
+      const box = screen.getByRole("alert");
+      expect(box).toHaveTextContent("Basile Démo : 20:00 à 18:00 le lendemain, 22 h.");
+      expect(box).toHaveTextContent("La mission est de 08:00 à 16:00.");
+      expect(box).toHaveFocus();
+      expect(confirmButton()).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Enregistrer quand même" }));
+      expect(sent()?.[1]).toMatchObject({ startTime: "20:00", endTime: "18:00" });
+      expect(await screen.findByRole("status")).toHaveTextContent("Présences enregistrées.");
+      expect(anyway()).not.toBeInTheDocument();
+    });
+
+    it("once corrected, are no longer asked about", async () => {
+      await type("20:00", "18:00");
+      setTime(startField(), "08:00");
+      setTime(endField(), "17:00");
+      expect(anyway()).not.toBeInTheDocument();
+      await confirm();
+      expect(actions.saveAttendanceAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("are not asked about up to an hour around, nor once saved", async () => {
+      await type("07:00", "17:00");
+      expect(actions.saveAttendanceAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("already saved and left alone, are not asked about", async () => {
+      const saved = line("1", "Anne Démo", { state: "PRESENT", ...own("20:00", "18:00", 1320) });
+      render(form([saved, line("2", "Basile Démo")]));
+      await confirm();
+      expect(actions.saveAttendanceAction).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("back to the hours of the mission, or both emptied, there is nothing to save", async () => {
@@ -687,7 +765,7 @@ describe("from the day of the mission", () => {
     expect(startField()).toHaveValue("");
     expect(endField()).toHaveValue("");
     expect(endField()).toHaveAccessibleDescription(
-      "3 h d'engagement, notées avant. Donne le début et la fin pour les remplacer.",
+      "Temps noté avant : 3 h. Donne le début et la fin pour le remplacer.",
     );
     expect(confirmButton()).toBeDisabled();
     setTime(startField(), "08:00");
@@ -701,6 +779,32 @@ describe("from the day of the mission", () => {
         endTime: "16:00",
       }),
     ]);
+  });
+
+  it("a length noted before can be dropped for the time of the mission, and taken back", async () => {
+    const old = { startTime: null, endTime: null, durationMinutes: 300 };
+    const lines = [line("1", "Anne Démo", { state: "PRESENT", minutes: 180 })];
+    render(form(lines, true, "m1", old));
+    await toggleOptions("Anne Démo");
+    const asMission = () =>
+      screen.getByRole("checkbox", { name: "Compter le temps de la mission : 5 h" });
+    await userEvent.click(asMission());
+    expect(screen.queryByLabelText("Fin")).not.toBeInTheDocument();
+    expect(screen.queryByText("3 h")).not.toBeInTheDocument();
+    await userEvent.click(asMission());
+    expect(screen.getByText("3 h")).toBeVisible();
+    expect(confirmButton()).toBeDisabled();
+    await userEvent.click(asMission());
+    await confirm();
+    expect(sent()).toEqual([
+      change("1", "PRESENT", { from: "PRESENT", fromMinutes: 180, asMission: true }),
+    ]);
+  });
+
+  it("without a length noted before, there is no time to drop", async () => {
+    render(form([line("1", "Anne Démo", { state: "PRESENT", ...own("08:00", "09:30", 90) })]));
+    await toggleOptions("Anne Démo");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("an old mission without its hours: hers can be given all the same", async () => {

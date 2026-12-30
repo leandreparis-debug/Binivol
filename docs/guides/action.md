@@ -35,6 +35,7 @@ Tu suis les bénévoles PSC et PSE, les postes de secours et les réseaux.
   aussi Stagiaire, puis ce que la personne peut faire ce jour-là : PSE, PSE en réseau, OPR, ses fonctions,
   le droit d'enseigner. Un rôle par personne et par mission.
 - Si tu changes les heures d'une mission, les personnes qui ont leurs propres heures les gardent.
+- Des heures loin de celles de la mission ? L'écran te demande de les vérifier avant d'enregistrer.
   Vérifie-les ensuite.
 - Un stagiaire vient sur un poste : son rôle est déjà **Stagiaire**. Laisse-le. Quand tu confirmes sa
   présence, son étape **Poste** est faite.

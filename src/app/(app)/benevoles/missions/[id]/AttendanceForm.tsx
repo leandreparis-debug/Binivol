@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, UserMinus } from "lucide-react";
+import { AlertTriangle, ChevronDown, UserMinus } from "lucide-react";
 import { useFormAction, type FormFeedback } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Field, Select } from "@/components/ui/Field";
 import type { MissionAttendanceState } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
@@ -14,7 +15,13 @@ import {
   MISSION_ROLE_LABELS,
   PERSON_STATUS_LABELS,
 } from "@/lib/labels";
-import { engagementMinutes, formatDuration, formatHours, RELOAD_REFUSALS } from "@/lib/missions";
+import {
+  asksReload,
+  engagementMinutes,
+  formatDuration,
+  formatHours,
+  outsideMission,
+} from "@/lib/missions";
 import type { AttendanceLine } from "@/server/services/missions";
 import { ConfirmButton } from "../../../(aujourdhui)/ConfirmButton";
 import { removeFromMissionAction, saveAttendanceAction } from "../actions";
@@ -47,6 +54,8 @@ interface Row {
   hours: TypedHours;
   /** What is sent, and null for none of her own: `{ startTime, endTime }`. */
   own: OwnHours;
+  /** Her length noted before is dropped for the time of the mission. */
+  asMission: boolean;
 }
 
 /** The hours of the mission; an old one may have only its length. */
@@ -104,18 +113,24 @@ function toRow(
   // Before the day, a state kept from an earlier date of the mission would be refused.
   const state = (confirmable ? draft?.state : undefined) ?? proposed;
   const hours = draft?.hours ?? hoursOf(loaded, mission);
+  const asMission = state === "PRESENT" && hasOldLength(loaded) && draft?.asMission === true;
   return {
     line,
     loaded,
     state,
     role: draft?.role ?? roleOf(line),
     hours,
-    own: state === "PRESENT" ? toOwn(hours, loaded, mission) : NONE,
+    own: state === "PRESENT" && !asMission ? toOwn(hours, loaded, mission) : NONE,
+    asMission,
   };
 }
 
-const toSave = ({ line, state, role, own }: Row) =>
-  state !== line.state || !sameRole(role, roleOf(line)) || !sameOwn(own, line);
+const toSave = ({ line, state, role, own, asMission }: Row) =>
+  asMission || state !== line.state || !sameRole(role, roleOf(line)) || !sameOwn(own, line);
+
+/** Own hours about to be saved, far from those of the mission: most often a slip. */
+const toAskAbout = ({ line, own }: Row, mission: MissionHours) =>
+  !sameOwn(own, line) && outsideMission(own, mission);
 
 /**
  * The choices kept on fresh lines (`validDrafts`), and the people whose choice
@@ -137,6 +152,7 @@ function settleDrafts(
     return (
       (draft.state ?? row.state) === row.state &&
       sameRole(draft.role ?? row.role, row.role) &&
+      (!draft.asMission || draft.state === "ABSENT" || row.asMission || line.minutes === null) &&
       (draft.hours === undefined ||
         draft.state === "ABSENT" ||
         (row.state === "PRESENT" && stored(draft.hours) === stored(row.hours)))
@@ -165,8 +181,6 @@ function buttonLabel(rows: Row[]): string {
   const text = parts.filter(Boolean).join(", ");
   return text ? `Confirmer : ${text}` : "Enregistrer";
 }
-
-const reloadRefusals: readonly string[] = Object.values(RELOAD_REFUSALS);
 
 /** Said once the list is fresh again and no choice is lost. */
 const checkNote = (toSend: boolean): FormFeedback => ({
@@ -224,6 +238,8 @@ export function AttendanceForm({
   // The page still holds the old values: the new ones come with the next `lines`.
   const [stale, setStale] = useState<false | "saved" | "reloading">(false);
   const [seen, setSeen] = useState(lines);
+  /** « Confirmer » was pressed: hours far from the mission's are asked about first. */
+  const [asked, setAsked] = useState(false);
   if (lines !== seen) {
     setSeen(lines);
     const present = new Set(lines.map((l) => l.id));
@@ -262,6 +278,7 @@ export function AttendanceForm({
 
   const rows = lines.map((line) => toRow(line, drafts[line.id], confirmable, mission));
   const changed = rows.filter(toSave);
+  const far = asked ? changed.filter((r) => toAskAbout(r, mission)) : [];
   const left = confirmable ? rows.filter((r) => r.state === "REGISTERED").length : 0;
   const lostNote: FormFeedback | null =
     lost.length > 0
@@ -276,6 +293,7 @@ export function AttendanceForm({
     setDrafts((all) => ({ ...all, [line.id]: { loaded: line, ...all[line.id], ...patch } }));
     setLost((all) => all.filter((l) => l.id !== line.id));
     setToCheck(false);
+    setAsked(false);
     // The role alone corrects nothing: wrong hours stay marked, as those of the others do.
     const { [line.id]: own, ...others } = errors;
     const left = patch.role === undefined ? others : errors;
@@ -286,19 +304,32 @@ export function AttendanceForm({
   const reload = () => {
     reset();
     setErrors({});
+    setAsked(false);
     setStale("reloading");
     router.refresh();
   };
 
-  const save = () => {
+  const confirm = () => {
     if (busy || changed.length === 0) return;
+    if (!changed.some((r) => toAskAbout(r, mission))) {
+      save();
+      return;
+    }
+    reset();
+    setToCheck(false);
+    setAsked(true);
+  };
+
+  const save = () => {
+    if (busy) return;
     const ids = changed.map((r) => r.line.id);
     setToCheck(false);
+    setAsked(false);
     run(
       async () => {
         const result = await saveAttendanceAction({
           missionId,
-          lines: changed.map(({ line, loaded, state, role, own }) => ({
+          lines: changed.map(({ line, loaded, state, role, own, asMission }) => ({
             attendanceId: line.id,
             from: loaded.state,
             fromRole: loaded.role,
@@ -309,6 +340,7 @@ export function AttendanceForm({
             state,
             ...role,
             ...own,
+            ...(asMission && { asMission }),
           })),
         });
         const wrong = result.ok ? undefined : result.fieldErrors;
@@ -346,7 +378,10 @@ export function AttendanceForm({
     >
       <fieldset
         disabled={busy}
-        className={cn("mb-4 min-w-0", aboveStickyBar(message !== null || lostNote !== null))}
+        className={cn(
+          "mb-4 min-w-0",
+          aboveStickyBar(message !== null || lostNote !== null || far.length > 0),
+        )}
       >
         <legend className="sr-only">Personnes sur la liste</legend>
         <ul className="flex flex-col divide-y divide-line">
@@ -388,22 +423,79 @@ export function AttendanceForm({
         {changed.length === 0 && ((!message && !lostNote) || left > 0) && (
           <p className="text-center text-small text-ink">{idleNote(left)}</p>
         )}
-        {feedback && reloadRefusals.includes(feedback.text) && (
+        {feedback?.tone === "danger" && asksReload(feedback.text) && (
           <Button variant="outline" size="lg" className="w-full" onClick={reload}>
             Recharger
           </Button>
         )}
-        <Button
-          size="lg"
-          className="w-full"
-          onClick={save}
-          loading={busy}
-          disabled={busy || changed.length === 0}
-        >
-          {buttonLabel(rows)}
-        </Button>
+        {far.length > 0 ? (
+          <FarHours rows={far} mission={mission} onAccept={save} />
+        ) : (
+          <Button
+            size="lg"
+            className="w-full"
+            onClick={confirm}
+            loading={busy}
+            disabled={busy || changed.length === 0}
+          >
+            {buttonLabel(rows)}
+          </Button>
+        )}
       </StickyBar>
     </form>
+  );
+}
+
+/** So that the bar never covers a phone. */
+const FAR_SHOWN = 3;
+
+/** Asks, before the save, about hours far from those of the mission. Nothing is refused. */
+function FarHours({
+  rows,
+  mission: { startTime, endTime, durationMinutes },
+  onAccept,
+}: {
+  rows: Row[];
+  mission: MissionHours;
+  onAccept: () => void;
+}) {
+  // It takes the place of the button used: the focus must not be lost.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, []);
+  const more = rows.length - FAR_SHOWN;
+  return (
+    <>
+      <div
+        ref={box}
+        tabIndex={-1}
+        role="alert"
+        className="flex flex-col gap-1 rounded-inner bg-warn-soft px-4 py-2.5 text-small text-ink focus-ring"
+      >
+        <p className="flex items-center gap-2 font-semibold">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          Vérifie ces heures.
+        </p>
+        <ul>
+          {rows.slice(0, FAR_SHOWN).map(({ line, own }) => (
+            <li key={line.id}>
+              {line.name} : {formatHours(own.startTime ?? "", own.endTime ?? "")},{" "}
+              {formatDuration(engagementMinutes(own.startTime, own.endTime) ?? 0)}.
+            </li>
+          ))}
+          {more > 0 && <li>Et {plural(more, "autre")}.</li>}
+        </ul>
+        <p>
+          {startTime && endTime
+            ? `La mission est de ${formatHours(startTime, endTime)}.`
+            : `La mission dure ${formatDuration(durationMinutes)}.`}
+        </p>
+      </div>
+      <Button size="lg" className="w-full" onClick={onAccept}>
+        Enregistrer quand même
+      </Button>
+    </>
   );
 }
 
@@ -455,7 +547,7 @@ function AttendanceRow({
   onChange: (patch: Omit<AttendanceDraft, "loaded">) => void;
   onRemove: () => void;
 }) {
-  const { line, loaded, state, role, hours, own } = row;
+  const { line, loaded, state, role, hours, own, asMission } = row;
   const impossible = !line.canBePresent && line.state !== "PRESENT";
   const reason =
     impossible && line.state === "REGISTERED" ? impossibleReason(line, confirmable) : null;
@@ -471,7 +563,11 @@ function AttendanceRow({
     line.roles.find((r) => r.id === role.roleReferenceId)?.label,
     startTime && endTime && minutes !== null
       ? `${formatHours(startTime, endTime)}, ${formatDuration(minutes)}`
-      : present && startTime === endTime && hasOldLength(loaded) && loaded.minutes !== null
+      : present &&
+          !asMission &&
+          startTime === endTime &&
+          hasOldLength(loaded) &&
+          loaded.minutes !== null
         ? formatDuration(loaded.minutes)
         : null,
   ].filter(Boolean);
@@ -572,7 +668,17 @@ function AttendanceRow({
               ))}
             </Select>
           </Field>
-          {confirmable && present && (
+          {confirmable && present && hasOldLength(loaded) && (
+            <Checkbox
+              className="-ml-2 max-w-sm"
+              label={`Compter le temps de la mission : ${formatDuration(mission.durationMinutes)}`}
+              checked={asMission}
+              onChange={(e) => {
+                onChange({ asMission: e.target.checked });
+              }}
+            />
+          )}
+          {confirmable && present && !asMission && (
             <HoursFields
               value={hours}
               onChange={(next) => {

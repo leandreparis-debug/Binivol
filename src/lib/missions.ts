@@ -25,8 +25,16 @@ export const RELOAD_REFUSALS = {
   STALE_LIST: "La liste a changé. Recharge la page.",
   CANNOT_BE_PRESENT: "Une personne de la liste ne peut pas être notée présente à cette date.",
   CANCELLED: "Cette mission est annulée.",
-  ROLE_NOT_HELD: "Un rôle choisi n'est plus possible à cette date. Recharge la page.",
+  /** Said after the names (`roleNotHeld`). */
+  ROLE_NOT_HELD: "ce rôle n'est plus possible à cette date. Recharge la page.",
 } as const;
+
+/** « Anne Démo : ce rôle n'est plus possible à cette date. Recharge la page. » */
+export const roleNotHeld = (names: readonly string[]) =>
+  `${names.join(", ")} : ${RELOAD_REFUSALS.ROLE_NOT_HELD}`;
+
+export const asksReload = (refusal: string) =>
+  Object.values(RELOAD_REFUSALS).some((text) => refusal.endsWith(text));
 
 /** The filters by type: the `?type=` of the address and the label. « Tout » comes first. */
 export const MISSION_TYPE_FILTERS: {
@@ -118,6 +126,31 @@ export function engagementMinutes(
 
 /** Both hours being right: does it end the day after? */
 export const endsNextDay = (start: string, end: string) => end < start;
+
+/** A person may come a little before, or leave a little after, without a question. */
+const AROUND_MISSION = 60;
+
+/**
+ * Do these own hours fall more than an hour outside those of the mission? Only
+ * a warning: 14:00 to 10:00 at a mission of the morning is most often a slip.
+ * The day of own hours is not noted: the closest to the mission is taken. For
+ * an old mission without hours, the lengths are compared.
+ */
+export function outsideMission(
+  own: { startTime: string | null; endTime: string | null },
+  mission: { startTime: string | null; endTime: string | null; durationMinutes: number },
+): boolean {
+  const length = engagementMinutes(own.startTime, own.endTime);
+  if (length === null || !own.startTime) return false;
+  if (!mission.startTime || !mission.endTime)
+    return length > mission.durationMinutes + AROUND_MISSION;
+  const early = minuteOfDay(mission.startTime) - minuteOfDay(own.startTime);
+  return [-1440, 0, 1440].every((day) => {
+    const before = early + day;
+    const after = length - before - mission.durationMinutes;
+    return Math.max(before, after) > AROUND_MISSION;
+  });
+}
 
 /** « 8 h », « 1 h 30 », « 45 min ». */
 export function formatDuration(minutes: number): string {
@@ -294,6 +327,17 @@ export const createMissionSchema = withRules(
 export const updateMissionSchema = withRules(
   missionFields.extend({
     missionId: id,
+    /** The mission as the page showed it: changed since then, nothing is written. */
+    seen: z.object({
+      type: z.enum(MissionType),
+      name: z.string(),
+      date: z.date(),
+      startTime: z.string().nullable(),
+      endTime: z.string().nullable(),
+      organizer: z.enum(MissionOrganizer).nullable(),
+      organizerOther: z.string().nullable(),
+      place: z.string().nullable(),
+    }),
     startTime: time,
     endTime: time,
     organizer: z.preprocess((v) => (v === "" || v === undefined ? null : v), organizer.nullable()),
@@ -331,6 +375,8 @@ export const attendanceSchema = z.object({
           /** Her own hours; none = the mission's, or the length noted before. */
           startTime: time,
           endTime: time,
+          /** The length noted before goes: the time of the mission counts for her. */
+          asMission: z.boolean().optional(),
         }),
         HOURS_RULES,
       ),
