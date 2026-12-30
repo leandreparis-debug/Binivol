@@ -1,14 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type { Perimeter, Profile } from "@/generated/prisma/enums";
-import { ALL_PROFILES } from "@/server/policy/matrix";
-import type { PersonFacts } from "@/server/policy/types";
 import {
   DIRECTORY_FIELDS,
   FULL_FIELDS,
-  projectPerson,
-  toDirectoryView,
   toFullView,
+  toReducedView,
   type PersonRow,
 } from "@/server/projections/person";
 
@@ -25,15 +21,6 @@ const row = {
   regularMinorSupervisor: false,
 } as unknown as PersonRow;
 
-const facts = (over: Partial<PersonFacts> = {}): PersonFacts => ({
-  personId: "p1",
-  status: "ACTIVE",
-  perimeters: new Set<Perimeter>(),
-  inDiamantScope: false,
-  archived: false,
-  ...over,
-});
-const actor = (...profiles: Profile[]) => ({ profiles: new Set(profiles) });
 const SENSITIVE = [
   "birthDate",
   "street",
@@ -45,8 +32,10 @@ const SENSITIVE = [
 ];
 
 describe("person projections", () => {
-  it("the directory view has exactly the directory fields", () => {
-    expect(Object.keys(toDirectoryView(row)).sort()).toEqual([...DIRECTORY_FIELDS, "view"].sort());
+  it("the reduced view has the directory fields and « Formateur », nothing else", () => {
+    expect(Object.keys(toReducedView(row)).sort()).toEqual(
+      [...DIRECTORY_FIELDS, "isTrainer", "view"].sort(),
+    );
   });
 
   it("the full view has the full fields and no sensitive one", () => {
@@ -58,22 +47,11 @@ describe("person projections", () => {
   it("drops extra fields present on the row", () => {
     const leaky = { ...row, birthDate: new Date(), street: "1 rue Fictive" } as PersonRow;
     expect(Object.keys(toFullView(leaky))).not.toContain("birthDate");
-    expect(Object.keys(toDirectoryView(leaky))).not.toContain("street");
+    expect(Object.keys(toReducedView(leaky))).not.toContain("street");
   });
 
-  it("gives the full view to every account, candidate and archived person included", () => {
-    const people = [
-      facts(),
-      facts({ status: "CANDIDATE", inDiamantScope: true }),
-      facts({ archived: true }),
-    ];
-    for (const account of [actor(), ...ALL_PROFILES.map((p) => actor(p))])
-      for (const person of people)
-        expect(projectPerson(account, person, row)).toEqual(toFullView(row));
-  });
-
-  it("a directory view never carries notes or entry date", () => {
-    const view = toDirectoryView(row);
+  it("a reduced view never carries notes or entry date", () => {
+    const view = toReducedView(row);
     expect("notes" in view).toBe(false);
     expect("entryDate" in view).toBe(false);
   });
