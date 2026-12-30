@@ -702,8 +702,6 @@ export async function seedDemo(
           usageName: null,
           email: `${emailLocal}@exemple.test`,
           phone: fictionalMobile(p.index),
-          proEmail: p.index % 5 === 0 ? `${emailLocal}@entreprise.exemple.test` : null,
-          proPhone: p.index % 5 === 0 ? `01 99 00 ${pad(p.index % 100, 2)} 00` : null,
           crfEmail: isCandidate ? null : `${emailLocal}@crf.exemple.test`,
           status: p.status,
           entryDate,
@@ -958,8 +956,9 @@ export async function seedDemo(
       });
       appoint(pick(6), "CH_TECH", 7);
       appoint(pick(7), "CH_RESEAUX", 8);
-      appoint(pick(8), "ASSIST_FORM", 9);
-      appoint(pick(9), "ASSIST_FORM", 10);
+      [8, 9].forEach((n) => {
+        record(pick(n), "ASSIST_FORM", addDays(today, -(200 + n * 10)));
+      });
       appoint(pick(10), "CH_FIXE", 11, {
         startDate: addDays(today, -900),
         endDate: addDays(today, -200),

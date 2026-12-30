@@ -244,11 +244,11 @@ export const REFERENCE_ITEMS: ReferenceSeed[] = [
     code: "ASSIST_FORM",
     label: "Assistant de formation",
     category: "FORMATION_GP",
-    kind: "FUNCTION",
+    // A skill, like « Initiateur GQS »: nobody is appointed to it (ADR-091).
+    kind: "TRAINING",
     forbiddenForMinors: false,
     expiresEndOfYear: false,
     perimeters: ["FORMAT_GP"],
-    managedBy: ["FORMAT_GP"],
     note: HYPOTHESIS,
   },
   // Step 16 (tableau de bord DLUS): initiators, absent from the legacy workbook.

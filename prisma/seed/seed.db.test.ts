@@ -190,7 +190,6 @@ describe("seed", () => {
       CH_FIXE: ["ACTION", "LASER"],
       CH_MOBILE: ["ACTION", "LASER"],
       CH_RESEAUX: ["ACTION", "LASER"],
-      ASSIST_FORM: ["FORMAT_GP"],
     });
     expect(items.filter((i) => i.kind === "TRAINING" && i.managedBy.length > 0)).toEqual([]);
   });

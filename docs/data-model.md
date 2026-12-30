@@ -413,7 +413,7 @@ Source : `prisma/seed/referenceData.ts`.
 | 21    | TCEO        | Tronc commun des encadrants opérationnels                  | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 22    | PSC         | Prévention et secours civiques de niveau 1                 | TRONC_COMMUN | TRAINING | non                   | non            | ACTION        | —             | Hypothèse, absent de l'ancien classeur |
 | 23    | FPSC        | Formateur PSC                                              | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse, absent de l'ancien classeur |
-| 24    | ASSIST_FORM | Assistant de formation                                     | FORMATION_GP | FUNCTION | non                   | non            | FORMAT_GP     | FORMAT_GP     | Hypothèse, absent de l'ancien classeur |
+| 24    | ASSIST_FORM | Assistant de formation                                     | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse, absent de l'ancien classeur |
 | 25    | I_GQS       | Initiateur GQS                                             | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
 | 26    | I_IPS       | Initiateur IPS (initiation aux premiers secours)           | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
 | 27    | I_IPSEN     | Initiateur IPSEN (premiers secours enfants et nourrissons) | FORMATION_GP | TRAINING | non                   | non            | FORMAT_GP     | —             | Hypothèse (étape 16, à confirmer)      |
@@ -424,8 +424,7 @@ Les notes « Interprétation à valider » portent le texte complet « Interpré
 - **Périmètres** (`perimeters` : quelles personnes une fonction suit, sans effet sur les droits, ADR-074) : ajout de Binivole, inchangé depuis
   l'étape 2. La case « Formateur » d'une personne (`is_trainer`) ajoute aussi FORMAT_GP.
 - **Qui nomme à quelle fonction** (`managed_by`) : **répartition par défaut, à confirmer**.
-  CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER ;
-  ASSIST_FORM par FORMAT GP. Cette répartition est indicative : tout
+  CHEF_PAPS et CDPE par ACTION ; CI et CI_SDIS par LASER ; les quatre CH_* par ACTION et LASER. Cette répartition est indicative : tout
   compte actif peut nommer à toutes les fonctions (ADR-074). Vide pour les
   formations (contrainte `reference_items_managed_by_functions_only`).
 - **Échéance au 31/12** : le 31 décembre de l'année d'obtention, même pour une obtention en
