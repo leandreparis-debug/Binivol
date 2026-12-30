@@ -10,7 +10,6 @@ import { createDb, type Db } from "@/server/db";
 import { dossierSignedDays } from "@/server/dossier/signing";
 import { dossiersToCountersign } from "@/server/dossier/store";
 import type { Actor } from "@/server/policy/types";
-import { b3ToCheck } from "@/server/sensitive";
 import { alertsFor, parseAlertFilters } from "@/server/services/alerts";
 import { changeStage, planCandidacyReminder } from "@/server/services/candidacies";
 import { completeFollowUp, followUpBoard, planFollowUp } from "@/server/services/followUps";
@@ -41,7 +40,7 @@ import {
   makeUser,
   testNivol,
 } from "@/test/db/factories";
-import { formerAlerts } from "@/test/db/formerLists";
+import { formerAlerts, peopleWithoutB3 } from "@/test/db/formerLists";
 import { getTestDb, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -560,9 +559,9 @@ describe("same people as before", () => {
   it("the B3 group is « B3 à vérifier »", async () => {
     const { groups } = await todayCorrections(db, who("topaze"), [], NO_FILTER, day);
     const b3 = groups.find((g) => g.code === "B3_DUE");
-    const before = await b3ToCheck(db, who("topaze"), day);
+    const before = await peopleWithoutB3(db, day);
     expect(before.length).toBeGreaterThan(0);
-    expect(b3?.rows.map((r) => r.personId).sort()).toEqual(before.map((p) => p.personId).sort());
+    expect(b3?.rows.map((r) => r.personId).sort()).toEqual(before);
   });
 
   it.each(KEYS)("%s: « Toutes » has everybody that « Suivi » showed for the B3", async (key) => {
@@ -570,8 +569,8 @@ describe("same people as before", () => {
     const all = parseAlertFilters({ pour: "tous" });
     const { groups } = await todayCorrections(db, actor, await linesOf(actor), all, day);
     const rows = groups.find((g) => g.code === "B3_DUE")?.rows ?? [];
-    const before = await b3ToCheck(db, actor, day);
-    expect(rows.map((r) => r.personId).sort()).toEqual(before.map((p) => p.personId).sort());
+    const before = await peopleWithoutB3(db, day);
+    expect(rows.map((r) => r.personId).sort()).toEqual(before);
     expect(rows.map((r) => r.message).join()).not.toMatch(/mention/i);
   });
 

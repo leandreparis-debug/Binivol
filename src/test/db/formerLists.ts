@@ -26,3 +26,22 @@ export async function formerAlerts(
     personName: person?.name ?? null,
   };
 }
+
+/** « B3 à vérifier »: the regular supervisors of minors there, not checked in the year. */
+export async function peopleWithoutB3(db: Db, day: Date): Promise<string[]> {
+  const year = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+  const people = await db.person.findMany({
+    where: {
+      regularMinorSupervisor: true,
+      status: { in: ["ACTIVE", "PAUSED"] },
+      archivedAt: null,
+      OR: [
+        { sensitive: null },
+        { sensitive: { b3CheckedAt: null } },
+        { sensitive: { b3CheckedAt: { lt: year } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return people.map((p) => p.id).sort();
+}
