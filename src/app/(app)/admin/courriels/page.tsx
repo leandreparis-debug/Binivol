@@ -57,7 +57,7 @@ export default async function OutboundMailsPage() {
         <EmptyState
           icon={<Mail />}
           title="Aucun e-mail"
-          description="Rien n'est consigné pour le moment."
+          description="Rien n'est consigné pour l'instant."
         />
       ) : (
         <ul className="flex flex-col gap-4">

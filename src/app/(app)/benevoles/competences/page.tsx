@@ -86,7 +86,7 @@ function BySkill({
     return (
       <EmptyState
         icon={<Award />}
-        title="Aucune compétence pour le moment"
+        title="Aucune compétence pour l'instant."
         description="Elles arrivent avec les formations et les fonctions des bénévoles."
       />
     );

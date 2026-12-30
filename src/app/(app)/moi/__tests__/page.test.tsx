@@ -39,6 +39,6 @@ describe("/moi", () => {
   it("without any function, says so", async () => {
     await open();
     expect(screen.queryByRole("list", { name: "Tes fonctions" })).toBeNull();
-    expect(screen.getByText("Aucune fonction pour le moment.")).toBeInTheDocument();
+    expect(screen.getByText("Aucune fonction pour l'instant.")).toBeInTheDocument();
   });
 });

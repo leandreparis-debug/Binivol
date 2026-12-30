@@ -55,7 +55,7 @@ test.describe("Chaque compte de démonstration", () => {
       await expect(page.getByRole("heading", { name: "Tes fonctions" })).toBeVisible();
       const functions = page.getByRole("list", { name: "Tes fonctions" });
       if (account.profiles.length === 0) {
-        await expect(page.getByText("Aucune fonction pour le moment.")).toBeVisible();
+        await expect(page.getByText("Aucune fonction pour l'instant.")).toBeVisible();
         await expect(functions).toHaveCount(0);
       } else {
         for (const profile of account.profiles) {

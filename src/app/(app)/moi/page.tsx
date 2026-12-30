@@ -46,7 +46,7 @@ export default async function MyAccountPage() {
           </CardHeader>
           <CardContent>
             {profiles.length === 0 ? (
-              <p className="text-body text-ink">Aucune fonction pour le moment.</p>
+              <p className="text-body text-ink">Aucune fonction pour l&apos;instant.</p>
             ) : (
               <ul className="flex flex-col gap-2" aria-labelledby="functions-title">
                 {profiles.map((profile) => (
