@@ -41,6 +41,8 @@ export const SIZES = [
 export async function writeLongContent(): Promise<void> {
   const sentence =
     "Poste de secours du semi-marathon de Versailles et du château, départ avenue de Paris, renfort demandé";
+  // The longest a day is written: of another year, so with its year, and in September.
+  const longDay = "make_date(extract(year FROM now())::int - 1, 9, 28)";
   const orders = [
     `UPDATE persons SET first_name = 'Marie-Antoinette-Élisabeth',
        last_name = 'de La Rochefoucauld-Montmorency-Luxembourg ' || right(ref, 3),
@@ -54,6 +56,11 @@ export async function writeLongContent(): Promise<void> {
        description = repeat('${sentence}. ', 3)`,
     `UPDATE candidacies SET next_action = 'Rappeler après son retour de vacances pour fixer la rencontre',
        source = 'Forum des associations de Versailles et du Chesnay-Rocquencourt'`,
+    `UPDATE candidacies SET follow_up_at = ${longDay} WHERE closed_at IS NULL`,
+    `UPDATE follow_ups SET scheduled_at = ${longDay} WHERE done_at IS NULL AND cancelled_at IS NULL`,
+    `UPDATE trainee_tracks SET gear_done_on = ${longDay} WHERE gear_done_on IS NOT NULL`,
+    `UPDATE todos SET due_date = ${longDay} WHERE completed_at IS NULL AND due_date IS NOT NULL`,
+    `UPDATE training_records SET date = ${longDay} WHERE result = 'TO_CONFIRM' AND cancelled_at IS NULL`,
     `UPDATE notifications SET title = '${sentence}'`,
   ];
   for (const order of orders) await query(order);

@@ -83,7 +83,10 @@ function Reason({ card, today }: { card: CandidateCard; today: Date }) {
   return (
     <>
       {card.followUp === "overdue" && day && (
-        <Chip tone="danger">{`À rappeler depuis le ${day}`}</Chip>
+        <Chip
+          tone="danger"
+          className="h-auto min-h-7 py-1 whitespace-normal"
+        >{`À rappeler depuis le ${day}`}</Chip>
       )}
       {card.followUp === "today" && <Chip tone="warn">À rappeler aujourd&apos;hui</Chip>}
       {atGaia && <span className="text-small">NIVOL à ajouter</span>}
