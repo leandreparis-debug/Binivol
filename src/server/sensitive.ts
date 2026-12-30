@@ -32,6 +32,7 @@ import {
   erasurePlan,
   youngestBirth,
   type AddressAndBirth,
+  type ErasureFacts,
   type OverdueErasure,
   type WaitReason,
 } from "./erasure";
@@ -832,11 +833,14 @@ async function held(db: DbOrTx, personId: string, ids: readonly string[] | null 
 async function markScope(db: DbOrTx, personId: string, mark: Date): Promise<string[] | null> {
   const abandoned = await abandonedAt(db, personId, mark);
   if (abandoned) return dossiersBroughtBy(db, personId, { from: abandoned.createdAt, to: mark });
-  const since = await db.candidacy.count({
-    where: { personId, OR: [{ closedAt: null }, { closedAt: { gt: mark } }] },
-  });
-  return since > 0 ? [] : null;
+  return (await appliedSince(db, personId, mark)) ? [] : null;
 }
+
+/** Is an application open, or was one closed after this mark? */
+const appliedSince = async (db: DbOrTx, personId: string, mark: Date) =>
+  (await db.candidacy.count({
+    where: { personId, OR: [{ closedAt: null }, { closedAt: { gt: mark } }] },
+  })) > 0;
 
 /** The abandoned application this mark belongs to, if any. */
 const abandonedAt = (db: DbOrTx, personId: string, mark: Date) =>
@@ -892,22 +896,8 @@ export async function erasureOverdue(
   });
   if (!page?.erasureDueAt) return null;
   const scope = await markScope(db, personId, page.erasureDueAt);
-  const known = await held(db, personId, scope);
-  const { nivol } = await db.person.findUniqueOrThrow({
-    where: { id: personId },
-    select: { nivol: true },
-  });
-  const recorded = nivol === null ? [] : await countedAttestations(db, personId, nivol);
   const day = toParisDay(now);
-  const facts = {
-    births: known.births,
-    unreadable: known.unreadable,
-    enabled: true,
-    hasNivol: nivol !== null,
-    openCandidacy: (await db.candidacy.count({ where: { personId, closedAt: null } })) > 0,
-    dossierInProgress: await dossierInProgress(db, personId, now),
-    attestation: await attestationStatus(db, personId, scope, recorded[0] ?? null, known),
-  };
+  const { known, recorded, facts } = await factsWithoutLock(db, personId, scope, now);
   const plan = erasurePlan(facts, day);
   // What nobody can read may be an address or a birth, wherever it is.
   const unreadable = plan.waits === "UNREADABLE" && scope?.length !== 0;
@@ -943,6 +933,113 @@ export async function erasureOverdue(
     if (late.address || late.birth) return because("LATE", late);
   }
   return because("READY");
+}
+
+/**
+ * The facts `eraseIfReady` decides on, read without a lock and as if the setting
+ * were ON. `filed`: the attestation read back, when the caller already did.
+ */
+async function factsWithoutLock(
+  db: DbOrTx,
+  personId: string,
+  scope: string[] | null,
+  now: Date,
+  filed: FiledAttestation | null = null,
+) {
+  const known = await held(db, personId, scope);
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  const recorded = nivol === null ? [] : await countedAttestations(db, personId, nivol);
+  const readBack = recorded.find((r) => sameAttestation(r, filed)) ?? null;
+  const facts: ErasureFacts = {
+    births: known.births,
+    unreadable: known.unreadable,
+    enabled: true,
+    hasNivol: nivol !== null,
+    openCandidacy: (await db.candidacy.count({ where: { personId, closedAt: null } })) > 0,
+    dossierInProgress: await dossierInProgress(db, personId, now),
+    attestation: await attestationStatus(
+      db,
+      personId,
+      scope,
+      readBack ?? recorded[0] ?? null,
+      known,
+    ),
+  };
+  return { known, recorded, readBack, facts };
+}
+
+const sameAttestation = (a: FiledAttestation, b: FiledAttestation | null) =>
+  a.documentId === b?.documentId && a.sha256 === b.sha256;
+
+/** Everybody who carries a mark, the oldest first: the daily retry, and the old marks. */
+export async function markedOldestFirst(db: DbOrTx): Promise<string[]> {
+  const rows = await db.personSensitive.findMany({
+    where: { erasureDueAt: { not: null } },
+    orderBy: [{ erasureDueAt: "asc" }, { personId: "asc" }],
+    select: { personId: true },
+  });
+  return rows.map((r) => r.personId);
+}
+
+/**
+ * Does the mark date from before an application that a version without marks may
+ * have handled (rollback)? It covers nothing any more. The mark of an abandoned
+ * application is a normal one, whatever came after.
+ */
+export async function hasOldMark(db: DbOrTx, personId: string): Promise<boolean> {
+  const page = await db.personSensitive.findUnique({
+    where: { personId },
+    select: { erasureDueAt: true },
+  });
+  const mark = page?.erasureDueAt;
+  if (!mark || (await abandonedAt(db, personId, mark))) return false;
+  return appliedSince(db, personId, mark);
+}
+
+/** What the command would do with somebody already here. Says why, never a value. */
+export type ErasureForecast =
+  | { status: "EMPTY" }
+  /** Never touched by the command, not even her address. */
+  | { status: "MINOR" }
+  | { status: "WAITING"; reason: WaitReason | "ATTESTATION_FILE" }
+  | {
+      status: "READY";
+      address: boolean;
+      birth: boolean;
+      /** No birth date anywhere: nothing says her age. */
+      noDate: boolean;
+      /** No complete online dossier: no attestation to file. */
+      onPaper: boolean;
+    };
+
+/**
+ * What a whole erasure would do, whatever the setting and the mark. Writes
+ * nothing, and decides nothing: `eraseIfReady` reads everything again. `filed`
+ * is what `attestationFiled` read back.
+ */
+export async function erasureForecast(
+  db: DbOrTx,
+  personId: string,
+  filed: FiledAttestation | null,
+  now: Date,
+): Promise<ErasureForecast> {
+  const { known, readBack, facts } = await factsWithoutLock(db, personId, null, now, filed);
+  if (!known.address && !known.birth && !known.unreadable) return { status: "EMPTY" };
+  const plan = erasurePlan(facts, toParisDay(now));
+  if (plan.keepUntil) return { status: "MINOR" };
+  if (plan.waits) return { status: "WAITING", reason: plan.waits };
+  if (facts.attestation === "FILED" && !readBack)
+    return { status: "WAITING", reason: "ATTESTATION_FILE" };
+  return {
+    status: "READY",
+    address: known.address,
+    birth: known.birth,
+    noDate: known.births.length === 0,
+    onPaper: facts.attestation === "NONE",
+  };
 }
 
 /** Name of the audit entry of an erasure that covers the whole person. */
@@ -1276,9 +1373,7 @@ async function stillFiled(
 ): Promise<RecordedAttestation | null> {
   if (!nivol || !filed) return null;
   const recorded = await countedAttestations(tx, personId, nivol);
-  return (
-    recorded.find((r) => r.documentId === filed.documentId && r.sha256 === filed.sha256) ?? null
-  );
+  return recorded.find((r) => sameAttestation(r, filed)) ?? null;
 }
 
 /**

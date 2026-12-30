@@ -19,6 +19,7 @@ import { birthdaysOn } from "../sensitive";
 import { dossierSettings } from "../settings";
 import { getStorage } from "../storage";
 import type { StorageService } from "../storage/types";
+import { retryErasures, type RetrySummary } from "./erasureRetry";
 import { runPurge } from "./purge";
 
 /**
@@ -211,10 +212,13 @@ export interface DailyResult {
   purged?: number;
   /** « À faire »: tasks due today notified to their assignees. */
   todoReminders?: number;
+  /** Erasures tried again (ADR-084). Absent while the setting is OFF. */
+  erasures?: RetrySummary;
 }
 
 /**
- * The daily task: reminders, dossier reminders, digests, greetings. A lock
+ * The daily task: reminders, dossier reminders, greetings, erasures that wait,
+ * digests, purge, tasks due. A lock
  * in `job_runs` (one row per job and day) makes it idempotent: run twice the
  * same day, the second run does nothing. A failed run may be run again (each
  * step is idempotent by itself).
@@ -241,8 +245,11 @@ export async function runDailyTask(
   try {
     const notifications = await runReminders(db, day);
     const dossierReminders = await runDossierReminders(db, day);
-    const digests = await runDigest(db, day);
     const greetings = await runGreetings(db, day);
+    // After the greetings: a birth may go on the very day of the 18 years. Before the
+    // digest, which would announce as late what this run erases.
+    const erasures = await retryErasures(db, storage, now);
+    const digests = await runDigest(db, day);
     const purge = await runPurge(db, storage(), day);
     const todoReminders = await runTodoDueReminders(db, day);
     const summary = {
@@ -253,6 +260,7 @@ export async function runDailyTask(
       greetings,
       purgeEligible: purge.eligible,
       purged: purge.purged,
+      ...(erasures ? { erasures: { ...erasures } } : {}),
     };
     await db.jobRun.update({
       where: { job_day: { job: DAILY_JOB, day } },

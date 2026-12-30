@@ -232,3 +232,13 @@ export function translateWriteConflict(error: unknown): unknown {
   }
   return error;
 }
+
+/**
+ * Class and code of an error, for a log or the output of a command. Never its
+ * message, which may quote a value.
+ */
+export function errorKind(error: unknown): string {
+  if (!(error instanceof Error)) return "erreur inconnue";
+  const { code } = error as { code?: unknown };
+  return typeof code === "string" ? `${error.name} ${code}` : error.name;
+}
