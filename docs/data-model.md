@@ -384,7 +384,8 @@ jamais réutilisés comme `ref`.
 
 Les 21 premiers codes reprennent **exactement** l'onglet « Referentiel » de l'ancien classeur
 (pas de donnée personnelle) : libellés, catégories, type, interdiction aux mineurs et échéance au
-31/12. Aucun de ces 21 codes n'a de validité en mois (`validity_months` nul) ni de prérequis dans le
+31/12. Une exception : ECG s'appelle « Formation ECG », sans « (réseau de secours) ». L'import garde ce libellé
+et signale l'écart avec le classeur. Aucun de ces 21 codes n'a de validité en mois (`validity_months` nul) ni de prérequis dans le
 classeur. PSC, FPSC, ASSIST_FORM, I_GQS, I_IPS, I_IPSEN et FCFPSE sont des ajouts de Binivole, absents du classeur, à confirmer.
 Source : `prisma/seed/referenceData.ts`.
 
@@ -395,7 +396,7 @@ Source : `prisma/seed/referenceData.ts`.
 | 3     | F_CI        | Formation chef d'intervention                              | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 4     | F_CH        | Formation chauffeur                                        | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 5     | OPR         | Opérateur radio                                            | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
-| 6     | ECG         | Formation ECG (réseau de secours)                          | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
+| 6     | ECG         | Formation ECG                                              | FORMATION_IS | TRAINING | non                   | non            | —             | —             | —                                      |
 | 7     | GQS         | Gestes qui sauvent                                         | TRONC_COMMUN | TRAINING | non                   | non            | —             | —             | —                                      |
 | 8     | CRB         | Croix-Rouge Bienvenue (eCRB)                               | TRONC_COMMUN | TRAINING | non                   | non            | —             | —             | —                                      |
 | 9     | TCAU        | Tronc commun des acteurs de l'urgence (eTCAU)              | TRONC_COMMUN | TRAINING | non                   | non            | LASER         | —             | —                                      |

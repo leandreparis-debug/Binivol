@@ -193,11 +193,12 @@ version précédente. Aucun script n'y met personne.
 
 ## Lot 13 : FCFPSE et troncs communs
 
-Deux migrations, qui fonctionnent avec la version précédente :
+Trois migrations, qui fonctionnent avec la version précédente :
 
 - `20270105100000_fcfpse_counts_as_fcpse` change la vue `binivol_share.qualifications` (`docs/binivol-share.md`).
 - `20270105110000_gqs_in_common_core` ajoute le GQS au tronc commun, seulement si le réglage est encore l'ancien
   réglage par défaut (CRB, TCAU, TCAS). Un autre choix est gardé.
+- `20270105120000_ecg_label` renomme ECG en « Formation ECG », seulement si le libellé n'a pas été changé.
 
 `seed:base` ajoute le code FCFPSE. S'il existe déjà avec d'autres réglages, il est gardé et le déploiement
 affiche « À vérifier : … ».

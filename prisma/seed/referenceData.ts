@@ -7,7 +7,7 @@ import type {
 
 /**
  * Reference list: the 21 codes of the legacy workbook (« Referentiel » sheet,
- * exact values — not personal data), plus PSC, FPSC and ASSIST_FORM, which are
+ * exact values, but the shorter label of ECG — not personal data), plus PSC, FPSC and ASSIST_FORM, which are
  * hypotheses absent from the workbook.
  *
  * No code of the workbook has a validity in months and none has a prerequisite in the
@@ -79,7 +79,7 @@ export const REFERENCE_ITEMS: ReferenceSeed[] = [
   },
   {
     code: "ECG",
-    label: "Formation ECG (réseau de secours)",
+    label: "Formation ECG",
     category: "FORMATION_IS",
     kind: "TRAINING",
     forbiddenForMinors: false,
