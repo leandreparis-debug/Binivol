@@ -181,7 +181,8 @@ Pas de petites capitales décoratives.
 - **Journal** : « Sofia Lambert, 14 janvier 2026 » en gras, puis le texte avec ses retours à la ligne.
   « Retirer » demande confirmation, puis le focus revient au titre du journal.
 - **Joindre quelqu'un** : `ContactButtons` et `ContactValue`. Le téléphone appelle, l'ordinateur montre la
-  valeur en grand. Le pointeur décide, en CSS, jamais la largeur.
+  valeur en grand. Le pointeur décide, en CSS, jamais la largeur. En tête de fiche, les boutons seuls : ni
+  numéro ni adresse écrits à côté, et une phrase dit ce qui manque.
 
 La taille `sm` des boutons fait 44 px avec un texte plus petit. Tout ce qui se clique mesure au
 moins 44 × 44 px.

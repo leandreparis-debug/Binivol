@@ -1,5 +1,5 @@
 import { BackLink } from "@/components/layout/BackLink";
-import { ContactButtons, ContactValue } from "@/components/person/ContactButtons";
+import { ContactButtons } from "@/components/person/ContactButtons";
 import { personDisplayName } from "@/components/person/PersonName";
 import { Avatar } from "@/components/ui/Avatar";
 import { Chip } from "@/components/ui/Chip";
@@ -12,6 +12,13 @@ import type { PersonHeader as Header, ReducedHeader } from "@/server/services/pe
 import { ArchivedBanner } from "./ArchivedBanner";
 import { Mono } from "./parts";
 import { PersonNote } from "./PersonNote";
+
+/** What the buttons cannot say: a missing number or address. */
+function missingContact({ phone, email }: Header["person"]): string | null {
+  if (phone && email) return null;
+  if (phone) return "Pas d'e-mail sur la fiche.";
+  return email ? "Pas de téléphone sur la fiche." : "Pas de téléphone ni d'e-mail sur la fiche.";
+}
 
 /** The neutral chip has the colour of the panel: white there. */
 const ON_PANEL = "lg:bg-white";
@@ -52,7 +59,8 @@ function Dates({ person, day }: { person: Header["person"]; day: Date }) {
 
 /**
  * Header of the person page, on every tab. On a phone, at the top of the page;
- * on a computer (`lg`), a pale green panel on the left with her contacts.
+ * on a computer (`lg`), a pale green panel on the left. Her number and her address are only behind
+ * their buttons.
  * `children`: « Toutes les actions ».
  */
 export function PersonHeader({
@@ -66,6 +74,7 @@ export function PersonHeader({
 }) {
   const { person } = header;
   const name = personDisplayName(person);
+  const missing = missingContact(person);
   return (
     <header className="flex min-w-0 flex-col gap-3 lg:gap-4 lg:rounded-panel lg:bg-band lg:p-6">
       <Avatar
@@ -93,11 +102,10 @@ export function PersonHeader({
       {person.archivedAt && <ArchivedBanner since={person.archivedAt} />}
       <div className="flex flex-wrap gap-2 lg:flex-col">
         <ContactButtons name={name} phone={person.phone} email={person.email} />
+        {missing && <p className="w-full text-small text-ink">{missing}</p>}
         {children}
       </div>
       <dl className="hidden flex-col gap-3 lg:flex">
-        {person.phone && <ContactValue kind="phone" label="Téléphone" value={person.phone} />}
-        {person.email && <ContactValue kind="email" label="E-mail" value={person.email} />}
         <div className="flex flex-col gap-0.5">
           <dt className="text-small">NIVOL</dt>
           <dd className="font-semibold tabular-nums">{person.nivol ?? "Sans NIVOL"}</dd>

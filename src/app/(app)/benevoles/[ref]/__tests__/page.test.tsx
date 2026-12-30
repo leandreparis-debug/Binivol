@@ -421,6 +421,31 @@ describe("header, on every tab", () => {
     expect(header.getByRole("button", { name: "Toutes les actions" })).toBeInTheDocument();
   });
 
+  it("the number and the address only behind their buttons; the NIVOL and the number of the page stay", async () => {
+    Object.assign(m.person, { phone: "0639980011", email: "anne@exemple.test" });
+    await show();
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("button", { name: "Téléphone, Anne Exemple" })).toBeInTheDocument();
+    expect(header.getByRole("button", { name: "E-mail, Anne Exemple" })).toBeInTheDocument();
+    expect(header.queryByText("06 39 98 00 11")).toBeNull();
+    expect(header.queryByText("anne@exemple.test")).toBeNull();
+    expect(header.queryByText(/^Pas (de téléphone|d'e-mail)/)).toBeNull();
+    expect(header.getAllByRole("term").map((t) => t.textContent)).toEqual([
+      "NIVOL",
+      "Numéro de fiche",
+    ]);
+  });
+
+  it.each([
+    [null, "anne@exemple.test", "Pas de téléphone sur la fiche."],
+    ["0639980011", null, "Pas d'e-mail sur la fiche."],
+    [null, null, "Pas de téléphone ni d'e-mail sur la fiche."],
+  ])("phone %s, e-mail %s: says what is missing", async (phone, email, text) => {
+    Object.assign(m.person, { phone, email });
+    await show();
+    expect(within(screen.getByRole("banner")).getByText(text)).toBeInTheDocument();
+  });
+
   it("without an entry date", async () => {
     m.person.entryDate = null;
     await show();

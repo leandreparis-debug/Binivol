@@ -75,6 +75,7 @@ test("joindre la personne : un appui au téléphone, un grand numéro à l'ordin
   }
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await expect(header.getByRole("link", { name: /^Appeler / })).toBeHidden();
+  await expect(header.getByText(/^\d\d( \d\d){4}$|@/)).toHaveCount(0);
   await header.getByRole("button", { name: /^Téléphone, / }).click();
   const dialog = page.getByRole("dialog", { name: "Téléphone" });
   const number = dialog.getByText(/^\d\d( \d\d){4}$/);
