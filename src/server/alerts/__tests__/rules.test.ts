@@ -240,6 +240,11 @@ describe("alert rules", () => {
       },
     ],
     ["PROFILE_INCOMPLETE", { email: null }, { email: "x@exemple.test" }],
+    [
+      "ERASURE_PENDING",
+      { overdueErasure: { reason: "ATTESTATION", address: true, birth: true } },
+      { overdueErasure: null },
+    ],
   ];
 
   it.each(cases)("%s: raised on the positive case, not on the negative one", (code, yes, no) => {
@@ -400,6 +405,68 @@ describe("alert rules", () => {
     expect(ALERT_RULES.TRAINING_EXPIRED.priority).toBe("HIGH");
     expect(ALERT_RULES.CORE_INCOMPLETE.priority).toBe("MEDIUM");
     expect(ALERT_RULES.RESULT_PENDING.priority).toBe("LOW");
+  });
+});
+
+describe("erasure of the address and birth (ADR-084)", () => {
+  const incomplete = (person: Partial<AlertPerson>, cfg: Partial<AlertConfig> = {}) =>
+    personAlerts(clean({ age: null, ...person }), REFS, config(cfg)).find(
+      (a) => a.code === "PROFILE_INCOMPLETE",
+    );
+
+  it("no birth asked with a NIVOL once the setting is ON, or the birth erased", () => {
+    expect(incomplete({}, { erasureOn: true })).toBeUndefined();
+    expect(incomplete({ birthErased: true })).toBeUndefined();
+    // Setting OFF and nothing erased: as before.
+    expect(incomplete({})?.message).toBe("Manque : date de naissance.");
+  });
+
+  it("without a NIVOL the birth is still asked, erased or not", () => {
+    const candidate = { status: "CANDIDATE", nivol: null, records: [] } as const;
+    for (const birthErased of [true, false])
+      expect(incomplete({ ...candidate, birthErased }, { erasureOn: true })?.message).toBe(
+        "Manque : date de naissance.",
+      );
+  });
+
+  it("a file that lacks dates of trainings only leads to « Formations », birth erased or not", () => {
+    const records = CORE_OK.map((r) => ({ ...r, date: null }));
+    expect(incomplete({ records }, { erasureOn: true })).toMatchObject({
+      message: "Manque : dates d'obtention.",
+      href: "/benevoles/P-00001?onglet=formations",
+    });
+  });
+
+  it.each([
+    [
+      { reason: "ATTESTATION", address: true, birth: true },
+      "Adresse et naissance à effacer : l'attestation n'est pas rangée.",
+      "arrivee",
+    ],
+    [
+      { reason: "ATTESTATION", address: true, birth: false },
+      "Adresse à effacer : l'attestation n'est pas rangée.",
+      "arrivee",
+    ],
+    [
+      { reason: "UNREADABLE", address: true, birth: true },
+      "Adresse et naissance à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+      "dossier",
+    ],
+    [
+      { reason: "LATE", address: false, birth: true },
+      "Naissance à effacer : l'effacement n'a pas encore eu lieu.",
+      "dossier",
+    ],
+  ] as const)("ERASURE_PENDING %o", (overdueErasure, message, place) => {
+    const [alert] = personAlerts(clean({ overdueErasure }), REFS, config());
+    expect(alert).toMatchObject({
+      code: "ERASURE_PENDING",
+      priority: "HIGH",
+      topic: "integration",
+      message,
+      href: personHref("P-00001", place),
+    });
   });
 });
 

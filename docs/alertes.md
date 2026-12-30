@@ -24,6 +24,7 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Haute    | `MINOR_FORBIDDEN_FUNCTION` | Mineur nommé à une fonction interdite aux mineurs                          | formations  |
 | Haute    | `NIVOL_INVALID`            | Bénévole sans NIVOL ou NIVOL invalide                                      | TOPAZE      |
 | Haute    | `INACTIVE_REFERENCE`       | Nomination en cours ou inscription à venir sur une entrée inactive         | formations  |
+| Haute    | `ERASURE_PENDING`          | Adresse ou naissance à effacer, seulement si `SENSITIVE_ERASURE` est ON    | intégration |
 | Moyenne  | `TRAINING_EXPIRING`        | Formation qui expire dans `ALERT_DAYS_BEFORE_EXPIRY` (60 j)                | formations  |
 | Moyenne  | `PREREQUISITE_MISSING`     | Compétence valide sans prérequis à jour                                    | formations  |
 | Moyenne  | `MINOR_NO_PARENTAL_AUTH`   | Mineur sans autorisation parentale enregistrée                             | intégration |
