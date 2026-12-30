@@ -1660,14 +1660,17 @@ de contact, des diplômes, de la profession ni de l'adhésion.
 
 - **Une question retirée l'est partout** : formulaire, résumé, relecture. Elle n'est posée nulle part ailleurs ;
   un responsable peut compléter la fiche.
-- **« Nom » demande le nom de naissance** : c'est la case du PDF officiel. Le nom d'usage se note sur la
-  fiche. Dans un brouillon, un nom de naissance déjà noté à part devient le nom.
+- **« Nom » demande le nom de naissance** : c'est la case du PDF officiel. S'il diffère du nom de la fiche, la
+  revue le propose comme « Nom de naissance », coché, et la fiche garde son nom. La fiche Gaia donne alors les
+  deux : le nom de la fiche y est le nom d'usage. Un dossier de version 4 ou moins se reporte comme avant.
+  Dans un brouillon, un nom de naissance déjà noté à part devient le nom.
 - **Activités : Secours, Urgence, Formation, Autre.** Les anciens libellés d'un brouillon sont convertis ;
   Logistique et Communication deviennent Autre. Chiffres compte ensemble les anciens et les nouveaux. Pour
   comparer un dossier à la fiche, deux activités différentes ne deviennent jamais la même.
 - **Permis de conduire : la seule question obligatoire de « Ton profil ».** Après « Oui », au moins une
   catégorie. Ni copie, ni numéro. Le PDF officiel n'a pas de case « Non » : il reste vide, et la revue le dit.
-- **NIVOL demandé après « Déjà bénévole : Oui », sans bloquer l'envoi.** Il reste une déclaration.
+- **NIVOL demandé après « Déjà bénévole : Oui », sans bloquer l'envoi**, vide ou mal écrit. Un texte qui n'a pas
+  la bonne forme part tel quel, et la revue dit « NIVOL à vérifier ». Il reste une déclaration.
 - **La demande d'adhésion n'est plus acceptée**, ni dans le dossier ni sur la fiche. Les fichiers déjà
   déposés se lisent. Dans un brouillon, celui qui est là peut seulement être retiré.
 - **Un dossier déjà envoyé n'est jamais converti** : il s'ouvre, se reporte et se contresigne avec ses

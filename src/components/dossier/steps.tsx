@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { ACTIVITY_OPTIONS, LICENSE_OPTIONS, type DossierAttachmentKind } from "@/lib/dossierForms";
 import {
   declaredCrf,
+  nivolToCheck,
   DOSSIER_STEP_LABELS,
   LIMITS,
   stepState,
@@ -290,9 +291,11 @@ export function ProfileStep({
             <Field
               label="Ton NIVOL"
               htmlFor={fieldId("crf", "nivol")}
-              hint="11 chiffres et une lettre. Tu le trouves dans Pegass. Sinon, laisse vide."
-              error={errorOf("nivol")}
-              quietError
+              hint={
+                nivolToCheck(declared.nivol)
+                  ? "À vérifier : 11 chiffres et une lettre. Tu peux quand même envoyer ton dossier."
+                  : "11 chiffres et une lettre. Tu le trouves dans Pegass. Sinon, laisse vide."
+              }
             >
               <Input
                 value={crf.hasNivol === false ? "" : (crf.nivol ?? "")}
@@ -460,7 +463,12 @@ export function summaryRows(
     rows.push(
       ["Ce que tu aimerais faire", (crf.activities ?? []).join(", ")],
       ["Déjà bénévole", crf.alreadyVolunteer ? "Oui" : no(crf.alreadyVolunteer)],
-      ["NIVOL", declared.nivol || (crf.alreadyVolunteer ? "À compléter" : no(crf.hasNivol))],
+      [
+        "NIVOL",
+        nivolToCheck(declared.nivol)
+          ? `${declared.nivol} (à vérifier)`
+          : declared.nivol || (crf.alreadyVolunteer ? "À compléter" : no(crf.hasNivol)),
+      ],
       ["E-mail Croix-Rouge", declared.crfEmail || no(crf.hasCrfEmail)],
       ["Permis de conduire", no(p.hasLicense) || (p.licenses ?? []).join(", ")],
       ["Langues", labels(p.languages)],

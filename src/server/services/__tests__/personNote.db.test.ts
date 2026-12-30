@@ -51,7 +51,10 @@ beforeEach(async () => {
 it("any active account writes the note, line breaks kept; the page says who and when", async () => {
   expect((await header()).noteChange).toBeNull();
   const sent = { personId, note: "  Une ligne\r\nDeux\u0007  ", seen: null };
-  expect(await saveNoteAction(sent)).toEqual({ ok: true, data: { status: "saved" } });
+  expect(await saveNoteAction(sent)).toEqual({
+    ok: true,
+    data: { status: "saved", note: "Une ligne\nDeux" },
+  });
   const { person, noteChange } = await header();
   expect(person.notes).toBe("Une ligne\nDeux");
   expect(noteChange?.by).toBe("Alix Fictive");
@@ -111,6 +114,7 @@ it("the same text changes neither the author nor the audit log", async () => {
   const lines = await db.auditLog.count();
   expect(await saveNote(db, alix, { personId, note: "La même", seen: null })).toEqual({
     status: "saved",
+    note: "La même",
   });
   expect((await header()).noteChange?.by).toBe("Basile Fictif");
   expect(await db.auditLog.count()).toBe(lines);

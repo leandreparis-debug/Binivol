@@ -35,6 +35,7 @@ import {
   buildComparison,
   EMERGENCY_KEYS,
   LIST_KEYS,
+  namesFor,
   PERSON_KEYS,
   SENSITIVE_KEYS,
   type ComparisonRow,
@@ -585,6 +586,7 @@ export async function readDossierForReview(
     nivolHolder,
     pageHasNivol: nivol !== null,
     closed: closed.keys,
+    schemaVersion: found.row.schemaVersion,
   });
   return {
     submissionId: found.row.id,
@@ -695,10 +697,12 @@ export async function applyDossier(
     for (const key of closed.keys) if (keys.delete(key)) leftOut = closed.why;
 
     // persons
+    const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
+    const names = namesFor(id, submission.schemaVersion, before);
     const personValues: Record<string, unknown> = {
       civility: id.civility ?? null,
-      lastName: id.lastName,
-      birthName: id.birthName ?? null,
+      lastName: names.lastName,
+      birthName: names.birthName,
       usageName: id.usageName ?? null,
       firstName: id.firstName,
       email: c.email ?? null,
@@ -713,7 +717,6 @@ export async function applyDossier(
       ).map((k) => [k, personValues[k]]),
     );
     if (Object.keys(personData).length > 0) {
-      const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
       const after = await tx.person.update({
         where: { id: input.personId },
         data: { ...personData, updatedById: actor.userId },

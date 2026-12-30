@@ -117,6 +117,76 @@ describe("dossier review table", () => {
     expect(newcomer.find((r) => r.key === "nivol")).toBeUndefined();
   });
 
+  it("a declared NIVOL of a wrong form is to be checked, as it was typed", () => {
+    const sent = { crf: { hasNivol: true, nivol: "000 1234" } };
+    const at = (options: Parameters<typeof buildComparison>[2]) =>
+      buildComparison(sent, current(), options).find((r) => r.key === "nivol");
+    expect(at({})).toMatchObject({
+      proposed: "000 1234",
+      reportable: false,
+      warning: "NIVOL à vérifier : il a 11 chiffres et une lettre.",
+    });
+    expect(at({ pageHasNivol: true })?.warning).toBeUndefined();
+    expect(row("nivol")?.warning).not.toMatch(/vérifier/);
+  });
+
+  describe("« Nom » is the name at birth since version 5", () => {
+    const names = (
+      sent: string,
+      page: Partial<CurrentValues["person"]>,
+      schemaVersion: number | undefined = 5,
+    ) => {
+      const table = buildComparison({ identity: { lastName: sent } }, current(page), {
+        schemaVersion,
+      });
+      const at = (key: string) => table.find((r) => r.key === key);
+      return { lastName: at("lastName"), birthName: at("birthName") };
+    };
+
+    it("another name than the page's: proposed as name at birth, the page keeps its name", () => {
+      const { lastName, birthName } = names("DURAND", { lastName: "MARTIN" });
+      expect(birthName).toMatchObject({
+        current: null,
+        proposed: "DURAND",
+        defaultChecked: true,
+        reportable: true,
+        warning: "« Nom » reste MARTIN sur la fiche. S'il est faux, corrige-le là-bas.",
+      });
+      expect(lastName).toMatchObject({ current: "MARTIN", proposed: null, reportable: false });
+    });
+
+    it("the same name: nothing at birth to add", () => {
+      const { lastName, birthName } = names("Dürand", { lastName: "DURAND" });
+      expect(lastName).toMatchObject({ proposed: "Dürand", differs: false });
+      expect(birthName).toMatchObject({ proposed: null });
+    });
+
+    it("a name at birth already on the page is what is compared", () => {
+      const page = { lastName: "MARTIN", birthName: "DURAND" };
+      expect(names("Durand", page).birthName).toMatchObject({ differs: false });
+      expect(names("Durand", page).birthName?.warning).toBeUndefined();
+      expect(names("Martin", page).birthName).toMatchObject({
+        proposed: "Martin",
+        differs: true,
+        defaultChecked: false,
+      });
+    });
+
+    it("the usage name of the page typed by mistake is not ticked", () => {
+      const page = { lastName: "DURAND", usageName: "MARTIN" };
+      expect(names("Martin", page).birthName).toMatchObject({
+        differs: true,
+        defaultChecked: false,
+      });
+    });
+
+    it.each([4, undefined])("an older dossier (%s) as before", (version) => {
+      const { lastName, birthName } = names("DURAND", { lastName: "MARTIN" }, version ?? 0);
+      expect(lastName).toMatchObject({ proposed: "DURAND", differs: true, reportable: true });
+      expect(birthName).toMatchObject({ proposed: null });
+    });
+  });
+
   it("the licence: its categories to report, « Non » for information", () => {
     const at = (profile: DossierDraft["profile"], key: string) =>
       buildComparison({ profile }, current()).find((r) => r.key === key);

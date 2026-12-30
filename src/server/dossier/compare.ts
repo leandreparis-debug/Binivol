@@ -1,5 +1,11 @@
 import { diplomaPdfText } from "@/lib/diplomas";
-import { activitiesToday, declaredCrf, type DossierDraft } from "@/lib/dossierSchema";
+import {
+  activitiesToday,
+  BIRTH_NAME_SINCE,
+  declaredCrf,
+  nivolToCheck,
+  type DossierDraft,
+} from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
 
 /**
@@ -227,6 +233,24 @@ const key = (s: string | null) =>
     .replace(/[\s.]/g, "")
     .toLowerCase();
 
+/**
+ * The names a dossier gives to the page. Since version 5 it asks one name, the
+ * one at birth (ADR-098): different from the page's, it is her « Nom de
+ * naissance » and the page keeps the name in use. An older dossier says which is which.
+ */
+export function namesFor(
+  identity: DossierDraft["identity"],
+  schemaVersion: number,
+  page: { lastName: string | null; birthName: string | null },
+): { lastName: string | null; birthName: string | null } {
+  const lastName = v(identity?.lastName);
+  if (schemaVersion < BIRTH_NAME_SINCE) return { lastName, birthName: v(identity?.birthName) };
+  if (lastName === null || (page.birthName === null && key(lastName) === key(page.lastName))) {
+    return { lastName, birthName: null };
+  }
+  return { lastName: null, birthName: lastName };
+}
+
 function groupOf(k: ReportKey | InfoKey): string {
   if ((PERSON_KEYS as readonly string[]).includes(k)) {
     return ["profession", "sector", "company"].includes(k) ? "Profil" : "Identité et coordonnées";
@@ -249,9 +273,17 @@ export function buildComparison(
     nivolHolder?: string | null;
     pageHasNivol?: boolean;
     closed?: readonly ReportKey[];
+    /** Form version of the dossier; 0: before the one name of version 5. */
+    schemaVersion?: number;
   } = {},
 ): ComparisonRow[] {
-  const proposed = proposedValues(draft);
+  const { person } = current;
+  const schemaVersion = options.schemaVersion ?? 0;
+  const proposed = {
+    ...proposedValues(draft),
+    ...namesFor(draft.identity, schemaVersion, person),
+  };
+  const oneName = schemaVersion >= BIRTH_NAME_SINCE;
   const currentOf = (k: ReportKey): string | null => {
     if ((PERSON_KEYS as readonly string[]).includes(k)) return current.person[k as PersonKey];
     if ((SENSITIVE_KEYS as readonly string[]).includes(k))
@@ -276,16 +308,25 @@ export function buildComparison(
         : k.startsWith("emergency.")
           ? "emergency"
           : "list";
+    const differs = prop !== null && key(now) !== key(was);
+    const newBirthName = oneName && k === "birthName" && differs;
+    // Her usage name typed instead of the one at birth.
+    const usageTyped = newBirthName && key(prop) === key(person.usageName);
     return {
       key: k,
       group: groupOf(k),
       label: LABELS[k],
       current: cur,
       proposed: prop,
-      differs: prop !== null && key(now) !== key(was),
-      defaultChecked: prop !== null && cur === null && !options.closed?.includes(k),
+      differs,
+      defaultChecked: prop !== null && cur === null && !usageTyped && !options.closed?.includes(k),
       reportable: prop !== null && !options.closed?.includes(k),
       target,
+      ...(newBirthName
+        ? {
+            warning: `« Nom » reste ${person.lastName ?? ""} sur la fiche. S'il est faux, corrige-le là-bas.`,
+          }
+        : {}),
     };
   });
   const crf = draft.crf ?? {};
@@ -304,7 +345,9 @@ export function buildComparison(
         ? `Ce NIVOL est déjà attribué à ${options.nivolHolder}.`
         : crf.alreadyVolunteer && !options.pageHasNivol && declaredCrf(draft).nivol === ""
           ? "NIVOL à compléter : demande-le à la personne."
-          : undefined,
+          : !options.pageHasNivol && nivolToCheck(declaredCrf(draft).nivol)
+            ? "NIVOL à vérifier : il a 11 chiffres et une lettre."
+            : undefined,
     ],
     ["crfEmail", v(crf.crfEmail), undefined],
     ["hasLicense", draft.profile?.hasLicense === false ? "Non" : null, undefined],

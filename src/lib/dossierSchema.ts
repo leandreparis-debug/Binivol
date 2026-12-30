@@ -21,6 +21,8 @@ import { parsePhone } from "./phone";
  * fields no longer asked stay in the shape, to read the dossiers already sent.
  */
 export const DOSSIER_SCHEMA_VERSION = 5;
+/** From this version on, `identity.lastName` is the name at birth, the only name asked. */
+export const BIRTH_NAME_SINCE = 5;
 
 export const DOSSIER_STEPS = [
   "accueil",
@@ -228,6 +230,10 @@ export function dossierAge(draft: DossierDraft, day: Date): number | null {
   return ageOn(parseIsoDay(draft.identity?.birthDate), day);
 }
 
+/** A NIVOL was typed, but not in its form: 11 digits and a letter. */
+export const nivolToCheck = (nivol: string): boolean =>
+  nivol.trim() !== "" && normalizeNivol(nivol) === null;
+
 /** What the candidate declares: "" when blank or when `hasNivol` / `hasCrfEmail` is false. */
 export function declaredCrf(draft: DossierDraft): { nivol: string; crfEmail: string } {
   const crf = draft.crf ?? {};
@@ -323,11 +329,9 @@ export function submissionIssues(draft: DossierDraft, ctx: SubmissionContext): D
   phone("contact", "phone", c.phone, true);
   email("contact", "email", c.email, true);
 
-  // Optional answers: only what is declared is checked.
+  // Optional answers: only what is declared is checked. A NIVOL of a wrong form never blocks,
+  // a responsible checks it (ADR-098).
   const declared = declaredCrf(draft);
-  if (declared.nivol !== "" && !normalizeNivol(declared.nivol)) {
-    add("crf", "nivol", "NIVOL invalide : 11 chiffres suivis d'une lettre (ex. 00012345678A).");
-  }
   if (declared.crfEmail !== "") {
     const value = declared.crfEmail.toLowerCase();
     if (!EMAIL.test(value) || !value.endsWith("@croix-rouge.fr")) {
@@ -560,7 +564,7 @@ export function modernizeDraft(draft: DossierDraft): DossierDraft {
 
 /**
  * Normalises a submitted draft (trimmed texts, phones, e-mails, NIVOL), ready
- * to store. What the form does not show is left out, the candidate would sign
+ * to store. A NIVOL of a wrong form stays as it was typed. What the form does not show is left out, the candidate would sign
  * it unseen: levels and fields of an older draft, categories after « Non ». Same
  * for the parent's details once the candidate is an adult on `day`, the day of
  * submission.
@@ -582,7 +586,7 @@ export function normalizeSubmission(draft: DossierDraft, day: Date): DossierDraf
   const c = draft.contact ?? {};
   const crf = draft.crf ?? {};
   const declared = declaredCrf(draft);
-  const nivol = normalizeNivol(declared.nivol) ?? undefined;
+  const nivol = normalizeNivol(declared.nivol) ?? t(declared.nivol);
   const crfEmail = m(declared.crfEmail);
   /** « Oui » with a value, « Non » when answered, otherwise no answer. */
   const answer = (value: string | undefined, said: boolean | undefined) =>

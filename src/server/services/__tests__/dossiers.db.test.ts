@@ -576,7 +576,7 @@ describe("draft, submission and review", () => {
   async function report(
     personId: string,
     schemaVersion: number,
-    parts: Pick<DossierDraft, "contact" | "crf" | "profile">,
+    parts: Pick<DossierDraft, "identity" | "contact" | "crf" | "profile">,
     keys: Parameters<typeof applyDossier>[2]["keys"],
   ) {
     await createDossierLink(db, who("diamant"), { personId });
@@ -600,6 +600,62 @@ describe("draft, submission and review", () => {
     if (!facts) throw new Error("facts");
     return personOverview(db, who("diamant"), personId, facts, 60, day);
   }
+
+  it.each([
+    [5, { lastName: "MARTIN", birthName: "DURAND" }],
+    [4, { lastName: "DURAND", birthName: null }],
+  ])("a married person, version %i of the dossier: %o", async (version, names) => {
+    const { personId } = await confirmedCandidate();
+    await db.person.update({ where: { id: personId }, data: { lastName: "MARTIN" } });
+    const identity = { ...completeDossier().identity, lastName: "DURAND" };
+    await report(personId, version, { identity }, ["lastName", "birthName"]);
+    expect(await db.person.findUniqueOrThrow({ where: { id: personId } })).toMatchObject(names);
+    // Reported once more: the same.
+    const { id: submissionId } = await db.dossierSubmission.findFirstOrThrow({
+      where: { personId },
+    });
+    expect(
+      await applyDossier(db, who("diamant"), {
+        personId,
+        submissionId,
+        keys: ["lastName", "birthName"],
+      }),
+    ).toEqual({ written: 0, leftOut: null });
+  });
+
+  it("a new draft starts with the name at birth when the page has one", async () => {
+    const { personId } = await confirmedCandidate();
+    await db.person.update({
+      where: { id: personId },
+      data: { lastName: "MARTIN", birthName: "DURAND" },
+    });
+    await createDossierLink(db, who("diamant"), { personId });
+    expect((await loadDraft(db, personId))?.data.identity?.lastName).toBe("DURAND");
+  });
+
+  it("a NIVOL of a wrong form is sent as typed, and to be checked in the review", async () => {
+    const { personId } = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId });
+    const draft = await loadDraft(db, personId);
+    const facts = await loadPersonFacts(db, personId);
+    if (!draft || !facts) throw new Error("draft");
+    await saveDraft(db, draft.submissionId, {
+      ...completeDossier(),
+      crf: { alreadyVolunteer: true, hasNivol: true, nivol: "000 9988" },
+    });
+    const sent = await submitDraft(db, {
+      submissionId: draft.submissionId,
+      now: day,
+      structure: "UL",
+    });
+    expect(sent.ok).toBe(true);
+    const review = await readDossierForReview(db, who("diamant"), personId, facts);
+    expect(review?.rows.find((r) => r.key === "nivol")).toMatchObject({
+      proposed: "000 9988",
+      reportable: false,
+      warning: "NIVOL à vérifier : il a 11 chiffres et une lettre.",
+    });
+  });
 
   it("reports a skill without inventing a level", async () => {
     const { personId } = await confirmedCandidate();

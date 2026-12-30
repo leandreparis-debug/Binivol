@@ -98,6 +98,11 @@ describe("mappings", () => {
     const { fields } = MAPPINGS.dossier(context());
     expect(fields["Prénom - 2"]).toBe("Łucja");
     expect(fields["Nom de naissance"]).toBe("Ñúñez-O'Brien");
+    // A dossier of version 5 has one name, the one at birth.
+    const { fields: married } = MAPPINGS.dossier(
+      context({ data: { identity: { lastName: "DURAND" } } }),
+    );
+    expect([married["Nom de naissance"], married["Nom d'usage"]]).toEqual(["DURAND", ""]);
     expect(fields["Civilité - Mme"]).toBe(true);
     expect(fields["Civilité - M"]).toBe(false);
     expect(fields["NIVOL - Oui"]).toBe(true);

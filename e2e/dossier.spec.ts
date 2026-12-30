@@ -39,6 +39,8 @@ async function storeOldDraft(ref: string, who: ReturnType<typeof fictitious>) {
       civility: "MME",
       firstName: who.firstName,
       lastName: who.lastName,
+      birthName: "Naissancefictive",
+      usageName: who.lastName,
       birthDate: "1995-04-12",
       birthCity: "Versailles",
       birthDepartment: "78",
@@ -243,6 +245,15 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await expect(candidate.page.getByText(/À compléter avant l'envoi/)).toHaveCount(0);
     await expect(candidate.page.getByText("À compléter", { exact: true })).toBeVisible();
     await expect(candidate.page.getByText(/Comptable|PSC/)).toHaveCount(0);
+    // A NIVOL of a wrong form is said, and does not hold the dossier back.
+    await candidate.page.getByRole("button", { name: "Modifier : Ton profil" }).click();
+    await candidate.page.getByLabel("Ton NIVOL").fill("0001234");
+    await expect(candidate.page.getByText(/^À vérifier : 11 chiffres/)).toBeVisible();
+    await expectNoSeriousViolation(candidate.page);
+    await expectSaved(candidate.page);
+    await next(candidate.page, "Relis ton dossier");
+    await expect(candidate.page.getByText("0001234 (à vérifier)")).toBeVisible();
+    await expect(candidate.page.getByText("Naissancefictive", { exact: true })).toBeVisible();
     await sendDossier(candidate.page);
     await candidate.context.close();
 
@@ -250,13 +261,17 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await page.goto(`/benevoles/${ref}/dossier`);
     await page.getByRole("button", { name: "Afficher le dossier" }).click();
     await expect(page.getByTestId("review-street")).toBeVisible();
-    await expect(page.getByTestId("review-nivol")).toContainText("NIVOL à compléter");
+    await expect(page.getByTestId("review-nivol")).toContainText("NIVOL à vérifier");
+    // A married person: her name at birth beside the name of the page, which stays.
+    await expect(page.getByTestId("review-birthName")).toContainText("Naissancefictive");
+    await expect(page.getByTestId("review-birthName").getByRole("checkbox")).toBeChecked();
     await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: /Reporter dans la fiche/ }).click();
     await expect(page.getByRole("status").filter({ hasText: "Report effectué" })).toBeVisible();
     await page.goto(`/benevoles/${ref}?onglet=formations`);
     await expect(page.getByText("Informatique", { exact: true })).toBeVisible();
     await expect(page.getByText(/Débutant|Confirmé/)).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(who.lastName);
   });
 
   test("un candidat de 15 ans : cinq étapes, autorisation obligatoire, deux signatures sur le même téléphone", async ({

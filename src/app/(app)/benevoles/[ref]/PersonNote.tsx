@@ -44,6 +44,24 @@ function NoteForm({
   const [seen, setSeen] = useState(note);
   /** What somebody else wrote while this one was being typed. */
   const [other, setOther] = useState<Other | null>(null);
+  /** Text typed while the note was being saved: the end is not saved yet. */
+  const [more, setMore] = useState(false);
+  /** She wants to close a changed text: she is asked first. */
+  const [leaving, setLeaving] = useState(false);
+  const latest = useRef(text);
+  const goOn = useRef<HTMLButtonElement>(null);
+  const leavingId = useId();
+  useEffect(() => {
+    if (leaving) goOn.current?.focus();
+  }, [leaving]);
+  const leave = () => {
+    if (text === (seen ?? "")) onClose();
+    else setLeaving(true);
+  };
+  const stay = () => {
+    setLeaving(false);
+    field.current?.focus();
+  };
   useEffect(() => {
     const end = field.current?.value.length ?? 0;
     field.current?.focus();
@@ -57,6 +75,7 @@ function NoteForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
+        setLeaving(false);
         if (text === (seen ?? "")) {
           onClose();
           return;
@@ -64,9 +83,16 @@ function NoteForm({
         run(() => saveNoteAction({ personId, note: text, seen }), {
           onSuccess: (outcome) => {
             if (outcome.status === "saved") {
-              onClose();
+              if (latest.current === text) {
+                onClose();
+                return;
+              }
+              setOther(null);
+              setMore(true);
+              setSeen(outcome.note);
               return;
             }
+            setMore(false);
             setOther(outcome);
             setSeen(outcome.note);
           },
@@ -76,7 +102,8 @@ function NoteForm({
         if (event.nativeEvent.isComposing || pending) return;
         if (event.key === "Escape") {
           event.preventDefault();
-          onClose();
+          if (leaving) stay();
+          else leave();
         } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           event.currentTarget.requestSubmit();
@@ -101,18 +128,41 @@ function NoteForm({
           value={text}
           onChange={(event) => {
             setText(event.target.value);
+            latest.current = event.target.value;
+            setLeaving(false);
           }}
         />
       </Field>
       <FormMessage feedback={feedback} />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" loading={pending}>
-          Enregistrer
-        </Button>
-        <Button variant="ghost" size="sm" disabled={pending} onClick={onClose}>
-          Annuler
-        </Button>
-      </div>
+      {more && (
+        <p role="status" className="text-small">
+          La note est enregistrée. La fin de ton texte n&apos;est pas encore enregistrée.
+        </p>
+      )}
+      {leaving ? (
+        <div role="group" aria-labelledby={leavingId} className="flex flex-col gap-2">
+          <p id={leavingId} className="text-small font-semibold">
+            Ton texte n&apos;est pas enregistré.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={goOn} size="sm" onClick={stay}>
+              Continuer à écrire
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              Effacer mon texte
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" loading={pending}>
+            Enregistrer
+          </Button>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={leave}>
+            Annuler
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

@@ -13,7 +13,8 @@ import type { Actor } from "../policy/types";
  */
 
 export type NoteOutcome =
-  | { status: "saved" }
+  /** `note`: as the page holds it now. */
+  | { status: "saved"; note: string | null }
   /** Somebody else changed it meanwhile: nothing is written, here is hers. */
   | { status: "changed"; note: string | null; by: string | null };
 
@@ -44,7 +45,7 @@ export async function saveNote(db: Db, actor: Actor, input: SaveNote): Promise<N
     async (tx, audit): Promise<NoteOutcome> => {
       const before = await lockNote(tx, personId);
       if (!before) throw new DomainError("INVALID_DATA", "Personne introuvable.");
-      if (before.notes === note) return { status: "saved" };
+      if (before.notes === note) return { status: "saved", note };
       if (before.notes !== seen) {
         return { status: "changed", note: before.notes, by: await accountName(tx, before.by) };
       }
@@ -58,7 +59,7 @@ export async function saveNote(db: Db, actor: Actor, input: SaveNote): Promise<N
         },
       });
       audit.updated("Person", personId, { notes: before.notes }, { notes: note });
-      return { status: "saved" };
+      return { status: "saved", note };
     },
   );
 }

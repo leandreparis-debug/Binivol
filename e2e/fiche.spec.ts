@@ -152,10 +152,14 @@ test("la note de la fiche : sur tous les onglets, changée sur place, puis vidé
   }
   await expectNoSeriousViolation(page);
 
-  // Escape changes nothing; the shortcut of the keyboard saves.
+  // Escape asks before dropping a text, then changes nothing; the shortcut of the keyboard saves.
   await page.getByRole("button", { name: "Modifier la note" }).click();
   await field.fill("Autre texte");
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Continuer à écrire" })).toBeFocused();
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Effacer mon texte" }).click();
   await expect(note).toContainText(first);
   await page.getByRole("button", { name: "Modifier la note" }).click();
   await field.fill("");

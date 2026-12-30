@@ -153,10 +153,10 @@ describe("submission rules", () => {
     expect(issue).toMatchObject({ step: "profil", message: "Dis si tu as le permis de conduire." });
   });
 
-  it("an empty NIVOL never blocks, a wrong one does", () => {
+  it("a NIVOL never blocks, empty or of a wrong form", () => {
     const at = (nivol: string) => fields(complete({ crf: { alreadyVolunteer: true, nivol } }));
     expect(at("")).toEqual([]);
-    expect(at("123")).toEqual(["crf.nivol"]);
+    expect(at("123")).toEqual([]);
     expect(at("00012345678A")).toEqual([]);
   });
 
@@ -190,14 +190,7 @@ describe("submission rules", () => {
     ).toEqual([]);
   });
 
-  it("checks the declared NIVOL and the CRF e-mail", () => {
-    expect(
-      fields(
-        complete({
-          crf: { alreadyVolunteer: true, hasNivol: true, nivol: "123", hasCrfEmail: false },
-        }),
-      ),
-    ).toContain("crf.nivol");
+  it("checks the CRF e-mail", () => {
     expect(
       fields(
         complete({
@@ -227,8 +220,8 @@ describe("submission rules", () => {
   it("sends without the Croix-Rouge answers", () => {
     expect(fields(complete({ crf: {} }))).toEqual([]);
     expect(fields(complete({ crf: undefined }))).toEqual([]);
-    // What is typed must be valid, even without the yes/no answer.
-    expect(fields(complete({ crf: { nivol: "123" } }))).toEqual(["crf.nivol"]);
+    // The e-mail typed must be valid, even without the yes/no answer.
+    expect(fields(complete({ crf: { nivol: "123" } }))).toEqual([]);
     expect(fields(complete({ crf: { crfEmail: "a@gmail.com" } }))).toEqual(["crf.crfEmail"]);
     const blankNumber = complete({ crf: { hasNivol: true, nivol: " ", hasCrfEmail: true } });
     expect(fields(blankNumber)).toEqual([]);
@@ -361,7 +354,8 @@ describe("age and steps", () => {
     });
     const profile = { hasLicense: false };
     expect(at("profil", { profile }).state).toBe("done");
-    expect(at("profil", { crf: { nivol: "123" }, profile })).toEqual({
+    expect(at("profil", { crf: { nivol: "123" }, profile })).toEqual({ state: "done", missing: 0 });
+    expect(at("profil", { crf: { crfEmail: "a@exemple.test" }, profile })).toEqual({
       state: "missing",
       missing: 1,
     });
@@ -774,6 +768,11 @@ describe("normalisation at submission", () => {
       nivol: "00012345678A",
       hasCrfEmail: true,
       crfEmail: "a@croix-rouge.fr",
+    });
+    // A wrong form is sent as it was typed: a responsible will check it.
+    expect(crf({ nivol: " 000 1234 567 a " })).toMatchObject({
+      hasNivol: true,
+      nivol: "000 1234 567 a",
     });
     const no = crf({
       hasNivol: false,

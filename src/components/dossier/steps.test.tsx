@@ -79,13 +79,19 @@ describe("ProfileStep, already a volunteer", () => {
   });
 
   it.each([undefined, true])(
-    "an old draft with « Non » and a wrong NIVOL shows the field and its error (hasNivol %s)",
+    "an old draft with « Non » and a wrong NIVOL shows the field and a hint (hasNivol %s)",
     (hasNivol) => {
       show({ crf: { alreadyVolunteer: false, hasNivol, nivol: "123" } });
       expect(nivol()).toHaveValue("123");
-      expect(nivol()).toHaveAccessibleDescription(/NIVOL invalide/);
+      expect(nivol()).toHaveAccessibleDescription(/À vérifier.*envoyer/);
+      expect(nivol()).not.toBeInvalid();
     },
   );
+
+  it("a complete NIVOL, with or without spaces, has the usual hint", () => {
+    show({ crf: { alreadyVolunteer: true, nivol: "000 1234 5678 a" } });
+    expect(nivol()).toHaveAccessibleDescription(/Pegass/);
+  });
 
   it.each([undefined, true])(
     "a wrong Croix-Rouge e-mail shows the field and its error (hasCrfEmail %s)",
@@ -156,6 +162,9 @@ describe("summary of the profile", () => {
     });
     expect(rows({ crf: { alreadyVolunteer: true, nivol: "00012345678A" } }).NIVOL).toBe(
       "00012345678A",
+    );
+    expect(rows({ crf: { alreadyVolunteer: true, nivol: "0001234" } }).NIVOL).toBe(
+      "0001234 (à vérifier)",
     );
     expect(rows({ profile: { hasLicense: false, licenses: ["B"] } })).toEqual({
       "Permis de conduire": "Non",

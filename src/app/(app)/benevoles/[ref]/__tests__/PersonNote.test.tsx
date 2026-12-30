@@ -22,7 +22,9 @@ const shown = () => screen.getByText(/Préfère les postes courts/);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  saveNoteAction.mockResolvedValue({ ok: true, data: { status: "saved" } });
+  saveNoteAction.mockImplementation(({ note }: { note: string }) =>
+    Promise.resolve({ ok: true, data: { status: "saved", note: note.trim() || null } }),
+  );
 });
 
 it("shows the note as plain text, who changed it last and when", () => {
@@ -107,21 +109,72 @@ it.each([
   },
 );
 
-it("Escape and « Annuler » change nothing and give the focus back", async () => {
+const LEAVE = [
+  ["Escape", () => userEvent.keyboard("{Escape}")],
+  ["« Annuler »", () => userEvent.click(screen.getByRole("button", { name: "Annuler" }))],
+] as const;
+const question = () => screen.queryByRole("group", { name: "Ton texte n'est pas enregistré." });
+
+it.each(LEAVE)("%s closes an unchanged note at once", async (_, leave) => {
   render(<PersonNote personId="p1" note={NOTE} change={null} />);
-  for (const leave of [
-    () => userEvent.keyboard("{Escape}"),
-    () => userEvent.click(screen.getByRole("button", { name: "Annuler" })),
-  ]) {
-    await userEvent.click(edit());
-    await userEvent.type(field(), " et plus");
-    await leave();
-    expect(edit()).toHaveFocus();
-    expect(shown()).toBeInTheDocument();
-  }
+  await userEvent.click(edit());
+  await leave();
+  expect(edit()).toHaveFocus();
+  expect(shown()).toBeInTheDocument();
+});
+
+it.each(LEAVE)("%s asks before dropping a changed text", async (_, leave) => {
+  render(<PersonNote personId="p1" note={NOTE} change={null} />);
+  await userEvent.click(edit());
+  await userEvent.type(field(), " et plus");
+  await leave();
+  expect(question()).toBeInTheDocument();
+  const goOn = screen.getByRole("button", { name: "Continuer à écrire" });
+  expect(goOn).toHaveFocus();
+  await userEvent.click(goOn);
+  expect(question()).toBeNull();
+  expect(field()).toHaveFocus();
+  expect(field()).toHaveValue(`${NOTE} et plus`);
+  await leave();
+  // A second Escape is a slip, never an answer that drops the text.
+  await userEvent.keyboard("{Escape}");
+  expect(field()).toHaveValue(`${NOTE} et plus`);
+  expect(question()).toBeNull();
+  await leave();
+  await userEvent.click(screen.getByRole("button", { name: "Effacer mon texte" }));
+  expect(edit()).toHaveFocus();
+  expect(shown()).toBeInTheDocument();
   await userEvent.click(edit());
   expect(field()).toHaveValue(NOTE);
   expect(saveNoteAction).not.toHaveBeenCalled();
+});
+
+it("what is typed during the saving stays in the field, and can be saved next", async () => {
+  let answer: (result: unknown) => void = () => undefined;
+  saveNoteAction.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  render(<PersonNote personId="p1" note={NOTE} change={null} />);
+  await userEvent.click(edit());
+  await userEvent.clear(field());
+  await userEvent.type(field(), "Début ");
+  await userEvent.click(save());
+  await userEvent.type(field(), "et suite");
+  answer({ ok: true, data: { status: "saved", note: "Début" } });
+  expect(await screen.findByText(/La fin de ton texte n'est pas encore enregistrée/)).toBeVisible();
+  expect(field()).toHaveValue("Début et suite");
+  await userEvent.click(save());
+  // What the server holds, not what was typed.
+  expect(saveNoteAction).toHaveBeenLastCalledWith({
+    personId: "p1",
+    note: "Début et suite",
+    seen: "Début",
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
 });
 
 it("an unchanged note, even longer than the limit, is closed without being sent", async () => {

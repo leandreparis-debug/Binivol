@@ -53,10 +53,13 @@ Quatre étapes, cinq avant 18 ans (ADR-077). L'accueil et la relecture n'ont pas
   réponses manquantes ; le bouton devient « Continuer quand même ». Seul l'envoi est refusé, avec la
   liste des points et leur étape.
 - **« Nom »** : le PDF officiel l'écrit dans « Nom de naissance », le champ demande donc ce nom.
+  Différent du nom de la fiche, il est proposé comme « Nom de naissance » et la fiche garde son nom. Le « Nom
+  d'usage » du PDF reste vide.
 - **NIVOL et e-mail Croix-Rouge** : affichés après « Oui », ou si le brouillon en contient un. Un NIVOL
-  vide ne bloque pas : la relecture dit « NIVOL : À compléter », et la revue le signale au responsable. Un
-  NIVOL tapé par le candidat reste une déclaration : il n'est jamais écrit dans la fiche par le report et
-  n'efface rien (ADR-084). Le responsable le vérifie, puis le saisit à la finalisation.
+  vide ou mal écrit ne bloque pas : la relecture dit « À compléter » ou « (à vérifier) », et la revue le
+  signale au responsable. Un NIVOL tapé par le candidat reste une déclaration : il n'est jamais écrit dans
+  la fiche par le report et n'efface rien (ADR-084). Le responsable le vérifie, puis le saisit à la
+  finalisation.
 - **Plus demandés** (ADR-077, ADR-090, ADR-098) : autres noms et prénoms, complément d'adresse, autres
   coordonnées de la personne à prévenir, téléphone et e-mail professionnels, diplômes, profession,
   secteur, entreprise, demande d'adhésion, niveaux des compétences et des langues. Un responsable peut
@@ -74,14 +77,14 @@ Quatre étapes, cinq avant 18 ans (ADR-077). L'accueil et la relecture n'ont pas
   - `modernizeDraft()` : **brouillons seulement**, à la lecture et à l'envoi. Les anciens libellés
     d'activité deviennent ceux d'aujourd'hui, les réponses qui ne sont plus demandées partent, un nom de
     naissance noté à part devient le nom, et des catégories de permis déjà choisies valent « Oui » ;
-  - `normalizeSubmission()` : téléphones en chiffres, e-mails en minuscules, NIVOL normalisé,
-    permis en majuscules. Ce qu'aucun écran ne montre n'est pas envoyé : niveaux d'un ancien brouillon,
+  - `normalizeSubmission()` : téléphones en chiffres, e-mails en minuscules, NIVOL normalisé
+    s'il a la bonne forme (sinon gardé tel quel), permis en majuscules. Ce qu'aucun écran ne montre n'est pas envoyé : niveaux d'un ancien brouillon,
     catégories de permis après « Non », coordonnées du parent d'un candidat devenu majeur.
 - Règles de l'envoi : champs obligatoires ; téléphone (10 chiffres ou international) ; e-mail ;
   code postal à 5 chiffres en France ; département de naissance si né en France ; date de
-  naissance ni future, ni au-delà de 100 ans ; case RGPD cochée. Le NIVOL (11 chiffres et une
-  lettre) et l'e-mail Croix-Rouge (`@croix-rouge.fr`) sont facultatifs, mais vérifiés s'ils sont
-  donnés. Aucune règle ne porte sur un champ que le candidat ne voit plus.
+  naissance ni future, ni au-delà de 100 ans ; case RGPD cochée. L'e-mail Croix-Rouge
+  (`@croix-rouge.fr`) est facultatif, mais vérifié s'il est donné. Le NIVOL ne bloque jamais.
+  Aucune règle ne porte sur un champ que le candidat ne voit plus.
 - Accès : les tables `dossier_submissions` et `dossier_attachments` ne sont lues et écrites que
   par `src/server/dossier/store.ts`, le second module sensible autorisé (avec
   `src/server/sensitive.ts`) par le test d'architecture.
