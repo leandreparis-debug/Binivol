@@ -186,9 +186,9 @@ describe("register from « À inscrire »", () => {
       date: "",
       acceptedWarnings: null,
     });
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "2 personnes inscrites le 12/01/2027.",
-    );
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("2 personnes inscrites le 12/01/2027.");
+    });
   });
 
   it("asks the day of « Autre date » before anything is sent", async () => {
@@ -245,6 +245,9 @@ describe("register from « À inscrire »", () => {
     await userEvent.click(box("Alice"));
     await submit();
     expect(await screen.findByText("Avertissement fictif.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Enregistrer quand même" })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer quand même" }));
     expect(actions.recordGroupAction).toHaveBeenLastCalledWith(
       expect.objectContaining({ personIds: ["p1"], acceptedWarnings: "k" }),
@@ -340,6 +343,9 @@ describe("a date moved by somebody else", () => {
     await userEvent.click(box("Alice"));
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("Cette date a changé.");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Inscrire/ })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
     expect(await screen.findByText(/n'est plus proposée/)).toHaveTextContent(
       "La date du 12/01/2027 n'est plus proposée. Choisis une autre date.",
@@ -430,7 +436,11 @@ describe("« Retirer la demande »", () => {
     await open("Noa Fictive");
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Retirer la demande" }));
-    await userEvent.click(await within(dialog).findByRole("button", { name: "Recharger" }));
+    expect(await within(dialog).findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Retirer la demande" })).toBeEnabled();
+    });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Recharger" }));
     // Her card left with the reload: said at page level, where the focus goes.
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveFocus();

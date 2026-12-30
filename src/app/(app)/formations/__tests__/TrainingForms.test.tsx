@@ -52,7 +52,7 @@ describe("results in bulk", () => {
       result: "PASSED",
       date: "2026-12-12",
     });
-    expect(screen.getByRole("status")).toHaveTextContent("1 résultat enregistré.");
+    expect(await screen.findByRole("status")).toHaveTextContent("1 résultat enregistré.");
     expect(screen.getByRole("checkbox", { name: /Anne Exemple/ })).not.toBeChecked();
   });
 
@@ -125,6 +125,9 @@ describe("results in bulk, on a page that is not up to date", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Un résultat a changé");
     expect(screen.getByRole("checkbox", { name: /Benoît/ })).toBeChecked();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Enregistrer/ })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Changé entre-temps, donc plus coché : Benoît Test.",
@@ -158,6 +161,9 @@ describe("results in bulk, on a page that is not up to date", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Enregistrer/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("La date de Anne E. a changé.");
     expect(screen.getByRole("checkbox", { name: /Anne/ })).toBeChecked();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Enregistrer/ })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Changé entre-temps, donc plus coché : Anne Exemple.",
@@ -265,7 +271,9 @@ describe("« Inscrire des personnes » on a date", () => {
         personIds: ["p1"],
       }),
     );
-    expect(screen.getByRole("status")).toHaveTextContent("1 personne inscrite le 12/12/2026.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "1 personne inscrite le 12/12/2026.",
+    );
   });
 
   it("offers the other results once the day has come, « Inscrit » first", async () => {
@@ -291,7 +299,11 @@ describe("« Inscrire des personnes » on a date", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Anne/ }));
     await userEvent.selectOptions(screen.getByLabelText(/^Résultat/), "PASSED");
     await userEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+    expect(await screen.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Vérifier et enregistrer" })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "La date est maintenant le 19/12/2026. Vérifie avant d'enregistrer.",
     );

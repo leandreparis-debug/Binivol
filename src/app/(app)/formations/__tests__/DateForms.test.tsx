@@ -58,7 +58,9 @@ describe("« Ajouter une date »", () => {
       pegassUrl: "",
     });
     expect(actions.recordGroupAction).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("somebody not ready for the PSE cannot be ticked, for the PSE only", async () => {
@@ -109,7 +111,9 @@ describe("« Ajouter une date »", () => {
         personIds: ["p1"],
       }),
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("opens an existing day and keeps the people chosen", async () => {
@@ -122,10 +126,13 @@ describe("« Ajouter une date »", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Benoît Test/ }));
     await userEvent.click(screen.getByRole("button", { name: /^Ajouter la date/ }));
     expect(
-      screen.getByText(/Cette date existait déjà. Tu peux y inscrire des personnes./),
+      await screen.findByText(/Cette date existait déjà. Tu peux y inscrire des personnes./),
     ).toBeInTheDocument();
     expect(actions.recordGroupAction).not.toHaveBeenCalled();
     expect(screen.getByRole("checkbox", { name: /Benoît Test/ })).toBeChecked();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Inscrire 1 personne" })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Inscrire 1 personne" }));
     expect(actions.recordGroupAction).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: "s0", personIds: ["p2"] }),
@@ -146,7 +153,7 @@ describe("« Ajouter une date »", () => {
     await fill();
     await userEvent.click(screen.getByRole("checkbox", { name: /Benoît Test/ }));
     await userEvent.click(screen.getByRole("button", { name: /^Ajouter la date/ }));
-    expect(screen.getByText(/La date est ajoutée./)).toBeInTheDocument();
+    expect(await screen.findByText(/La date est ajoutée./)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId("warnings")).toHaveFocus();
     });
@@ -155,7 +162,9 @@ describe("« Ajouter une date »", () => {
       expect.objectContaining({ acceptedWarnings: "k1", personIds: ["p2"] }),
     );
     expect(actions.addTrainingDateAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("says that the date is added when the registration is refused, and keeps the choice", async () => {
@@ -167,8 +176,8 @@ describe("« Ajouter une date »", () => {
     await fill();
     await userEvent.click(screen.getByRole("checkbox", { name: /Anne Exemple/ }));
     await userEvent.click(screen.getByRole("button", { name: /^Ajouter la date/ }));
-    expect(screen.getByText(/La date est ajoutée./)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Une fiche est archivée.");
+    expect(await screen.findByText(/La date est ajoutée./)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Une fiche est archivée.");
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveFocus();
     });
@@ -184,7 +193,11 @@ describe("« Ajouter une date »", () => {
     await fill();
     await userEvent.click(screen.getByRole("checkbox", { name: /Anne Exemple/ }));
     await userEvent.click(screen.getByRole("button", { name: /^Ajouter la date/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+    expect(await screen.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Inscrire 1 personne" })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
     expect(await screen.findByLabelText(/^Date/)).toHaveValue("2027-01-12");
     expect(screen.getByRole("checkbox", { name: /Anne Exemple/ })).toBeChecked();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -206,8 +219,12 @@ describe("« Ajouter une date »", () => {
     await open();
     await fill();
     await userEvent.click(screen.getByRole("button", { name: "Ajouter la date" }));
+    expect(await screen.findByRole("button", { name: "Inscrire" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Inscrire" })).toBeEnabled();
+    });
     await userEvent.click(screen.getByRole("button", { name: "Inscrire" }));
-    expect(screen.getByText("Personne n'est inscrit.")).toBeInTheDocument();
+    expect(await screen.findByText("Personne n'est inscrit.")).toBeInTheDocument();
     expect(screen.queryByText("Rien n'est enregistré.")).toBeNull();
     expect(screen.getByRole("searchbox")).toHaveAccessibleDescription(
       "Choisis au moins une personne.",
@@ -302,6 +319,9 @@ it("a date changed by somebody else: keeps what is typed, takes the rest, says w
   await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Cette date a changé.");
   expect(screen.getByLabelText("Lieu (facultatif)")).toHaveValue("Versailles centre");
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+  });
   await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
     "Changé entre-temps : fin (13/01/2027), lieu (Viroflay).",
@@ -342,7 +362,11 @@ it("a typed day that can no longer be saved is dropped on « Recharger », and s
   await userEvent.clear(screen.getByLabelText(/^Date/));
   await userEvent.type(screen.getByLabelText(/^Date/), "2027-01-19");
   await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+  expect(await screen.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
     "Le jour ne peut plus changer : le 19/01/2027 n'est pas gardé.",
   );
