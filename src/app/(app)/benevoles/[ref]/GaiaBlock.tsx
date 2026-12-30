@@ -244,8 +244,9 @@ export function GaiaBlock({
             )}
             {block.attestation === "done" && (
               <p className="text-small text-ink-2">
-                L&apos;attestation d&apos;aptitude est complétée avec le NIVOL (onglet Dossier,
-                Documents).
+                {block.attestationByHand
+                  ? "Une attestation d'aptitude a été déposée à la main (onglet Dossier, Documents). Binivole n'a pas vérifié son NIVOL."
+                  : "L'attestation d'aptitude est complétée avec le NIVOL (onglet Dossier, Documents)."}
               </p>
             )}
             <FormMessage feedback={feedback} />

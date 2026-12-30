@@ -16,6 +16,7 @@ import { toParisDay } from "@/lib/dates";
 import { withAudit } from "../audit";
 import type { Db, DbOrTx } from "../db";
 import {
+  attestationByHand,
   attestationState,
   revertNivolAttestation,
   type AttestationState,
@@ -70,6 +71,8 @@ export interface GaiaBlockView {
   canUndo: boolean;
   /** The aptitude certificate still waiting for the NIVOL (« Compléter l'attestation »). */
   attestation: AttestationState;
+  /** `done`, by a certificate a responsible filed: Binivole never read it. */
+  attestationByHand: boolean;
   /** The address or the birth should be erased and is not (ADR-084), and why. */
   erasure: OverdueErasure | null;
   /** « Ressaisir l'adresse et la naissance » is open (`reentryOpen`). */
@@ -128,6 +131,7 @@ export async function gaiaBlock(
       can(actor, "candidacy.finalize.undo", { person: facts }).allowed &&
       canUndoFinalize(recent.closedAt, now),
     attestation,
+    attestationByHand: attestation === "done" && (await attestationByHand(db, personId)),
     erasure,
     canReenter: open !== null && (await reentryOpen(db, personId)),
   };
@@ -327,14 +331,7 @@ export async function undoFinalize(
       });
       audit.cancelled("FollowUp", f.id, cancelled.cancelReason);
     }
-    await revertNivolAttestation(
-      tx,
-      audit,
-      actor.userId,
-      candidacy.personId,
-      candidacy.closedAt,
-      now,
-    );
+    await revertNivolAttestation(tx, audit, actor.userId, candidacy.personId, now);
     await settleTrack(tx, audit, actor, person.id, toParisDay(now), "NIVOL_UNDONE");
   });
 }

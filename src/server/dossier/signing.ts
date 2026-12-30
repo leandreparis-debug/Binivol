@@ -32,7 +32,7 @@ import { lockArrival } from "../locks";
 import {
   attestationBirthErased,
   attestationLacksBirth,
-  countedAttestation,
+  countedAttestations,
   eraseIfReady,
   erasureDates,
   lockPerson,
@@ -45,7 +45,7 @@ import {
   attestationFile,
   latestComplete,
   NIVOL_VERSION,
-  recordedAttestation,
+  recordedAttestations,
   type FiledAttestation,
 } from "./store";
 
@@ -164,8 +164,8 @@ const SIGNING_ACTOR: AuditActor = { userId: null, label: "Signataire (dossier en
 
 /**
  * After a failure, deletes the stored files that no row names. The connection
- * may have dropped after the COMMIT: the rows are read again, once whatever was
- * still writing about this person has ended (its rows hold hers). In doubt, the
+ * may have dropped after the COMMIT, which may even still be running: the rows are
+ * read again once whatever was writing about this person has ended. In doubt, the
  * files stay: a file too many, never a proof lost.
  */
 async function deleteUnrecorded(
@@ -176,6 +176,7 @@ async function deleteUnrecorded(
 ): Promise<void> {
   try {
     const unnamed = await inTransaction(db, async (tx) => {
+      await lockArrival(tx, personId);
       await tx.$queryRaw`SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
       const found = [];
       for (const key of keys) {
@@ -990,7 +991,7 @@ export type AttestationState = "none" | "pending" | "done" | "kept" | "noBirth";
  * Is the aptitude certificate still waiting for the NIVOL? `pending` when the
  * person has a NIVOL and a complete dossier, but no active certificate made
  * with this NIVOL (an archived one, after an undone closure, does not count) nor
- * filed by hand. Two states where it cannot be made any more:
+ * filed by hand since (`recordedAttestations`). Two states where it cannot be made any more:
  * `kept`: her NIVOL was corrected after her birth was erased. The certificate
  * would have no birth: it keeps the old number.
  * `noBirth`, setting ON: her signed dossier has no birth although one is known.
@@ -1001,15 +1002,24 @@ export async function attestationState(db: DbOrTx, personId: string): Promise<At
     latestComplete(db, personId),
   ]);
   if (!person.nivol || !submission) return "none";
-  if (await recordedAttestation(db, personId, person.nivol)) return "done";
+  if ((await recordedAttestations(db, personId, person.nivol)).length > 0) return "done";
   if (await attestationBirthErased(db, personId)) return "kept";
   const { sensitiveErasure } = await automationSettings(db);
   if (sensitiveErasure === "ON" && (await attestationLacksBirth(db, personId))) return "noBirth";
   return "pending";
 }
 
+/** Is the attestation that counts one a responsible filed, not one made by Binivole? */
+export async function attestationByHand(db: DbOrTx, personId: string): Promise<boolean> {
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  return nivol !== null && (await recordedAttestations(db, personId, nivol))[0]?.byHand === true;
+}
+
 /**
- * Is the attestation that counts really filed (`countedAttestation`)? Its file
+ * Is the attestation that counts really filed (`countedAttestations`)? Its file
  * is read back from the storage and its hash compared; null when anything is
  * missing, or the storage is down. `eraseIfReady` checks the rows again under
  * its locks.
@@ -1021,8 +1031,7 @@ export async function attestationFiled(
 ): Promise<FiledAttestation | null> {
   const person = await db.person.findUnique({ where: { id: personId }, select: { nivol: true } });
   if (!person?.nivol) return null;
-  const recorded = await countedAttestation(db, personId, person.nivol);
-  return recorded && attestationFile(() => storage, recorded);
+  return attestationFile(() => storage, await countedAttestations(db, personId, person.nivol));
 }
 
 const attestationNotStored = (cause?: unknown) =>
@@ -1031,6 +1040,7 @@ const attestationNotStored = (cause?: unknown) =>
     "Le stockage des documents est indisponible : l'attestation sera complétée plus tard (« Compléter l'attestation »).",
     { cause },
   );
+const alreadyMade = () => new DomainError("SIGNATURE_STATE", "L'attestation est déjà complétée.");
 const birthErased = () =>
   new DomainError(
     "SIGNATURE_STATE",
@@ -1051,8 +1061,8 @@ const noBirth = () =>
  * For somebody marked for it (ADR-084), the address and birth are erased in the
  * same transaction, right after, and only if the stored file was read back with
  * its hash. Never made again once the birth is erased, nor, while the setting is
- * ON, without a birth that is known elsewhere. A certificate filed by hand is
- * never archived. The person is locked
+ * ON, without a birth that is known elsewhere, nor when one that counts can be
+ * read back. A certificate filed by hand is never archived. The person is locked
  * first, then what the PDF was made from is checked again: an undo, a purge or
  * another attestation may have come meanwhile.
  */
@@ -1072,6 +1082,9 @@ export async function completeAttestation(
   if (!submission) {
     throw new DomainError("INVALID_DATA", "Aucun dossier signé : pas d'attestation à compléter.");
   }
+  // Its file is lost: it can be made again, as long as the birth is there.
+  const recorded = await recordedAttestations(db, personId, person.nivol);
+  if (await attestationFile(() => storage, recorded)) throw alreadyMade();
   if (await attestationBirthErased(db, personId)) throw birthErased();
   if ((await attestationState(db, personId)) === "noBirth") throw noBirth();
   const loaded = await loadSubmission(db, submission.id);
@@ -1114,6 +1127,10 @@ export async function completeAttestation(
     return await withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
       const setting = await erasureSwitch(tx);
       const { person: current } = await lockPerson(tx, personId);
+      const lost = recorded.map((r) => r.documentId);
+      const nowRecorded = await recordedAttestations(tx, personId, person.nivol);
+      if (current?.nivol === person.nivol && nowRecorded.some((r) => !lost.includes(r.documentId)))
+        throw alreadyMade();
       if (await attestationBirthErased(tx, personId)) throw birthErased();
       if (setting.on && (await attestationLacksBirth(tx, personId))) throw noBirth();
       const dossier = await tx.dossierSubmission.findUnique({
@@ -1197,8 +1214,8 @@ export async function completeAttestation(
 }
 
 /**
- * Undo of a closure (step 9): the certificates made with the NIVOL since `since`
- * are archived, and the latest version signed **without** a NIVOL is active
+ * Undo of a closure (step 9): every active certificate made with a NIVOL is
+ * archived, whatever its date (she may have returned with the same number), and the latest version signed **without** a NIVOL is active
  * again: never one made with another number, nor with a birth corrected since.
  * A certificate filed by hand is not touched; no file is deleted. Runs inside
  * the caller's transaction.
@@ -1208,7 +1225,6 @@ export async function revertNivolAttestation(
   audit: AuditRecorder,
   actorId: string,
   personId: string,
-  since: Date,
   now = new Date(),
 ): Promise<number> {
   const signatures = await tx.signature.findMany({
@@ -1226,13 +1242,11 @@ export async function revertNivolAttestation(
   const versions = await tx.document.findMany({
     where: { personId, kind: "APTITUDE", copy: "UL", submissionId: { not: null } },
     orderBy: [{ createdAt: "desc" }, { version: "desc" }],
-    select: { id: true, sha256: true, archivedAt: true, createdAt: true },
+    select: { id: true, sha256: true, archivedAt: true },
   });
-  const recent = versions.filter(
-    (d) => !d.archivedAt && d.createdAt >= since && !plain.has(d.sha256),
-  );
-  if (recent.length === 0) return 0;
-  for (const d of recent) {
+  const withNivol = versions.filter((d) => !d.archivedAt && !plain.has(d.sha256));
+  if (withNivol.length === 0) return 0;
+  for (const d of withNivol) {
     await tx.document.update({
       where: { id: d.id },
       data: { archivedAt: now, updatedById: actorId },
@@ -1253,5 +1267,5 @@ export async function revertNivolAttestation(
       newValue: "rétablie (clôture annulée)",
     });
   }
-  return recent.length;
+  return withNivol.length;
 }
