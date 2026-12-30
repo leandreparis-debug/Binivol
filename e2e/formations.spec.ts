@@ -44,6 +44,28 @@ async function acceptWarnings(page: Page, done: () => Promise<void>) {
   }).toPass();
 }
 
+/** « Ajouter une date » with these people of the list; gives their names. */
+async function addDate(page: Page, code: string, on: Date, indexes: number[]) {
+  await page.getByRole("button", { name: "Ajouter une date" }).click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("option", { name: new RegExp(`^${code} — `) });
+  await dialog.getByLabel("Formation").selectOption(await option.getAttribute("value"));
+  await dialog.getByLabel("Date", { exact: false }).first().fill(isoDay(on));
+  await dialog.getByLabel("Lieu (facultatif)").fill("Gymnase (fictif)");
+  const names: string[] = [];
+  const people = dialog.getByTestId("group-people").locator("label");
+  for (const i of indexes) {
+    names.push(
+      ((await people.nth(i).locator("span.flex-col > span").first().textContent()) ?? "").trim(),
+    );
+    await people.nth(i).click();
+  }
+  await expectNoSeriousViolation(page);
+  await dialog.getByRole("button", { name: /^Ajouter la date et inscrire/ }).click();
+  await acceptWarnings(page, () => expect(dialog).toBeHidden({ timeout: 1000 }));
+  return names;
+}
+
 test("une date, de sa création à « À inscrire »", async ({ page }, info: TestInfo) => {
   // One training and two people per screen size: both run at the same time.
   const code = isMobileProject(info) ? "FPSC" : "CRB";
@@ -58,27 +80,8 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
   await expectNoSeriousViolation(page);
 
   // A date with two people.
-  await page.getByRole("button", { name: "Ajouter une date" }).click();
-  const dialog = page.getByRole("dialog");
-  const option = dialog.getByRole("option", { name: new RegExp(`^${code} — `) });
-  await dialog.getByLabel("Formation").selectOption(await option.getAttribute("value"));
-  await dialog
-    .getByLabel("Date", { exact: false })
-    .first()
-    .fill(isoDay(day(-3)));
-  await dialog.getByLabel("Lieu (facultatif)").fill("Gymnase (fictif)");
-  const names: string[] = [];
-  const people = dialog.getByTestId("group-people").locator("label");
-  for (let i = first; i < first + 2; i += 1) {
-    names.push(
-      ((await people.nth(i).locator("span.flex-col > span").first().textContent()) ?? "").trim(),
-    );
-    await people.nth(i).click();
-  }
+  const names = await addDate(page, code, day(-3), [first, first + 1]);
   const [passed = "", absent = ""] = names;
-  await expectNoSeriousViolation(page);
-  await dialog.getByRole("button", { name: "Ajouter la date et inscrire 2 personnes" }).click();
-  await acceptWarnings(page, () => expect(dialog).toBeHidden({ timeout: 1000 }));
 
   // One has it, the other was absent.
   const shown = await chooseDate(page, code, inWords(day(-3)), info);
@@ -138,6 +141,26 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
   await sectionNav(page).getByRole("link", { name: "Inscriptions" }).click();
   const coming = await chooseDate(page, code, inWords(day(9)), info);
   await expect(coming.getByRole("listitem").filter({ hasText: absent })).toBeVisible();
+  // Beside the list: somebody else is registered, then taken off.
+  await expect(coming.getByRole("button", { name: "Copier les e-mails" })).toBeVisible();
+  await coming.getByRole("searchbox", { name: "Chercher un nom" }).fill(passed);
+  await coming.getByRole("button", { name: `Inscrire ${passed}` }).click();
+  await acceptWarnings(page, () =>
+    expect(coming.getByText(`Inscription enregistrée pour ${passed}.`)).toBeVisible({
+      timeout: 1000,
+    }),
+  );
+  const remove = coming.getByRole("button", { name: `Retirer ${passed}` });
+  await expect(remove).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousViolation(page);
+  await remove.click();
+  const removal = page.getByRole("dialog", { name: "Retirer une personne" });
+  await removal.getByLabel(/^Motif/).fill("Empêchement (fictif)");
+  await expectNoSeriousViolation(page);
+  await removal.getByRole("button", { name: "Retirer une personne" }).click();
+  await expect(coming.getByText(`Inscription retirée pour ${passed}.`)).toBeVisible();
+  await expect(remove).toHaveCount(0);
   await coming.getByRole("link", { name: `Ouvrir cette date, ${code} du ${next}` }).click();
   // The page of a date keeps its own title.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^${code} — `));
@@ -145,10 +168,19 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
   await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectNoSeriousViolation(page);
-  await page.getByRole("button", { name: "Annuler cette date" }).click();
-  await dialog.getByLabel(/^Motif/).fill("Salle prise (fictif)");
-  await dialog.getByRole("button", { name: "Annuler cette date" }).click();
-  await expect(page.getByText("Date annulée : Salle prise (fictif)")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Annuler cette date" })).toBeVisible();
+
+  await page.goto("/formations");
+  const cancelled = await chooseDate(page, code, inWords(day(9)), info);
+  await cancelled.getByRole("button", { name: "Cette date est annulée" }).click();
+  const reason = page.getByRole("dialog", { name: "Annuler cette date" });
+  await expect(reason.getByText("La personne inscrite revient dans À inscrire.")).toBeVisible();
+  await reason.getByLabel(/^Motif/).fill("Salle prise (fictif)");
+  await reason.getByRole("button", { name: "Annuler cette date" }).click();
+  await expect(cancelled.getByText("La date est annulée.")).toBeVisible();
+  await expect(cancelled.getByText("Date annulée", { exact: true })).toBeVisible();
+  await expect(cancelled.getByText("Salle prise (fictif)")).toBeVisible();
+  if (isMobileProject(info)) await cancelled.getByRole("button", { name: "Fermer" }).click();
   await sectionNav(page).getByRole("link", { name: "À inscrire" }).click();
   await expect(
     page
@@ -157,6 +189,38 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
       .filter({ hasText: `Date du ${next} annulée` })
       .first(),
   ).toBeVisible();
+});
+
+test("le dernier résultat d'une date, dans « Résultats » : rien ne se perd", async ({
+  page,
+}, info) => {
+  const code = isMobileProject(info) ? "FPSC" : "CRB";
+  await loginAs(page, "format");
+  await page.goto("/formations?voir=resultats");
+  const [name = ""] = await addDate(page, code, day(-5), [isMobileProject(info) ? 7 : 6]);
+  const list = page.getByRole("region", { name: "Résultats à saisir" });
+  const row = list.getByRole("link", { name: new RegExp(`^${code} .*${inWords(day(-5))}`, "i") });
+  await row.click();
+  await expect(page).toHaveURL(/voir=resultats&date=/);
+  const shown = isMobileProject(info)
+    ? page.getByRole("dialog", { name: code, exact: true, includeHidden: true })
+    : page.getByRole("region", { name: new RegExp(`^${code} `) });
+  await shown.getByRole("button", { name: `Valider ${code}, ${name}` }).click();
+  const result = page.getByRole("dialog", { name: "Valider la formation" });
+  await result.getByText("Obtenue", { exact: true }).click();
+  await result.getByRole("button", { name: "Enregistrer" }).click();
+
+  // The date left the list; it is still shown, with the message and the focus.
+  await expect(shown.getByText(`Résultat enregistré pour ${name}.`)).toBeVisible();
+  await expect(shown.getByRole("listitem").filter({ hasText: name })).toContainText("Obtenue");
+  await expect(row).toHaveCount(0);
+  await expect(shown.locator(":focus").or(shown.and(page.locator(":focus")))).toHaveCount(1);
+  if (isMobileProject(info)) {
+    await shown.getByRole("button", { name: "Fermer" }).click();
+    await expect(page).toHaveURL(/\?voir=resultats$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(list.locator(":focus")).toHaveCount(1);
+  }
 });
 
 test("les compteurs, la liste et le détail, au clavier", async ({ page }, info) => {
