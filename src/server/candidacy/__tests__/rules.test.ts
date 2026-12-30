@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalSource, defaultFollowUp, followUpState, groupSources, idleDays } from "../rules";
+import { defaultFollowUp, followUpState, groupSources, idleDays } from "../rules";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const day = d("2026-11-05");
@@ -38,11 +38,5 @@ describe("sources", () => {
         "",
       ]),
     ).toEqual(["Site internet", "Bouche-à-oreille", "Forum des associations"]);
-  });
-
-  it("maps a typed source onto an existing one", () => {
-    expect(canonicalSource("site INTERNET", ["Site internet"])).toBe("Site internet");
-    expect(canonicalSource("Salon", ["Site internet"])).toBe("Salon");
-    expect(canonicalSource("  ", ["Site internet"])).toBeNull();
   });
 });

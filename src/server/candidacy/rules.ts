@@ -70,10 +70,3 @@ export function groupSources(sources: readonly (string | null)[]): string[] {
     .sort((a, b) => b.count - a.count || a.spelling.localeCompare(b.spelling, "fr"))
     .map((g) => g.spelling);
 }
-
-/** Matches a typed source with an existing one (same key), or keeps it as typed. */
-export function canonicalSource(value: string | null, existing: readonly string[]): string | null {
-  const typed = value?.replace(/\s+/g, " ").trim();
-  if (!typed) return null;
-  return existing.find((s) => sourceKey(s) === sourceKey(typed)) ?? typed;
-}

@@ -52,5 +52,3 @@ export function referenceRepository(db: DbOrTx) {
     },
   };
 }
-
-export type ReferenceRepository = ReturnType<typeof referenceRepository>;

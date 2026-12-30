@@ -100,8 +100,6 @@ export const SHEET_COLUMNS = {
 } as const;
 
 export type SheetName = keyof typeof SHEET_COLUMNS;
-export type ColumnOf<S extends SheetName> = (typeof SHEET_COLUMNS)[S][number];
-
 /** Import order: reference data first, then people, then what refers to them. */
 export const IMPORT_ORDER: readonly SheetName[] = [
   "Referentiel",

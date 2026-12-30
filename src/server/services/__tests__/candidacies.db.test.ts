@@ -105,6 +105,18 @@ describe("creation and duplicates", () => {
     ).toBe(1);
   });
 
+  it("writes a source as the one already used, a new one as typed, a blank one as none", async () => {
+    const stored = async (source: string) =>
+      (
+        await db.candidacy.findUniqueOrThrow({
+          where: { id: (await created(candidate({ source }))).candidacyId },
+        })
+      ).source;
+    expect(await stored("Porte-à-porte")).toBe("Porte-à-porte");
+    expect(await stored("PORTE-A-PORTE")).toBe("Porte-à-porte");
+    expect(await stored("  ")).toBeNull();
+  });
+
   it("refuses a candidate with neither e-mail nor phone", () => {
     const parsed = newCandidateSchema.safeParse({ firstName: "A", lastName: "B" });
     expect(parsed.success).toBe(false);
