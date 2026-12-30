@@ -22,6 +22,9 @@ illisible n'exporte personne, jamais tout le monde.
 Le rapport d'un import (`/admin/import`, route `/api/import/<id>/rapport`, droit `import.run`) laisse
 la même trace : `export:rapport-import:<n> lignes`, où `<n>` compte les remarques du rapport.
 
+**Export préfecture** : une formation sans date d'obtention y est, sauf si son échéance est connue et
+dépassée.
+
 Jamais de donnée sensible dans un export (ni date de naissance, ni adresse, ni B3).
 
 ## Tableau des compétences

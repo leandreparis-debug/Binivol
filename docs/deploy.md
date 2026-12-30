@@ -121,6 +121,9 @@ docker tag binivol-app:avant-lot3 binivol-app:latest
 docker compose up -d app
 ```
 
+**Ne lance pas le `db:seed:base` de l'ancienne version**, donc ni `deploy.sh` ni `migrate` sur cette
+version. La base est déjà prête : son seed n'est pas fait pour elle.
+
 Refais ensuite les vérifications ci-dessus. Corrige aussi `main` (`git revert`) : le prochain
 déploiement repart de cette branche.
 
