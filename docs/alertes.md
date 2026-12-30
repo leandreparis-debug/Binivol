@@ -76,7 +76,7 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 - **Aujourd'hui**, partie « À corriger », puis `/?voir=corriger` : choix « Pour moi » ou « Toutes »
   (`&pour=tous`), une rangée par personne, regroupées par ce qu'il faut corriger, la priorité la plus haute
   en premier. Filtres priorité, règle, responsable (« Mes candidats » : responsable de la candidature
-  ouverte, sinon de la dernière). `&personne=P-00012` limite à une personne. Une règle ou une personne,
+  ouverte, sinon de la dernière). `&fiche=P-00012` limite à une personne. Une règle ou une personne,
   sans `pour`, ouvre « Toutes ».
 - **« Pour moi » ne répète pas** ce qu'une de mes lignes dit déjà ; « Toutes » montre tout.
 - **Un stagiaire a une seule rangée** : sa prochaine étape, et ce qui manque à son tronc commun. Elle dit

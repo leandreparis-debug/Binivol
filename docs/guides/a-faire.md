@@ -23,7 +23,7 @@ Une tâche pour toi seul reste privée. Confiée ou dans un projet, tous les res
 - **Ajouter** : bouton **Ajouter**, tape la tâche, puis **Entrée**.
 - **Raccourcis** (facultatifs) : « demain », « lundi », « 12/11 » posent l'échéance ; « @Prénom » la
   met dans la liste de ce responsable (plusieurs @ = tâche partagée) ; « #projet » la range dans un
-  projet. Ce qui sera enregistré s'affiche avant validation : une croix enlève une échéance mal comprise.
+  projet. Le jour compris s'affiche avant l'envoi, sous « Pour quand ? » : touche-le pour l'enlever.
 - Depuis la fiche d'une personne, **Ajouter une tâche** relie la tâche à cette personne.
 - **Terminer** : « Annuler » reste proposé 5 secondes.
 - **Ouvrir une tâche** (clic sur son titre) : note, échéance, personne liée, responsables, commentaires,
