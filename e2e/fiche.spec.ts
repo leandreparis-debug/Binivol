@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { expectNoSeriousViolation } from "./dossierFlow";
+import { insert, query, somebody } from "./facts";
 import { expectNoHorizontalScroll, isMobileProject, loginAs } from "./helpers";
 
 /*
@@ -321,10 +322,9 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await expect(core("CRB")).toContainText("acquis");
     await expect(core("TCAU")).toContainText(/prévu le \d\d\/\d\d\/\d{4}/);
     await expect(core("TCAS")).toContainText("à repasser");
-    // The usual short name, or the label when the code says nothing.
     await expect(region("Peut faire").getByText("PSE", { exact: true })).toBeVisible();
-    await expect(region("Peut faire").getByText("Formation chef d'intervention")).toBeVisible();
-    await expect(region("Peut faire").getByText("F_CI")).toHaveCount(0);
+    // The courses and the common core are not what she can do on the ground.
+    await expect(region("Peut faire").getByText(/chef d'intervention|F_CI|CRB/)).toHaveCount(0);
     await expect(region("Suivi").getByText("En retard")).toBeVisible();
     await expectNoSeriousViolation(page);
     await expectNoHorizontalScroll(page);
@@ -332,7 +332,6 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await todo.getByRole("button", { name: /^Valider PSC, / }).click();
     await obtained(page);
     await expect(todo.getByRole("button", { name: /^Valider PSC, / })).toHaveCount(0);
-    await expect(region("Peut faire").getByText("PSC", { exact: true })).toBeVisible();
 
     await todo.getByRole("button", { name: "Vérifier le B3" }).click();
     const b3 = page.getByRole("dialog", { name: "Vérification du B3" });
@@ -374,4 +373,105 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await expectNoSeriousViolation(page);
     await expectNoHorizontalScroll(page);
   });
+});
+
+/** Passed trainings of a fictitious person, written straight in the database. */
+async function passed(personId: string, lines: [code: string, date: string, expires?: string][]) {
+  for (const [code, date, expires] of lines) {
+    const [item] = await query<{ id: string }>("SELECT id FROM reference_items WHERE code = $1", [
+      code,
+    ]);
+    await insert("training_records", {
+      person_id: personId,
+      reference_id: item?.id,
+      result: "PASSED",
+      date,
+      expires_at: expires ?? null,
+    });
+  }
+}
+
+test("le PSE : son tronc commun, son recyclage, et une demande depuis sa carte", async ({
+  page,
+}) => {
+  await loginAs(page, "sans-fonction");
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  const year = Number(isoIn(0).slice(0, 4));
+  const trainer = await somebody("Maud");
+  const alone = await somebody("Noé");
+  const open = async (id: string, tab: string) => {
+    const [row] = await query<{ ref: string }>("SELECT ref FROM persons WHERE id = $1", [id]);
+    await page.goto(`/benevoles/${row?.ref ?? ""}?onglet=${tab}`);
+  };
+  const day = `${String(year)}-01-01`;
+  const fr = `01/01/${String(year)}`;
+  try {
+    await passed(trainer.id, [
+      ["PSE", "2020-05-01"],
+      ["FCFPSE", day, `${String(year + 1)}-12-31`],
+    ]);
+    await passed(alone.id, [["FCPSE", day, `${String(year)}-12-31`]]);
+
+    await test.step("« Tronc commun PSE » : inscrire en OPR depuis la carte", async () => {
+      await open(trainer.id, "apercu");
+      const core = region("Tronc commun PSE");
+      await expect(core).toContainText("0 sur 2");
+      await expectNoSeriousViolation(page);
+      await expectNoHorizontalScroll(page);
+      await core.getByRole("button", { name: /^Inscrire en OPR/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Inscrire en OPR" });
+      await dialog.getByLabel("Date", { exact: true }).selectOption({ label: "Une autre date" });
+      await dialog.getByLabel(/^Jour/).fill(isoIn(40));
+      await saveAnyway(dialog, "Inscrire");
+      await expect(core).toContainText(/OPR.*prévu le/);
+      await expect(core.getByRole("button", { name: /^Inscrire en OPR/ })).toHaveCount(0);
+      await expect(core.getByRole("button", { name: /^Inscrire en ECG/ })).toBeVisible();
+    });
+
+    await test.step("la FCFPSE vaut une FCPSE, et la fiche dit pourquoi", async () => {
+      await open(trainer.id, "formations");
+      const line = region("Formations valides")
+        .getByRole("listitem")
+        .filter({
+          hasText: `Par la FCFPSE du ${fr}`,
+        });
+      await expect(line).toContainText(`31/12/${String(year + 1)}`);
+    });
+
+    await test.step("« Ajouter une demande » est dans sa carte, et le focus revient", async () => {
+      const wishes = region("Demandes de formation");
+      await expect(wishes).toContainText("Aucune demande.");
+      const add = wishes.getByRole("button", { name: "Ajouter une demande" });
+      await add.click();
+      const dialog = page.getByRole("dialog", { name: "Ajouter une demande de formation" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(add).toBeFocused();
+      await add.click();
+      await dialog.getByRole("button", { name: "Ajouter", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(wishes).not.toContainText("Aucune demande.");
+      await expect(add).toBeVisible();
+      await expectNoSeriousViolation(page);
+      await expectNoHorizontalScroll(page);
+    });
+
+    await test.step("une FCPSE sans PSE : « PSE à vérifier », puis son échéance", async () => {
+      await open(alone.id, "formations");
+      const valid = region("Formations valides");
+      await expect(valid).not.toContainText(`31/12/${String(year)}`);
+      await expect(region("À traiter")).toContainText("FCPSE sans PSE");
+      await valid.getByRole("button", { name: "PSE à vérifier" }).click();
+      const dialog = page.getByRole("dialog", { name: "Ajouter une formation" });
+      await dialog.getByLabel(/^Date/).fill("2021-06-05");
+      await saveAnyway(dialog, "Enregistrer");
+      await expect(valid.getByRole("button", { name: "PSE à vérifier" })).toHaveCount(0);
+      await expect(valid).toContainText(`31/12/${String(year)}`);
+    });
+  } finally {
+    const ids = [trainer.id, alone.id];
+    for (const table of ["training_wishes", "training_records"])
+      await query(`DELETE FROM ${table} WHERE person_id = ANY($1)`, [ids]);
+    await query("UPDATE persons SET archived_at = now() WHERE id = ANY($1)", [ids]);
+  }
 });
