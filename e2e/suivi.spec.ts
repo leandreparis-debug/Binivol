@@ -2,7 +2,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { toParisDay } from "../src/lib/dates";
 import { isoDay } from "../src/lib/todos";
-import { expectNoHorizontalScroll, isMobileProject, loginAs, openAction } from "./helpers";
+import {
+  expectAsManyAs,
+  expectNoHorizontalScroll,
+  isMobileProject,
+  loginAs,
+  openAction,
+} from "./helpers";
 
 /*
  * Step 11: DIAMANT does a 3-month point from « Suivi », LASER postpones one and
@@ -100,10 +106,12 @@ test.describe("Suivi des bénévoles", () => {
     await expect(callBack.getByRole("listitem")).toHaveCount(20);
     const all = callBack.getByRole("link", { name: /^Voir tout \(\d+\)$/ });
     const total = Number(/\d+/.exec((await all.textContent()) ?? "")?.[0]);
-    await expect(page.getByRole("link", { name: /^À relancer/ })).toContainText(String(total));
+    const card = page.getByRole("link", { name: /^À relancer/ });
+    await expect(card).toContainText(String(total));
     await all.click();
     await expect(page).toHaveURL(/voir=relancer&tous=1$/);
-    await expect(callBack.getByRole("listitem")).toHaveCount(total);
+    // Not the total read before: another test may add or remove somebody meanwhile.
+    await expectAsManyAs(card, callBack.getByRole("listitem"), 21);
     await expectNoSeriousViolation(page);
     const item = callBack.getByRole("listitem").filter(NOT_OTHERS).first();
     const name = (await item.getByRole("link").first().textContent()) ?? "";

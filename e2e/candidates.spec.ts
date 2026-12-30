@@ -156,19 +156,31 @@ test.describe("Candidats (bureau)", () => {
     const overdue = page
       .getByRole("region", { name: "Intégration" })
       .getByRole("link", { name: /^Relances en retard \d+$/ });
-    const count = Number(/\d+/.exec(await overdue.innerText())?.[0]);
-    expect(count).toBeGreaterThan(0);
     await overdue.click();
     await expect(page).toHaveURL(/\/parcours\/candidats\?responsable=tous&retard=1$/);
-    await expect(candidateRows(page)).toHaveCount(count);
-    await expect(candidateRows(page).filter({ hasText: "À rappeler depuis le" })).toHaveCount(
-      count,
-    );
+    await expect(candidateRows(page).first()).toBeVisible();
     // The former address applies the same filter, and choosing it again removes it.
-    await page.goto("/candidats?relance=1");
-    await expect(page).toHaveURL(/\/parcours\/candidats\?retard=1$/);
-    await expect(candidateRows(page)).toHaveCount(count);
-    const late = page.getByRole("link", { name: "Relances en retard" });
+    // Another test may make or call a candidate between two pages: all are read again together.
+    await expect(async () => {
+      await page.goto("/chiffres");
+      const count = Number(/\d+/.exec(await overdue.innerText())?.[0]);
+      expect(count).toBeGreaterThan(0);
+      const address = (await overdue.getAttribute("href")) ?? "";
+      for (const [from, to] of [
+        [address, /\/parcours\/candidats\?responsable=tous&retard=1$/],
+        ["/candidats?relance=1", /\/parcours\/candidats\?retard=1$/],
+      ] as const) {
+        await page.goto(from);
+        await expect(page).toHaveURL(to);
+        const rows = await candidateRows(page).allTextContents();
+        expect(rows).toHaveLength(count);
+        for (const text of rows) expect(text).toContain("À rappeler depuis le");
+      }
+    }).toPass({ timeout: 15_000 });
+    // Not the tab, which says « 2 relances en retard » when another test made a late candidate.
+    const late = page
+      .getByRole("navigation", { name: "Filtrer les candidats" })
+      .getByRole("link", { name: "Relances en retard" });
     await expect(late).toHaveAttribute("aria-current", "true");
     await late.click();
     await expect(page).toHaveURL(/\/parcours\/candidats$/);

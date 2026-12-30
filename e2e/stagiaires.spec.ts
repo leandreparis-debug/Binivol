@@ -1,7 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createCandidate, fictitious, finishArrival } from "./dossierFlow";
-import { expectNoHorizontalScroll, isMobileProject, loginAs, sectionNav } from "./helpers";
+import {
+  expectAsManyAs,
+  expectNoHorizontalScroll,
+  isMobileProject,
+  loginAs,
+  sectionNav,
+} from "./helpers";
 
 /*
  * Lot 6: the list of the trainees and the page of one of them, at 390 px and
@@ -35,8 +41,7 @@ test("les cartes filtrent la liste, qui dit autant de personnes", async ({ page 
     await cards.getByRole("link", { name: label }).click();
     await expect(page).toHaveURL(new RegExp(`etape=${key}$`));
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
-    const count = /\d+/.exec(await cards.getByRole("link", { name: label }).innerText())?.[0];
-    await expect(page.locator("tbody tr")).toHaveCount(Number(count));
+    await expectAsManyAs(cards.getByRole("link", { name: label }), page.locator("tbody tr"));
   }
   await cards.getByRole("link", { name: "PSE" }).click();
   await expect(page).toHaveURL(new RegExp(`${LIST}$`));

@@ -28,7 +28,20 @@ test.describe("Aujourd'hui", () => {
     const highlighted = page.locator("[data-variant=highlight]:visible");
     await expect(highlighted).toContainText("En retard");
     const lines = page.getByTestId("today-line");
-    const total = await lines.count();
+    const figures = cards.getByRole("link").filter({ hasNotText: "À corriger" });
+    /** All the lines, 50 a group at most, as the three figures say; read in one go. */
+    const everything = () =>
+      expect
+        .poll(async () => {
+          const texts = await figures.or(lines).allTextContents();
+          const said = texts.slice(0, 3).map((text) => Number(/\d+/.exec(text)?.[0]));
+          const expected = said.reduce((sum, n) => sum + Math.min(n, 50), 0);
+          return expected > 0 && texts.length - 3 === expected
+            ? "same"
+            : `${said.join(" + ")} said, ${String(texts.length - 3)} listed`;
+        })
+        .toBe("same");
+    await everything();
     await cards.getByRole("link", { name: /^En retard/ }).click();
     await expect(page).toHaveURL(/\/\?voir=retard$/);
     await expect(cards.getByRole("link", { name: /^En retard/ })).toHaveAttribute(
@@ -43,7 +56,8 @@ test.describe("Aujourd'hui", () => {
     await expect(highlighted).toContainText("Semaine");
     await cards.getByRole("link", { name: /^Semaine/ }).click();
     await expect(page).toHaveURL(/:\d+\/$/);
-    await expect(lines).toHaveCount(total);
+    // Not the lines counted before: another test may give this account a task meanwhile.
+    await everything();
   });
 
   test("une ancienne adresse avec une période mène à Chiffres", async ({ page }) => {

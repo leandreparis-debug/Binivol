@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { isMobileProject, loginAs, sectionNav } from "./helpers";
+import { expectAsManyAs, isMobileProject, loginAs, sectionNav } from "./helpers";
 
 /*
  * Step 12: TOPAZE opens « À corriger » and reaches the right person page; the bell;
@@ -83,9 +83,9 @@ test.describe("Alertes, rappels et réglages", () => {
     await expect(page).toHaveURL(/pour=tous&regle=B3_DUE$/);
     const list = page.getByRole("group", { name: "Fiches à corriger" });
     const rows = list.getByRole("listitem");
-    await expect(rows.first()).toBeVisible();
+    const total = page.getByRole("status").filter({ hasText: /à corriger$/ });
+    await expectAsManyAs(total, rows);
     await expect(rows.first()).toContainText(/Dernière vérification le|Jamais vérifié/);
-    const before = await rows.count();
     const name = await rows.first().getByRole("link").innerText();
     await rows
       .first()
@@ -97,8 +97,9 @@ test.describe("Alertes, rappels et réglages", () => {
     await dialog.getByRole("button", { name: "Enregistrer" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText(`B3 de ${name} vérifié`)).toBeVisible();
-    await expect(rows).toHaveCount(before - 1);
+    // Hers alone is gone for sure: another test may add or solve some meanwhile.
     await expect(list.getByRole("link", { name, exact: true })).toHaveCount(0);
+    await expectAsManyAs(total, rows, 0);
   });
 
   test("« Pour moi » suit la fonction, « Toutes » montre la même chose à tout le monde", async ({

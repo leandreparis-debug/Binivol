@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { Profile } from "../src/generated/prisma/enums";
 import { seedUserEmail, USERS } from "../prisma/seed/index";
 
@@ -69,6 +69,23 @@ export async function chooseDate(page: Page, code: string, text: string, info: T
     : page.getByRole("region", { name: new RegExp(`^${code} `) });
   await expect(shown).toContainText(text, { ignoreCase: true });
   return shown;
+}
+
+/**
+ * `items` holds as many as `figure`, placed before it on the page, says. Both
+ * are read in one go: a test running beside this one may add or remove some
+ * between two pages, never within one.
+ */
+export async function expectAsManyAs(figure: Locator, items: Locator, atLeast = 1) {
+  await expect(figure).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const [said, ...listed] = await figure.or(items).allTextContents();
+      const count = Number(/\d+/.exec(said ?? "")?.[0]);
+      if (count === listed.length && count >= atLeast) return "same";
+      return `${String(count)} said, ${String(listed.length)} listed, at least ${String(atLeast)}`;
+    })
+    .toBe("same");
 }
 
 /** The dialog « Nouvelle tâche », opened by « Ajouter ». */
