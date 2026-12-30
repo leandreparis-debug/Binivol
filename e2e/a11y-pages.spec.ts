@@ -63,7 +63,9 @@ test("axe : toutes les pages de l'application", async ({ page, browser, baseURL 
   await page.goto("/parcours/stagiaires");
   const traineeHref =
     (await page.locator('a[href^="/parcours/stagiaires/P-"]').first().getAttribute("href")) ?? "";
+  // The page of a date is reached from the date chosen in the list.
   await page.goto("/formations");
+  await page.getByRole("region", { name: "Toutes les dates" }).getByRole("link").first().click();
   const sessionHref =
     (await page.locator('a[href^="/formations/sessions/"]').first().getAttribute("href")) ?? "";
   for (const route of routes) {
