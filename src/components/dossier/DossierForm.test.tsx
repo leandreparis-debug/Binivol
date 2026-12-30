@@ -220,7 +220,9 @@ describe("a missing answer never blocks", () => {
     await userEvent.click(screen.getByRole("checkbox"));
     await click("Envoyer mon dossier");
     expect(actions.submit).toHaveBeenCalledTimes(1);
-    expect(title()).toHaveTextContent("Ton dossier a bien été envoyé");
+    await waitFor(() => {
+      expect(title()).toHaveTextContent("Ton dossier a bien été envoyé");
+    });
   });
 });
 
@@ -827,7 +829,7 @@ describe("files known by the server", () => {
       screen.getByLabelText("Fichier : Autorisation parentale"),
       new File(["x"], "photo.jpg", { type: "image/jpeg" }),
     );
-    expect(screen.getByText(/« photo.jpg » n'a pas été envoyé/)).toBeInTheDocument();
+    expect(await screen.findByText(/« photo.jpg » n'a pas été envoyé/)).toBeInTheDocument();
     for (let i = 0; i < 3; i += 1) await click("Précédent");
     await userEvent.clear(screen.getByLabelText(/Date de naissance/));
     await userEvent.type(screen.getByLabelText(/Date de naissance/), "1995-04-12");

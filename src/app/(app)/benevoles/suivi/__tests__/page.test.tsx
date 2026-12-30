@@ -3,10 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import OldPage from "../../../candidats/suivi/page";
 import FollowUpPage from "../page";
 
-const { followUpBoard, peopleToCallBack, b3ToCheck, requirePageAccess } = vi.hoisted(() => ({
+const { followUpBoard, peopleToCallBack, requirePageAccess } = vi.hoisted(() => ({
   followUpBoard: vi.fn(),
   peopleToCallBack: vi.fn(),
-  b3ToCheck: vi.fn(),
   requirePageAccess: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -22,7 +21,6 @@ vi.mock(import("@/lib/dates"), async (load) => ({
 vi.mock("@/server/auth/page", () => ({ requirePageAccess }));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/policy/can", () => ({ canSome: () => true }));
-vi.mock("@/server/sensitive", () => ({ b3ToCheck }));
 vi.mock("@/server/services/followUps", () => ({ followUpBoard }));
 vi.mock("@/server/services/callBacks", () => ({ peopleToCallBack }));
 vi.mock("../../[ref]/followUpActions", () => ({}));
@@ -79,16 +77,6 @@ beforeEach(() => {
     point("3", "Jour", "2026-11-06"),
   ]);
   peopleToCallBack.mockResolvedValue(callBacks);
-  b3ToCheck.mockResolvedValue([
-    { personId: "b1", ref: "P-B1", firstName: "Lina", lastName: "Morel", lastCheckedAt: null },
-    {
-      personId: "b2",
-      ref: "P-B2",
-      firstName: "Karim",
-      lastName: "Benali",
-      lastCheckedAt: day("2025-03-02"),
-    },
-  ]);
 });
 
 describe("/benevoles/suivi", () => {
@@ -208,17 +196,9 @@ describe("/benevoles/suivi", () => {
     expect(rows()).toHaveLength(25);
   });
 
-  it("B3: folded at the bottom, dates only", async () => {
+  it("no B3 here any more: « Aujourd'hui » has them, in « À corriger »", async () => {
     await show();
-    const summary = screen.getByText("B3 à vérifier cette année (2)");
-    expect(summary.closest("details")).not.toHaveAttribute("open");
-    const list = screen.getByTestId("b3-to-check");
-    expect(list).toHaveTextContent("Jamais vérifié");
-    expect(list).toHaveTextContent("Dernière vérification le 02/03/2025");
-    expect(within(list).getByRole("link", { name: "Lina Morel", hidden: true })).toHaveAttribute(
-      "href",
-      "/benevoles/P-B1?onglet=activite#suivi",
-    );
+    expect(screen.queryByText(/B3/)).toBeNull();
   });
 });
 

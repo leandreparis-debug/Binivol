@@ -51,10 +51,12 @@ it("keeps the choice after a refusal", async () => {
   render(form);
   await userEvent.click(screen.getByRole("checkbox", { name: "Anne Adam" }));
   await userEvent.click(screen.getByRole("button", { name: "Ajouter 1 personne" }));
-  expect(screen.getByRole("alert")).toHaveTextContent(error);
+  expect(await screen.findByRole("alert")).toHaveTextContent(error);
   expect(screen.getByRole("checkbox", { name: "Anne Adam" })).toBeChecked();
   await waitFor(() => {
     expect(screen.getByRole("button", { name: "Ajouter 1 personne" })).toBeEnabled();
   });
-  expect(screen.getByRole("alert")).toHaveFocus();
+  await waitFor(() => {
+    expect(screen.getByRole("alert")).toHaveFocus();
+  });
 });

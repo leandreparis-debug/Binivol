@@ -64,6 +64,10 @@ it("« Masquer » forgets the values: showing them again is a new consultation",
   await waitFor(() => {
     expect(hide).toHaveFocus();
   });
+  // While it is busy, the button does nothing.
+  await waitFor(() => {
+    expect(hide).not.toHaveAttribute("aria-busy");
+  });
   await userEvent.click(hide);
   expect(screen.queryByText("Paul Exemple, frère")).toBeNull();
   expect(show()).toHaveFocus();

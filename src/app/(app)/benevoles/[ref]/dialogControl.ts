@@ -8,6 +8,8 @@ export interface DialogControl {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
+  /** Saved: called instead of `onOpenChange(false)`, for a list that says so and closes it. */
+  onSaved?: () => void;
 }
 
 /** State of a dialog: the one given, otherwise its own. */

@@ -42,7 +42,7 @@ test.describe("Suivi des bénévoles", () => {
     await expect(page).toHaveURL(/\/benevoles\/suivi$/);
     const points = page.getByRole("region", { name: "Points à faire" });
     await expect(points).toContainText("En retard, prévu le");
-    await expect(page.getByText("B3 à vérifier cette année")).toBeVisible();
+    await expect(page.getByText(/B3/)).toHaveCount(0);
     await expectNoSeriousViolation(page);
 
     // The card « Ce mois » filters, then shows everything again.

@@ -1,5 +1,5 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type * as Dates from "@/lib/dates";
@@ -130,7 +130,9 @@ it("« Valider » is on the lines without a result, and saves with the day shown
     date: "2026-12-13",
     seenDate: "2026-12-12",
   });
-  expect(document.activeElement).toHaveAttribute("data-focus-after");
+  await waitFor(() => {
+    expect(document.activeElement).toHaveAttribute("data-focus-after");
+  });
 });
 
 it("is not offered without the right to write", async () => {

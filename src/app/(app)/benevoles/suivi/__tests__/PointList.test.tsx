@@ -184,7 +184,11 @@ it("« Recharger » and the point is gone: the text stays, nothing can be saved"
   const dialog = await open();
   await userEvent.type(dialog.getByLabelText("Ce qui s'est dit"), report);
   await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
-  await userEvent.click(await dialog.findByRole("button", { name: "Recharger" }));
+  expect(await dialog.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(dialog.getByRole("button", { name: "Enregistrer le point" })).toBeEnabled();
+  });
+  await userEvent.click(dialog.getByRole("button", { name: "Recharger" }));
   expect(refresh).toHaveBeenCalled();
   update([anne]);
   expect(dialog.getByLabelText("Ce qui s'est dit")).toHaveValue(report);
@@ -216,9 +220,13 @@ it("« Recharger » and the point was moved: the text stays, the new date is sen
   const dialog = await open();
   await userEvent.type(dialog.getByLabelText("Ce qui s'est dit"), report);
   await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
-  await userEvent.click(await dialog.findByRole("button", { name: "Recharger" }));
+  expect(await dialog.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(dialog.getByRole("button", { name: "Enregistrer le point" })).toBeEnabled();
+  });
+  await userEvent.click(dialog.getByRole("button", { name: "Recharger" }));
   update([{ ...basile, scheduledAt: day("2026-11-10") }]);
-  expect(dialog.getByRole("status")).toHaveTextContent("La page est à jour.");
+  expect(await dialog.findByRole("status")).toHaveTextContent("La page est à jour.");
   await userEvent.click(dialog.getByRole("button", { name: "Enregistrer le point" }));
   expect(completeFollowUpAction).toHaveBeenLastCalledWith(
     expect.objectContaining({ summary: report, seenDate: "2026-11-10" }),

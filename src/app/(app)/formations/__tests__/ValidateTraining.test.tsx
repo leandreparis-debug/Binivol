@@ -29,7 +29,14 @@ const open = async (props: Props = {}) => {
   await userEvent.click(screen.getByRole("button", { name: "Valider PSE, Anne Exemple" }));
 };
 const choose = (name: string) => userEvent.click(screen.getByRole("radio", { name }));
-const save = () => userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+const saveButton = () => screen.getByRole("button", { name: "Enregistrer" });
+/** The button is locked until the answer to the previous try. */
+const save = async () => {
+  await waitFor(() => {
+    expect(saveButton()).toBeEnabled();
+  });
+  await userEvent.click(saveButton());
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -47,7 +54,7 @@ it("proposes no result: nothing is sent before a choice", async () => {
   ]);
   await save();
   expect(validateTrainingAction).not.toHaveBeenCalled();
-  expect(screen.getByText("Choisis un résultat.")).toHaveAttribute("role", "alert");
+  expect(await screen.findByText("Choisis un résultat.")).toHaveAttribute("role", "alert");
   await waitFor(() => {
     expect(screen.getByRole("radio", { name: "Obtenue" })).toHaveFocus();
   });
@@ -66,7 +73,9 @@ it("« Obtenue » sends the last day of the training, then closes", async () => 
     date: "2026-12-12",
     seenDate: "2026-12-12",
   });
-  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
   expect(refresh).toHaveBeenCalled();
 });
 
@@ -150,7 +159,11 @@ it("after a change by somebody else, reloads, keeps the choice and sends the new
   await userEvent.click(screen.getByRole("button", { name: /^Valider/ }));
   await choose("Obtenue");
   await save();
-  await userEvent.click(await screen.findByRole("button", { name: "Recharger" }));
+  expect(await screen.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(saveButton()).toBeEnabled();
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
   expect(await screen.findByText(/La page est à jour. Vérifie/)).toHaveFocus();
   expect(screen.getByRole("radio", { name: "Obtenue" })).toBeChecked();
   expect(screen.getByLabelText(/Date d'obtention/)).toHaveValue("2026-12-19");
@@ -204,7 +217,7 @@ it("« Changer la date » asks for the new day and moves the registration", asyn
   await choose("Changer la date");
   await save();
   expect(moveRegistrationAction).not.toHaveBeenCalled();
-  expect(screen.getByText("Indique la nouvelle date.")).toHaveAttribute("role", "alert");
+  expect(await screen.findByText("Indique la nouvelle date.")).toHaveAttribute("role", "alert");
   await userEvent.type(screen.getByLabelText(/Nouvelle date/), "2027-02-01");
   await save();
   expect(moveRegistrationAction).toHaveBeenCalledWith({
@@ -253,7 +266,7 @@ it.each([
   await userEvent.type(field, "2027-01-01");
   await save();
   expect(
-    screen.getByText("La date de la formation ne peut pas être dans le futur."),
+    await screen.findByText("La date de la formation ne peut pas être dans le futur."),
   ).toBeInTheDocument();
   await userEvent.clear(field);
   await userEvent.type(field, "2024-03-02");
@@ -278,7 +291,9 @@ it("shows next to the field why the new day is refused, and keeps the choice", a
   await userEvent.type(screen.getByLabelText(/Nouvelle date/), "2026-12-12");
   await save();
   const field = screen.getByLabelText(/Nouvelle date/);
-  expect(field).toHaveAccessibleDescription(sentence);
+  await waitFor(() => {
+    expect(field).toHaveAccessibleDescription(sentence);
+  });
   await waitFor(() => {
     expect(field).toHaveFocus();
   });
