@@ -4,7 +4,7 @@ import { fieldErrorClasses } from "@/components/ui/Field";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { daysBetween, formatDayInWords } from "@/lib/dates";
 import type { TodayLine } from "@/server/today";
-import { nameLinkClasses } from "../benevoles/suivi/PointList";
+import { rowTitleClasses } from "./rowTitle";
 
 export interface TodayRowProps {
   line: TodayLine;
@@ -52,14 +52,14 @@ export function TodayRow({ line, today, href, busy, error, onAct, onReload }: To
   // Above the floating menu when the focus comes to it.
   const className = "scroll-mb-28";
   return (
-    <li data-testid="today-line" data-line-key={line.key} className="py-2">
+    <li data-testid="today-line" data-line-key={line.key} className="py-3">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <Link
             href={href}
             scroll={line.kind !== "TODO"}
             data-testid="line-title"
-            className={nameLinkClasses}
+            className={rowTitleClasses}
           >
             {title}
           </Link>

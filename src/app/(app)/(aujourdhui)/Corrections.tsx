@@ -12,6 +12,7 @@ import type { CorrectionGroup, CorrectionRow } from "@/server/today";
 import { B3Dialog } from "../benevoles/[ref]/FollowUpTools";
 import { NivolDialog } from "../benevoles/[ref]/PersonActions";
 import { useRowDialog } from "../benevoles/suivi/useRowDialog";
+import { rowTitleClasses } from "./rowTitle";
 
 /** Rows of a group before « Voir les 12 autres ». */
 const SHOWN = 50;
@@ -129,12 +130,12 @@ function Group({
       </summary>
       <ul className="flex flex-col divide-y divide-line pb-3">
         {(all ? rows : rows.slice(0, SHOWN)).map((row, i) => (
-          <li key={row.key} className="flex items-center justify-between gap-3 py-2">
+          <li key={row.key} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <Link
                 ref={i === SHOWN ? firstOfRest : undefined}
                 href={row.href}
-                className="inline-flex min-h-11 items-center rounded-inner text-body font-semibold wrap-anywhere text-ink underline-offset-4 focus-ring hover:underline"
+                className={rowTitleClasses}
               >
                 {row.subject}
               </Link>

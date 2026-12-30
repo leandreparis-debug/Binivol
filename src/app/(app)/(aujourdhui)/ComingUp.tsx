@@ -3,6 +3,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { formatDayInWords } from "@/lib/dates";
 import { isoDay } from "@/lib/todos";
 import type { ComingItem } from "@/server/services/today";
+import { rowTitleClasses } from "./rowTitle";
 
 function dayText(iso: string, today: Date): string {
   if (iso === isoDay(today)) return "Aujourd'hui";
@@ -35,10 +36,7 @@ export function ComingUp({ items, today }: { items: ComingItem[]; today: Date })
           {items.map((item) => (
             <li key={item.key} className="py-3 text-small text-ink first:pt-0 last:pb-0">
               <p className="font-semibold">{dayText(item.day, today)}</p>
-              <Link
-                href={item.href}
-                className="inline-flex min-h-11 items-center rounded-inner text-body font-semibold wrap-anywhere underline-offset-4 focus-ring hover:underline"
-              >
+              <Link href={item.href} className={rowTitleClasses}>
                 {item.name}
               </Link>
               <p>{details(item)}</p>
