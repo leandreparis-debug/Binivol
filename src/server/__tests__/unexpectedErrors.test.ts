@@ -135,6 +135,12 @@ describe("a page, or anything else that Next prints itself", () => {
     }
   });
 
+  it("an error already cut by a route keeps its place and kind", async () => {
+    const route = defineRoute("api/essai", () => Promise.reject(quoting()));
+    console.error(" ⨯", await caught(() => route(new NextRequest("http://localhost/"))));
+    expect(printed).toContain("route api/essai : PrismaClientKnownRequestError P2010");
+  });
+
   it("an error inside another value is cut too; plain text is left as it is", () => {
     console.error("lecture", { error: quoting() }, [quoting()]);
     console.error("[binivol] Import en échec : %s", "P2010");

@@ -11,11 +11,15 @@ import { errorFrames, errorKind } from "./errors";
 
 const whole = () => process.env.NODE_ENV === "development";
 
+/** On an error made here: its message holds no value. By name, two bundles share it. */
+const CUT = Symbol.for("binivol.cut");
+
 /** A new error: no message, no cause and no field of the first one. */
 export function withoutValues(error: unknown, place: string): Error {
   const cut = new Error(`Erreur non prévue, ${place} : ${errorKind(error)}`);
   cut.stack = [`Error: ${cut.message}`, ...errorFrames(error)].join("\n");
-  return cut;
+  // Not enumerable: never printed.
+  return Object.defineProperty(cut, CUT, { value: true });
 }
 
 /** At the end of a `catch`. Next's own errors (redirect, not found, dynamic) pass untouched. */
@@ -32,7 +36,8 @@ function printable(value: unknown, depth = 0): unknown {
     // The reference shown on the error page, to find this line again.
     const reference =
       typeof digest === "string" && /^[\w@]+$/.test(digest) ? `, Référence ${digest}` : "";
-    return [`[binivol] ${errorKind(value)}${reference}`, ...errorFrames(value)].join("\n");
+    const what = CUT in value ? value.message : errorKind(value);
+    return [`[binivol] ${what}${reference}`, ...errorFrames(value)].join("\n");
   }
   if (typeof value !== "object" || value === null) return value;
   if (depth === MAX_DEPTH) return "…";
