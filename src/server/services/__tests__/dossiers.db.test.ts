@@ -162,7 +162,7 @@ describe("dossier links", () => {
     if (!draft) throw new Error("draft");
     await saveDraft(db, draft.submissionId, {
       ...draft.data,
-      profile: { profession: "Saisi avant (fictif)" },
+      contact: { ...draft.data.contact, city: "Saisi avant (fictif)" },
     });
     const second = await createDossierLink(db, who("diamant"), { personId: c.personId });
     expect(linkState(await db.dossierLink.findUniqueOrThrow({ where: { id: first.linkId } }))).toBe(
@@ -172,7 +172,7 @@ describe("dossier links", () => {
     expect(await openDossierLink(db, second.token)).toEqual({ ok: true, linkId: second.linkId });
     const ctx = await resolveDossierLink(db, second.linkId);
     expect(ctx?.draft.submissionId).toBe(draft.submissionId);
-    expect(ctx?.draft.data.profile?.profession).toBe("Saisi avant (fictif)");
+    expect(ctx?.draft.data.contact?.city).toBe("Saisi avant (fictif)");
   });
 
   it("refuses unknown, expired and revoked tokens alike, and audits the attempt without the token", async () => {

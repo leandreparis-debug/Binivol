@@ -1648,6 +1648,7 @@ journal d'audit. Le seed n'ajoute que ce qui manque, il ne pouvait pas le faire.
 
 **Conséquences.** Une base de démonstration déjà remplie garde l'ancienne fonction, car elle a des
 nominations fictives : la recréer. Un retour en arrière ne défait pas le changement et n'en souffre pas.
+Sans durée de validité, elle donne une ligne d'information de plus sur le référentiel, comme « Initiateur GQS ».
 
 ## ADR-098 — Dossier en ligne : seulement les questions utiles
 
