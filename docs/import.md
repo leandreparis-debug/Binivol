@@ -135,8 +135,9 @@ Quand `SENSITIVE_ERASURE` est sur ON, ou quand une fiche a déjà été effacée
 
 - la date de naissance d'une personne qui a un NIVOL n'est plus reprise du classeur, et une date
   effacée ne revient pas. Le reste de la ligne est importé ;
-- deux exceptions : la naissance d'une personne mineure, et, sur ON, une date valide qui corrige
-  une naissance douteuse (avant 1900, ou à venir) ou celle d'une personne mineure sur la fiche.
+- des exceptions : la naissance d'une personne mineure, et, sur ON, une date valide qui corrige
+  une naissance douteuse (avant 1900, ou à venir) ou celle d'une personne mineure sur la fiche, ou qui
+  manque partout alors qu'une adresse est encore là : il la faut pour décider de l'effacement.
   Une naissance saisie dans Binivole reste protégée (« ignorée pour conflit »). Quand une date de
   personne majeure remplace celle d'une personne mineure, la simulation et le rapport ont un
   avertissement sur la ligne : à vérifier avant d'importer ;

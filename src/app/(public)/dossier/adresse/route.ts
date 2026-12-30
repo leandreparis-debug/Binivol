@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/server/db";
 import { candidateSession } from "@/server/dossier/current";
 import { addressQuerySchema, suggestForDossier } from "@/server/geo/suggest";
+import { defineRoute } from "@/server/route";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"
  * that hosting logs would keep); it is validated (3 to 120 characters), never
  * logged nor cached. No valid dossier cookie: 401.
  */
-export async function POST(request: Request): Promise<NextResponse> {
+export const POST = defineRoute("dossier/adresse", async (request) => {
   const db = getDb();
   const session = await candidateSession(db);
   if (session.state !== "active") {
@@ -32,4 +33,4 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
   const suggestions = await suggestForDossier(db, session.context.linkId, parsed.data);
   return NextResponse.json({ suggestions }, { headers: NO_STORE });
-}
+});

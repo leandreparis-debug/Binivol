@@ -22,6 +22,7 @@ const ready = (more: Partial<ErasureFacts> = {}): ErasureFacts => ({
   attestation: "FILED",
   births: [ADULT],
   unreadable: false,
+  parentInvolved: false,
   ...more,
 });
 
@@ -106,8 +107,19 @@ describe("erasurePlan: each reason to wait", () => {
     ["UNREADABLE", { unreadable: true }],
     // A year typed halfway (« 0201 » for 2010) would pass for an adult.
     ["UNREADABLE", { births: [ADULT, d("1020-05-04")] }],
+    // Nothing says her age, and a parent has signed: she may be a minor.
+    ["BIRTH_UNKNOWN", { births: [], parentInvolved: true }],
+    ["UNREADABLE", { births: [], parentInvolved: true, unreadable: true }],
   ] as const)("%s: nothing goes", (waits, more) => {
     expect(erasurePlan(ready(more), day)).toMatchObject({ address: false, birth: false, waits });
+  });
+
+  it("a parent has signed, but a date says that she is an adult: everything goes", () => {
+    expect(erasurePlan(ready({ parentInvolved: true }), day)).toMatchObject({
+      address: true,
+      birth: true,
+      waits: null,
+    });
   });
 
   it("without a complete dossier there is nothing to file: ready", () => {

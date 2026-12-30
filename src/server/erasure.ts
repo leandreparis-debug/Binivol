@@ -40,7 +40,9 @@ export type WaitReason =
   /** A birth is known, but the signed dossier has none: its attestation would be the only proof, without it. */
   | "ATTESTATION_BIRTH"
   /** A birth (or a whole section) is there but cannot be read: she may be a minor. */
-  | "UNREADABLE";
+  | "UNREADABLE"
+  /** No birth date anywhere, and a parent signed or authorised: she may be a minor. */
+  | "BIRTH_UNKNOWN";
 
 export interface ErasureFacts {
   /** The setting SENSITIVE_ERASURE is ON. */
@@ -55,6 +57,11 @@ export interface ErasureFacts {
   births: readonly Date[];
   /** A dossier holds something that `readDossierBirth` could not read. */
   unreadable: boolean;
+  /**
+   * A parent authorised or signed something, and the birth was never erased (an
+   * erased birth was an adult's). Without any date, she may be a minor.
+   */
+  parentInvolved: boolean;
 }
 
 export interface ErasurePlan {
@@ -89,13 +96,14 @@ function waitReason(facts: ErasureFacts): WaitReason | null {
   if (facts.unreadable || facts.births.some((b) => b.getUTCFullYear() < FIRST_BIRTH_YEAR)) {
     return "UNREADABLE";
   }
+  if (facts.births.length === 0 && facts.parentInvolved) return "BIRTH_UNKNOWN";
   return null;
 }
 
 /**
  * What may be erased on `day` (a Paris day, `toParisDay`). One copy that says
- * minor is enough to keep the birth; without any date, everything goes. In
- * doubt (`UNREADABLE`), nothing goes.
+ * minor is enough to keep the birth. In doubt (`UNREADABLE`, `BIRTH_UNKNOWN`),
+ * nothing goes; without any date nor any trace of a parent, everything does.
  */
 export function erasurePlan(facts: ErasureFacts, day: Date): ErasurePlan {
   const youngest = youngestBirth(facts.births);

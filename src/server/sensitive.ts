@@ -23,6 +23,7 @@ import {
   latestComplete,
   lockDossiersForErasure,
   otherDossiersHold,
+  parentSigned,
   recordedAttestations,
   type DossierHoldings,
   type FiledAttestation,
@@ -489,10 +490,37 @@ export async function loadSensitiveForImport(
 export async function lockSensitiveForImport(
   tx: Tx,
   personId: string,
-): Promise<{ hasNivol: boolean; stored: StoredSensitive | undefined }> {
+): Promise<{ hasNivol: boolean; stored: StoredSensitive | undefined; birthUnknown: boolean }> {
   const { person } = await lockPerson(tx, personId);
   const stored = (await loadSensitiveForImport(tx, [personId])).get(personId);
-  return { hasNivol: (person?.nivol ?? null) !== null, stored };
+  const birthUnknown = (await unknownBirths(tx, [personId])).has(personId);
+  return { hasNivol: (person?.nivol ?? null) !== null, stored, birthUnknown };
+}
+
+/**
+ * Who among these people holds an address or a place of birth, but no birth date
+ * anywhere, and had nothing erased? Without that date nobody can decide the
+ * erasure: the workbook may still bring it.
+ */
+export async function unknownBirths(
+  db: DbOrTx,
+  personIds: readonly string[],
+): Promise<Set<string>> {
+  const pages = await db.personSensitive.findMany({
+    where: {
+      personId: { in: [...personIds] },
+      birthDate: null,
+      birthErasedAt: null,
+      addressErasedAt: null,
+    },
+    select: { personId: true },
+  });
+  const unknown = new Set<string>();
+  for (const { personId } of pages) {
+    const { births, unreadable, address, birth } = await held(db, personId);
+    if (births.length === 0 && !unreadable && (address || birth)) unknown.add(personId);
+  }
+  return unknown;
 }
 
 /**
@@ -749,8 +777,9 @@ export async function erasureAnnouncement(
 
 async function toAnnounce(db: DbOrTx, personId: string, now: Date): Promise<ErasureAnnouncement> {
   const facts = await held(db, personId);
-  const plan = erasurePlan({ ...facts, ...READY }, toParisDay(now));
-  if (plan.waits) return "UNREADABLE";
+  const parentInvolved = await parentKnown(db, personId, facts.page);
+  const plan = erasurePlan({ ...facts, ...READY, parentInvolved }, toParisDay(now));
+  if (plan.waits) return plan.waits === "BIRTH_UNKNOWN" ? "BIRTH_UNKNOWN" : "UNREADABLE";
   const birth = plan.birth && facts.birth;
   if (facts.address) return birth ? "ADDRESS_AND_BIRTH" : "ADDRESS";
   return birth ? "BIRTH" : "NONE";
@@ -772,6 +801,27 @@ async function held(db: DbOrTx, personId: string, ids: readonly string[] | null 
   const page = await db.personSensitive.findUnique({ where: { personId } });
   return holdingsWith(page, await dossierHoldings(db, personId, ids), ids);
 }
+
+/**
+ * Did a parent authorise or sign something, for somebody whose birth was never
+ * erased? On the page, a scan among her documents (even archived), or a signature
+ * on any of her dossiers.
+ */
+async function parentKnown(
+  db: DbOrTx,
+  personId: string,
+  page: PersonSensitive | null,
+): Promise<boolean> {
+  if (page?.birthErasedAt) return false;
+  return (
+    authorisedOnPage(page) ||
+    (await db.document.count({ where: { personId, kind: "PARENTAL_AUTH" } })) > 0 ||
+    (await parentSigned(db, personId))
+  );
+}
+
+const authorisedOnPage = (page: PersonSensitive | null) =>
+  page?.parentalAuthorization === true || Boolean(page?.parentalAuthorizationDate);
 
 function holdingsWith(
   page: PersonSensitive | null,
@@ -931,7 +981,7 @@ export async function overdueErasures(
   return result;
 }
 
-/** What `factsWithoutLock` says, for many people, in eight queries whatever their number. */
+/** What `factsWithoutLock` says, for many people, in nine queries whatever their number. */
 async function erasureFacts(db: DbOrTx, ids: readonly string[], now: Date) {
   const persons = await db.person.findMany({
     where: { id: { in: [...ids] } },
@@ -946,6 +996,11 @@ async function erasureFacts(db: DbOrTx, ids: readonly string[], now: Date) {
     (c) => c.personId,
   );
   const dossiers = await dossierFacts(db, ids, now);
+  const scans = await db.document.findMany({
+    where: { personId: { in: [...ids] }, kind: "PARENTAL_AUTH" },
+    select: { personId: true },
+  });
+  const scanned = new Set(scans.map((d) => d.personId));
   const trail = Map.groupBy(
     await db.auditLog.findMany({
       where: {
@@ -986,6 +1041,10 @@ async function erasureFacts(db: DbOrTx, ids: readonly string[], now: Date) {
     const facts: ErasureFacts = {
       births: known.births,
       unreadable: known.unreadable,
+      // The rule of `parentKnown`.
+      parentInvolved:
+        page.birthErasedAt === null &&
+        (authorisedOnPage(page) || scanned.has(page.personId) || dossier.parentSigned),
       enabled: true,
       hasNivol: nivol !== null,
       openCandidacy: applications.some((c) => c.closedAt === null),
@@ -1021,6 +1080,7 @@ async function factsWithoutLock(
   const facts: ErasureFacts = {
     births: known.births,
     unreadable: known.unreadable,
+    parentInvolved: await parentKnown(db, personId, known.page),
     enabled: true,
     hasNivol: nivol !== null,
     openCandidacy: (await db.candidacy.count({ where: { personId, closedAt: null } })) > 0,
@@ -1069,13 +1129,13 @@ export type ErasureForecast =
   | { status: "EMPTY" }
   /** Never touched by the command, not even her address. */
   | { status: "MINOR" }
+  /** No birth date anywhere: nothing says her age. Never touched either, whoever she is. */
+  | { status: "BIRTH_UNKNOWN" }
   | { status: "WAITING"; reason: WaitReason | "ATTESTATION_FILE" }
   | {
       status: "READY";
       address: boolean;
       birth: boolean;
-      /** No birth date anywhere: nothing says her age. */
-      noDate: boolean;
       /** No complete online dossier: no attestation to file. */
       onPaper: boolean;
     };
@@ -1095,6 +1155,7 @@ export async function erasureForecast(
   if (!known.address && !known.birth && !known.unreadable) return { status: "EMPTY" };
   const plan = erasurePlan(facts, toParisDay(now));
   if (plan.keepUntil) return { status: "MINOR" };
+  if (known.births.length === 0 && !known.unreadable) return { status: "BIRTH_UNKNOWN" };
   if (plan.waits) return { status: "WAITING", reason: plan.waits };
   if (facts.attestation === "FILED" && !readBack)
     return { status: "WAITING", reason: "ATTESTATION_FILE" };
@@ -1102,7 +1163,6 @@ export async function erasureForecast(
     status: "READY",
     address: known.address,
     birth: known.birth,
-    noDate: known.births.length === 0,
     onPaper: facts.attestation === "NONE",
   };
 }
@@ -1375,6 +1435,7 @@ export async function eraseIfReady(
       ),
       births,
       unreadable: dossiers.unreadable,
+      parentInvolved: await parentKnown(tx, personId, page),
     },
     toParisDay(now),
   );

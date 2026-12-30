@@ -184,6 +184,55 @@ const CASES: Record<string, { make: () => Promise<string>; reason: string | null
     },
     reason: "UNREADABLE",
   },
+  "no birth anywhere, a parent authorised": {
+    make: () => marked({ birth: null }),
+    reason: "BIRTH_UNKNOWN",
+  },
+  "no birth anywhere, a parent signed": {
+    make: async () => {
+      const id = await marked({ birth: null });
+      await db.personSensitive.update({
+        where: { personId: id },
+        data: { parentalAuthorization: null },
+      });
+      const { id: submissionId } = await addDossier(db, id, "VOID", dossierAnswers(null));
+      await db.signature.create({
+        data: {
+          submissionId,
+          signerRole: "PARENT",
+          signerName: "Dominique Fictif",
+          typedName: "Dominique Fictif",
+          method: "DOSSIER_LINK",
+          signedAt: LONG_AGO,
+          documentHashes: {},
+        },
+      });
+      return id;
+    },
+    reason: "BIRTH_UNKNOWN",
+  },
+  "no birth anywhere, nothing about a parent": {
+    make: async () => {
+      const id = await marked({ birth: null });
+      await db.personSensitive.update({
+        where: { personId: id },
+        data: { parentalAuthorization: false },
+      });
+      return id;
+    },
+    reason: "LATE",
+  },
+  "her birth erased, the address typed again": {
+    make: async () => {
+      const id = await marked({ birth: null });
+      await db.personSensitive.update({
+        where: { personId: id },
+        data: { birthErasedAt: LONG_AGO },
+      });
+      return id;
+    },
+    reason: "LATE",
+  },
   "sent, signed by nobody": {
     make: async () => {
       const id = await marked();

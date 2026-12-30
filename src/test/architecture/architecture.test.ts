@@ -60,6 +60,23 @@ describe("architecture: server actions", () => {
   });
 });
 
+describe("architecture: routes", () => {
+  it("every route goes through defineRoute, but the health probe and Auth.js (own logger)", () => {
+    const others = files
+      .filter(({ file }) => /^src\/app\/.*\/route\.tsx?$/.test(file))
+      .filter(
+        ({ content }) =>
+          !/\bdefineRoute[<(]/.test(content) || content.includes("export async function"),
+      )
+      .map((f) => f.file)
+      .sort();
+    expect(others).toEqual([
+      "src/app/api/auth/[...nextauth]/route.ts",
+      "src/app/api/health/route.ts",
+    ]);
+  });
+});
+
 describe("architecture: sensitive data", () => {
   // The only sensitive modules: sensitive.ts, the dossier store (step 7) and the
   // signature of the dossier (step 8: codes, signatures, final documents).

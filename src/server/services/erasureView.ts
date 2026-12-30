@@ -29,6 +29,7 @@ async function planned(db: DbOrTx, personId: string, now: Date): Promise<Planned
     keepsBirth:
       on &&
       announced !== "UNREADABLE" &&
+      announced !== "BIRTH_UNKNOWN" &&
       (await knownMinor(db, personId, toParisDay(now))) === true,
   };
 }

@@ -1,7 +1,13 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { toParisDay } from "@/lib/dates";
 import type { Db } from "../db";
-import { DomainError, translateDbError, translateWriteConflict } from "../errors";
+import {
+  DomainError,
+  errorFrames,
+  errorKind,
+  translateDbError,
+  translateWriteConflict,
+} from "../errors";
 import { checkXlsxFile, sha256Hex } from "./file";
 import { importWorkbook, type ImportContext } from "./importer";
 import { emptyCounts, totals, type ImportReport } from "./report";
@@ -229,27 +235,10 @@ export async function runImport(db: Db, input: ImportInput): Promise<ImportOutco
   }
 }
 
-/**
- * For the diagnosis, in the server's log: class, code and stack frames. Never the
- * message, which may quote a value of the workbook; it also opens the stack.
- */
+/** For the diagnosis, in the server's log: never the message, which may quote the workbook. */
 function logFailure(error: unknown): void {
-  if (!(error instanceof Error)) {
-    console.error("[binivol] Import en échec : erreur inconnue");
-    return;
-  }
-  const { name, message, stack = "" } = error;
-  const { code } = error as { code?: unknown };
-  const start = stack.indexOf(message);
-  const frames =
-    start < 0
-      ? []
-      : stack
-          .slice(start + message.length)
-          .split("\n")
-          .filter((line) => /^\s+at /.test(line));
-  const label = typeof code === "string" ? `${name} ${code}` : name;
-  console.error([`[binivol] Import en échec : ${label}`, ...frames].join("\n"));
+  const label = `[binivol] Import en échec : ${errorKind(error)}`;
+  console.error([label, ...errorFrames(error)].join("\n"));
 }
 
 /** In French, with a code for the diagnosis: the raw text may be in English, or quote values. */

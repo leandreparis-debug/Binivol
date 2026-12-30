@@ -121,7 +121,7 @@ Garde la même fenêtre de terminal jusqu'au bout.
 
    Connecte-toi et ouvre quelques fiches.
 
-8. **Refais les purges** (plus bas).
+8. **Refais les purges, puis les effacements d'adresse et de naissance** (plus bas, deux parties).
 
 9. **Redémarre Binitenue en dernier.** Si Binitenue a été mise à jour depuis la copie, lance plutôt son
    propre déploiement : ses tables sont revenues à l'ancienne version.
@@ -177,7 +177,8 @@ effacements anticipés n'y sont pas : reprends les demandes écrites (`docs/rgpd
 Seulement si `SENSITIVE_ERASURE` a déjà été sur ON.
 
 - **Une sauvegarde garde les adresses et les naissances effacées après elle**, jusqu'à sa suppression.
-  C'est aussi le seul moyen de les retrouver. Ne garde donc pas de vieille copie.
+  C'est aussi le seul moyen de les retrouver. Ne garde donc pas de vieille copie, sauf celle mise de
+  côté pour l'effacement, jusqu'à la date fixée (`docs/mise-en-service.md`, « Le jour de l'accord »).
 - **Après une restauration, elles reviennent dans la base.** Le réglage revient aussi à sa valeur de la
   copie : vérifie-le. Les personnes déjà dans la file sont reprises par la tâche quotidienne. Pour les
   autres, relance la commande, avec un nouvel accord (`docs/mise-en-service.md`, « Le jour de l'accord »).

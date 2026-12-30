@@ -9,7 +9,14 @@ import type { DbOrTx } from "../db";
 import { attestationFiled, type FiledAttestation } from "../dossier/signing";
 import { eraseDossierAnswers, latestDossierId, saveDraft, submitDraft } from "../dossier/store";
 import { sha256 } from "../pdf/templates";
-import { enterAgain, eraseIfReady, markForErasure, unmarkErasure } from "../sensitive";
+import {
+  enterAgain,
+  eraseIfReady,
+  erasureAnnouncement,
+  erasureOverdue,
+  markForErasure,
+  unmarkErasure,
+} from "../sensitive";
 import { memoryStorage } from "../storage/memory";
 
 /**
@@ -50,6 +57,7 @@ const NO_ADDRESS = {
   city: null,
   country: null,
 };
+const NO_PARENT = { parentalAuthorization: false, parentalAuthorizationDate: null };
 const NO_BIRTH = { birthDate: null, birthCity: null, birthDepartment: null, birthCountry: null };
 
 /** Every section of a dossier, with an address of somebody else. */
@@ -291,7 +299,10 @@ describe("eraseIfReady: what goes", () => {
   });
 
   it("nothing was there: no date of erasure, the mark goes", async () => {
-    const { personId } = await volunteer({ birth: null, page: { ...NO_ADDRESS, ...NO_BIRTH } });
+    const { personId } = await volunteer({
+      birth: null,
+      page: { ...NO_ADDRESS, ...NO_BIRTH, ...NO_PARENT },
+    });
     expect(await erase(personId)).toMatchObject({ status: "DONE", address: false, birth: false });
     expect(await page(personId)).toMatchObject({
       addressErasedAt: null,
@@ -302,10 +313,86 @@ describe("eraseIfReady: what goes", () => {
   });
 
   it("no date anywhere but a place: the place goes and it is dated", async () => {
-    const { personId } = await volunteer({ birth: null });
+    const { personId } = await volunteer({ birth: null, page: NO_PARENT });
     await submit(personId, "VOID", answers(null));
     expect(await erase(personId)).toMatchObject({ address: true, birth: true });
     expect(await page(personId)).toMatchObject({ ...NO_BIRTH, birthErasedAt: now });
+  });
+
+  describe("no date anywhere, but something says that a parent was needed", () => {
+    const PARENTS: [string, (personId: string) => Promise<unknown>][] = [
+      [
+        "a parental authorisation on the page",
+        (personId) =>
+          db.personSensitive.update({ where: { personId }, data: { parentalAuthorization: true } }),
+      ],
+      [
+        "only its date",
+        (personId) =>
+          db.personSensitive.update({
+            where: { personId },
+            data: { parentalAuthorizationDate: MARK },
+          }),
+      ],
+      [
+        "its scan among the documents",
+        (personId) =>
+          db.document.create({
+            data: {
+              personId,
+              kind: "PARENTAL_AUTH",
+              storageKey: `documents/parent-${personId}.pdf`,
+              fileName: "autorisation.pdf",
+              mimeType: "application/pdf",
+              sizeBytes: 1,
+              sha256: "0".repeat(64),
+            },
+          }),
+      ],
+      [
+        "the signature of a parent",
+        async (personId) => {
+          const { id: submissionId } = await submit(personId, "VOID", answers(null));
+          await db.signature.create({
+            data: {
+              submissionId,
+              signerRole: "PARENT",
+              signerName: "Dominique Fictif",
+              typedName: "Dominique Fictif",
+              method: "DOSSIER_LINK",
+              signedAt: MARK,
+              documentHashes: {},
+            },
+          });
+        },
+      ],
+    ];
+
+    it.each(PARENTS)("%s: everything stays, she is never said to be an adult", async (_, add) => {
+      const { personId } = await volunteer({ birth: null, page: NO_PARENT });
+      await add(personId);
+      const before = await page(personId);
+      expect(await erase(personId)).toEqual({ status: "WAITING", reason: "BIRTH_UNKNOWN" });
+      expect(await page(personId)).toEqual(before);
+      expect(await erasureOverdue(db, personId, now)).toMatchObject({
+        reason: "BIRTH_UNKNOWN",
+        address: true,
+        birth: true,
+      });
+      expect(await erasureAnnouncement(db, personId, now)).toBe("BIRTH_UNKNOWN");
+      // Entered: a minor keeps her birth, an adult keeps nothing.
+      await db.personSensitive.update({ where: { personId }, data: { birthDate: day(MINOR) } });
+      expect(await erase(personId)).toMatchObject({ address: true, birth: false });
+      await db.personSensitive.update({ where: { personId }, data: { birthDate: day(ADULT) } });
+      expect(await erase(personId)).toMatchObject({ address: false, birth: true });
+    });
+
+    it("her birth was erased: she was an adult, nothing waits", async () => {
+      const { personId } = await volunteer({
+        page: { ...NO_BIRTH, birthErasedAt: MARK },
+      });
+      expect(await erase(personId)).toMatchObject({ status: "DONE", address: true });
+    });
   });
 
   it("a value held by a dossier only is dated too", async () => {

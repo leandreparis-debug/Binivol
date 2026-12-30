@@ -82,7 +82,21 @@ async function leftAlone() {
   await addDossier(db, pending, "COMPLETE");
   storage.files.delete((await filedDossier(db, storage, lost)).storageKey);
   await filedDossier(db, storage, noBirth, dossierAnswers(null));
-  return [minor, minorByDossier, unreadable, sent, draft, returning, pending, lost, noBirth];
+  // No birth date anywhere: with a parental authorisation, without, and with a dossier.
+  const unknown = [
+    await volunteer(db, { birth: null }),
+    await volunteer(db, { birth: null }),
+    await volunteer(db, { birth: null }),
+  ];
+  await db.personSensitive.update({
+    where: { personId: unknown[1] ?? "" },
+    data: { parentalAuthorization: null },
+  });
+  await addDossier(db, unknown[2] ?? "", "COMPLETE", dossierAnswers(null));
+  return [
+    ...[minor, minorByDossier, unreadable, sent, draft, returning, pending, lost, noBirth],
+    ...unknown,
+  ];
 }
 
 beforeEach(async () => {
@@ -104,7 +118,6 @@ describe("without option", () => {
   it("reads only, whatever the setting, and counts everybody apart", async () => {
     await volunteer(db);
     await filedDossier(db, storage, await volunteer(db));
-    await volunteer(db, { birth: null });
     await leftAlone();
     const empty = await volunteer(db);
     await db.personSensitive.deleteMany({ where: { personId: empty } });
@@ -118,7 +131,7 @@ describe("without option", () => {
       const name = new URL(resolveTestDatabaseUrl()).pathname.slice(1);
       expect(text).toContain(`Base : ${name}, sur l'hôte ${HOST}`);
       for (const line of [
-        "Fiches avec un NIVOL : 13",
+        "Fiches avec un NIVOL : 15",
         "Déjà sans adresse ni naissance : 1",
         "Mineurs, rien n'est touché : 2",
         "Date de naissance illisible, à regarder à la main : 1",
@@ -127,11 +140,12 @@ describe("without option", () => {
         "Attestation pas encore rangée : 1",
         "Fichier de l'attestation introuvable ou différent : 1",
         "Dossier signé sans date de naissance : 1",
-        "Adresses : 3",
-        "Naissances : 3",
-        "Sans dossier en ligne, donc sans attestation à ranger : 2",
-        "Sans date de naissance connue : 1",
-        "3 fiches seraient modifiées.",
+        "Naissance inconnue : 3",
+        "Saisis-la, ou décide à part avec le responsable du projet.",
+        "Adresses : 2",
+        "Naissances : 2",
+        "Sans dossier en ligne, donc sans attestation à ranger : 1",
+        "2 fiches seraient modifiées.",
         "Rien n'est écrit.",
       ])
         expect(text).toContain(line);

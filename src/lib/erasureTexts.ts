@@ -24,6 +24,8 @@ export interface ErasedDates {
 
 const UNREADABLE =
   "Une date de naissance est illisible, sur la fiche ou dans un dossier. Rien ne sera effacé tant qu'elle n'est pas corrigée.";
+const BIRTH_UNKNOWN =
+  "Sa date de naissance est inconnue, et un parent a signé ou donné son autorisation. Rien ne sera effacé tant qu'elle n'est pas saisie.";
 const BIRTH_KEPT = "Sa naissance est gardée jusqu'à ses 18 ans, puis effacée.";
 
 /** Before « Ajouter et effacer ». Null: nothing to say (setting OFF, or nothing held). */
@@ -32,6 +34,7 @@ export function finalizeNotice(
   firstName: string,
 ): { erases: boolean; lines: string[] } | null {
   if (announced === "UNREADABLE") return { erases: false, lines: [UNREADABLE] };
+  if (announced === "BIRTH_UNKNOWN") return { erases: false, lines: [BIRTH_UNKNOWN] };
   const kept = keepsBirth ? [BIRTH_KEPT] : [];
   if (announced === "NONE") return keepsBirth ? { erases: false, lines: kept } : null;
   const what = {
@@ -57,6 +60,8 @@ export function beforeErasure({ announced, keepsBirth }: PlannedErasure): string
   switch (announced) {
     case "UNREADABLE":
       return UNREADABLE;
+    case "BIRTH_UNKNOWN":
+      return BIRTH_UNKNOWN;
     case "ADDRESS_AND_BIRTH":
       return `L'adresse et la naissance servent ${serves} Elles seront effacées ${at}.`;
     case "ADDRESS":
@@ -137,6 +142,11 @@ export function waitNotice(
             ? "Archive l'attestation actuelle, puis dépose dans Documents un certificat d'aptitude avec sa date de naissance."
             : "Dépose dans Documents un certificat d'aptitude avec son NIVOL et sa date de naissance.") +
           orUndo,
+      };
+    case "BIRTH_UNKNOWN":
+      return {
+        text: `${erasure} attend : sa date de naissance est inconnue, et un parent a signé ou donné son autorisation.`,
+        wayOut: `Ajoute-la dans le classeur, puis importe-le.${orUndo}`,
       };
     case "UNREADABLE":
       return unreadableDraft

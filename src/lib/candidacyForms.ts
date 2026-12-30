@@ -137,6 +137,7 @@ export const ERASURE_ANNOUNCEMENTS = [
   "BIRTH",
   "ADDRESS_AND_BIRTH",
   "UNREADABLE",
+  "BIRTH_UNKNOWN",
 ] as const;
 export type ErasureAnnouncement = (typeof ERASURE_ANNOUNCEMENTS)[number];
 

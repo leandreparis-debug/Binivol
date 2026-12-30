@@ -134,6 +134,9 @@ Binivole les efface :
 - **Personne mineure** : son adresse est effacée. Sa date et son lieu de naissance sont gardés jusqu'à
   ses 18 ans, puis effacés par la tâche quotidienne (`docs/taches.md`).
 - **Date illisible** : rien n'est effacé, une alerte demande de regarder.
+- **Date inconnue partout**, alors qu'un parent a signé ou donné son autorisation : rien n'est effacé non
+  plus, elle est peut-être mineure. Une alerte demande de saisir la date. Sans aucune trace d'un parent,
+  l'effacement a lieu.
 - **Trace** : le journal d'audit dit « adresse » ou « naissance », la date et l'auteur, jamais la valeur.
 - **Ensuite** : ni l'import ni « Reporter dans la fiche » ne les ramènent. L'export d'une personne dit
   « Effacée le… », différent de « non renseignée ».
@@ -142,12 +145,17 @@ Binivole les efface :
 
 - les PDF signés, versions archivées comprises : ils contiennent l'adresse et la naissance, et servent
   de preuve. Chaque téléchargement est journalisé ;
+- **les fichiers déposés** : bulletin d'adhésion, autorisation parentale scannée, copies d'anciens
+  diplômes, attestations de B3, autres documents. Ils peuvent montrer une adresse ou une naissance ;
+  Binivole ne les relit pas ;
 - la vérification du B3 et l'autorisation parentale ;
 - les personnes à prévenir et le parent, avec leur adresse ;
 - la date d'envoi des messages d'anniversaire déjà partis ;
 - les textes libres (journal, comptes rendus) : Binivole ne les relit pas. N'y écris jamais une adresse
   ni une naissance ;
-- **les sauvegardes**, jusqu'à leur suppression (`docs/sauvegarde.md`).
+- **les sauvegardes**, jusqu'à leur suppression (`docs/sauvegarde.md`) ;
+- **les journaux de PostgreSQL**, selon leur réglage : quand la base refuse une écriture, ils peuvent
+  citer la ligne. Ceux de Binivole ne citent jamais le texte d'une erreur.
 
 **Un dossier signé mais jamais terminé** attend : rien n'est effacé tant qu'il est en cours.
 
@@ -162,8 +170,8 @@ docker compose run --rm migrate pnpm sensitive:erase
 ```
 
 Sans option, elle **n'écrit rien** et affiche des nombres. Elle ne touche jamais aux personnes mineures,
-adresse comprise, ni à celles dont la date est illisible, le dossier ou la candidature en cours, ou
-l'attestation introuvable : elle les compte à part. Avec l'écriture, elle masque aussi les naissances
+adresse comprise, ni à celles dont la date de naissance est inconnue ou illisible, le dossier ou la
+candidature en cours, ou l'attestation introuvable : elle les compte à part. Avec l'écriture, elle masque aussi les naissances
 illisibles citées dans les anciens rapports d'import.
 
 ## Journaux

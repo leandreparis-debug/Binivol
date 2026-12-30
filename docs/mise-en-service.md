@@ -495,7 +495,20 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
 
 1. **L'avis du délégué à la protection des données** (DLUS), par écrit, sur `docs/rgpd.md`, « Effacer
    l'adresse et la naissance ».
-2. **La sauvegarde** (Léandre), base et documents, faite juste avant et vérifiée (`docs/sauvegarde.md`).
+2. **Une sauvegarde neuve** (Léandre), base et documents, faite juste avant (`docs/sauvegarde.md`). Il en
+   faut une **avant chaque commande qui écrit** (points 3 et 9), jamais celle d'avant. Pour chacune :
+
+   - vérifie qu'elle se lit : la commande affiche la liste des tables, dont `person_sensitive` et
+     `dossier_submissions`. Remplace le chemin par celui de la copie :
+
+     ```bash
+     docker compose exec -T db pg_restore -l < CHEMIN_DE_LA_COPIE | grep 'TABLE DATA'
+     ```
+
+   - **mets-la de côté sous un autre nom**, chiffrée : le script de sauvegarde supprime les anciennes ;
+   - note sa date de suppression : **30 jours** après l'effacement, sauf autre durée écrite dans l'avis du
+     point 1. Jusque-là, elle contient encore ce qui a été effacé. Ensuite, supprime-la.
+
 3. **Après un retour en arrière seulement** (Léandre), réglage encore sur OFF. Une ancienne version a pu
    traiter des arrivées sans tenir la file. Cette commande compte les entrées devenues trop vieilles :
 
@@ -513,22 +526,36 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
 4. **Le réglage sur « Activé » (ON)** (DLUS), dans **Paramètres de l'unité locale**. Les prochaines arrivées sont
    concernées, pas les personnes déjà là. S'il reste des personnes dans la file, elles sont traitées à
    la prochaine tâche quotidienne.
-5. **Une arrivée vérifiée** (DLUS et Léandre). À la prochaine vraie arrivée : la fenêtre annonce
-   l'effacement, l'attestation au NIVOL s'ouvre dans les documents, la fiche dit « Effacée le… ».
+5. **Une arrivée vérifiée** (DLUS et Léandre) : la prochaine vraie arrivée d'une personne **majeure**, avec
+   un **dossier en ligne** complet. Une personne mineure garde sa naissance, et sans dossier en ligne il n'y
+   a pas d'attestation : ces arrivées ne prouvent rien. Vérifie dans l'ordre :
+
+   - avant d'ajouter le NIVOL, la fenêtre dit « Pour (son prénom), l'adresse et la naissance seront
+     effacées pour de bon. » ;
+   - l'attestation au NIVOL s'ouvre dans les documents, avec la bonne date de naissance ;
+   - la fiche dit « Adresse et naissance effacées le (date du jour). ».
+
    N'invente personne pour essayer. Tant que ce n'est pas vérifié, ne va pas plus loin.
+
 6. **Compter les personnes déjà là** (Léandre). Rien n'est écrit :
 
    ```bash
    docker compose run --rm migrate pnpm sensitive:erase
    ```
 
-   Lis d'abord la première ligne : c'est la base à laquelle la commande est connectée. Puis chaque
-   nombre. « Fichier de l'attestation introuvable » élevé : le service `migrate` ne lit sans doute pas
-   les documents. Il lui faut les mêmes `STORAGE_DRIVER` et `STORAGE_LOCAL_DIR`, et le même volume, que
-   le service `app`. Corrige puis recompte : ces personnes ne seraient pas effacées.
+   Lis d'abord la première ligne, « Base : … ». Tu dois y lire **le nom de ta base**, celui de
+   `POSTGRES_DB` dans ton `.env`. Un autre nom : arrête-toi. Puis lis chaque nombre.
+
+   « Fichier de l'attestation introuvable » élevé : le service `migrate` ne lit sans doute pas les
+   documents. Il lui faut les mêmes `STORAGE_DRIVER` et `STORAGE_LOCAL_DIR`, et le même volume, que le
+   service `app`. Corrige puis recompte : ces personnes ne seraient pas effacées.
+
+   « Naissance inconnue » : la commande ne touche pas à ces personnes, même majeures. Ajoute leur date dans
+   le classeur, importe-le, puis recompte. Si personne ne la connaît, décide à part avec le responsable du
+   projet.
 
 7. **L'accord du responsable du projet sur ce nombre**, le jour même. Sans lui, arrête-toi ici.
-8. **Refaire une sauvegarde** si quelqu'un a saisi depuis le point 2.
+8. **Refaire une sauvegarde neuve**, même si celle du point 2 est du jour, avec les mêmes vérifications.
 9. **Effacer** (Léandre), quand personne ne saisit, avec le nombre du point 6 :
 
    ```bash
@@ -545,10 +572,14 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
 À savoir :
 
 - **Si elle s'arrête en route**, elle dit combien de fiches sont faites. Celle qui a échoué est intacte.
-  Relance-la sans option, puis recommence au point 7 avec le nouveau nombre.
+  **Recompte toujours** : relance-la sans option, puis recommence au point 7 avec le nouveau nombre. Celui
+  d'avant ne vaut plus, et la commande le refuse.
 - **« Laissées, elles ont changé entre-temps »** : intactes aussi. Même suite.
+- **Plus d'âge ni de message d'anniversaire** pour les personnes effacées : Binivole ne connaît plus leur
+  date de naissance. Préviens l'équipe.
 - **Personnes mineures** : la commande n'y touche pas et ne les met pas dans la file. Relance-la quand
-  elles ont 18 ans, avec un nouvel accord.
+  elles ont 18 ans, avec un nouvel accord. Pareil si le point 3 a retiré la marque d'une personne mineure :
+  la tâche quotidienne ne s'en occupera plus à ses 18 ans.
 - **Candidature ou dossier en cours** : termine-les, puis recompte.
 - **Revenir sur OFF** arrête tout de suite les effacements. Ce qui est effacé le reste.
 - **Retour en arrière** : mets d'abord le réglage sur **OFF**, puis remets l'image

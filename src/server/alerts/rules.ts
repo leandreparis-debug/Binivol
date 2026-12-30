@@ -271,6 +271,8 @@ const OVERDUE_REASONS: Record<OverdueErasure["reason"], string | null> = {
     "le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
   ATTESTATION_FILE: "le fichier de l'attestation n'a pas pu être relu.",
   UNREADABLE: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+  BIRTH_UNKNOWN:
+    "sa date de naissance est inconnue, et un parent a signé ou donné son autorisation. Saisis-la.",
   LATE: "l'effacement n'a pas encore eu lieu.",
 };
 const UNREADABLE_DRAFT =
