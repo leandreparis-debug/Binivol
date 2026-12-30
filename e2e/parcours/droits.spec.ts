@@ -8,7 +8,8 @@ import { DEMO_ACCOUNTS, isMobileProject, loginAs } from "../helpers";
  */
 
 const PAGES = [
-  "/candidats",
+  "/parcours/candidats",
+  "/parcours/stagiaires",
   "/formations",
   "/formations/a-inscrire",
   "/benevoles/suivi",

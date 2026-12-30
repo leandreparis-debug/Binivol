@@ -225,7 +225,13 @@ function CellEditor({ personId, referenceId, today }: Selected & { today: string
         ) : (
           <ul className="flex flex-col gap-2">
             {detail.records.map((r) => (
-              <RecordLine key={r.id} record={r} canWrite={detail.canWrite} onChanged={changed} />
+              <RecordLine
+                key={r.id}
+                record={r}
+                today={today}
+                canWrite={detail.canWrite}
+                onChanged={changed}
+              />
             ))}
           </ul>
         )}
@@ -257,10 +263,12 @@ function describe(r: MatrixCellRecord): string {
 /** One live line: « Modifier » (result, date) and « Supprimer » (cancelled with a reason). */
 function RecordLine({
   record,
+  today,
   canWrite,
   onChanged,
 }: {
   record: MatrixCellRecord;
+  today: string;
   canWrite: boolean;
   onChanged: () => void;
 }) {
@@ -355,6 +363,7 @@ function RecordLine({
               <Input
                 id={`edit-date-${record.id}`}
                 type="date"
+                max={result === "PASSED" ? today : undefined}
                 value={date}
                 onChange={(e) => {
                   setDate(e.target.value);
@@ -485,6 +494,7 @@ function AddLine({
             <Input
               id="matrix-add-date"
               type="date"
+              max={values.result === "PASSED" ? today : undefined}
               value={values.date}
               onChange={(e) => {
                 set({ date: e.target.value });

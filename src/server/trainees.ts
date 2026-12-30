@@ -49,6 +49,8 @@ export interface TraineeInput {
     active: boolean;
     records: readonly StepRecord[];
   }[];
+  /** She comes back and her candidacy is still open. */
+  arrivalOpen: boolean;
   gearPlannedOn: Date | null;
   gearDoneOn: Date | null;
   posts: readonly TraineePost[];
@@ -69,6 +71,10 @@ export interface ModuleStep {
   state: StepState | "TO_CONFIRM";
   /** Day obtained or declared (null: unknown), or planned. */
   on: Date | null;
+  /** Planned or to confirm: the line, to enter its result. */
+  recordId: string | null;
+  /** Planned, and the last day is over. */
+  awaitsResult: boolean;
 }
 
 export interface PostStep {
@@ -91,10 +97,12 @@ export interface PseStep {
 export type MissingStep =
   | { kind: "MODULE"; referenceId: string; code: string; label: string }
   | { kind: "GEAR" }
-  | { kind: "POST" };
+  | { kind: "POST" }
+  /** She comes back with her NIVOL, her candidacy is open. */
+  | { kind: "ARRIVAL" };
 
 /** The action offered, in this order: the first one that waits for somebody. */
-export type NextStep = "MODULE" | "GEAR" | "POST" | "PSE_RESULT" | "PSE" | "VIEW";
+export type NextStep = "MODULE" | "GEAR" | "POST" | "PSE_RESULT" | "ARRIVAL" | "PSE" | "VIEW";
 
 export interface TraineeSteps {
   modules: ModuleStep[];
@@ -190,23 +198,38 @@ function pseStep(records: readonly StepRecord[], day: Date): PseStep {
   };
 }
 
+/** « Découverte du matériel », as the screens show it: done, otherwise planned. */
+export function gearStep(track: {
+  gearPlannedOn: Date | null;
+  gearDoneOn: Date | null;
+}): TraineeSteps["gear"] {
+  if (track.gearDoneOn) return { state: "DONE", on: track.gearDoneOn };
+  return { state: track.gearPlannedOn ? "PLANNED" : "MISSING", on: track.gearPlannedOn };
+}
+
 /** Every step of a trainee on `day`, what is missing and what to do next. */
 export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   const modules = input.modules
     .filter((m) => m.active)
     .map(({ referenceId, code, label, records }): ModuleStep => {
-      const reference = { referenceId, code, label };
+      const reference = { referenceId, code, label, awaitsResult: false };
       const pass = validPass(records, day);
-      if (pass) return { ...reference, state: "DONE", on: pass.on };
+      if (pass) return { ...reference, state: "DONE", on: pass.on, recordId: null };
       const line = datedLine(records, day);
-      if (line) return { ...reference, state: "PLANNED", on: line.on };
+      if (line)
+        return {
+          ...reference,
+          state: "PLANNED",
+          on: line.on,
+          recordId: line.record.id,
+          awaitsResult: line.past,
+        };
       const declared = declaredLine(records, day);
-      if (declared) return { ...reference, state: "TO_CONFIRM", on: declared.date };
-      return { ...reference, state: "MISSING", on: null };
+      if (declared)
+        return { ...reference, state: "TO_CONFIRM", on: declared.date, recordId: declared.id };
+      return { ...reference, state: "MISSING", on: null, recordId: null };
     });
-  const gear: TraineeSteps["gear"] = input.gearDoneOn
-    ? { state: "DONE", on: input.gearDoneOn }
-    : { state: input.gearPlannedOn ? "PLANNED" : "MISSING", on: input.gearPlannedOn };
+  const gear = gearStep(input);
   const post = postStep(input.posts, day);
   const pse = pseStep(input.pse, day);
 
@@ -218,6 +241,7 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   const modulesInOrder = missing.length === 0;
   if (gear.state !== "DONE") missing.push({ kind: "GEAR" });
   if (post.state !== "DONE") missing.push({ kind: "POST" });
+  if (input.arrivalOpen) missing.push({ kind: "ARRIVAL" });
   const ready = missing.length === 0;
 
   let next: NextStep = "VIEW";
@@ -226,18 +250,19 @@ export function traineeSteps(input: TraineeInput, day: Date): TraineeSteps {
   // The post comes after the gear.
   else if (gear.state === "DONE" && post.state === "MISSING") next = "POST";
   else if (pse.awaitsResult) next = "PSE_RESULT";
+  else if (input.arrivalOpen) next = "ARRIVAL";
   else if (ready && pse.state === "MISSING") next = "PSE";
   return { modules, gear, post, pse, missing, ready, next };
 }
 
 /**
  * Somebody who cannot be registered for the PSE yet. `NIVOL`: a candidate, who
- * has none; `ARRIVAL`: she comes back with her NIVOL, her candidacy is open.
+ * has none.
  */
 export interface PseBlock {
   personId: string;
   name: string;
-  missing: (MissingStep | { kind: "NIVOL" } | { kind: "ARRIVAL" })[];
+  missing: (MissingStep | { kind: "NIVOL" })[];
 }
 
 /** Names of what is missing, as the screens say them. */

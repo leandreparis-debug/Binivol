@@ -1436,3 +1436,52 @@ ne montrait les missions.
 **Conséquences.** Une purge fait baisser des totaux passés. Un responsable voit toute l'unité et non plus
 « ses » personnes : l'annuaire garde le filtre `?perimetre=`. Aucune migration, aucun droit nouveau,
 aucun export CSV des chiffres.
+
+## ADR-082 — Parcours : un stagiaire suivi du NIVOL au PSE, une seule règle avant l'inscription
+
+Complète l'ADR-053 (avertir sans bloquer) par une exception, et l'ADR-075 (« À inscrire »).
+
+**Contexte.** Le suivi s'arrêtait au NIVOL. Entre l'arrivée et le PSE, il faut le tronc commun, la
+découverte du matériel et un poste de secours comme stagiaire : personne ne voyait qui en était où. On
+pouvait inscrire au PSE quelqu'un qui n'avait rien fait de tout cela.
+
+**Décision.**
+
+- **« Candidats » devient « Parcours »**, avec deux pages : les candidats jusqu'au NIVOL, les stagiaires
+  jusqu'au PSE. `/candidats` redirige avec tous ses paramètres.
+- **Une table, `trainee_tracks`, garde ce que rien d'autre ne sait** : début, matériel prévu et fait, fin
+  et motif. Le tronc commun, le poste et le PSE sont lus dans les formations et les missions, jamais
+  recopiés. Un seul parcours ouvert par personne.
+- **Le NIVOL ouvre le parcours**, sauf avec un PSE valide. Le PSE obtenu, le départ, l'arrivée annulée et
+  « Ne vise pas le PSE » le ferment. Un ancien bénévole qui revient sans PSE valide reprend le sien où il
+  l'avait laissé, matériel compris. Ni la migration ni un import n'ajoutent quelqu'un : pour les autres,
+  « Suivre jusqu'au PSE », sur la fiche.
+- **L'inscription au PSE est refusée tant que les deux parcours ne sont pas en ordre** : chaque module
+  fait ou daté, matériel fait, poste fait. C'est un refus, pas un avertissement : « Enregistrer quand
+  même » n'est pas proposé. Le serveur le vérifie sur tous les chemins (`pseGate`). Dans un groupe, une
+  seule personne non prête refuse tout le groupe, avec les noms. Pour les autres bénévoles, rien ne change.
+- **Un candidat sans NIVOL ne peut pas être inscrit au PSE.** Même refus.
+- **Restent acceptés** : le changement de jour d'une date entière, l'import, une demande de PSE, un diplôme
+  déclaré et un résultat. Ce ne sont pas des inscriptions, ou elles existaient déjà.
+
+**Précisions.**
+
+- **Un diplôme déclaré, encore à confirmer, n'est pas un module daté.** Le module manque jusqu'à la
+  confirmation. « Daté » veut dire inscrit à un jour connu.
+- **Une personne qui revient termine d'abord son arrivée**, puis s'inscrit au PSE. Ne sont pas concernées
+  celles qui ont un NIVOL et un PSE valide. La liste et sa page disent « arrivée » et y mènent.
+- **« À confirmer » sur un jour à venir est refusé comme « Inscrit »** : sinon, ce serait un moyen de
+  contourner la règle. Sur un jour passé ou sans date, il reste accepté.
+- **Une date du tronc commun annulée après l'inscription au PSE ne retire pas cette inscription.** Elle est
+  affichée « à vérifier », avec ce qui manque, dans la liste, sur la page du stagiaire et dans « À traiter ».
+  C'est la même chose si le matériel, la mission ou la présence est corrigé.
+- **Le poste vient après le matériel.** Le serveur refuse l'ordre inverse depuis la page du stagiaire.
+- **Une fenêtre restée ouverte n'efface rien** : si le matériel a changé depuis son ouverture,
+  l'enregistrement est refusé et « Recharger » montre ce qui est noté.
+- Un module prévu après le PSE donne un avertissement, pas un refus.
+- Le raccourci « Stagiaires » de l'annuaire et la liste de « Parcours » partagent une condition SQL
+  (`inTrackSql`) : le total est le même.
+
+**Conséquences.** Une migration, qui ajoute une table vide. Une pause ou une suspension laisse le parcours
+ouvert ; les personnes suspendues ou inactives sont comptées à part. Un PSE qui expire ne rouvre rien. Le
+retour en arrière est décrit dans `docs/deploy.md`.

@@ -22,7 +22,7 @@ import {
   finalizeAction,
   reengageAction,
   updateCandidacyAction,
-} from "../../candidats/actions";
+} from "../../parcours/candidats/actions";
 
 const get = (form: FormData, key: string) => {
   const value = form.get(key);

@@ -15,8 +15,8 @@ export type RawParams = Record<string, string | string[] | undefined>;
 const STATUSES = ["CANDIDATE", "ACTIVE", "PAUSED", "SUSPENDED", "INACTIVE", "LEFT"] as const;
 const PERIMETERS = ["ACTION", "LASER", "FORMAT_GP"] as const;
 
-/** « À recycler », « Secouristes », « Fiche à corriger »: one at a time. */
-export const SHORTCUTS = ["recycler", "secouristes", "corriger"] as const;
+/** « À recycler », « Secouristes », « Fiche à corriger », « Stagiaires »: one at a time. */
+export const SHORTCUTS = ["recycler", "secouristes", "corriger", "stagiaires"] as const;
 export type Shortcut = (typeof SHORTCUTS)[number];
 
 const MAX_CODES = 10;

@@ -31,8 +31,8 @@ export type HandleItem =
 
 export interface CoreModule {
   code: string;
-  state: "HELD" | "PLANNED" | "EXPIRED" | "MISSING";
-  /** Obtained, planned or expired on this day; null when unknown or missing. */
+  state: "HELD" | "PLANNED" | "AWAITED" | "EXPIRED" | "MISSING";
+  /** Obtained, planned (`AWAITED`: its last day is over) or expired on this day; null when unknown or missing. */
   date: Date | null;
 }
 
@@ -163,6 +163,9 @@ const stateOf = (lines: readonly TrainingLine[], today: Date, alertDays: number)
 const holds = (lines: readonly TrainingLine[], today: Date) =>
   isValidState(stateOf(lines, today, 0).status);
 
+const isMiss = (l: TrainingLine) => l.result === "FAILED" || l.result === "ABSENT";
+const first = (l: TrainingLine) => (l.date ?? l.lastDay)?.getTime() ?? 0;
+
 /** The core modules asked of her, plus those not asked (the GQS) that she holds. */
 export function coreModules(
   codes: readonly string[],
@@ -179,6 +182,13 @@ export function coreModules(
     if (!asked.has(code)) return [];
     const [planned] = own.filter((l) => stands(l) && l.lastDay && l.lastDay >= today).sort(byDay);
     if (planned) return [{ code, state: "PLANNED", date: planned.date ?? planned.lastDay }];
+    // Like the page of a trainee: unless she failed or missed a later date.
+    const awaited = own
+      .filter((l) => stands(l) && l.result === "REGISTERED" && l.lastDay)
+      .filter((l) => !own.some((o) => isMiss(o) && first(o) > first(l)))
+      .sort(byDay)
+      .at(-1);
+    if (awaited) return [{ code, state: "AWAITED", date: awaited.date ?? awaited.lastDay }];
     if (own.some((l) => l.result === "PASSED"))
       return [{ code, state: "EXPIRED", date: expiresAt }];
     return [{ code, state: "MISSING", date: null }];

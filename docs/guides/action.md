@@ -18,6 +18,8 @@ demande un nouveau lien à un autre responsable.
   mission ni point depuis 3 mois. « Planifier » fixe la date du prochain point.
 - **Ajouter une mission** : **Bénévoles**, onglet **Missions**, « Ajouter une mission ». Coche les
   personnes inscrites. Dans le nom et le lieu, ne mets aucun nom de personne.
+- **Un stagiaire sur un poste** : sur un poste de secours, une personne suivie dans **Parcours** est notée
+  « Stagiaire » d'office. Laisse ce rôle : sa présence confirmée valide son étape « Poste ».
 - **Confirmer les présences** : à partir du jour de la mission, ouvre-la, choisis « Présent » ou
   « Absent » pour chaque personne, puis confirme en bas. Rien n'est enregistré avant.
 - **Qui fait quoi** : **Chiffres**, onglet **Activité** : missions, heures, et qui n'est pas venu depuis

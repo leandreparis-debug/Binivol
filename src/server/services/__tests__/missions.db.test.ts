@@ -930,7 +930,7 @@ describe("reading", () => {
 describe("a trainee on a « poste »", () => {
   const trainee = async () => {
     const person = await volunteer();
-    await makeTrack(db, { personId: person.id });
+    await makeTrack(db, { personId: person.id, gearDoneOn: YESTERDAY });
     return person;
   };
   const roles = async (missionId: string) =>
@@ -985,7 +985,7 @@ describe("a trainee on a « poste »", () => {
   it("placeTrainee changes the role of a line already there, traced under her line", async () => {
     const v = await volunteer();
     const missionId = await create([v.id], { date: TODAY });
-    await makeTrack(db, { personId: v.id });
+    await makeTrack(db, { personId: v.id, gearDoneOn: YESTERDAY });
     await place(v.id, missionId);
     const [line] = await linesOf(missionId);
     expect(line?.role).toBe("TRAINEE");
@@ -1011,4 +1011,32 @@ describe("a trainee on a « poste »", () => {
     );
     for (const id of [past, other, cancelled, poste]) expect(await linesOf(id)).toEqual([]);
   });
+
+  it("placeTrainee waits for the gear", async () => {
+    const v = await volunteer();
+    await makeTrack(db, { personId: v.id, gearPlannedOn: YESTERDAY });
+    const missionId = await create([], { date: TOMORROW });
+    await expect(place(v.id, missionId)).rejects.toThrow(
+      "Le poste vient après la découverte du matériel. Recharge la page.",
+    );
+    expect(await linesOf(missionId)).toEqual([]);
+  });
+
+  it.each(["TRAINEE", "VOLUNTEER"] as const)(
+    "placeTrainee says that she is marked absent (%s)",
+    async (role) => {
+      const t = await trainee();
+      const missionId = await create([t.id], { date: TODAY });
+      await db.missionAttendance.updateMany({
+        where: { missionId },
+        data: { state: "ABSENT", role },
+      });
+      const audits = await auditCount();
+      await expect(place(t.id, missionId)).rejects.toThrow(
+        "Cette personne est notée absente à ce poste. Choisis-en un autre.",
+      );
+      expect(await linesOf(missionId)).toMatchObject([{ state: "ABSENT", role }]);
+      expect(await auditCount()).toBe(audits);
+    },
+  );
 });

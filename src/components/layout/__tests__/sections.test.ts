@@ -17,8 +17,8 @@ it.each([
   ["/benevoles/missions/AB12", "benevoles"],
   ["/benevoles/suivi", "benevoles"],
   ["/benevoles/competences", "benevoles"],
-  ["/candidats", "parcours"],
-  ["/candidats/AB12", "parcours"],
+  ["/parcours/candidats", "parcours"],
+  ["/parcours/stagiaires/AB12", "parcours"],
   ["/formations", "formations"],
   ["/formations/sessions/7", "formations"],
   ["/chiffres", "chiffres"],
@@ -42,12 +42,12 @@ it("opens the first allowed page of a section", () => {
 });
 
 it("hides a section without any allowed page", () => {
-  const withoutCandidacy = allowedSections((access) => access !== "candidacy.manage").map(
-    (s) => s.key,
-  );
+  const withoutParcours = allowedSections(
+    (access) => access !== "candidacy.manage" && access !== "trainee.manage",
+  ).map((s) => s.key);
   const trainingReadOnly = allowedSections(only("training.read")).map((s) => s.key);
 
-  expect(withoutCandidacy).not.toContain("parcours");
+  expect(withoutParcours).not.toContain("parcours");
   expect(trainingReadOnly).not.toContain("formations");
 });
 
@@ -73,6 +73,16 @@ it("files three pages under Formations", () => {
     "Référentiel",
   ]);
   expect(formations?.href).toBe("/formations");
+});
+
+it("files the candidates and the trainees under Parcours", () => {
+  const parcours = allowedSections(() => true).find((s) => s.key === "parcours");
+
+  expect(parcours?.pages).toEqual([
+    { href: "/parcours/candidats", label: "Candidats" },
+    { href: "/parcours/stagiaires", label: "Stagiaires" },
+  ]);
+  expect(parcours?.href).toBe("/parcours/candidats");
 });
 
 it("files four pages under Bénévoles", () => {
@@ -109,7 +119,8 @@ it("asks for each page the access that the page itself checks", () => {
     "/benevoles/suivi": "followUp.manage",
     "/benevoles/competences": "training.read",
     "/benevoles/missions": "mission.manage",
-    "/candidats": "candidacy.manage",
+    "/parcours/candidats": "candidacy.manage",
+    "/parcours/stagiaires": "trainee.manage",
     "/formations": "trainingSession.manage",
     "/formations/a-inscrire": "trainingSession.manage",
     "/formations/referentiel": "reference.manage",

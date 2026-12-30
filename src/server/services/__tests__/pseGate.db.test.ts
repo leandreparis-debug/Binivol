@@ -3,10 +3,11 @@ import { seedBase } from "../../../../prisma/seed/index";
 import type { TrainingResult } from "@/generated/prisma/enums";
 import { loadActor } from "@/server/auth/loadActor";
 import { loadPersonFacts } from "@/server/policy/facts";
+import { createDb } from "@/server/db";
 import type { Actor } from "@/server/policy/types";
 import { openDeclaredQualification } from "@/server/services/declaredDiplomas";
 import { cancelMission, removeFromMission } from "@/server/services/missions";
-import { pseGate, setGear, traineePage } from "@/server/services/trainees";
+import { pseGate, traineePage } from "@/server/services/trainees";
 import {
   addTrainingDate,
   cancelTrainingDate,
@@ -25,7 +26,8 @@ import {
 } from "@/server/services/trainings";
 import { pseRefusal } from "@/server/trainees";
 import { makeMission, makePerson, makeTrack, makeUser, testNivol } from "@/test/db/factories";
-import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
+import { saveGear } from "@/test/db/gear";
+import { getTestDb, resetDatabase, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 import { toParisDay } from "@/lib/dates";
 
 /** The PSE rule on every path that registers somebody, and what its results do to the track. */
@@ -63,7 +65,7 @@ async function trainee(firstName = "Louise") {
 /** Every step done. */
 async function ready(firstName = "Rose") {
   const id = await trainee(firstName);
-  await setGear(db, actor, { personId: id, step: "DONE", on: today });
+  await saveGear(db, actor, { personId: id, step: "DONE", on: today });
   const mission = await makeMission(db, { date: plus(-3) });
   const line = await db.missionAttendance.create({
     data: { missionId: mission.id, personId: id, state: "PRESENT", role: "TRAINEE" },
@@ -188,12 +190,13 @@ describe.each(REFUSED)("refused on every path: %s", (_who, make, text) => {
     expect(await db.trainingSession.count({ where: { referenceId: PSE } })).toBe(1);
   });
 
-  it.each(["FAILED", "TO_CONFIRM"] as const)(
+  it.each(["FAILED", "TO_CONFIRM", "PASSED"] as const)(
     "matrix or results, %s back to « Inscrit », with or without a day",
     async (result) => {
       const id = await make();
-      const line = await record(id, "PSE", { result, date: plus(-10) });
+      // Before: a wrong pass hides what is missing.
       const refusal = await sentence(id, text);
+      const line = await record(id, "PSE", { result, date: plus(-10) });
       for (const date of [null, SOON])
         await expect(setResult([line.id], result, plus(-10), "REGISTERED", date)).rejects.toThrow(
           refusal,
@@ -216,11 +219,29 @@ describe.each(REFUSED)("refused on every path: %s", (_who, make, text) => {
     await expect(enter({ personIds: [id], date: SOON, result: "TO_CONFIRM" })).rejects.toThrow(
       await sentence(id, text),
     );
-    const failed = await record(id, "PSE", { result: "FAILED", date: plus(-10) });
-    await expect(setResult([failed.id], "FAILED", plus(-10), "TO_CONFIRM", SOON)).rejects.toThrow(
-      await sentence(id, text),
-    );
-    expect(await pseLines()).toHaveLength(1);
+    const refusal = await sentence(id, text);
+    for (const result of ["FAILED", "PASSED"] as const) {
+      const line = await record(id, "PSE", { result, date: plus(-10) });
+      await expect(setResult([line.id], result, plus(-10), "TO_CONFIRM", SOON)).rejects.toThrow(
+        refusal,
+      );
+      await db.trainingRecord.delete({ where: { id: line.id } });
+    }
+  });
+
+  it("« À confirmer » on a date to come, with a past day typed", async () => {
+    const id = await make();
+    const refusal = await sentence(id, text);
+    const sessionId = await newDate();
+    await expect(
+      enter({ personIds: [id], sessionId, date: plus(-2), result: "TO_CONFIRM" }),
+    ).rejects.toThrow(refusal);
+    const line = await record(id, "PSE", { result: "ABSENT", sessionId, date: plus(-2) });
+    for (const date of [null, plus(-1)])
+      await expect(setResult([line.id], "ABSENT", plus(-2), "TO_CONFIRM", date)).rejects.toThrow(
+        refusal,
+      );
+    expect((await lineOf(line.id)).result).toBe("ABSENT");
   });
 
   it("accepted: the same « Inscrit » saved again, and the whole date moved", async () => {
@@ -341,6 +362,88 @@ describe("the gate", () => {
   });
 });
 
+describe("a wrong pass", () => {
+  it.each([
+    ["REGISTERED", null],
+    ["REGISTERED", SOON],
+    ["TO_CONFIRM", SOON],
+  ] as const)("put back to %s (%s): nothing changes, the track included", async (result, date) => {
+    const id = await trainee();
+    const line = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
+    const before = [await trackOf(id), await lineOf(line), await db.auditLog.count()];
+    expect(before[0]).toMatchObject({ endReason: "PSE_OBTAINED" });
+    await expect(setResult([line], "PASSED", plus(-5), result, date)).rejects.toThrow(NOT_READY);
+    expect([await trackOf(id), await lineOf(line), await db.auditLog.count()]).toEqual(before);
+  });
+
+  it.each([
+    ["REGISTERED", null],
+    ["REGISTERED", SOON],
+    ["TO_CONFIRM", SOON],
+  ] as const)("with an old expired PSE, put back to %s (%s): the same", async (result, date) => {
+    const id = await trainee();
+    await record(id, "PSE", { date: plus(-1500), expiresAt: plus(-400) });
+    const line = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
+    const before = [await trackOf(id), await lineOf(line), await db.auditLog.count()];
+    expect(before[0]).toMatchObject({ endReason: "PSE_OBTAINED" });
+    await expect(setResult([line], "PASSED", plus(-5), result, date)).rejects.toThrow(NOT_READY);
+    expect([await trackOf(id), await lineOf(line), await db.auditLog.count()]).toEqual(before);
+  });
+
+  it.each([
+    ["REGISTERED", null],
+    ["REGISTERED", SOON],
+    ["TO_CONFIRM", SOON],
+  ] as const)(
+    "with an old expired PSE and an undated one, put back to %s (%s): the same",
+    async (result, date) => {
+      const id = await trainee();
+      await record(id, "PSE", { date: plus(-1500), expiresAt: plus(-400) });
+      await record(id, "PSE", { date: null });
+      const line = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
+      const before = [await trackOf(id), await lineOf(line), await db.auditLog.count()];
+      expect(before[0]).toMatchObject({ endReason: "PSE_OBTAINED" });
+      await expect(setResult([line], "PASSED", plus(-5), result, date)).rejects.toThrow(NOT_READY);
+      expect([await trackOf(id), await lineOf(line), await db.auditLog.count()]).toEqual(before);
+    },
+  );
+
+  it("a ready trainee goes back to « Inscrit », and her track opens again", async () => {
+    const { id } = await ready();
+    const line = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
+    await setResult([line], "PASSED", plus(-5), "REGISTERED", SOON);
+    expect(await trackOf(id)).toMatchObject({ endedOn: null });
+    expect(await lineOf(line)).toMatchObject({ result: "REGISTERED", date: SOON });
+  });
+});
+
+describe("a pass on a day to come", () => {
+  const FUTURE = "La date d'obtention ne peut pas être dans le futur.";
+
+  it("is refused for the PSE, in a group and on a line", async () => {
+    const id = await trainee();
+    await expect(enter({ personIds: [id], result: "PASSED", date: SOON })).rejects.toThrow(FUTURE);
+    const line = await already(id);
+    const { sessionId } = await lineOf(line);
+    await expect(enter({ personIds: [id], result: "PASSED", sessionId })).rejects.toThrow(FUTURE);
+    for (const date of [null, SOON])
+      await expect(setResult([line], "REGISTERED", SOON, "PASSED", date)).rejects.toThrow(FUTURE);
+    expect(await pseLines()).toMatchObject([{ id: line, result: "REGISTERED" }]);
+    expect(await trackOf(id)).toMatchObject({ endedOn: null });
+  });
+
+  it("stays a warning for another training", async () => {
+    const id = await trainee();
+    const r = await enter({
+      personIds: [id],
+      referenceId: ref("PSC"),
+      result: "PASSED",
+      date: SOON,
+    });
+    expect(!r.saved && r.warnings.map((w) => w.code)).toEqual(["FUTURE_DATE"]);
+  });
+});
+
 describe("a PSE result and the track", () => {
   it.each<[string, (personId: string) => Promise<unknown>]>([
     [
@@ -411,6 +514,28 @@ describe("a PSE result and the track", () => {
     await validity(24);
     expect(await trackOf(other)).toMatchObject({ endReason: "PSE_OBTAINED" });
   });
+
+  it("a validity change looks at the open tracks only", async () => {
+    const queries: string[] = [];
+    const counted = createDb(resolveTestDatabaseUrl(), { onQuery: (q) => queries.push(q) });
+    try {
+      for (const id of [await trainee(), (await volunteer()).id, (await volunteer()).id])
+        await record(id, "PSE", { date: plus(-100) });
+      const item = await db.referenceItem.findUniqueOrThrow({ where: { id: PSE } });
+      await updateReferenceItem(
+        counted,
+        actor,
+        { ...item, validityMonths: 12, expiresEndOfYear: false, prerequisiteIds: [] },
+        today,
+      );
+      const tracksRead = queries.filter((q) =>
+        /^SELECT.*"gear_done_on".*"trainee_tracks"/s.test(q),
+      );
+      expect(tracksRead).toHaveLength(1);
+    } finally {
+      await counted.$disconnect();
+    }
+  });
 });
 
 describe("undone after the PSE registration", () => {
@@ -473,7 +598,7 @@ describe("undone after the PSE registration", () => {
     ],
     [
       "a corrected gear date",
-      ({ id }) => setGear(db, actor, { personId: id, step: "CLEARED" }),
+      ({ id }) => saveGear(db, actor, { personId: id, step: "CLEARED" }),
       "GEAR",
     ],
   ])("%s keeps the PSE registration, the step is missing again", async (_what, undo, kind) => {

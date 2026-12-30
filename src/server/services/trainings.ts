@@ -38,7 +38,7 @@ import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from
 import {
   assertCanRegister,
   assertMissPossible,
-  assertPlacesAllowed,
+  assertPassPossible,
   assertPseAllowed,
   attachLines,
   attachOrphans,
@@ -55,6 +55,7 @@ import {
   lockPersons,
   lockTrainings,
   LINE_NOT_FOUND,
+  newPlaces,
   placeOnDate,
   settlePseTracks,
   settleWish,
@@ -340,13 +341,15 @@ export async function updateReferenceItem(
           data: { expiresAt: computeExpiresAt(after, r.date) },
         });
       }
-      await settlePseTracks(
-        tx,
-        audit,
-        actor,
-        records.map(({ personId }) => ({ personId, code: after.code })),
-        today,
-      );
+      // Only an open track may end: a pass that expires never opens one again.
+      if (PSE_CODES.includes(after.code)) {
+        const open = await tx.traineeTrack.findMany({
+          where: { personId: { in: records.map((r) => r.personId) }, endedOn: null },
+          select: { personId: true },
+        });
+        const lines = open.map(({ personId }) => ({ personId, code: after.code }));
+        await settlePseTracks(tx, audit, actor, lines, today);
+      }
     }
   });
 }
@@ -635,6 +638,7 @@ export async function recordTrainingGroup(
       : (input.date ?? session?.startDate ?? null);
     if (input.result === "FAILED" || input.result === "ABSENT")
       assertMissPossible({ first: session?.startDate, date }, today);
+    assertPassPossible(reference.code, input.result, date, today);
 
     const locked = await lockPersons(tx, ids);
     if (registering) assertCanRegister(locked, ids);
@@ -675,11 +679,12 @@ export async function recordTrainingGroup(
       );
     }
     // Not a warning: accepting them does not lift it.
-    if (registering || awaitsItsDay(input.result, date, today))
+    if (registering || awaitsItsDay(input.result, [date, session?.startDate], today))
       await assertPseAllowed(
         tx,
-        reference.code,
-        ids.filter((id) => !already.has(id)),
+        ids
+          .filter((id) => !already.has(id))
+          .map((personId) => ({ personId, code: reference.code })),
         today,
       );
     const laterModules =
@@ -893,31 +898,25 @@ export async function setTrainingResults(
       // An unclear result would leave her on a date that no longer stands.
       if (result === "TO_CONFIRM" && rows.some((r) => r.session?.cancelledAt))
         throw new DomainError("INVALID_DATA", DATE_CANCELLED);
-      const waiting = rows.filter((r) => {
-        const day = input.date ?? r.date ?? r.session?.startDate ?? null;
+      const waiting = pseLines.filter((_, i) => {
+        const r = rows[i];
+        if (!r) return false;
         const same = isPending(r.result) && !(input.date && hasMoved(r, input.date));
-        return awaitsItsDay(result, day, today) && !same;
+        return !same && awaitsItsDay(result, [input.date ?? r.date, r.session?.startDate], today);
       });
-      for (const code of new Set(waiting.map((r) => r.reference.code)))
-        await assertPseAllowed(
-          tx,
-          code,
-          waiting.filter((r) => r.reference.code === code).map((r) => r.personId),
-          today,
-        );
       await attachLines(tx, audit, actor, rows);
       for (const r of rows) {
         const date = await writeResult(tx, audit, actor, r.id, { result, date: input.date }, today);
         done.push({ id: r.id, reference: r.reference, date });
       }
       await settlePseTracks(tx, audit, actor, pseLines, today);
+      await assertPseAllowed(tx, waiting, today);
       return done;
     }
     const dayOf = (r: TrainingLineRow) => input.date ?? r.session?.startDate ?? r.date;
-    await assertPlacesAllowed(
+    const places = await newPlaces(
       tx,
       rows.map((row) => ({ row, day: dayOf(row) })),
-      today,
     );
     for (const r of rows) {
       const day = dayOf(r);
@@ -936,6 +935,7 @@ export async function setTrainingResults(
       done.push({ id: r.id, reference: r.reference, date: day, silent });
     }
     await settlePseTracks(tx, audit, actor, pseLines, today);
+    await assertPseAllowed(tx, places, today);
     return done;
   });
   // One notice per training of the batch, after the transaction.

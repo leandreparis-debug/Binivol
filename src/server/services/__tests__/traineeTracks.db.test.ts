@@ -28,6 +28,7 @@ import {
   makeUser,
   testNivol,
 } from "@/test/db/factories";
+import { saveGear } from "@/test/db/gear";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 import { toParisDay } from "@/lib/dates";
 
@@ -104,7 +105,7 @@ const comeBack = (personId: string, status = "ACTIVE") =>
 /** Modules, gear and post in order. */
 async function complete(personId: string) {
   for (const code of ["CRB", "GQS", "TCAU", "TCAS"]) await record(personId, code);
-  await setGear(db, actor, { personId, step: "DONE", on: today });
+  await saveGear(db, actor, { personId, step: "DONE", on: today });
   const mission = await makeMission(db, { date: plus(-3) });
   await db.missionAttendance.create({
     data: { missionId: mission.id, personId, state: "PRESENT", role: "TRAINEE" },
@@ -184,7 +185,7 @@ describe("arrival", () => {
   it("undone integration closes, finalising again reopens and keeps the gear", async () => {
     const { personId, candidacyId } = await atGaia();
     await finalise(candidacyId);
-    await setGear(db, actor, { personId, step: "DONE", on: plus(-1) });
+    await saveGear(db, actor, { personId, step: "DONE", on: plus(-1) });
     await undo(personId, candidacyId);
     const [closed] = await tracksOf(personId);
     expect(closed).toMatchObject({ endedOn: today, endReason: "INTEGRATION_UNDONE" });
@@ -306,7 +307,7 @@ describe("PSE results", () => {
 
   it("an expiry does not reopen, nor a correction that leaves another pass", async () => {
     const { id: personId } = await volunteer();
-    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await makeTrack(db, { personId, endedOn: plus(-20), endReason: "PSE_OBTAINED" });
     await record(personId, "PSE", { expiresAt: plus(-1) });
     await settle(personId, "PSE_RESULT");
     expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
@@ -342,9 +343,56 @@ describe("PSE results", () => {
     }
   });
 
+  it("an older PSE, expired before the track ended, does not keep it closed", async () => {
+    const people = await Promise.all([volunteer(), volunteer(), volunteer(), volunteer()]);
+    const [corrected, back, arrived, byHand] = people.map((p) => p.id) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    for (const { id: personId } of people) {
+      await makeTrack(db, {
+        personId,
+        gearDoneOn: plus(-20),
+        endedOn: plus(-9),
+        endReason: "PSE_OBTAINED",
+      });
+      await record(personId, "PSE", { date: plus(-1500), expiresAt: plus(-10) });
+    }
+    await settle(corrected, "PSE_RESULT");
+    await leave(back);
+    await comeBack(back);
+    await settle(arrived, "NIVOL_ADDED");
+    await startTrack(db, actor, { personId: byHand });
+    for (const { id } of people) {
+      const tracks = await tracksOf(id);
+      expect(tracks).toHaveLength(1);
+      expect(tracks).toMatchObject([{ gearDoneOn: plus(-20), endedOn: null, endReason: null }]);
+    }
+  });
+
+  it("a PSE that expires the very day the track ended still counts", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, endedOn: plus(-9), endReason: "PSE_OBTAINED" });
+    await record(personId, "PSE", { expiresAt: plus(-9) });
+    await settle(personId, "PSE_RESULT");
+    expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
+  });
+
+  it("an undated PSE never expires: the track stays closed", async () => {
+    const { id: personId } = await volunteer();
+    await makeTrack(db, { personId, endedOn: plus(-9), endReason: "PSE_OBTAINED" });
+    await record(personId, "PSE", { date: null, expiresAt: null });
+    await settle(personId, "PSE_RESULT");
+    await leave(personId);
+    await comeBack(personId);
+    expect(await tracksOf(personId)).toMatchObject([{ endReason: "PSE_OBTAINED" }]);
+  });
+
   it("a return after a PSE that expired reopens nothing", async () => {
     const { id: personId } = await volunteer();
-    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await makeTrack(db, { personId, endedOn: plus(-20), endReason: "PSE_OBTAINED" });
     await record(personId, "PSE", { expiresAt: plus(-1) });
     await leave(personId);
     await comeBack(personId);
@@ -353,7 +401,7 @@ describe("PSE results", () => {
 
   it("a new NIVOL after a PSE that expired opens a second track", async () => {
     const { id: personId } = await volunteer();
-    await makeTrack(db, { personId, endedOn: today, endReason: "PSE_OBTAINED" });
+    await makeTrack(db, { personId, endedOn: plus(-20), endReason: "PSE_OBTAINED" });
     await record(personId, "PSE", { expiresAt: plus(-1) });
     await settle(personId, "NIVOL_ADDED");
     expect(await tracksOf(personId)).toMatchObject([
@@ -397,7 +445,7 @@ describe("settleTrack", () => {
     await makeTrack(db, { personId, createdAt: plus(-10) });
     await makeTrack(db, { personId, endedOn: plus(-2), endReason: "LEFT", createdAt: plus(-5) });
     await settle(personId, "NIVOL_ADDED");
-    await setGear(db, actor, { personId, step: "DONE", on: today });
+    await saveGear(db, actor, { personId, step: "DONE", on: today });
     expect(await tracksOf(personId)).toMatchObject([
       { endedOn: null, gearDoneOn: today },
       { endReason: "LEFT", gearDoneOn: null },
@@ -465,7 +513,7 @@ describe("by hand", () => {
     await startTrack(db, actor, { personId });
     await startTrack(db, actor, { personId });
     expect(await trackAudits()).toBe(1);
-    await setGear(db, actor, { personId, step: "DONE", on: today });
+    await saveGear(db, actor, { personId, step: "DONE", on: today });
     await stopTrack(db, actor, { personId });
     await startTrack(db, actor, { personId });
     expect(await tracksOf(personId)).toMatchObject([{ gearDoneOn: today, endedOn: null }]);
@@ -511,24 +559,86 @@ describe("by hand", () => {
       const [track] = await tracksOf(personId);
       return [track?.gearPlannedOn, track?.gearDoneOn];
     };
-    await setGear(db, actor, { personId, step: "PLANNED", on: plus(5) });
+    await saveGear(db, actor, { personId, step: "PLANNED", on: plus(5) });
     expect(await gear()).toEqual([plus(5), null]);
-    await setGear(db, actor, { personId, step: "DONE", on: today });
+    await saveGear(db, actor, { personId, step: "DONE", on: today });
     expect(await gear()).toEqual([plus(5), today]);
-    await setGear(db, actor, { personId, step: "PLANNED", on: plus(7) });
+    await saveGear(db, actor, { personId, step: "PLANNED", on: plus(7) });
     expect(await gear()).toEqual([plus(7), null]);
-    await setGear(db, actor, { personId, step: "CLEARED" });
+    await saveGear(db, actor, { personId, step: "CLEARED" });
     expect(await gear()).toEqual([null, null]);
-    await expect(setGear(db, actor, { personId, step: "DONE", on: plus(1) })).rejects.toThrow(
+    await expect(saveGear(db, actor, { personId, step: "DONE", on: plus(1) })).rejects.toThrow(
       "Cette date est dans le futur.",
     );
-    await expect(setGear(db, actor, { personId, step: "PLANNED", on: plus(-1) })).rejects.toThrow(
+    await expect(saveGear(db, actor, { personId, step: "PLANNED", on: plus(-1) })).rejects.toThrow(
       "Choisis une date à partir d'aujourd'hui.",
     );
     await stopTrack(db, actor, { personId });
-    await expect(setGear(db, actor, { personId, step: "DONE", on: today })).rejects.toThrow(
+    await expect(saveGear(db, actor, { personId, step: "DONE", on: today })).rejects.toThrow(
       /n'est plus ouvert/,
     );
+  });
+});
+
+describe("a window opened before somebody else's save", () => {
+  const start = async () => {
+    const { id: personId } = await volunteer();
+    await startTrack(db, actor, { personId });
+    return personId;
+  };
+  const MISSING = { state: "MISSING", on: null } as const;
+  const STALE = "Le matériel a changé entre-temps. Recharge la page.";
+
+  it("does not erase the gear done since", async () => {
+    const personId = await start();
+    const done = { personId, step: "DONE", on: plus(-1) } as const;
+    await setGear(db, actor, { ...done, seen: MISSING });
+    const before = [await tracksOf(personId), await trackAudits()];
+    for (const input of [
+      { personId, step: "PLANNED", on: plus(5) } as const,
+      { personId, step: "DONE", on: today } as const,
+    ])
+      await expect(setGear(db, actor, { ...input, seen: MISSING })).rejects.toThrow(STALE);
+    // « Effacer la date » of a window that showed a planned day.
+    await expect(
+      setGear(db, actor, {
+        personId,
+        step: "CLEARED",
+        seen: { state: "PLANNED", on: plus(5) },
+      }),
+    ).rejects.toThrow(STALE);
+    expect([await tracksOf(personId), await trackAudits()]).toEqual(before);
+  });
+
+  it("refuses too when only the day changed", async () => {
+    const personId = await start();
+    await setGear(db, actor, { personId, step: "PLANNED", on: plus(5), seen: MISSING });
+    await expect(
+      setGear(db, actor, {
+        personId,
+        step: "DONE",
+        on: today,
+        seen: { state: "PLANNED", on: plus(4) },
+      }),
+    ).rejects.toThrow(STALE);
+  });
+
+  it("accepts the same save sent twice, and writes it once", async () => {
+    const personId = await start();
+    const planned = { personId, step: "PLANNED", on: plus(5), seen: MISSING } as const;
+    const done = {
+      personId,
+      step: "DONE",
+      on: today,
+      seen: { state: "PLANNED", on: plus(5) },
+    } as const;
+    const cleared = { personId, step: "CLEARED", seen: { state: "DONE", on: today } } as const;
+    for (const input of [planned, done, cleared]) {
+      await setGear(db, actor, input);
+      const saved = [await tracksOf(personId), await trackAudits()];
+      await setGear(db, actor, input);
+      expect([await tracksOf(personId), await trackAudits()]).toEqual(saved);
+    }
   });
 });
 
@@ -617,7 +727,7 @@ describe("traineeBoard", () => {
     const away = await volunteer({ lastName: "Delta" });
     for (const p of [start, gear, ready, away]) await startTrack(db, actor, { personId: p.id });
     await db.person.update({ where: { id: away.id }, data: { status: "SUSPENDED" } });
-    await setGear(db, actor, { personId: gear.id, step: "DONE", on: today });
+    await saveGear(db, actor, { personId: gear.id, step: "DONE", on: today });
     await complete(ready.id);
     await makeComment(db, { personId: gear.id, authorId: actor.userId });
     await makeComment(db, {
@@ -644,6 +754,33 @@ describe("traineeBoard", () => {
     const others = await traineeBoard(db, actor, { withdrawn: true }, today);
     expect(others.rows.map((r) => r.personId)).toEqual([away.id]);
     expect(others).toMatchObject({ total: 1, withdrawn: 1 });
+  });
+});
+
+describe("somebody in a track who comes back", () => {
+  it("the list and her page say like the gate that her arrival comes first", async () => {
+    const { id: personId } = await volunteer();
+    await startTrack(db, actor, { personId });
+    await complete(personId);
+    await db.person.update({ where: { id: personId }, data: { status: "INACTIVE" } });
+    await reengagePerson(db, actor, { personId, source: null, interest: null, note: null });
+    const [block] = await pseGate(db, [personId], today);
+    expect(block?.missing).toEqual([{ kind: "ARRIVAL" }]);
+    const facts = await loadPersonFacts(db, personId);
+    if (!facts) throw new Error("no facts");
+    const page = await traineePage(db, actor, personId, facts, today);
+    const board = await traineeBoard(db, actor, { withdrawn: true }, today);
+    for (const steps of [page?.steps, board.rows[0]?.steps])
+      expect(steps).toMatchObject({ missing: block?.missing, ready: false, next: "ARRIVAL" });
+    expect(board.counts.PSE).toBe(0);
+
+    await db.candidacy.updateMany({
+      where: { personId },
+      data: { stage: "ABANDONED", abandonReason: "NO_RESPONSE", closedAt: new Date() },
+    });
+    expect(await traineePage(db, actor, personId, facts, today)).toMatchObject({
+      steps: { missing: [], ready: true, next: "PSE" },
+    });
   });
 });
 

@@ -2,7 +2,8 @@
 
 Guide du parcours d'intégration (fonction **DIAMANT** en premier ; tout responsable peut agir) : de premier contact à bénévole
 actif. Le code est dans `src/server/candidacy/` (règles pures), `src/server/services/candidacies.ts`
-(écritures et lectures) et les écrans `/candidats` et le bloc « Arrivée » de la fiche (onglet Dossier).
+(écritures et lectures), la page `/parcours/candidats` et le bloc « Arrivée » de la fiche (onglet Dossier).
+La suite, du NIVOL au PSE, est dans « Stagiaires », en bas de cette page.
 
 ## Le parcours en 6 étapes
 
@@ -81,8 +82,8 @@ responsable reçoit « La candidature a changé entre-temps : recharge la page. 
 ## Relances
 
 - **En retard** : la date de relance est passée (pastille danger). **Aujourd'hui** : pastille
-  warn. Les retards sont comptés dans la carte « Relances en retard » de `/candidats` et dans la
-  pastille de la rubrique « Parcours ».
+  warn. Le filtre « Relances en retard » de `/parcours/candidats` les montre, et la
+  pastille de la rubrique « Parcours » les compte.
 - **Sans action depuis N jours** : depuis le dernier événement de la candidature.
 - Une relance échue donne une alerte. Les rappels et la relance du candidat par e-mail dépendent de la
   tâche quotidienne et de l'envoi d'e-mails (`docs/alertes.md`, `docs/taches.md`).
@@ -129,7 +130,7 @@ Ouverte à tout compte actif (`candidacy.manage`), depuis « Création Gaia » :
 
 En **une seule transaction** : la personne passe en Actif (départ effacé pour une personne
 réengagée), la candidature est close en « Intégré », un point de suivi « Point à 3 mois » est
-planifié à la date d'entrée + 3 mois, l'audit et l'événement sont écrits. Un échec au milieu
+planifié à la date d'entrée + 3 mois, son parcours de stagiaire s'ouvre (sauf PSE valide), l'audit et l'événement sont écrits. Un échec au milieu
 n'écrit rien.
 
 ## Assistant Gaia (étape 9)
@@ -164,8 +165,8 @@ quand la candidature est à « Création Gaia », et dans les 7 jours qui suiven
   statut « Candidat », candidature rouverte à « Création Gaia » avec un événement « Clôture
   annulée : motif », point à 3 mois annulé (`cancelled_at`, jamais supprimé), attestation au
   NIVOL archivée et version précédente rétablie. Tout est audité. Après 7 jours : refusé.
-- **`/candidats`** : les candidats à « Création Gaia » portent l'étiquette « À créer dans Gaia » ;
-  le filtre « À créer dans Gaia seulement » (`?gaia=1`) ne garde qu'eux.
+- **`/parcours/candidats`** : les candidats à « Création Gaia » portent « NIVOL à ajouter » ; `?gaia=1`
+  ne garde qu'eux.
 
 ## Parrainage
 
@@ -180,10 +181,51 @@ commencer. Le suivi détaillé est dans `docs/suivi.md`.
 
 ## Droits
 
-Tout compte actif ouvre `/candidats`, crée ou réengage un candidat, et voit
+Tout compte actif ouvre `/parcours/candidats`, crée ou réengage un candidat, et voit
 « Arrivée » sur chaque fiche (`candidacy.manage`, `candidacy.create`, ADR-074). Sans session, ou
 avec un compte désactivé, on arrive à la connexion. Une fiche inconnue est introuvable (404).
 
-`/candidats` applique `visibleSql(actor, "candidacy.manage")` en SQL, dans les cartes comme dans les
+`/parcours/candidats` applique `visibleSql(actor, "candidacy.manage")` en SQL, dans les cartes comme dans les
 chiffres : une restriction remise dans la matrice s'y appliquerait aussitôt. Les fiches archivées
 n'y sont pas.
+
+## La page des candidats
+
+`/parcours/candidats` montre tout le monde, les relances en retard d'abord. « Où en sont-ils ? » filtre par
+étape (`?etape=`), « Seulement avec moi » par responsable (`?responsable=moi`), « Relances en retard »
+(`?retard=1`). Gaia, abandons et source sont sous « Plus de filtres ». Une ligne ouvre « Arrivée ».
+`/candidats` y mène avec les mêmes paramètres ; l'ancien `relance=1` devient `retard=1`.
+
+## Stagiaires
+
+Du NIVOL au PSE (ADR-082). Règles pures dans `src/server/trainees.ts` (les cas de `trainees.test.ts` font foi),
+base de données dans `src/server/services/trainees.ts`, écrans sous `/parcours/stagiaires`.
+
+| Étape        | Fait                                                | Prévu                                      |
+| ------------ | --------------------------------------------------- | ------------------------------------------ |
+| Tronc commun | module valide (`CORE_TRAINING_CODES`, GQS compris)  | inscription à un jour connu                |
+| Matériel     | `gear_done_on`                                      | `gear_planned_on`                          |
+| Poste        | présent comme **stagiaire** à une mission « Poste » | inscrit comme stagiaire à un poste à venir |
+| PSE          | PSE, PSE1 ou PSE2 valide : le parcours se ferme     | inscription à un jour connu                |
+
+- **Liste** (`/parcours/stagiaires`) : quatre cartes filtrent (`?etape=tronc`, `materiel`, `poste`, `pse`).
+  Chaque ligne a un seul bouton, la prochaine étape. Elle montre les personnes actives ou en pause ;
+  `?retrait=1` montre celles qui sont suspendues ou inactives.
+- **Page d'un stagiaire** : ses étapes et son journal, le même que sur la fiche. Sans parcours ouvert,
+  elle mène à la fiche.
+- **Annuaire** : raccourci « Stagiaires » (`?raccourci=stagiaires`), aussi sous « Filtres », « Situation ».
+- **Fiche** : « Voir son parcours » sur la carte « Tronc commun ». Sans parcours, sans PSE valide et pour une
+  personne active ou en pause : « Suivre jusqu'au PSE » dans « Toutes les actions ».
+
+Le parcours s'ouvre, se ferme et se rouvre dans la transaction de l'événement (`settleTrack`) :
+
+| Événement                                       | Effet                                                  |
+| ----------------------------------------------- | ------------------------------------------------------ |
+| NIVOL ajouté                                    | s'ouvre, ou reprend l'ancien ; rien avec un PSE valide |
+| Arrivée annulée                                 | se ferme ; finaliser de nouveau reprend le même        |
+| « Suivre jusqu'au PSE », « Ne vise pas le PSE » | s'ouvre, se ferme ; une inscription au PSE reste       |
+| PSE obtenu, puis corrigé ou annulé              | se ferme, puis se rouvre s'il ne reste aucune réussite |
+| Départ, puis retour                             | se ferme, puis reprend                                 |
+| Import                                          | peut fermer, n'ouvre jamais                            |
+
+L'inscription au PSE est refusée tant qu'une étape manque : voir `docs/formations.md`.

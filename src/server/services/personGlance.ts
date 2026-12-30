@@ -48,7 +48,7 @@ export async function personGlance(
   ]);
   const [trainings, groups, alerts, references, appointments, open] = await Promise.all([
     personTrainings(db, actor, personId, facts, alertDays, today),
-    loadTrainingNeeds(db, actor, today, [personId]),
+    loadTrainingNeeds(db, actor, today, [personId], { coreTrainingCodes, trainees }),
     alertsFor(db, actor, { day: today, personIds: [personId], scope: "all" }),
     referenceOptions(db, { kind: "TRAINING", includeInactive: true }),
     personAppointments(db, actor, personId, facts, today),

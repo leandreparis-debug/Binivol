@@ -26,7 +26,7 @@ function fictitious(tag: string) {
 }
 
 async function createCandidate(page: Page, who: ReturnType<typeof fictitious>) {
-  await page.goto("/candidats");
+  await page.goto("/parcours/candidats");
   await page.getByRole("button", { name: "Nouveau candidat" }).click();
   const dialog = page.getByRole("dialog", { name: "Nouveau candidat" });
   await dialog.locator("#nc-first").fill(who.firstName);
@@ -35,6 +35,9 @@ async function createCandidate(page: Page, who: ReturnType<typeof fictitious>) {
   await dialog.getByRole("button", { name: "Enregistrer le candidat" }).click();
   await page.waitForURL(/\/benevoles\/P-\d+\?onglet=dossier&voir=arrivee/);
 }
+
+/** The rows of the candidates, whatever the title of the list says. */
+const candidateRows = (page: Page) => page.locator("main a[href*='voir=arrivee']");
 
 async function move(page: Page, button: string, note?: string) {
   await page.getByRole("button", { name: button }).click();
@@ -110,24 +113,25 @@ test.describe("Candidats (bureau)", () => {
     const count = Number(/\d+/.exec(await overdue.innerText())?.[0]);
     expect(count).toBeGreaterThan(0);
     await overdue.click();
-    await expect(page).toHaveURL(/\/candidats\?responsable=tous&retard=1$/);
-    await expect(page.getByRole("article")).toHaveCount(count);
-    await expect(page.locator("article:visible [data-follow-up='overdue']")).toHaveCount(count);
-    // The former address applies the same filter, and unticking the box removes it.
+    await expect(page).toHaveURL(/\/parcours\/candidats\?responsable=tous&retard=1$/);
+    await expect(candidateRows(page)).toHaveCount(count);
+    await expect(candidateRows(page).filter({ hasText: "À rappeler depuis le" })).toHaveCount(
+      count,
+    );
+    // The former address applies the same filter, and choosing it again removes it.
     await page.goto("/candidats?relance=1");
-    await expect(page).toHaveURL(/\/candidats\?responsable=tous&retard=1$/);
-    await expect(page.getByRole("article")).toHaveCount(count);
-    const box = page.getByRole("checkbox", { name: "Relances en retard seulement" });
-    await expect(box).toBeChecked();
-    await page.getByText("Relances en retard seulement").click();
-    await expect(page).toHaveURL(/\/candidats\?responsable=tous$/);
-    await expect(page.getByRole("article").filter({ hasText: who.lastName })).toBeVisible();
+    await expect(page).toHaveURL(/\/parcours\/candidats\?retard=1$/);
+    await expect(candidateRows(page)).toHaveCount(count);
+    const late = page.getByRole("link", { name: "Relances en retard" });
+    await expect(late).toHaveAttribute("aria-current", "true");
+    await late.click();
+    await expect(page).toHaveURL(/\/parcours\/candidats$/);
+    await expect(candidateRows(page).filter({ hasText: who.lastName })).toBeVisible();
 
-    // The board tags it « À créer dans Gaia », with its own filter.
-    await page.goto("/candidats?responsable=tous&gaia=1");
-    const card = page.getByRole("article").filter({ hasText: who.lastName });
-    await expect(card.getByTestId("gaia-tag")).toHaveText("À créer dans Gaia");
-    await expect(page.getByTestId("gaia-tag").first()).toBeVisible();
+    // Her row says « NIVOL à ajouter », and has its own filter.
+    await page.goto("/parcours/candidats?gaia=1");
+    const row = candidateRows(page).filter({ hasText: who.lastName });
+    await expect(row).toContainText("NIVOL à ajouter");
     await expectNoSeriousViolation(page);
 
     await page.goto(`/benevoles/${ref}?onglet=integration`);
@@ -154,20 +158,20 @@ test.describe("Candidats (bureau)", () => {
     ).toBeVisible();
 
     await page.goto(`/benevoles?q=${encodeURIComponent(who.lastName)}`);
-    const row = page.getByRole("row").filter({ hasText: who.lastName });
-    await expect(row.getByText("Actif", { exact: true })).toBeVisible();
+    const listed = page.getByRole("row").filter({ hasText: who.lastName });
+    await expect(listed.getByText("Actif", { exact: true })).toBeVisible();
   });
 
   for (const key of ["action", "sans-fonction"]) {
     test(`${key} ouvre les candidats, en crée un et le fait avancer`, async ({ page }) => {
       const who = fictitious("Partage");
       await loginAs(page, key);
-      expect((await page.goto("/candidats"))?.status()).toBe(200);
+      expect((await page.goto("/parcours/candidats"))?.status()).toBe(200);
       await createCandidate(page, who);
       await move(page, "Passer à « Rencontre »");
       await expect(page.getByText("Étape 2 sur 6")).toBeVisible();
-      await page.goto("/candidats?responsable=tous");
-      await expect(page.getByRole("article").filter({ hasText: who.lastName })).toBeVisible();
+      await page.goto("/parcours/candidats");
+      await expect(candidateRows(page).filter({ hasText: who.lastName })).toBeVisible();
     });
   }
 
@@ -175,7 +179,7 @@ test.describe("Candidats (bureau)", () => {
     const who = fictitious("Doublon");
     await loginAs(page, "diamant");
     await createCandidate(page, who);
-    await page.goto("/candidats");
+    await page.goto("/parcours/candidats");
     await page.getByRole("button", { name: "Nouveau candidat" }).click();
     const dialog = page.getByRole("dialog", { name: "Nouveau candidat" });
     await dialog.locator("#nc-first").fill(who.firstName.toUpperCase());
@@ -204,7 +208,7 @@ test.describe("Candidats (bureau)", () => {
       );
     let reengaged = false;
     for (const email of emails) {
-      await page.goto("/candidats");
+      await page.goto("/parcours/candidats");
       await page.getByRole("button", { name: "Nouveau candidat" }).click();
       const dialog = page.getByRole("dialog", { name: "Nouveau candidat" });
       await dialog.locator("#nc-first").fill("Retour");
@@ -247,15 +251,17 @@ test.describe("Candidats (bureau)", () => {
     await expect(page.getByText("De « Abandon » à « Rencontre »")).toBeVisible();
   });
 
-  test("axe : /candidats, « Arrivée » et ses boîtes de dialogue", async ({ page }) => {
+  test("axe : /parcours/candidats, « Arrivée » et ses boîtes de dialogue", async ({ page }) => {
     await loginAs(page, "diamant");
-    await page.goto("/candidats?responsable=tous");
+    await page.goto("/parcours/candidats");
     await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: "Nouveau candidat" }).click();
     await expectNoSeriousViolation(page);
     await page.keyboard.press("Escape");
-    const card = page.getByRole("region", { name: "Création Gaia" }).locator("a").first();
-    await card.click();
+    await page.getByRole("link", { name: /^Gaia/ }).click();
+    await expect(page.getByRole("heading", { name: "Création Gaia" })).toBeVisible();
+    await expectNoSeriousViolation(page);
+    await candidateRows(page).first().click();
     await page.waitForURL(/voir=arrivee/);
     await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: "Finaliser l'intégration" }).click();

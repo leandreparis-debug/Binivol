@@ -21,7 +21,7 @@ function ui(params: Record<string, string> = {}, props: Partial<DirectoryFilters
     <DirectoryFilters
       query={parseDirectoryQuery(params)}
       total={12}
-      shortcuts={{ tous: 48, recycler: 6, secouristes: 21, corriger: 4 }}
+      shortcuts={{ tous: 48, recycler: 6, secouristes: 21, corriger: 4, stagiaires: 7 }}
       skills={[{ code: "PSE", label: "Premiers secours en équipe" }]}
       names={{ CHEF_PAPS: "Chef de PAPS" }}
       indicators={DEFAULT_INDICATORS}
@@ -52,10 +52,13 @@ describe("DirectoryFilters", () => {
       "À recycler 6",
       "Secouristes 21",
       "Fiche à corriger 4",
+      "Stagiaires 7",
     ]);
     expect(button("À recycler 6")).toHaveAttribute("aria-pressed", "true");
     await user.click(button("Secouristes 21"));
     expect(address()).toBe("/benevoles?q=anne&raccourci=secouristes");
+    await user.click(button("Stagiaires 7"));
+    expect(address()).toBe("/benevoles?q=anne&raccourci=stagiaires");
     await user.click(button("Tous 48"));
     expect(address()).toBe("/benevoles?q=anne");
   });

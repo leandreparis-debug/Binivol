@@ -11,7 +11,7 @@ demande un nouveau lien à un autre responsable.
 
 ## Tâches courantes
 
-1. **Nouveau candidat** : **Parcours**, « Nouveau candidat ». Il apparaît au « Premier contact ».
+1. **Nouveau candidat** : **Parcours**, onglet **Candidats**, « Nouveau candidat ». Il apparaît au « Premier contact ».
 2. **Faire avancer** : ouvre la fiche (clique sur son nom), onglet Dossier, partie « Arrivée », et change d'étape
    (rencontre, engagement confirmé…). Une date de relance est proposée ; si elle est passée, la fiche affiche « En retard ».
 3. **Envoyer le dossier** : ouvre la fiche, onglet Dossier, partie « Arrivée », « Créer un lien de dossier », puis
@@ -24,13 +24,17 @@ demande un nouveau lien à un autre responsable.
    page de fin. Le bloc « Dossier » affiche alors « E-mail non envoyé ». Quand l'envoi est activé,
    « Renvoyer l'e-mail » envoie les documents de tout dossier complet.
 5. **Finaliser** : saisis le NIVOL donné par Gaia : la personne devient bénévole active, son point à
-   3 mois est planifié.
-6. **Points de suivi** : **Bénévoles**, onglet **Suivi**. Clique sur la personne, puis « Compléter
+   3 mois est planifié. Sans PSE valide, elle passe dans **Parcours**, onglet **Stagiaires**.
+6. **Suivre un stagiaire** : **Parcours**, onglet **Stagiaires**. Chaque ligne montre où il en est et un bouton
+   pour la prochaine étape : tronc commun, découverte du matériel, poste de secours, puis PSE. L'inscription
+   au PSE est refusée tant qu'il manque une étape. « Ne vise pas le PSE », sur sa page, le retire de la liste.
+   Pour ajouter un bénévole déjà là : sa fiche, « Toutes les actions », « Suivre jusqu'au PSE ».
+7. **Points de suivi** : **Bénévoles**, onglet **Suivi**. Clique sur la personne, puis « Compléter
    le point » : date, court compte rendu (jamais affiché dans une liste), prochain point (par défaut
    l'anniversaire d'entrée).
-7. **Journal** : sur la fiche, « Toutes les actions », « Écrire dans le journal ». Ton nom et la date
+8. **Journal** : sur la fiche, « Toutes les actions », « Écrire dans le journal ». Ton nom et la date
    s'ajoutent seuls. N'écris rien sur la santé ni le casier judiciaire, ni le nom d'une autre personne.
-8. **Retour d'un ancien** : sur la fiche d'une personne partie, « Retour d'un ancien », avec le
+9. **Retour d'un ancien** : sur la fiche d'une personne partie, « Retour d'un ancien », avec le
    motif.
 
 ## Rappels

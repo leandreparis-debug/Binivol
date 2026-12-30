@@ -95,6 +95,22 @@ describe("« À traiter »", () => {
     expect(m.trainingDates).not.toHaveBeenCalled();
   });
 
+  it("a training of several days is told by its first day, like the page of a trainee", async () => {
+    const course = (code: string, from: string, to: string) => ({
+      kind: "VALIDATE" as const,
+      line: { ...line(code, from), lastDay: day(to) },
+    });
+    await show([
+      course("PSE", "2026-12-26", "2026-12-29"),
+      course("PSC", "2026-12-12", "2026-12-13"),
+      { ...course("CRB", "2026-12-12", "2026-12-13"), toConfirm: true },
+    ]);
+    expect(row("PSE")).toHaveTextContent("Prévue le 26/12/2026");
+    expect(row("PSE")).not.toHaveTextContent("résultat");
+    expect(row("PSC")).toHaveTextContent("Prévue le 12/12/2026, résultat à saisir");
+    expect(row("CRB")).toHaveTextContent("À confirmer, date du 12/12/2026");
+  });
+
   it("each training says why it is there, and has its button", async () => {
     await show([
       { kind: "VALIDATE", line: line("CRB", "2026-12-12") },
@@ -112,6 +128,21 @@ describe("« À traiter »", () => {
     expect(row("TCAS")).toHaveTextContent("Module du tronc commun");
     expect(within(row("TCAS")).getByRole("button", { name: "Inscrire en TCAS" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/[·→]/);
+  });
+
+  it("a PSE registration to check says so once, on the line of the PSE", async () => {
+    const pseToCheck = "Inscription au PSE à vérifier. Il manque : TCAS.";
+    await show(
+      [
+        register("TCAS"),
+        { kind: "VALIDATE", line: line("CRB", "2027-01-10") },
+        { kind: "VALIDATE", line: line("PSE", "2027-01-20") },
+        { kind: "VALIDATE", line: line("PSE1", "2027-02-20") },
+      ],
+      { pseToCheck },
+    );
+    expect(screen.getAllByText(pseToCheck)).toHaveLength(1);
+    expect(row("PSE")).toHaveTextContent(pseToCheck);
   });
 
   it("a late point and a B3 are done here, other alerts where they are corrected", async () => {

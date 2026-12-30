@@ -10,6 +10,7 @@ import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { can } from "@/server/policy/can";
 import type { Actor, PersonFacts } from "@/server/policy/types";
+import { canFollowToPse } from "@/server/services/parcours";
 import {
   lookupPerson,
   openFollowUp,
@@ -65,10 +66,11 @@ async function Actions({
   const allowed = (action: Parameters<typeof can>[1]) =>
     can(actor, action, { person: facts }).allowed;
   const planFollowUp = canPlanFollowUp(actor, person, facts);
-  const [trainings, functions, open] = await Promise.all([
+  const [trainings, functions, open, followToPse] = await Promise.all([
     referenceOptions(db, { kind: "TRAINING" }),
     appointableFunctions(db, actor, facts),
     planFollowUp ? openFollowUp(db, actor, person.id, facts) : null,
+    canFollowToPse(db, actor, person.id, facts, day),
   ]);
   const option = (o: { id: string; code: string; label: string }) => ({
     id: o.id,
@@ -88,6 +90,7 @@ async function Actions({
         joinMission:
           can(actor, "mission.manage").allowed &&
           canJoinMission({ ...person, archived: person.archivedAt !== null }, day),
+        followToPse,
         planFollowUp,
         writeJournal: allowed("journal.write"),
         update: permissions.update,

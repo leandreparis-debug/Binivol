@@ -521,7 +521,8 @@ export async function registerPeople(
 
 /**
  * Puts a trainee on a « poste » to come, as a trainee: a new line, or the role
- * of the one she has. Already there as a trainee: nothing changes.
+ * of the one she has. Already there as a trainee: nothing changes. Refused
+ * before the discovery of the gear, and where she is marked absent.
  */
 export async function placeTrainee(
   db: Db,
@@ -537,11 +538,24 @@ export async function placeTrainee(
     await lockPeople(tx, Prisma.sql`p.id = ${input.personId}`);
     if (!(await openTraineeIds(tx, [input.personId], today)).has(input.personId))
       throw new DomainError("INVALID_DATA", "Son parcours n'est plus ouvert. Recharge la page.");
+    const geared = await tx.traineeTrack.count({
+      where: { personId: input.personId, endedOn: null, gearDoneOn: { not: null } },
+    });
+    if (geared === 0)
+      throw new DomainError(
+        "INVALID_DATA",
+        "Le poste vient après la découverte du matériel. Recharge la page.",
+      );
     // Checks her too; nothing when she is on the list already.
     if ((await addPeople(tx, audit, actor, mission, [input.personId], today)) > 0) return;
     const line = await tx.missionAttendance.findFirstOrThrow({
       where: { missionId: mission.id, personId: input.personId, removedAt: null },
     });
+    if (line.state === "ABSENT")
+      throw new DomainError(
+        "INVALID_DATA",
+        "Cette personne est notée absente à ce poste. Choisis-en un autre.",
+      );
     if (line.role === "TRAINEE") return;
     const [facts] = [...(await loadPersonFactsMany(tx, [input.personId], today)).values()];
     if (facts) authorize(actor, "person.directory.read", { person: facts });

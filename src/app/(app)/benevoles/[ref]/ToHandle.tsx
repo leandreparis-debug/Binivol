@@ -8,6 +8,7 @@ import { getDb } from "@/server/db";
 import type { HandleItem } from "@/server/personGlance";
 import type { Actor } from "@/server/policy/types";
 import type { TrainingLine } from "@/server/services/personProfile";
+import { PSE_CODES } from "@/server/services/trainees";
 import { trainingDates } from "@/server/services/trainingDates";
 import { nextAnniversary } from "@/server/statusRules";
 import { isoDay, knownDates, needReasonText, pseMissingText } from "../../formations/dateText";
@@ -30,6 +31,8 @@ export interface ToHandleProps {
   followUp: { id: string; kind: FollowUpKind; date: Date | null } | null;
   day: Date;
   can: { train: boolean; completeFollowUp: boolean; recordB3: boolean };
+  /** Registered for the PSE while a step is missing: said on the line of the PSE. */
+  pseToCheck?: string | null;
   /** In « Formations »: an alert that leads to this very tab has no link. */
   onTrainings?: boolean;
 }
@@ -37,13 +40,15 @@ export interface ToHandleProps {
 const linkClasses =
   "inline-flex min-h-11 items-center rounded-inner px-2 font-semibold underline underline-offset-4 focus-ring";
 
-function plannedText({ lastDay }: TrainingLine, today: Date): string {
+/** The first day, as on the page of a trainee; over once the last one is past. */
+function plannedText({ date, lastDay }: TrainingLine, today: Date): string {
   if (!lastDay) return "Date inconnue, à confirmer";
-  return `Prévue le ${formatDate(lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
+  return `Prévue le ${formatDate(date ?? lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
 }
 
-function toConfirmText({ lastDay }: TrainingLine): string {
-  return `À confirmer, ${lastDay ? `date du ${formatDate(lastDay)}` : "date inconnue"}`;
+function toConfirmText({ date, lastDay }: TrainingLine): string {
+  const day = date ?? lastDay;
+  return `À confirmer, ${day ? `date du ${formatDate(day)}` : "date inconnue"}`;
 }
 
 /** « À traiter »: one line per thing to do, each with the button that does it. */
@@ -54,11 +59,14 @@ export async function ToHandle({
   followUp,
   day,
   can,
+  pseToCheck = null,
   onTrainings = false,
 }: ToHandleProps) {
   const today = isoDay(day);
   const registering = can.train && items.some((i) => i.kind === "REGISTER" && !i.blocked);
   const upcoming = registering ? (await trainingDates(getDb(), actor, day)).upcoming : [];
+
+  const pseLine = items.find((i) => i.kind === "VALIDATE" && PSE_CODES.includes(i.line.code));
 
   const row = (item: HandleItem): { title: string; texts: string[]; tool: React.ReactNode } => {
     if (item.kind === "VALIDATE") {
@@ -66,7 +74,10 @@ export async function ToHandle({
       const training = skillLabel(line.code, line.label);
       return {
         title: training,
-        texts: [item.toConfirm ? toConfirmText(line) : plannedText(line, day)],
+        texts: [
+          item.toConfirm ? toConfirmText(line) : plannedText(line, day),
+          ...(pseToCheck && item === pseLine ? [pseToCheck] : []),
+        ],
         tool: can.train && (
           <ValidateTraining
             recordId={line.id}

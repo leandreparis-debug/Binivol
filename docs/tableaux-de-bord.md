@@ -10,7 +10,7 @@ des fonctions (ADR-081).
 
 **Chaque chiffre ouvre la liste de ce qu'il compte**, avec le même total : le chiffre et sa liste
 partagent une seule définition. Les listes sont `/chiffres/liste` et `/chiffres/activite/liste`,
-l'annuaire (`/benevoles`) ou les candidats (`/candidats`). Le retour garde la période, la courbe
+l'annuaire (`/benevoles`) ou les candidats (`/parcours/candidats`). Le retour garde la période, la courbe
 choisie, le type et l'ordre.
 
 Droits : `dashboard.dlus.read` pour Effectifs, `mission.manage` pour Activité. Les personnes sont
@@ -46,8 +46,8 @@ ni nombre de mineurs, ni commentaire de départ.
 | Départs, par mois et par motif        | date de départ dans la période ; exclusion et décès sont dans « Autre ou non renseigné », jamais nommés            | `departs`                                        |
 | Durée médiane                         | candidatures abouties dans la période, du premier contact à la fin                                                 | `integration`                                    |
 | Candidatures abouties                 | abouties / (abouties + abandonnées), closes dans la période                                                        | `integration&cle=closes`                         |
-| Candidats en cours, par étape         | candidatures ouvertes ; durée moyenne d'un passage dans l'étape                                                    | `/candidats?responsable=tous&etape=`             |
-| Relances en retard                    | candidatures ouvertes dont la relance est passée                                                                   | `/candidats?responsable=tous&retard=1`           |
+| Candidats en cours, par étape         | candidatures ouvertes ; durée moyenne d'un passage dans l'étape                                                    | `/parcours/candidats?responsable=tous&etape=`    |
+| Relances en retard                    | candidatures ouvertes dont la relance est passée                                                                   | `/parcours/candidats?responsable=tous&retard=1`  |
 | Dossiers à contresigner               | dossiers signés, avec ou sans candidature ouverte                                                                  | `contresigner`                                   |
 | Fidélisation                          | par trimestre d'arrivée, les personnes restées au moins un an ; les 8 derniers trimestres dont l'année est écoulée | `fidelisation`                                   |
 | Ancienneté                            | actifs, par années depuis l'arrivée ; le jour anniversaire ouvre la tranche suivante                               | `anciennete`                                     |
@@ -105,6 +105,9 @@ les demandes, ni les inscriptions à une date annulée.
 | Par bénévole                      | missions, heures et dernière mission de chacun                                           | `missions&personne=`                        |
 
 - « Sans mission » dit « Trop tôt », avec la date, pendant les 6 mois qui suivent la première mission notée.
+- « Stagiaires sur un poste » compte des présences, toutes les personnes et la période choisie. « Poste »
+  dans **Parcours** compte des personnes suivies aujourd'hui : les deux nombres diffèrent.
+- « Stagiaires secours » (Effectifs) compte les inscrits à une date PSE, pas les personnes de **Parcours**.
 - Une mission à confirmer ne compte pas encore : une ligne le dit, avec un lien vers les missions.
 
 ## Où sont passés les anciens blocs
@@ -114,7 +117,7 @@ tout le monde, et non les seules personnes que la fonction suivait.
 
 | Ancien bloc                                  | Maintenant                                                                                                      |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| DIAMANT : relances                           | **Parcours**, « Relances en retard seulement » ; Effectifs, « Intégration »                                     |
+| DIAMANT : relances                           | **Parcours**, « Relances en retard » ; Effectifs, « Intégration »                                               |
 | DIAMANT : points de suivi                    | **Bénévoles**, onglet **Suivi**                                                                                 |
 | DIAMANT : dossiers à contresigner            | Effectifs, « Intégration »                                                                                      |
 | DIAMANT : nouveaux bénévoles                 | Effectifs, « Ancienneté », « < 1 an » (les arrivées du mois ou de la période sont dans « Arrivées et départs ») |
