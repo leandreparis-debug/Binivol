@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/dates";
+import { withArticle } from "@/lib/skillLabel";
 
 /**
  * Cells of the competence matrix (step 13), from the single state of step 10
@@ -54,7 +55,7 @@ export function matrixCell(
   code: string,
 ): MatrixCell {
   const cell = ownCell(state, code);
-  return state.via ? { ...cell, label: `${cell.label}, par la ${state.via}` } : cell;
+  return state.via ? { ...cell, label: `${cell.label}, par ${withArticle(state.via)}` } : cell;
 }
 
 function ownCell(state: Parameters<typeof matrixCell>[0], code: string): MatrixCell {

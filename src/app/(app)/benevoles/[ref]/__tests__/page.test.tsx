@@ -563,8 +563,16 @@ describe("nothing of the seven tabs is lost", () => {
     expect(screen.getAllByRole("button", { name: "Inscrire en OPR" })).toHaveLength(1);
     const todo = within(screen.getByRole("region", { name: "À traiter" }));
     expect(todo.getByText("Il reste seulement le tronc commun PSE.")).toBeInTheDocument();
+    // Once registered, the button is gone: the focus goes to the card.
+    expect(screen.getByRole("region", { name: "Tronc commun PSE" })).toHaveAttribute(
+      "data-focus-after",
+    );
+    expect(screen.getByRole("region", { name: "Tronc commun PSE" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
     cleanup();
-    // Asked for too: its line stays, with the only button.
+    // Asked for too: the card says it, with the only button.
     const wish = { kind: "WISH", at: new Date("2026-05-01"), priority: 0, comment: null };
     m.personGlance.mockResolvedValue({
       ...glance,
@@ -572,12 +580,12 @@ describe("nothing of the seven tabs is lost", () => {
       companions: [{ of: "PSE", modules }],
     });
     await show({ onglet: "apercu" });
-    expect(
-      within(screen.getByRole("region", { name: "À traiter" })).getAllByRole("button", {
-        name: "Inscrire en OPR",
-      }),
-    ).toHaveLength(1);
+    const asked = within(screen.getByRole("region", { name: "Tronc commun PSE" }));
+    expect(asked.getAllByRole("listitem")[0]).toHaveTextContent(
+      "OPR à passerDemande du 01/05/2026Inscrire",
+    );
     expect(screen.getAllByRole("button", { name: "Inscrire en OPR" })).toHaveLength(1);
+    expect(screen.getAllByText(/Demande du 01\/05\/2026/)).toHaveLength(1);
     cleanup();
     // « Formations » has no such card: the line is there.
     m.personGlance.mockResolvedValue({
@@ -618,7 +626,9 @@ describe("nothing of the seven tabs is lost", () => {
     const next = within(screen.getByRole("region", { name: "Suivi" }));
     expect(next.getByText("Aucun point prévu.")).toBeInTheDocument();
     expect(next.getByRole("button", { name: "Planifier un suivi" })).toBeInTheDocument();
-    expect(screen.getByText("Aucune formation valide, aucune fonction.")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Peut faire" })).getByText("Rien pour l'instant."),
+    ).toBeInTheDocument();
     cleanup();
     m.person.status = "SUSPENDED";
     await show({ onglet: "apercu" });

@@ -244,3 +244,15 @@ it("an FCCI to do is not a valid training", async () => {
   expect(valid.getAllByRole("listitem")).toHaveLength(1);
   expect(valid.queryByText("FCCI")).toBeNull();
 });
+
+it("a PSE2 is one line: the PSE and the PSE1 it is worth are not repeated", async () => {
+  m.qualifications = [
+    held("PSE2", { expiresAt: null }),
+    held("PSE", { expiresAt: null, via: "PSE2" }),
+    held("PSE1", { expiresAt: null, via: "PSE2" }),
+  ];
+  await show();
+  const valid = within(screen.getByRole("region", { name: "Formations valides" }));
+  expect(valid.getAllByRole("listitem")).toHaveLength(1);
+  expect(valid.getByText("PSE2")).toBeInTheDocument();
+});

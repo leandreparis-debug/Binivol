@@ -11,7 +11,7 @@ import {
   TRAINING_RESULT_LABELS,
   TRAINING_WISH_STATUS_LABELS,
 } from "@/lib/labels";
-import { skillLabel } from "@/lib/skillLabel";
+import { skillLabel, withArticle } from "@/lib/skillLabel";
 import { ALERT_RULES } from "@/server/alerts/rules";
 import { getDb } from "@/server/db";
 import { can } from "@/server/policy/can";
@@ -190,7 +190,8 @@ function Summary({ children }: { children: React.ReactNode }) {
 
 /** What decides of a line: its own day, or the other training it is held through. */
 function obtainedText(q: QualificationState): string {
-  if (q.via) return `Par la ${q.via}${q.obtainedAt ? ` du ${formatDate(q.obtainedAt)}` : ""}`;
+  if (q.via)
+    return `Par ${withArticle(q.via)}${q.obtainedAt ? ` du ${formatDate(q.obtainedAt)}` : ""}`;
   if (!q.obtainedAt) return "Date d'obtention inconnue";
   return `${q.withoutBase ? "Faite" : "Obtenue"} en ${formatMonthYear(q.obtainedAt)}`;
 }
@@ -208,7 +209,10 @@ function ValidTrainings({
   /** For « Ajouter une formation », with the right to write. */
   add: { personId: string; trainings: TrainingOption[]; today: string } | null;
 }) {
-  const valid = data.qualifications.filter((q) => q.deadline !== "expired" && !q.due);
+  // Worth another training: told for a yearly course, which has a deadline. A PSE2 is one line.
+  const valid = data.qualifications.filter(
+    (q) => q.deadline !== "expired" && !q.due && (!q.via || q.code in KEEPS_ALIVE),
+  );
   const deadline = (q: QualificationState) => {
     if (q.withoutBase) {
       const code = KEEPS_ALIVE[q.code]?.base ?? "";

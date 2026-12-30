@@ -287,7 +287,9 @@ export function DirectoryList({
               {/* The whole row opens the person; the buttons stay above. */}
               <Name item={item} className="min-h-6 after:absolute after:inset-0" />
               <p className="text-small wrap-anywhere text-ink">
-                {item.canDo.length > 0 ? named(item.canDo).join(", ") : "Aucune compétence"}
+                {item.canDo.length > 0
+                  ? named(item.canDo).join(", ")
+                  : "Peut faire : rien pour l'instant"}
               </p>
               <Status item={item} always={false} />
               <div className="mt-1 empty:hidden">

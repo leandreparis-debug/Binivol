@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { personDisplayName } from "@/components/person/PersonName";
 import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
@@ -18,7 +19,7 @@ import type { PersonHeader } from "@/server/services/personProfile";
 import { traineePage } from "@/server/services/trainees";
 import { trainingDates } from "@/server/services/trainingDates";
 import { nextAnniversary } from "@/server/statusRules";
-import { knownDates } from "../../../formations/dateText";
+import { knownDates, needReasonText } from "../../../formations/dateText";
 import { RegisterPersonDialog } from "../../../formations/RegisterPersonDialog";
 import { traineeHref } from "../../../parcours/stagiaires/query";
 import { pseToCheck } from "../../../parcours/traineeText";
@@ -45,7 +46,8 @@ const CORE_STATES: Record<
 
 /**
  * A common core: « Tronc commun », then « Tronc commun PSE ». `trackHref`: her
- * page among the trainees, when she is one. `tools`: a button, by code.
+ * page among the trainees, when she is one. `tools`: what else is known and a
+ * button, by code; the focus comes back to the card once the button is gone.
  */
 function CoreCard({
   title,
@@ -63,6 +65,7 @@ function CoreCard({
   return (
     <Section
       title={title}
+      {...(tools && { tabIndex: -1, "data-focus-after": "", className: "focus-ring" })}
       aside={
         <span className="text-small leading-[26px]">
           {held} sur {core.length}
@@ -96,11 +99,11 @@ function CoreCard({
 
 type ToRegister = Extract<HandleItem, { kind: "REGISTER" }>;
 
-/** Only asked for by the PSE: told by the card of its common core. */
-const byPseOnly = (i: HandleItem): i is ToRegister =>
-  i.kind === "REGISTER" && i.reasons.length > 0 && i.reasons.every((r) => r.kind === "COMPANION");
+/** Asked for by the PSE: told by the card of its common core, an open request included. */
+const askedByPse = (i: HandleItem): i is ToRegister =>
+  i.kind === "REGISTER" && i.reasons.some((r) => r.kind === "COMPANION");
 
-/** « Tronc commun PSE »: with « Inscrire » under each module to do. */
+/** « Tronc commun PSE »: under each module to do, any other reason, then « Inscrire ». */
 async function CompanionCards({
   actor,
   person,
@@ -119,15 +122,25 @@ async function CompanionCards({
   const upcoming =
     train && items.length > 0 ? (await trainingDates(getDb(), actor, day)).upcoming : [];
   const tools = new Map(
-    (train ? items : []).map(({ code, label, referenceId }) => [
+    items.map(({ code, label, referenceId, reasons }) => [
       code,
-      <RegisterPersonDialog
-        key={code}
-        personId={person.id}
-        name={person.name}
-        training={{ referenceId, code: skillLabel(code, label), label }}
-        dates={knownDates(upcoming, referenceId, day)}
-      />,
+      <Fragment key={code}>
+        {reasons
+          .filter((r) => r.kind !== "COMPANION")
+          .map((r) => (
+            <span key={r.kind} className="mb-2 block wrap-anywhere">
+              {needReasonText(r)}
+            </span>
+          ))}
+        {train && (
+          <RegisterPersonDialog
+            personId={person.id}
+            name={person.name}
+            training={{ referenceId, code: skillLabel(code, label), label }}
+            dates={knownDates(upcoming, referenceId, day)}
+          />
+        )}
+      </Fragment>,
     ]),
   );
   return companions.map(({ of, modules }) => (
@@ -209,7 +222,7 @@ export async function OverviewTab({
   ]);
   const complete = can(actor, "followUp.manage", { person: facts }).allowed;
   const train = can(actor, "training.write", { person: facts }).allowed;
-  const pseOnly = glance.items.filter(byPseOnly);
+  const byPse = glance.items.filter(askedByPse);
   const named = { ...person, name: personDisplayName(person) };
   return (
     <div className="flex flex-col gap-3">
@@ -218,8 +231,8 @@ export async function OverviewTab({
           <ToHandle
             actor={actor}
             person={named}
-            items={glance.items.filter((i) => !byPseOnly(i))}
-            pseCoreLeft={pseOnly.length > 0}
+            items={glance.items.filter((i) => !askedByPse(i))}
+            pseCoreLeft={byPse.length > 0}
             followUp={glance.followUp}
             day={day}
             pseToCheck={track && pseToCheck(track.steps)}
@@ -239,7 +252,7 @@ export async function OverviewTab({
             }
           >
             {glance.canDo.length === 0 ? (
-              <p>Aucune formation valide, aucune fonction.</p>
+              <p>Rien pour l&apos;instant.</p>
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {glance.canDo.map((name) => (
@@ -261,7 +274,7 @@ export async function OverviewTab({
             actor={actor}
             person={named}
             companions={glance.companions}
-            items={pseOnly}
+            items={byPse}
             day={day}
             train={train}
           />

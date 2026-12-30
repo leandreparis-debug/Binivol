@@ -157,4 +157,10 @@ describe("DirectoryList", () => {
     expect(screen.getByText("Cette page est vide. Reviens à la première page.")).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
+
+  it("nothing in « Peut faire »: says so, without denying the courses she has", () => {
+    const { line } = show([{ ...anne, canDo: [] }]);
+    expect(line.getByText("Peut faire : rien pour l'instant")).toBeInTheDocument();
+    expect(line.queryByText(/Aucune compétence/)).toBeNull();
+  });
 });
