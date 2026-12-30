@@ -146,7 +146,6 @@ export function RegisterHere({
                   {!person.blocked && !(entry.warnings && asked === person.id) && (
                     <Button
                       size="sm"
-                      variant="soft"
                       aria-label={`Inscrire ${person.name}`}
                       loading={entry.pending && asked === person.id}
                       onClick={() => {

@@ -136,9 +136,11 @@ export function DateDetail({
         )}
         {!row.cancelledAt && (
           <p className="text-small">
-            {row.sessionId
-              ? "Pour changer le jour ou saisir plusieurs résultats."
-              : "Pour changer le jour ou annuler."}
+            {!row.sessionId
+              ? "Pour changer le jour ou annuler."
+              : row.startDate.getTime() <= today.getTime()
+                ? "Pour changer le jour ou saisir plusieurs résultats."
+                : "Pour changer le jour ou le lieu."}
           </p>
         )}
       </div>

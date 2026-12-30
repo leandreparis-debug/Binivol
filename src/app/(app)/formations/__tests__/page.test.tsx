@@ -456,6 +456,8 @@ describe("the actions beside the list", () => {
     expect(line("Élise Démo")).toHaveTextContent("Parcours terminé");
     expect(line("Gaspard Démo")).toHaveTextContent(/Terrain à finir/);
     expect(pse().queryByText("Félix Démo")).toBeNull();
+    // No result in bulk before the day, on its page either.
+    expect(pse().getByText("Pour changer le jour ou le lieu.")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\bplaces?\b|session|[·→]/i);
   });
 
