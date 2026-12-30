@@ -37,6 +37,8 @@ export type WaitReason =
   | "OPEN_CANDIDACY"
   | "DOSSIER_IN_PROGRESS"
   | "ATTESTATION"
+  /** A birth is known, but the signed dossier has none: its attestation would be the only proof, without it. */
+  | "ATTESTATION_BIRTH"
   /** A birth (or a whole section) is there but cannot be read: she may be a minor. */
   | "UNREADABLE";
 
@@ -47,8 +49,8 @@ export interface ErasureFacts {
   openCandidacy: boolean;
   /** Sent, signed, being countersigned, or a draft whose link still works. */
   dossierInProgress: boolean;
-  /** `NONE`: no complete dossier, so nothing to file. */
-  attestation: "NONE" | "PENDING" | "FILED";
+  /** `NONE`: no complete dossier, so nothing to file. `NO_BIRTH`: see `ATTESTATION_BIRTH`. */
+  attestation: "NONE" | "PENDING" | "FILED" | "NO_BIRTH";
   /** Every known birth date: the page and all the dossiers. */
   births: readonly Date[];
   /** A dossier holds something that `readDossierBirth` could not read. */
@@ -83,6 +85,7 @@ function waitReason(facts: ErasureFacts): WaitReason | null {
   if (facts.openCandidacy) return "OPEN_CANDIDACY";
   if (facts.dossierInProgress) return "DOSSIER_IN_PROGRESS";
   if (facts.attestation === "PENDING") return "ATTESTATION";
+  if (facts.attestation === "NO_BIRTH") return "ATTESTATION_BIRTH";
   if (facts.unreadable || facts.births.some((b) => b.getUTCFullYear() < FIRST_BIRTH_YEAR)) {
     return "UNREADABLE";
   }

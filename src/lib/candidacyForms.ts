@@ -120,10 +120,11 @@ export const candidacyUpdateSchema = z.object({
 });
 export type CandidacyUpdateInput = z.input<typeof candidacyUpdateSchema>;
 
-/** What the screen says will be erased when the NIVOL is added (ADR-084). */
+/** What the screen says will be erased when the NIVOL is added (ADR-084): only what is held. */
 export const ERASURE_ANNOUNCEMENTS = [
   "NONE",
   "ADDRESS",
+  "BIRTH",
   "ADDRESS_AND_BIRTH",
   "UNREADABLE",
 ] as const;
@@ -164,10 +165,11 @@ const addressFields = dossierDraftSchema.shape.contact
 
 /**
  * « Ressaisir l'adresse et la naissance », after an undone integration: the
- * fields of the candidate's own form, with the same checks.
+ * fields of the candidate's own form, with the same checks. `confirmed`: a date
+ * that makes a minor an adult, or the reverse, was confirmed on the screen.
  */
 export const reenterSchema = birthFields
-  .extend({ personId: id, ...addressFields.shape })
+  .extend({ personId: id, confirmed: z.boolean().default(false), ...addressFields.shape })
   .transform((v, ctx) => {
     const issues = submissionIssues(
       { identity: birthFields.parse(v), contact: addressFields.parse(v) },
@@ -185,6 +187,7 @@ export const reenterSchema = birthFields
     const given = (value: string | undefined) => (value ?? "").trim();
     return {
       personId: v.personId,
+      confirmed: v.confirmed,
       street: given(v.street),
       addressComplement: given(v.addressComplement) || null,
       postalCode: given(v.postalCode),

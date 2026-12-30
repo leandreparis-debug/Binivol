@@ -21,21 +21,23 @@ import {
   type AttestationState,
 } from "../dossier/signing";
 import { DomainError } from "../errors";
+import { lockArrival } from "../locks";
 import { authorize, can } from "../policy/can";
 import type { Actor, PersonFacts } from "../policy/types";
 import {
+  attestationBirthErased,
   enterAgain,
   erasureDates,
   erasureOverdue,
   hasDocumentOfKind,
-  heldBirthSaysMinor,
+  knownMinor,
   lockPerson,
   readPersonSensitive,
   unmarkErasure,
   type OverdueErasure,
 } from "../sensitive";
+import type { StorageService } from "../storage";
 import { STALE_MESSAGE } from "./candidacies";
-import { lockFollowUps } from "./followUps";
 import { settleTrack } from "./trainees";
 
 /**
@@ -59,8 +61,9 @@ export interface GaiaChecklistView {
 }
 
 export interface GaiaBlockView {
-  candidacyId: string;
-  stage: CandidacyStage;
+  /** Null, as `stage`: no finished application, but something is pending. */
+  candidacyId: string | null;
+  stage: CandidacyStage | null;
   closedAt: Date | null;
   checklist: GaiaChecklistView[];
   /** Within 7 days of the closure. */
@@ -69,6 +72,8 @@ export interface GaiaBlockView {
   attestation: AttestationState;
   /** The address or the birth should be erased and is not (ADR-084), and why. */
   erasure: OverdueErasure | null;
+  /** « Ressaisir l'adresse et la naissance » is open (`reentryOpen`). */
+  canReenter: boolean;
 }
 
 const RECENT_MS = UNDO_FINALIZE_DAYS * 86_400_000;
@@ -76,8 +81,9 @@ const RECENT_MS = UNDO_FINALIZE_DAYS * 86_400_000;
 /**
  * The « Gaia » block of the Intégration tab (`candidacy.manage`): the open
  * candidacy at « Création Gaia », or the last closure (undo, certificate): for 7
- * days, then as long as the certificate or an erasure waits, unless a new
- * application is open. No sensitive value: the sheet is read on demand.
+ * days, then as long as the certificate or an erasure waits, even without a
+ * finished application, unless a new one is open. No sensitive value: the sheet
+ * is read on demand.
  */
 export async function gaiaBlock(
   db: DbOrTx,
@@ -85,6 +91,7 @@ export async function gaiaBlock(
   personId: string,
   facts: PersonFacts,
   now: Date = new Date(),
+  storage?: StorageService,
 ): Promise<GaiaBlockView | null> {
   authorize(actor, "candidacy.manage", { person: facts });
   const open = await db.candidacy.findFirst({
@@ -96,29 +103,33 @@ export async function gaiaBlock(
       where: { personId, stage: "DONE", closedAt: { not: null } },
       orderBy: { closedAt: "desc" },
     }));
-  if (!recent) return null;
-  const attestation = recent.stage === "DONE" ? await attestationState(db, personId) : "none";
-  const erasure = recent.stage === "DONE" ? await erasureOverdue(db, personId, now) : null;
-  if (recent.closedAt && now.getTime() - recent.closedAt.getTime() > RECENT_MS) {
+  let attestation: AttestationState = open ? "none" : await attestationState(db, personId);
+  const erasure = open ? null : await erasureOverdue(db, personId, now, storage);
+  // Its file is lost: it can be made again, as long as the birth is there.
+  if (erasure?.reason === "ATTESTATION_FILE" && !(await attestationBirthErased(db, personId)))
+    attestation = "pending";
+  const old = !recent?.closedAt || now.getTime() - recent.closedAt.getTime() > RECENT_MS;
+  if (!open && old) {
     if (attestation !== "pending" && !erasure) return null;
     if ((await db.candidacy.count({ where: { personId, closedAt: null } })) > 0) return null;
   }
   const items = await gaiaChecklistSetting(db);
   const adhesion = await hasDocumentOfKind(db, personId, "ADHESION");
-  const states = parseCheckedStates(recent.gaiaChecklist);
+  const states = parseCheckedStates(recent?.gaiaChecklist);
   return {
-    candidacyId: recent.id,
-    stage: recent.stage,
-    closedAt: recent.closedAt,
+    candidacyId: recent?.id ?? null,
+    stage: recent?.stage ?? null,
+    closedAt: recent?.closedAt ?? null,
     checklist: items
       .filter((i) => !i.onlyIfAdhesion || adhesion || states[i.key])
       .map((i) => ({ key: i.key, label: i.label, checked: states[i.key] ?? null })),
     canUndo:
-      recent.stage === "DONE" &&
+      recent?.stage === "DONE" &&
       can(actor, "candidacy.finalize.undo", { person: facts }).allowed &&
       canUndoFinalize(recent.closedAt, now),
     attestation,
     erasure,
+    canReenter: open !== null && (await reentryOpen(db, personId)),
   };
 }
 
@@ -233,7 +244,7 @@ export async function undoFinalize(
   const reason = input.reason.trim();
   if (reason.length < 3) throw new DomainError("INVALID_DATA", "Le motif est obligatoire.");
   await withAudit(db, auditActor(actor), async (tx, audit) => {
-    await lockFollowUps(tx, facts.personId);
+    await lockArrival(tx, facts.personId);
     const candidacy = await tx.candidacy.findUniqueOrThrow({ where: { id: input.candidacyId } });
     if (candidacy.personId !== facts.personId) {
       throw new DomainError("INVALID_DATA", "Candidature introuvable.");
@@ -329,14 +340,29 @@ export async function undoFinalize(
 }
 
 const NOTHING_TO_TYPE =
-  "L'adresse et la naissance se ressaisissent seulement après une intégration annulée, une fois effacées.";
+  "L'adresse et la naissance se ressaisissent seulement après une intégration annulée.";
 
 /**
- * « Ressaisir l'adresse et la naissance » (`candidacy.manage`): for a candidate
- * whose integration was undone after the erasure (ADR-084). Writes her page and
- * her complete dossier, which the new attestation needs. Works whatever the
- * setting. A birth still held that says minor is never replaced by an adult's:
- * a typing mistake would have it erased.
+ * May the address and birth be typed again? For a candidate (no NIVOL) with an
+ * open application that an undo reopened, whether or not anything was erased and
+ * as often as needed; or whose address or birth was erased.
+ */
+export async function reentryOpen(db: DbOrTx, personId: string): Promise<boolean> {
+  const open = await db.candidacy.findFirst({
+    where: { personId, closedAt: null, person: { nivol: null } },
+    select: { events: { where: { fromStage: "DONE", toStage: "GAIA" }, select: { id: true } } },
+  });
+  if (!open) return false;
+  if (open.events.length > 0) return true;
+  const erased = await erasureDates(db, personId);
+  return (erased.address ?? erased.birth) !== null;
+}
+
+/**
+ * « Ressaisir l'adresse et la naissance » (`candidacy.manage`, `reentryOpen`).
+ * Writes her page and her complete dossier, which the new attestation needs.
+ * Works whatever the setting. A date that makes a known minor an adult, or the
+ * reverse, is refused with MINORITY_TO_CONFIRM until it is sent `confirmed`.
  */
 export async function enterAddressAndBirthAgain(
   db: Db,
@@ -346,21 +372,23 @@ export async function enterAddressAndBirthAgain(
   now: Date = new Date(),
 ): Promise<void> {
   authorize(actor, "candidacy.manage", { person: facts });
-  const { personId, ...values } = input;
+  const { personId, confirmed, ...values } = input;
   if (personId !== facts.personId) throw new DomainError("INVALID_DATA", "Personne introuvable.");
   await withAudit(db, auditActor(actor), async (tx, audit) => {
-    const open = await tx.$queryRaw<unknown[]>`
-      SELECT id FROM candidacies WHERE person_id = ${personId} AND closed_at IS NULL FOR UPDATE`;
-    const { person } = await lockPerson(tx, personId);
-    const erased = await erasureDates(tx, personId);
-    if (open.length === 0 || !person || person.nivol || !(erased.address ?? erased.birth)) {
+    await lockArrival(tx, personId);
+    await lockPerson(tx, personId);
+    if (!(await reentryOpen(tx, personId))) {
       throw new DomainError("INVALID_DATA", NOTHING_TO_TYPE);
     }
     const day = toParisDay(now);
-    if ((await heldBirthSaysMinor(tx, personId, day)) && !isMinorOn(values.birthDate, day)) {
+    const was = await knownMinor(tx, personId, day);
+    const is = isMinorOn(values.birthDate, day);
+    if (was !== null && was !== is && !confirmed) {
       throw new DomainError(
-        "INVALID_DATA",
-        "La date gardée dit qu'elle est mineure. Vérifie sa date de naissance.",
+        "MINORITY_TO_CONFIRM",
+        is
+          ? "Elle était majeure, cette date la rend mineure. Vérifie, puis confirme."
+          : "Elle était mineure, cette date la rend majeure. Vérifie, puis confirme.",
       );
     }
     await enterAgain(tx, audit, personId, values);

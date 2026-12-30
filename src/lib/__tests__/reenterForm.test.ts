@@ -21,6 +21,7 @@ describe("address and birth typed again", () => {
       reenterSchema.parse({ ...valid, city: " Villefictive ", addressComplement: " " }),
     ).toEqual({
       personId: "p1",
+      confirmed: false,
       ...values,
       addressComplement: null,
       birthDate: new Date(`${ADULT}T00:00:00.000Z`),

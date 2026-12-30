@@ -96,6 +96,7 @@ describe("erasurePlan: each reason to wait", () => {
     ["OPEN_CANDIDACY", { openCandidacy: true }],
     ["DOSSIER_IN_PROGRESS", { dossierInProgress: true }],
     ["ATTESTATION", { attestation: "PENDING" }],
+    ["ATTESTATION_BIRTH", { attestation: "NO_BIRTH" }],
     ["UNREADABLE", { unreadable: true }],
     // A year typed halfway (« 0201 » for 2010) would pass for an adult.
     ["UNREADABLE", { births: [ADULT, d("1020-05-04")] }],

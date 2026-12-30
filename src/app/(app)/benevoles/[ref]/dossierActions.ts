@@ -37,6 +37,7 @@ import {
   openOnSite,
   revokeDossierLink,
   sendDossierLink,
+  setDossierAside,
 } from "@/server/services/dossiers";
 import { getStorage } from "@/server/storage";
 
@@ -97,6 +98,20 @@ export const revokeDossierLinkAction = defineAction({
   resource: (input) => linkResource(input.linkId),
   handler: async ({ input, actor }) => {
     await revokeDossierLink(getDb(), actor, input.linkId);
+    refresh();
+    return null;
+  },
+});
+
+/** « Classer ce dossier »: sent, never signed, and holding an erasure back. */
+export const setDossierAsideAction = defineAction({
+  action: "dossier.manage",
+  input: z.object({ personId: id, submissionId: id, confirmed: z.boolean() }),
+  resource: (input) => personResource(input.personId),
+  handler: async ({ input, actor }) => {
+    const { person } = await personResource(input.personId);
+    if (!person) throw new DomainError("INVALID_DATA", "Personne introuvable.");
+    await setDossierAside(getDb(), actor, person, input);
     refresh();
     return null;
   },

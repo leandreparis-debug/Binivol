@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
 import { reenterSchema } from "@/lib/candidacyForms";
@@ -10,14 +11,30 @@ import {
   completeAttestation,
   previewDocument,
   resendFinalMail,
+  signAsParty,
   signatureStatus,
 } from "@/server/dossier/signing";
 import type { Actor } from "@/server/policy/types";
-import { eraseIfReady, erasureAnnouncement, erasureOverdue } from "@/server/sensitive";
-import { reengagePerson } from "@/server/services/candidacies";
-import { enterAddressAndBirthAgain, gaiaBlock, undoFinalize } from "@/server/services/gaia";
+import {
+  eraseIfReady,
+  erasureAnnouncement,
+  erasureOverdue,
+  markForErasure,
+} from "@/server/sensitive";
+import { changeStage, reengagePerson } from "@/server/services/candidacies";
+import { createDossierLink, setDossierAside } from "@/server/services/dossiers";
+import {
+  enterAddressAndBirthAgain,
+  gaiaBlock,
+  reentryOpen,
+  undoFinalize,
+} from "@/server/services/gaia";
+import { correctPersonNivol } from "@/server/services/personWrites";
 import { purgePeople } from "@/server/services/purge";
+import { createDb, type Db } from "@/server/db";
+import { saveDraft, submitDraft } from "@/server/dossier/store";
 import { memoryStorage } from "@/server/storage/memory";
+import { fakeSignature } from "@/test/png";
 import {
   abandon,
   arrivalNivol,
@@ -87,7 +104,8 @@ const answersOf = async (id: string) =>
   };
 const attestations = (personId: string) =>
   db.document.findMany({ where: { personId, kind: "APTITUDE" }, orderBy: { version: "asc" } });
-const late = async (personId: string) => (await erasureOverdue(db, personId))?.reason ?? null;
+const late = async (personId: string, storage?: ReturnType<typeof memoryStorage>) =>
+  (await erasureOverdue(db, personId, new Date(), storage))?.reason ?? null;
 
 /** « Reporter dans la fiche »: the page holds the same values as the dossier. */
 async function fillPage(personId: string, birthDate: string) {
@@ -519,6 +537,7 @@ describe("state of the attestation and of the Gaia block", () => {
     expect(await block(g.personId)).toMatchObject({
       attestation: "none",
       erasure: { reason: "READY" },
+      canReenter: false,
     });
     await db.candidacy.create({ data: { personId: g.personId, stage: "FIRST_CONTACT" } });
     expect(await block(g.personId)).toBeNull();
@@ -531,7 +550,8 @@ describe("undone, typed again", () => {
     await undo(g);
     expect(await nivolOf(g.personId)).toBeNull();
     expect(await page(g.personId)).toMatchObject({ ...NO_ADDRESS, ...PLACE, erasureDueAt: null });
-    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS");
+    // Her address is gone, her birth stays: nothing to announce.
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "NONE");
     await completeAttestation(db, g.storage, actor, g.personId);
   });
 
@@ -549,9 +569,9 @@ describe("undone, typed again", () => {
       expect(await page(g.personId)).toMatchObject({ ...NO_BIRTH, erasureDueAt: null });
       await setting(value);
       const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
-      await expect(finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), said)).rejects.toThrow(
-        TYPE_AGAIN,
-      );
+      await expect(
+        finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "NONE"),
+      ).rejects.toThrow(TYPE_AGAIN);
       expect(await nivolOf(g.personId)).toBeNull();
       await again(g.personId);
       await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), said);
@@ -639,27 +659,10 @@ describe("returning after an erasure", () => {
     const g = await erased();
     const candidacyId = await returned(g.personId);
     await toGaia(db, actor, candidacyId);
-    await finalizeArrival(db, actor, candidacyId, g.nivol, "ADDRESS_AND_BIRTH");
+    expect(await erasureAnnouncement(db, g.personId)).toBe("NONE");
+    await finalizeArrival(db, actor, candidacyId, g.nivol, "NONE");
     expect(await attestationState(db, g.personId)).toBe("done");
     expect(await erasureOverdue(db, g.personId)).toBeNull();
-  });
-
-  it("application abandoned: marked with a NIVOL, not without, and nothing goes at once", async () => {
-    const g = await onPaper();
-    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
-    const candidacyId = await returned(g.personId);
-    await db.personSensitive.update({
-      where: { personId: g.personId },
-      data: { city: "Villefictive" },
-    });
-    await abandon(db, actor, candidacyId, "FIRST_CONTACT");
-    expect(await page(g.personId)).toMatchObject({ city: "Villefictive" });
-    expect((await page(g.personId)).erasureDueAt).not.toBeNull();
-    expect(await late(g.personId)).toBe("READY");
-
-    const candidate = await onPaper();
-    await abandon(db, actor, candidate.candidacyId, "GAIA");
-    expect((await page(candidate.personId)).erasureDueAt).toBeNull();
   });
 });
 
@@ -876,5 +879,835 @@ describe("two connections at the same time", () => {
       expect(refused).toHaveLength(1);
       expect(refused[0]).toContain("La candidature a changé entre-temps");
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reviews A and B
+// ---------------------------------------------------------------------------
+
+/** Runs `start` while `hold` has done its work and not committed; `check` looks before the commit. */
+async function during(
+  hold: (tx: Db) => Promise<unknown>,
+  start: () => Promise<unknown>,
+  check: () => Promise<unknown> = () => Promise.resolve(),
+) {
+  let running: Promise<PromiseSettledResult<unknown>[]> | undefined;
+  await db.$transaction(
+    async (tx) => {
+      await hold(tx as Db);
+      running = Promise.allSettled([start()]);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await check();
+    },
+    { timeout: 20_000 },
+  );
+  const [result] = (await running) ?? [];
+  if (!result) throw new Error("not started");
+  return result;
+}
+const reasonOf = (r: PromiseSettledResult<unknown>) =>
+  r.status === "rejected" ? String(r.reason) : null;
+
+const erase = async (personId: string, storage: ReturnType<typeof memoryStorage>) => {
+  const filed = await attestationFiled(db, storage, personId);
+  return withAudit(db, { userId: null, label: "Test" }, (tx, audit) =>
+    eraseIfReady(tx, audit, personId, filed, new Date()),
+  );
+};
+const setAnswers = (id: string, data: object) =>
+  db.dossierSubmission.update({ where: { id }, data: { data } });
+/** The dossier as stored, without its date of birth. */
+async function withoutBirth(submissionId: string) {
+  const data = await answersOf(submissionId);
+  const { birthDate: _gone, ...identity } = data.identity as Record<string, unknown>;
+  await setAnswers(submissionId, { ...data, identity });
+}
+const byHand = (personId: string, storage: ReturnType<typeof memoryStorage>) => {
+  const storageKey = `documents/main-${personId}.pdf`;
+  const body = Buffer.from("%PDF signé à la main");
+  storage.files.set(storageKey, body);
+  return db.document.create({
+    data: {
+      personId,
+      kind: "APTITUDE",
+      copy: "UL",
+      storageKey,
+      fileName: "FICTIF.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: body.length,
+      sha256: createHash("sha256").update(body).digest("hex"),
+    },
+  });
+};
+/** Integrated while the setting was OFF: nothing marked, everything still there. */
+async function before(paper = false) {
+  await setting("OFF");
+  const g = paper
+    ? { ...(await onPaper()), storage: memoryStorage(), submissionId: "" }
+    : await withDossier();
+  await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
+  if (!paper) await completeAttestation(db, g.storage, actor, g.personId);
+  await setting("ON");
+  return g;
+}
+
+describe("review A: nothing is lost", () => {
+  /** The connection drops right after the COMMIT; `after` says if later calls work. */
+  const dropped = (after: "works" | "down") => {
+    let lost = false;
+    return new Proxy(db, {
+      get(target, key, receiver) {
+        if (key !== "$transaction") return Reflect.get(target, key, receiver) as unknown;
+        return async (...args: Parameters<typeof db.$transaction>) => {
+          if (lost && after === "down") throw new Error("connexion perdue (test)");
+          const result = await (target.$transaction as (...a: unknown[]) => Promise<unknown>)(
+            ...args,
+          );
+          if (lost) return result;
+          lost = true;
+          throw new Error("connexion perdue (test)");
+        };
+      },
+    });
+  };
+
+  it.each(["works", "down"] as const)(
+    "A1: connection lost after the COMMIT, then the base %s: the filed PDF is kept",
+    async (after) => {
+      const g = await waiting();
+      await expect(
+        completeAttestation(dropped(after), g.storage, actor, g.personId),
+      ).rejects.toThrow(/connexion perdue/);
+      expect(await page(g.personId)).toMatchObject(NO_BIRTH);
+      expect(await attestationFiled(db, g.storage, g.personId)).not.toBeNull();
+    },
+  );
+
+  it("A1: the same for a countersignature", async () => {
+    const g = await onPaper();
+    const storage = memoryStorage();
+    const submissionId = await signedDossier(db, storage, actor, g.personId, { birthDate: ADULT });
+    await expect(
+      countersignDossier(dropped("works"), storage, actor, submissionId),
+    ).rejects.toThrow(/connexion perdue/);
+    const documents = await db.document.findMany({ where: { submissionId } });
+    expect(documents).toHaveLength(4);
+    for (const d of documents) expect(storage.files.has(d.storageKey)).toBe(true);
+  });
+
+  it.each([
+    ["the dossier has no date, the page has one", withoutBirth],
+    [
+      "the identity is refused by the schema",
+      async (id: string) => {
+        const data = await answersOf(id);
+        await setAnswers(id, { ...data, identity: { ...data.identity, civility: 12 } });
+      },
+    ],
+  ])("A2: %s: nothing filed, nothing erased, its own reason", async (_n, spoil) => {
+    const g = await waiting();
+    await spoil(g.submissionId);
+    const rows = await sensitiveRows(g.personId);
+    const documents = await attestations(g.personId);
+    const files = g.storage.files.size;
+    await expect(completeAttestation(db, g.storage, actor, g.personId)).rejects.toThrow(
+      /pas de date de naissance lisible/,
+    );
+    expect(await sensitiveRows(g.personId)).toEqual(rows);
+    expect(await attestations(g.personId)).toEqual(documents);
+    expect(g.storage.files.size).toBe(files);
+    expect(await attestationState(db, g.personId)).toBe("noBirth");
+    expect(await late(g.personId)).toBe("ATTESTATION_BIRTH");
+  });
+
+  it("A2: an attestation without a birth, filed while OFF, never erases", async () => {
+    await setting("OFF");
+    const g = await withDossier();
+    await withoutBirth(g.submissionId);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
+    await completeAttestation(db, g.storage, actor, g.personId);
+    await setting("ON");
+    await db.personSensitive.update({
+      where: { personId: g.personId },
+      data: { erasureDueAt: new Date() },
+    });
+    expect(await erase(g.personId, g.storage)).toEqual({
+      status: "WAITING",
+      reason: "ATTESTATION_BIRTH",
+    });
+    expect(await page(g.personId)).toMatchObject({ ...ADDRESS, ...PLACE });
+  });
+
+  it("A2: a wrong minor birth written after the erasure never makes « kept » pending", async () => {
+    const g = await erased();
+    await db.personSensitive.update({
+      where: { personId: g.personId },
+      data: { birthDate: new Date(`${MINOR}T00:00:00.000Z`), erasureDueAt: new Date() },
+    });
+    expect(await erase(g.personId, g.storage)).toMatchObject({ status: "DONE", birth: false });
+    await db.person.update({ where: { id: g.personId }, data: { nivol: arrivalNivol() } });
+    expect(await attestationState(db, g.personId)).toBe("kept");
+    const documents = await attestations(g.personId);
+    await expect(completeAttestation(db, g.storage, actor, g.personId)).rejects.toThrow(
+      /ancien numéro/,
+    );
+    expect(await attestations(g.personId)).toEqual(documents);
+  });
+
+  /** She comes back, types a new dossier (countersigned or not), then gives up. */
+  it.each(["with a complete dossier", "on paper"])(
+    "A3: integrated before ON (%s), return abandoned: only what it brought goes",
+    async (how) => {
+      const g = await before(how === "on paper");
+      const candidacyId = await returned(g.personId);
+      const rows = await sensitiveRows(g.personId);
+      const newer = await signedDossier(db, g.storage, actor, g.personId, { birthDate: ADULT });
+      await countersignDossier(db, g.storage, actor, newer);
+      const stage = (await db.candidacy.findUniqueOrThrow({ where: { id: candidacyId } })).stage;
+      await abandon(db, actor, candidacyId, stage);
+      expect(await late(g.personId)).toBe("ATTESTATION");
+      await completeAttestation(db, g.storage, actor, g.personId);
+
+      const { identity, contact } = await answersOf(newer);
+      expect(identity).not.toHaveProperty("birthDate");
+      expect(contact).not.toHaveProperty("street");
+      const after = await page(g.personId);
+      expect(after).toMatchObject({
+        ...ADDRESS,
+        ...PLACE,
+        addressErasedAt: null,
+        birthErasedAt: null,
+        erasureDueAt: null,
+      });
+      if (g.submissionId) {
+        const [old] = rows.filter((r) => r.includes(g.submissionId));
+        expect(await sensitiveRows(g.personId)).toContain(old);
+      }
+      expect(await erasureOverdue(db, g.personId)).toBeNull();
+      expect(await attestationState(db, g.personId)).toBe("done");
+    },
+  );
+
+  it("A3: an abandoned return that brought nothing marks nobody", async () => {
+    const g = await before();
+    const rows = await sensitiveRows(g.personId);
+    await abandon(db, actor, await returned(g.personId), "FIRST_CONTACT");
+    expect(await sensitiveRows(g.personId)).toEqual(rows);
+    // Without a NIVOL: never.
+    const candidate = await onPaper();
+    await abandon(db, actor, candidate.candidacyId, "GAIA");
+    expect((await page(candidate.personId)).erasureDueAt).toBeNull();
+  });
+
+  /** Returned with a new sent dossier, then abandoned: marked for that dossier only. */
+  async function abandonedReturn() {
+    const g = await before(true);
+    const candidacyId = await returned(g.personId);
+    const newer = await signedDossier(db, g.storage, actor, g.personId, { birthDate: ADULT });
+    await db.signature.deleteMany({ where: { submissionId: newer } });
+    await db.dossierSubmission.update({
+      where: { id: newer },
+      data: { status: "SUBMITTED", signedAt: null },
+    });
+    const { stage } = await db.candidacy.findUniqueOrThrow({ where: { id: candidacyId } });
+    await abandon(db, actor, candidacyId, stage);
+    expect((await page(g.personId)).erasureDueAt).not.toBeNull();
+    return { ...g, candidacyId, newer, stage };
+  }
+
+  it("A3: taken up again, the mark goes with it: the old page is never erased by it", async () => {
+    const g = await abandonedReturn();
+    await changeStage(db, actor, {
+      candidacyId: g.candidacyId,
+      expectedStage: "ABANDONED",
+      toStage: g.stage,
+      note: null,
+      abandonReason: null,
+      nextAction: null,
+      followUpAt: null,
+    });
+    expect((await page(g.personId)).erasureDueAt).toBeNull();
+  });
+
+  it("A3: a NIVOL added later replaces the narrow mark: then everything is owed", async () => {
+    const g = await abandonedReturn();
+    const narrow = (await page(g.personId)).erasureDueAt;
+    await withAudit(db, { userId: null, label: "Test" }, (tx, audit) =>
+      markForErasure(tx, audit, g.personId, new Date()),
+    );
+    expect((await page(g.personId)).erasureDueAt).not.toEqual(narrow);
+    await setDossierAside(db, actor, await factsOf(db, g.personId), {
+      submissionId: g.newer,
+      confirmed: true,
+    });
+    expect(await erase(g.personId, g.storage)).toMatchObject({ status: "DONE", birth: true });
+    expect(await page(g.personId)).toMatchObject({ ...NO_ADDRESS, ...NO_BIRTH });
+  });
+
+  it("A3: sent and never signed, then filed: that dossier goes, the old page stays", async () => {
+    const g = await abandonedReturn();
+    expect(await late(g.personId)).toBe("DOSSIER_IN_PROGRESS");
+    await setDossierAside(db, actor, await factsOf(db, g.personId), {
+      submissionId: g.newer,
+      confirmed: true,
+    });
+    expect(await erase(g.personId, g.storage)).toMatchObject({ status: "DONE", birth: true });
+    expect((await answersOf(g.newer)).identity).not.toHaveProperty("birthDate");
+    expect(await page(g.personId)).toMatchObject({ ...ADDRESS, ...PLACE, birthErasedAt: null });
+  });
+
+  it("A3: a minor's return: the brought birth waits for her 18 years, her page is not touched", async () => {
+    const g = await before(true);
+    await fillPage(g.personId, MINOR);
+    const candidacyId = await returned(g.personId);
+    const newer = await signedDossier(db, g.storage, actor, g.personId, {
+      birthDate: MINOR,
+      minor: true,
+    });
+    await countersignDossier(db, g.storage, actor, newer);
+    const { stage } = await db.candidacy.findUniqueOrThrow({ where: { id: candidacyId } });
+    await abandon(db, actor, candidacyId, stage);
+    await completeAttestation(db, g.storage, actor, g.personId);
+    expect((await answersOf(newer)).contact).not.toHaveProperty("street");
+    expect((await answersOf(newer)).identity).toHaveProperty("birthDate", MINOR);
+    expect(await page(g.personId)).toMatchObject({ ...ADDRESS, ...PLACE });
+    expect(await late(g.personId, g.storage)).toBeNull();
+  });
+
+  it.each(["OFF", "ON"] as const)(
+    "A4, setting %s: a certificate filed by hand counts as done and is never archived",
+    async (value) => {
+      const g = await withDossier();
+      await setting(value);
+      const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), said);
+      expect(await attestationState(db, g.personId)).toBe("pending");
+      const hand = await byHand(g.personId, g.storage);
+      expect(await attestationState(db, g.personId)).toBe("done");
+      await completeAttestation(db, g.storage, actor, g.personId);
+      const kept = () => db.document.findUniqueOrThrow({ where: { id: hand.id } });
+      expect((await kept()).archivedAt).toBeNull();
+      await undo(g);
+      expect((await kept()).archivedAt).toBeNull();
+    },
+  );
+
+  it("A4: read back, the certificate filed by hand lets the erasure go", async () => {
+    const g = await waiting();
+    await byHand(g.personId, g.storage);
+    expect(await late(g.personId, g.storage)).toBe("READY");
+    expect(await erase(g.personId, g.storage)).toMatchObject({ status: "DONE", birth: true });
+  });
+
+  it("A6: the setting is read once per transaction", async () => {
+    const queries: string[] = [];
+    const url = process.env.TEST_DATABASE_URL;
+    if (!url) throw new Error("url");
+    const watched = createDb(url, { onQuery: (q) => queries.push(q) });
+    try {
+      const reads = () =>
+        queries.splice(0).filter((q) => /FROM "?(public"?\."?)?settings/i.test(q));
+      const g = await onPaper();
+      await finalizeArrival(watched, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+      expect(reads()).toHaveLength(1);
+      const other = await waiting();
+      queries.length = 0;
+      await completeAttestation(watched, other.storage, actor, other.personId);
+      // One for the names of the unit, before the transaction.
+      expect(reads().filter((q) => q.includes("FOR SHARE"))).toHaveLength(1);
+    } finally {
+      await watched.$disconnect();
+    }
+  });
+});
+
+describe("review B: the path", () => {
+  it("I1: undone before any erasure, the address and birth can be corrected", async () => {
+    const g = await waiting();
+    expect(await reentryOpen(db, g.personId)).toBe(false);
+    await undo(g);
+    expect(await reentryOpen(db, g.personId)).toBe(true);
+    expect(await gaiaBlock(db, actor, g.personId, await factsOf(db, g.personId))).toMatchObject({
+      stage: "GAIA",
+      canReenter: true,
+    });
+    await again(g.personId, { birthCity: "Autreville" });
+    // A second mistake is corrected the same way.
+    await again(g.personId, { birthCity: "Troisville" });
+    expect(await page(g.personId)).toMatchObject({ birthCity: "Troisville" });
+    expect((await answersOf(g.submissionId)).identity).toHaveProperty("birthCity", "Troisville");
+  });
+
+  it("I1: OFF too, after an undo; never for an application that was not undone", async () => {
+    await setting("OFF");
+    const g = await withDossier();
+    await expect(again(g.personId)).rejects.toThrow(/intégration annulée/);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
+    await undo(g);
+    await again(g.personId, { birthCity: "Autreville" });
+    expect(await page(g.personId)).toMatchObject({ birthCity: "Autreville" });
+  });
+
+  it.each([
+    ["a minor becomes an adult", MINOR, ADULT],
+    ["an adult becomes a minor", ADULT, MINOR],
+    ["erased as an adult, now a minor", null, MINOR],
+  ] as const)("I1: %s: asked first, written once confirmed", async (_n, was, typed) => {
+    const g = was === null ? await erased() : await onPaper(was);
+    if (was !== null) {
+      await finalizeArrival(
+        db,
+        actor,
+        g.candidacyId,
+        arrivalNivol(),
+        was === MINOR ? "ADDRESS" : "ADDRESS_AND_BIRTH",
+      );
+      await undo(g);
+      await fillPage(g.personId, was);
+    } else await undo(g);
+    const rows = await sensitiveRows(g.personId);
+    await expect(again(g.personId, { birthDate: typed })).rejects.toMatchObject({
+      code: "MINORITY_TO_CONFIRM",
+    });
+    expect(await sensitiveRows(g.personId)).toEqual(rows);
+    await enterAddressAndBirthAgain(
+      db,
+      actor,
+      await factsOf(db, g.personId),
+      reenterSchema.parse({
+        personId: g.personId,
+        ...ADDRESS,
+        ...PLACE,
+        birthDate: typed,
+        confirmed: true,
+      }),
+    );
+    expect(iso((await page(g.personId)).birthDate ?? new Date(0))).toBe(typed);
+  });
+
+  it.each(["OFF", "ON"] as const)(
+    "I2, setting %s: X, undone, Y, undone, birth corrected, X: a new attestation with the right birth",
+    async (value) => {
+      const g = await withDossier();
+      await setting(value);
+      const [x, y] = [arrivalNivol(), arrivalNivol()];
+      const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      const integrate = async (nivol: string) => {
+        await finalizeArrival(db, actor, g.candidacyId, nivol, said);
+        expect(await attestationState(db, g.personId)).toBe("pending");
+        return completeAttestation(db, g.storage, actor, g.personId);
+      };
+      const [original] = await attestations(g.personId);
+      const active = async () =>
+        (await attestations(g.personId)).filter((d) => !d.archivedAt).map((d) => d.id);
+      for (const nivol of [x, x, y]) {
+        await integrate(nivol);
+        await undo(g);
+        // The version signed without a NIVOL, never one of the others.
+        expect(await active()).toEqual([original?.id]);
+        await again(g.personId, { birthCity: "Autreville" });
+      }
+      const { documentId } = await integrate(x);
+      const text = await textOf(g.storage, documentId);
+      expect(text).toContain("Autreville");
+      expect(text).toContain(x);
+    },
+  );
+
+  /** Integrated on paper with a dossier sent on line and never signed. */
+  async function sentNeverSigned(options: Options = {}) {
+    const birthDate = options.birthDate ?? ADULT;
+    const g = await onPaper(birthDate);
+    const storage = memoryStorage();
+    const submissionId = await signedDossier(db, storage, actor, g.personId, {
+      ...options,
+      birthDate,
+    });
+    await db.signature.deleteMany({ where: { submissionId } });
+    await db.dossierSubmission.update({
+      where: { id: submissionId },
+      data: { status: "SUBMITTED", signedAt: null },
+    });
+    return { ...g, submissionId };
+  }
+  const aside = async (g: { personId: string; submissionId: string }, confirmed = true) =>
+    setDossierAside(db, actor, await factsOf(db, g.personId), {
+      submissionId: g.submissionId,
+      confirmed,
+    });
+
+  it("I3: « Classer ce dossier » lets the erasure go on, the answers are not touched by it", async () => {
+    const g = await sentNeverSigned();
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    expect(await late(g.personId)).toBe("DOSSIER_IN_PROGRESS");
+    const answers = await answersOf(g.submissionId);
+    await expect(aside(g, false)).rejects.toThrow(/Confirme/);
+    await aside(g);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: g.submissionId } });
+    expect(row.status).toBe("VOID");
+    expect(row.data).toEqual(answers);
+    expect(
+      await db.auditLog.count({
+        where: { entity: "DossierSubmission", entityId: g.submissionId, field: "status" },
+      }),
+    ).toBeGreaterThan(0);
+    expect(await late(g.personId)).toBe("READY");
+    expect(await erase(g.personId, memoryStorage())).toMatchObject({ status: "DONE", birth: true });
+  });
+
+  it("I3: refused OFF, with an open application, for another person, signed or not sent", async () => {
+    const g = await sentNeverSigned();
+    // Open application.
+    await expect(aside(g)).rejects.toThrow(/aucun effacement/);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await setting("OFF");
+    await expect(aside(g)).rejects.toThrow(/aucun effacement/);
+    await setting("ON");
+    const other = await sentNeverSigned();
+    await expect(aside({ personId: g.personId, submissionId: other.submissionId })).rejects.toThrow(
+      /déjà signé ou classé/,
+    );
+    for (const status of ["SIGNED", "COMPLETE", "DRAFT"] as const) {
+      const h = await sentNeverSigned();
+      await finalizeArrival(db, actor, h.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+      await db.dossierSubmission.update({ where: { id: h.submissionId }, data: { status } });
+      await expect(aside(h)).rejects.toThrow();
+      expect(
+        (await db.dossierSubmission.findUniqueOrThrow({ where: { id: h.submissionId } })).status,
+      ).toBe(status);
+    }
+  });
+
+  it("I3: one signature is enough to refuse", async () => {
+    const g = await sentNeverSigned();
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await db.signature.create({
+      data: {
+        submissionId: g.submissionId,
+        signerRole: "VOLUNTEER",
+        signerName: "Lina Fictif",
+        typedName: "Lina Fictif",
+        method: "DOSSIER_LINK",
+        signedAt: new Date(),
+      },
+    });
+    await expect(aside(g)).rejects.toThrow(/déjà signé ou classé/);
+  });
+
+  it("I3: a signature that arrives after the filing is refused", async () => {
+    // A minor: the first of two signatures does not change the status by itself.
+    const g = await sentNeverSigned({ birthDate: MINOR, minor: true });
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS");
+    const facts = await factsOf(db, g.personId);
+    const result = await during(
+      (tx) => setDossierAside(tx, actor, facts, { submissionId: g.submissionId, confirmed: true }),
+      () =>
+        signAsParty(db, memoryStorage(), {
+          submissionId: g.submissionId,
+          role: "VOLUNTEER",
+          verification: { kind: "link" },
+          signature: { kind: "drawn", png: new Uint8Array(fakeSignature()) },
+          userAgent: null,
+          ip: null,
+        }),
+    );
+    expect(reasonOf(result)).toMatch(/changé d'état/);
+    expect(await db.signature.count({ where: { submissionId: g.submissionId } })).toBe(0);
+  });
+
+  it("I4: without a finished application, the block shows what is pending", async () => {
+    const block = async (personId: string) =>
+      gaiaBlock(db, actor, personId, await factsOf(db, personId));
+    const g = await waiting();
+    await db.candidacy.deleteMany({ where: { personId: g.personId } });
+    expect(await block(g.personId)).toMatchObject({
+      candidacyId: null,
+      closedAt: null,
+      canUndo: false,
+      attestation: "pending",
+      erasure: { reason: "ATTESTATION" },
+    });
+    await completeAttestation(db, g.storage, actor, g.personId);
+    expect(await block(g.personId)).toBeNull();
+  });
+
+  it("M1: « Corriger le NIVOL » never gives one to a candidate", async () => {
+    const g = await onPaper();
+    await expect(
+      correctPersonNivol(db, actor, {
+        personId: g.personId,
+        nivol: arrivalNivol(),
+        reason: "Erreur (fictif)",
+      }),
+    ).rejects.toThrow(/n'a pas encore de NIVOL/);
+    expect(await nivolOf(g.personId)).toBeNull();
+  });
+
+  it("M2: the file of a filed attestation is lost: its own reason, and it can be made again", async () => {
+    await setting("OFF");
+    const g = await withDossier();
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
+    const { documentId } = await completeAttestation(db, g.storage, actor, g.personId);
+    await setting("ON");
+    await db.personSensitive.update({
+      where: { personId: g.personId },
+      data: { erasureDueAt: new Date() },
+    });
+    expect(await late(g.personId, g.storage)).toBe("READY");
+    const { storageKey } = await db.document.findUniqueOrThrow({ where: { id: documentId } });
+    g.storage.files.delete(storageKey);
+    expect(await late(g.personId, g.storage)).toBe("ATTESTATION_FILE");
+    expect(
+      await gaiaBlock(db, actor, g.personId, await factsOf(db, g.personId), new Date(), g.storage),
+    ).toMatchObject({ attestation: "pending", erasure: { reason: "ATTESTATION_FILE" } });
+    await completeAttestation(db, g.storage, actor, g.personId);
+    expect(await page(g.personId)).toMatchObject(NO_BIRTH);
+  });
+
+  it("M3: a parent's signature always means minor, whatever the birth typed since", async () => {
+    const g = await minorFiled();
+    await undo(g);
+    await enterAddressAndBirthAgain(
+      db,
+      actor,
+      await factsOf(db, g.personId),
+      reenterSchema.parse({
+        personId: g.personId,
+        ...ADDRESS,
+        ...PLACE,
+        birthDate: ADULT,
+        confirmed: true,
+      }),
+    );
+    expect(await signatureStatus(db, g.personId)).toMatchObject({ minor: true });
+    const mail = inbox("smtp");
+    await resendFinalMail(db, g.storage, mail, actor, g.submissionId);
+    expect(mail.sent[0]?.to).toContain(PARENT_EMAIL);
+  });
+
+  it.each([
+    ["nothing", {}, "NONE"],
+    ["an address", { city: "Villefictive" }, "ADDRESS"],
+    ["a birth", { birthDate: new Date("1990-05-04T00:00:00.000Z") }, "BIRTH"],
+    ["a minor's birth", { birthDate: new Date(`${MINOR}T00:00:00.000Z`) }, "NONE"],
+  ])("M4: %s held: only that is announced", async (_n, held, said) => {
+    const g = await paperAtGaia(db, actor);
+    await db.personSensitive.upsert({
+      where: { personId: g.personId },
+      create: { personId: g.personId, ...held },
+      update: held,
+    });
+    expect(await erasureAnnouncement(db, g.personId)).toBe(said);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), said);
+  });
+
+  it("M5: on site, a link that no longer works is not sent back to the unit", async () => {
+    const g = await onPaper();
+    await createDossierLink(db, actor, { personId: g.personId });
+    await db.dossierLink.updateMany({
+      where: { personId: g.personId },
+      data: { expiresAt: new Date(Date.now() - DAY) },
+    });
+    const draft = await db.dossierSubmission.findFirstOrThrow({ where: { personId: g.personId } });
+    await expect(saveDraft(db, draft.id, {})).rejects.toThrow(/Contacte l'unité locale/);
+    await expect(
+      saveDraft(db, draft.id, {}, { userId: actor.userId, label: "Sur place" }),
+    ).rejects.toThrow(/^Ce dossier n'est plus ouvert\. Rouvre-le sur place\.$/);
+  });
+
+  it("« kept » counts as filed: returning with new data, she does not wait for ever", async () => {
+    const g = await erased();
+    const candidacyId = await returned(g.personId);
+    await fillPage(g.personId, ADULT);
+    await toGaia(db, actor, candidacyId);
+    await finalizeArrival(db, actor, candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    expect(await attestationState(db, g.personId)).toBe("kept");
+    expect(await late(g.personId, g.storage)).toBe("READY");
+    expect(await erase(g.personId, g.storage)).toMatchObject({ status: "DONE", birth: true });
+    expect(await page(g.personId)).toMatchObject({ ...NO_ADDRESS, ...NO_BIRTH });
+  });
+});
+
+describe("really at the same time", () => {
+  /**
+   * The attestation is stopped in the middle of its transaction (somebody holds
+   * the document it is about to archive), and `start` arrives.
+   */
+  async function inTheMiddle(
+    g: Awaited<ReturnType<typeof waiting>>,
+    start: () => Promise<unknown>,
+  ) {
+    const [previous] = (await attestations(g.personId)).filter((d) => !d.archivedAt);
+    let made: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    const second = await during(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM documents WHERE id = ${previous?.id} FOR UPDATE`;
+        made = Promise.allSettled([completeAttestation(db, g.storage, actor, g.personId)]);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      },
+      start,
+      async () => {
+        expect(await nivolOf(g.personId)).toBe(g.nivol);
+      },
+    );
+    const [first] = (await made) ?? [];
+    return { first: first && reasonOf(first), second: reasonOf(second) };
+  }
+
+  it("an undo that arrives during the erasure waits for its end", async () => {
+    const g = await waiting();
+    expect(await inTheMiddle(g, () => undo(g))).toEqual({ first: null, second: null });
+    expect(await nivolOf(g.personId)).toBeNull();
+    expect(await page(g.personId)).toMatchObject({ ...NO_BIRTH, erasureDueAt: null });
+    expect(await reentryOpen(db, g.personId)).toBe(true);
+  });
+
+  it("a purge that arrives during the erasure waits for its end, and takes the new file", async () => {
+    const g = await waiting();
+    const purge = () =>
+      purgePeople(db, g.storage, actor, {
+        personIds: [g.personId],
+        early: { reason: "Demande (fictive)" },
+      });
+    expect(await inTheMiddle(g, purge)).toEqual({ first: null, second: null });
+    expect(await db.person.count({ where: { id: g.personId } })).toBe(0);
+    expect(g.storage.files.size).toBe(0);
+  });
+
+  it("a signature that holds its dossier: the erasure does not wait for it and leaves", async () => {
+    const g = await waiting();
+    const order: string[] = [];
+    await createDossierLink(db, actor, { personId: g.personId });
+    const newer = await db.dossierSubmission.findFirstOrThrow({
+      where: { personId: g.personId, status: "DRAFT" },
+    });
+    const complete = await db.dossierSubmission.findUniqueOrThrow({
+      where: { id: g.submissionId },
+    });
+    await setAnswers(newer.id, complete.data as object);
+    await db.dossierSubmission.update({
+      where: { id: newer.id },
+      data: { status: "SUBMITTED", submittedAt: new Date() },
+    });
+    const held = await during(
+      (tx) =>
+        signAsParty(tx, memoryStorage(), {
+          submissionId: newer.id,
+          role: "VOLUNTEER",
+          verification: { kind: "link" },
+          signature: { kind: "drawn", png: new Uint8Array(fakeSignature()) },
+          userAgent: null,
+          ip: null,
+        }),
+      async () => {
+        await completeAttestation(db, g.storage, actor, g.personId);
+        order.push("attestation");
+      },
+      () => Promise.resolve(order.push("signature")),
+    );
+    expect(order).toEqual(["attestation", "signature"]);
+    expect(reasonOf(held)).toBeNull();
+    expect((await answersOf(newer.id)).identity).toHaveProperty("birthDate");
+    expect(await page(g.personId)).toMatchObject({ ...ADDRESS, ...PLACE });
+  });
+
+  it("typed again while the application is being abandoned: refused, nothing written", async () => {
+    const g = await erased();
+    await undo(g);
+    // ON, abandoning locks the person too: OFF, only the application protects.
+    await setting("OFF");
+    const rows = await sensitiveRows(g.personId);
+    const result = await during(
+      (tx) => abandon(tx, actor, g.candidacyId, "GAIA"),
+      () => again(g.personId),
+    );
+    expect(reasonOf(result)).toMatch(/intégration annulée/);
+    expect(await sensitiveRows(g.personId)).toEqual(rows);
+  });
+
+  it("M6: a purge against the NIVOL, a link, a countersignature, an abandon: never a deadlock", async () => {
+    const purge = (g: { personId: string }, storage = memoryStorage()) =>
+      purgePeople(db, storage, actor, {
+        personIds: [g.personId],
+        early: { reason: "Demande (fictive)" },
+      });
+    for (let i = 0; i < 4; i += 1) {
+      const [a, b, c, d] = [await onPaper(), await onPaper(), await onPaper(), await onPaper()];
+      const signed = await signedDossier(db, memoryStorage(), actor, c.personId, {
+        birthDate: ADULT,
+      }).catch(() => "");
+      const storage = memoryStorage();
+      const results = await Promise.allSettled([
+        finalizeArrival(db, actor, a.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH"),
+        purge(a),
+        createDossierLink(db, actor, { personId: b.personId }),
+        purge(b),
+        countersignDossier(db, storage, actor, signed),
+        purge(c),
+        abandon(db, actor, d.candidacyId, "GAIA"),
+        purge(d),
+      ]);
+      const text = results.map((r) => (r.status === "rejected" ? String(r.reason) : "")).join();
+      expect(text).not.toMatch(/deadlock|40P01/i);
+      for (const k of [1, 3, 5, 7]) expect(results[k]?.status).toBe("fulfilled");
+    }
+  });
+
+  it.each(["a link", "a countersignature", "an abandon", "a sending"])(
+    "M6: %s waits behind the application before it locks anything",
+    async (what) => {
+      const g = await onPaper();
+      const storage = memoryStorage();
+      let start: () => Promise<unknown> = () =>
+        createDossierLink(db, actor, { personId: g.personId });
+      if (what === "a countersignature") {
+        const id = await signedDossier(db, storage, actor, g.personId, { birthDate: ADULT });
+        start = () => countersignDossier(db, storage, actor, id);
+      } else if (what === "an abandon") {
+        start = () => abandon(db, actor, g.candidacyId, "GAIA");
+      } else if (what === "a sending") {
+        await createDossierLink(db, actor, { personId: g.personId });
+        const { id } = await db.dossierSubmission.findFirstOrThrow({
+          where: { personId: g.personId },
+        });
+        start = () => submitDraft(db, { submissionId: id, now: new Date(), structure: "UL" });
+      }
+      const free: unknown[] = [];
+      const result = await during(
+        (tx) => tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${g.candidacyId} FOR UPDATE`,
+        start,
+        async () => {
+          free.push(
+            await db.$queryRaw`
+              SELECT count(*)::int AS n FROM pg_locks
+              WHERE locktype = 'advisory' AND granted
+                AND objid::bigint = (hashtext(${`followup:${g.personId}`})::bigint & 4294967295)`,
+          );
+        },
+      );
+      // It took the follow-up lock and stopped at the application.
+      expect(free).toEqual([[{ n: 1 }]]);
+      expect(reasonOf(result)).toBeNull();
+    },
+  );
+
+  it("M6: the purge waits behind the follow-ups and the application, without holding the person", async () => {
+    const g = await onPaper();
+    let free: unknown[] = [];
+    const result = await during(
+      (tx) => tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${g.candidacyId} FOR UPDATE`,
+      () =>
+        purgePeople(db, memoryStorage(), actor, {
+          personIds: [g.personId],
+          early: { reason: "Demande (fictive)" },
+        }),
+      async () => {
+        free = await db.$queryRaw`
+          SELECT id FROM persons WHERE id = ${g.personId} FOR UPDATE SKIP LOCKED`;
+      },
+    );
+    expect(free).toHaveLength(1);
+    expect(reasonOf(result)).toBeNull();
   });
 });

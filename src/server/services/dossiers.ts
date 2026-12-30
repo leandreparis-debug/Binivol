@@ -11,6 +11,7 @@ import {
   ensureDraft,
   loadDraft,
   submissionToSign,
+  voidSentDossier,
   type DossierStatus,
   type DraftView,
 } from "../dossier/store";
@@ -21,10 +22,12 @@ import {
   newDossierToken,
 } from "../dossier/token";
 import { DomainError } from "../errors";
+import { lockArrival } from "../locks";
 import { getMail, MailUnavailableError, type MailService } from "../mail";
 import { dossierLinkMail } from "../mail/templates";
 import { authorize } from "../policy/can";
 import type { Actor, PersonFacts } from "../policy/types";
+import { erasureOverdue } from "../sensitive";
 import { dossierSettings } from "../settings";
 
 /**
@@ -87,6 +90,7 @@ export async function createDossierLink(
   const { token, tokenHash } = newDossierToken();
   const expiresAt = new Date(now.getTime() + days * DAY_MS);
   const linkId = await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockArrival(tx, input.personId);
     const revoked = await tx.dossierLink.updateMany({
       where: { personId: input.personId, revokedAt: null, usedAt: null },
       data: { revokedAt: now, updatedById: actor.userId },
@@ -157,6 +161,33 @@ export async function revokeDossierLink(db: Db, actor: Actor, linkId: string): P
       field: "revokedAt",
       newValue: "révoqué",
     });
+  });
+}
+
+/**
+ * « Classer ce dossier » (`dossier.manage`): a dossier sent and never signed
+ * would keep an erasure waiting for ever (ADR-084). It becomes VOID, its answers
+ * are not touched here. Only while the setting is ON, when an erasure is pending
+ * on this person and only a dossier in progress holds it back. Confirmed.
+ */
+export async function setDossierAside(
+  db: DbOrTx,
+  actor: Actor,
+  facts: PersonFacts,
+  input: { submissionId: string; confirmed: boolean },
+  now: Date = new Date(),
+): Promise<void> {
+  authorize(actor, "dossier.manage", { person: facts });
+  if (!input.confirmed) throw new DomainError("INVALID_DATA", "Confirme d'abord.");
+  await withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockArrival(tx, facts.personId);
+    if ((await erasureOverdue(tx, facts.personId, now))?.reason !== "DOSSIER_IN_PROGRESS") {
+      throw new DomainError(
+        "INVALID_DATA",
+        "Ce dossier ne retient aucun effacement : il n'est pas à classer.",
+      );
+    }
+    await voidSentDossier(tx, audit, actor.userId, facts.personId, input.submissionId);
   });
 }
 
@@ -307,6 +338,7 @@ export async function resolveDossierLink(
  */
 export async function openOnSite(db: Db, actor: Actor, personId: string): Promise<string> {
   return withAudit(db, auditActor(actor), async (tx, audit) => {
+    await lockArrival(tx, personId);
     const existing = await tx.dossierLink.findFirst({
       where: {
         personId,
