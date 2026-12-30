@@ -32,7 +32,6 @@ const NOT_A_SOURCE = [
   "markAllReadAction",
   "markReadAction",
   "passwordSignInAction",
-  "sendUrgenceSummaryAction",
   "signOutAction",
   // The journal of a person.
   "addCommentAction",

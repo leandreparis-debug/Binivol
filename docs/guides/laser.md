@@ -21,7 +21,6 @@ Tu suis les bénévoles TCAU et PSE, les chefs d'intervention et les missions d'
 ## Formations
 
 - [À inscrire](/formations/a-inscrire) montre qui attend le TCAU et qui doit se recycler.
-- « Récapitulatif TCAU », en haut de [Formations](/formations), prépare la liste pour le pôle Urgence.
 - Quand l'envoi d'e-mails est activé, chaque inscription au TCAU et chaque TCAU obtenu prévient le pôle
   Urgence. Les adresses se règlent dans [Alertes, rappels et e-mails](/admin/reglages), partie
   **Prévenance du pôle Urgence**. Sinon, préviens-le toi-même.

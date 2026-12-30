@@ -31,8 +31,6 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
   date, puis **Inscrire**.
 - [Référentiel](/formations/referentiel) : la liste des formations, leur durée de validité et ce qu'il faut
   avoir avant. **Ajouter une formation** en crée une.
-- « Récapitulatif TCAU », en haut de la page, prépare la liste pour le pôle Urgence. Si la page dit
-  qu'aucun e-mail n'est parti, transmets-la toi-même.
 
 ## Avertissement ou refus
 
