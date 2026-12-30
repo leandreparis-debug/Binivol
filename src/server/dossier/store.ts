@@ -450,6 +450,8 @@ export interface DossierReview {
   submissionId: string;
   submittedAt: Date | null;
   rows: ComparisonRow[];
+  /** Why some rows are only shown (ADR-084). Null: none is. */
+  leftOut: string | null;
   attachments: { kind: DocumentKind; fileName: string; documentId: string | null }[];
 }
 
@@ -546,6 +548,7 @@ export async function readDossierForReview(
   actor: Actor,
   personId: string,
   facts: PersonFacts,
+  now: Date = new Date(),
 ): Promise<DossierReview | null> {
   authorize(actor, "dossier.manage", { person: facts });
   const found = await latestSubmitted(db, personId);
@@ -566,13 +569,30 @@ export async function readDossierForReview(
           : "une autre fiche";
     }
   }
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  // Only what is offered: `applyDossier` decides again under its locks.
+  const closed = closedToReport({
+    hasNivol: nivol !== null,
+    erasureOn: (await automationSettings(db)).sensitiveErasure === "ON",
+    page: await db.personSensitive.findUnique({ where: { personId } }),
+    birth: isoToDay(found.data.identity?.birthDate),
+    withDate: true,
+    day: toParisDay(now),
+  });
   await db.accessLog.create({
     data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context: "dossier" },
   });
+  const rows = buildComparison(found.data, current, { nivolHolder, closed: closed.keys });
   return {
     submissionId: found.row.id,
     submittedAt: found.row.submittedAt,
-    rows: buildComparison(found.data, current, { nivolHolder }),
+    rows,
+    leftOut: rows.some((r) => r.differs && closed.keys.some((k) => k === r.key))
+      ? closed.why
+      : null,
     attachments: found.row.attachments.map((a) => ({
       kind: a.kind,
       fileName: a.fileName,
@@ -585,6 +605,39 @@ function isoToDay(value: string | undefined): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [y = 0, m = 1, d = 1] = value.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
+}
+
+/**
+ * What « Reporter dans la fiche » no longer writes (ADR-084): nothing without a
+ * NIVOL, nor while the setting is OFF and nothing was erased.
+ */
+function closedToReport(facts: {
+  hasNivol: boolean;
+  erasureOn: boolean;
+  page: {
+    birthDate: Date | null;
+    addressErasedAt: Date | null;
+    birthErasedAt: Date | null;
+  } | null;
+  /** The birth date of the dossier. */
+  birth: Date | null;
+  /** That date is reported too: it may correct the page. */
+  withDate: boolean;
+  day: Date;
+}): { keys: readonly ReportKey[]; why: string } {
+  const { hasNivol, erasureOn, page, birth, withDate, day } = facts;
+  if (!hasNivol || !(erasureOn || page?.addressErasedAt || page?.birthErasedAt))
+    return { keys: [], why: "" };
+  const birthStays =
+    isMinorsBirth(birth, day) ||
+    (erasureOn && withDate && correctsBirth(page?.birthDate, birth, day));
+  const what = birthStays
+    ? "L'adresse ne se reporte plus"
+    : "L'adresse et la naissance ne se reportent plus";
+  return {
+    keys: [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)],
+    why: `${what} : le NIVOL est ajouté.`,
+  };
 }
 
 /**
@@ -631,19 +684,15 @@ export async function applyDossier(
 
     const page = await tx.personSensitive.findUnique({ where: { personId: input.personId } });
     let leftOut: string | null = null;
-    if (person?.nivol && (erasureOn || page?.addressErasedAt || page?.birthErasedAt)) {
-      const birth = isoToDay(id.birthDate);
-      const today = toParisDay(now);
-      const birthStays =
-        isMinorsBirth(birth, today) ||
-        (erasureOn && keys.has("birthDate") && correctsBirth(page?.birthDate, birth, today));
-      const what = birthStays
-        ? "L'adresse ne se reporte plus"
-        : "L'adresse et la naissance ne se reportent plus";
-      for (const key of [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)]) {
-        if (keys.delete(key)) leftOut = `${what} : le NIVOL est ajouté.`;
-      }
-    }
+    const closed = closedToReport({
+      hasNivol: Boolean(person?.nivol),
+      erasureOn,
+      page,
+      birth: isoToDay(id.birthDate),
+      withDate: keys.has("birthDate"),
+      day: toParisDay(now),
+    });
+    for (const key of closed.keys) if (keys.delete(key)) leftOut = closed.why;
 
     // persons
     const personValues: Record<string, unknown> = {
