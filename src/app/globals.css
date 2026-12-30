@@ -163,21 +163,6 @@
   --animate-grow: grow 1.1s var(--ease-swiss) both;
   --animate-grow-x: grow-x 1.1s var(--ease-swiss) both;
 
-  /* Sign-in page: the stem of the « b » rises, then its full stop lands. Once. */
-  --animate-letter-stem: grow 0.6s var(--ease-swiss) both;
-  --animate-letter-stop: letter-stop 0.45s var(--ease-swiss) 0.45s both;
-
-  @keyframes letter-stop {
-    from {
-      transform: translateY(-28px) scale(0.4);
-      opacity: 0;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
-  }
-
   @keyframes grow {
     from {
       transform: scaleY(0);
@@ -230,55 +215,6 @@
   transition: transform 0.12s var(--ease-swiss);
   &:active {
     transform: scale(0.97);
-  }
-}
-
-/* The « b. » of the logo around a form (LetterShell). The stroke is the width of the
-   stem and of the bowl; the full stop sits on the right of the bowl, on its base line. */
-@utility letter {
-  --letter-stroke: 18px;
-  --letter-rise: 88px;
-  --letter-stop: 20px;
-  --letter-room: calc(var(--letter-stop) + 8px);
-  --letter-counter: var(--radius-sheet);
-  position: relative;
-  width: 100%;
-  max-width: 480px;
-  padding-right: var(--letter-room);
-
-  @media (width < 360px) {
-    --letter-stroke: 12px;
-    --letter-room: 0px;
-  }
-  @media (width >= 40rem) {
-    --letter-stroke: 44px;
-    /* Shorter on a low screen, so that the button stays in view. */
-    --letter-rise: clamp(72px, 100dvh - 690px, 150px);
-    --letter-stop: 52px;
-    --letter-room: calc(var(--letter-stop) + 18px);
-    --letter-counter: 72px;
-    max-width: 660px;
-  }
-}
-
-@utility letter-bowl {
-  border-radius: 0 calc(var(--letter-counter) + var(--letter-stroke))
-    calc(var(--letter-counter) + var(--letter-stroke)) var(--letter-stroke);
-}
-
-@utility letter-counter {
-  border-radius: var(--letter-counter);
-}
-
-@utility letter-stop {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: var(--letter-stop);
-  height: var(--letter-stop);
-
-  @media (width < 360px) {
-    display: none;
   }
 }
 

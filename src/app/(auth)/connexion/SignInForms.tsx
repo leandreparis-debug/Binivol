@@ -63,7 +63,7 @@ export function PasswordSignInForm() {
           {error}
         </p>
       )}
-      <Button type="submit" size="lg" className="mt-1 w-full" loading={pending}>
+      <Button type="submit" size="lg" className="mt-2 w-full" loading={pending}>
         Se connecter
       </Button>
     </form>

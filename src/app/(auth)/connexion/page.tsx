@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { FlaskConical } from "lucide-react";
-import { Confidential, LetterShell } from "@/components/layout/LetterShell";
+import { CardShell } from "@/components/layout/CardShell";
 import { Chip } from "@/components/ui/Chip";
 import { getEnv, isDemoLoginEnabled } from "@/lib/env";
 import { getActor } from "@/server/auth/actor";
@@ -30,12 +30,18 @@ export default async function SignInPage({
   const demoAccounts = demo ? await listDemoAccounts(getDb()) : [];
 
   return (
-    <LetterShell
+    <CardShell
+      note={
+        <>
+          <span>Espace réservé aux responsables de l'unité locale de Versailles.</span>{" "}
+          <span>Données confidentielles (C3)</span>
+        </>
+      }
       below={
         demo && (
           <section
             aria-labelledby="demo-title"
-            className="flex w-full max-w-lg flex-col gap-3 rounded-card bg-surface p-5"
+            className="flex w-full max-w-[400px] flex-col gap-3 rounded-card bg-surface p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="demo-title" className="text-section text-ink">
@@ -51,10 +57,7 @@ export default async function SignInPage({
         )
       }
     >
-      <h1 className="text-display text-ink">Connexion</h1>
-      <p className="mt-1 text-body text-balance text-ink">
-        Espace réservé aux responsables de l'unité locale de Versailles.
-      </p>
+      <h1 className="text-title text-ink">Connexion</h1>
 
       {message && (
         <p
@@ -82,7 +85,6 @@ export default async function SignInPage({
       <p className="mt-4 text-small text-balance text-ink">
         Mot de passe oublié ? Demande un nouveau lien à un responsable.
       </p>
-      <Confidential />
-    </LetterShell>
+    </CardShell>
   );
 }

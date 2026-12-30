@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Confidential, LetterShell } from "@/components/layout/LetterShell";
+import { CardShell } from "@/components/layout/CardShell";
 import { AccessLinkForm } from "./AccessLinkForm";
 
 export const metadata: Metadata = {
@@ -14,12 +14,11 @@ export const metadata: Metadata = {
  */
 export default function AccessLinkPage() {
   return (
-    <LetterShell>
+    <CardShell note="Données confidentielles (C3)">
       <h1 className="text-title text-ink">Accès à Binivole</h1>
       <div className="mt-6">
         <AccessLinkForm />
       </div>
-      <Confidential />
-    </LetterShell>
+    </CardShell>
   );
 }

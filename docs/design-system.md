@@ -162,6 +162,7 @@ Pas de petites capitales décoratives.
 | `StatusDot`                                      | point cerné de noir **et** libellé ; statuts dans `src/lib/status.ts`                                                   |
 | `SectionTabs`                                    | onglets sur un rail vert pâle, défilement horizontal si la place manque                                                 |
 | `Field`, `Input`, `Textarea`, `Select`           | libellé obligatoire, aide et erreur reliées par `aria-describedby`                                                      |
+| `PasswordInput`                                  | « Afficher » et « Masquer » ; caché de nouveau à l'envoi, pour les gestionnaires de mots de passe                       |
 | `SearchInput`, `Checkbox`                        | champ avec loupe ; case à bord noir, coche noire sur vert                                                               |
 | `Dialog`, `DropdownMenu`                         | carte au centre ; sur téléphone, le dialogue monte du bas                                                               |
 | `DataTable`, `ScrollRegion`                      | cartes sur téléphone ; un tableau large défile dans la page                                                             |
@@ -250,8 +251,10 @@ les pages existantes sous chaque rubrique.
 | Données           | Importer le classeur ; Exporter vers Excel ; Purge RGPD              |
 | Contrôle          | Journaux ; E-mails (seulement avec `MAIL_DRIVER=log`)                |
 
-- **Pages sans menu** (connexion, lien d'accès, dossier du candidat) : bandeau avec le logo,
-  puis la feuille blanche.
+- **Pages sans menu** (dossier du candidat) : bandeau avec le logo, puis la feuille blanche.
+- **Connexion, lien d'accès, lien de dossier non valable** (`CardShell`) : fond vert pâle uni, une carte
+  blanche de 400 px au centre avec le logo, une ligne discrète dessous. Aucune décoration, c'est un choix
+  du responsable du projet.
 - **Données fictives** : un seul repère, au bord de la feuille, en démonstration seulement.
 
 ## Langue
