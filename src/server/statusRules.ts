@@ -6,22 +6,23 @@ import type { PersonStatus } from "@/generated/prisma/enums";
  * like the candidacy state machine; the services refuse what they refuse.
  */
 
-export type StatusKind = "pause" | "resume" | "leave" | "return" | "other";
+export type StatusKind = "pause" | "extend" | "resume" | "leave" | "return" | "other";
 
 export type StatusDecision =
   | {
       allowed: true;
       kind: StatusKind;
       /** Fields the change needs. */
-      requires: ("leftAt" | "leftReason" | "pausedAt" | "reason")[];
+      requires: ("leftAt" | "leftReason" | "pausedAt" | "pauseUntil" | "reason")[];
     }
   | { allowed: false; reason: string };
 
 /**
  * A candidate changes status by her integration only; a change to the same
- * status is refused. Everything else is allowed, with its requirements:
+ * status is refused, except a pause that gets a new end. Everything else is allowed, with its requirements:
  * - → LEFT: date and reason of departure;
  * - → PAUSED: start of the pause (the planned return and reason are optional);
+ * - PAUSED → PAUSED: a new planned return, nothing else;
  * - LEFT → ACTIVE: « retour d'un ancien », a reason.
  */
 export function decideStatusChange(from: PersonStatus, to: PersonStatus): StatusDecision {
@@ -31,6 +32,8 @@ export function decideStatusChange(from: PersonStatus, to: PersonStatus): Status
   if (to === "CANDIDATE") {
     return { allowed: false, reason: "On ne redevient pas candidat par un changement de statut." };
   }
+  if (from === "PAUSED" && to === "PAUSED")
+    return { allowed: true, kind: "extend", requires: ["pauseUntil"] };
   if (from === to) return { allowed: false, reason: "C'est déjà son statut." };
   if (to === "LEFT") return { allowed: true, kind: "leave", requires: ["leftAt", "leftReason"] };
   if (to === "PAUSED") return { allowed: true, kind: "pause", requires: ["pausedAt"] };

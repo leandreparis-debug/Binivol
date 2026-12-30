@@ -29,11 +29,30 @@ const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name 
 
 export type StatusChange = z.output<typeof statusChangeSchema>;
 
+/** A pause already begun only gets another planned return, from tomorrow. */
+function checkNewReturn(
+  before: { pausedAt: Date | null; pauseUntil: Date | null },
+  until: Date | null,
+  today: Date,
+): void {
+  if (!until || until.getTime() === before.pauseUntil?.getTime())
+    throw new DomainError(
+      "INVALID_DATA",
+      "C'est déjà son statut. Choisis une autre date de reprise.",
+    );
+  if (until.getTime() <= today.getTime())
+    throw new DomainError("INVALID_DATA", "Choisis une date à partir de demain.");
+  if (before.pausedAt && until < before.pausedAt)
+    throw new DomainError("INVALID_DATA", "La reprise prévue est avant le début de la pause.");
+}
+
 /**
  * Changes the status (the return of a former volunteer has its own action),
  * by the pure rules of `statusRules.ts`, in **one transaction**:
  * - PAUSED: start (default today), planned return and reason kept on the
  *   person; leaving PAUSED clears them (« reprise », traced);
+ * - PAUSED → PAUSED: another planned return, from tomorrow. The pause keeps its
+ *   start, and its reason unless a new one is given;
  * - LEFT: date and reason required; `purgeEligibleAt` = departure +
  *   RETENTION_YEARS_AFTER_LEAVE years; optionally the current appointments
  *   end and the current mentorships close on the departure day;
@@ -72,6 +91,8 @@ export async function changePersonStatus(
       if (decision.requires.includes("reason") && !input.reason) {
         throw new DomainError("INVALID_DATA", "Le motif du retour est obligatoire.");
       }
+      const extending = decision.kind === "extend";
+      if (extending) checkNewReturn(before, input.pauseUntil, today);
       const leaving = input.status === "LEFT";
       const pausing = input.status === "PAUSED";
       const data = {
@@ -81,9 +102,11 @@ export async function changePersonStatus(
         leftComment: leaving ? input.leftComment : null,
         purgeEligibleAt:
           leaving && input.leftAt ? purgeEligibleAt(input.leftAt, retentionYears) : null,
-        pausedAt: pausing ? (input.pausedAt ?? today) : null,
+        pausedAt: extending ? before.pausedAt : pausing ? (input.pausedAt ?? today) : null,
         pauseUntil: pausing ? input.pauseUntil : null,
-        pauseReason: pausing ? input.pauseReason : null,
+        pauseReason: pausing
+          ? (input.pauseReason ?? (extending ? before.pauseReason : null))
+          : null,
       };
       const after = await tx.person.update({
         where: { id: input.personId },

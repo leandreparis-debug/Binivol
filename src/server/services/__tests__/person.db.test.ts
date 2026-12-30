@@ -338,6 +338,91 @@ describe("status change", () => {
     );
   });
 
+  describe("a pause already begun: only its end moves", () => {
+    const today = new Date("2026-11-06T00:00:00.000Z");
+    const paused = (nivol: string) =>
+      db.person.create({
+        data: {
+          firstName: "Pause",
+          lastName: "Longue (fictif)",
+          status: "PAUSED",
+          nivol,
+          pausedAt: new Date("2026-09-01T00:00:00.000Z"),
+          pauseUntil: new Date("2026-11-05T00:00:00.000Z"),
+          pauseReason: "Études (fictif)",
+        },
+      });
+    const extend = (personId: string, over: Record<string, string>) =>
+      changePersonStatus(
+        db,
+        who("topaze"),
+        statusChangeSchema.parse({ personId, status: "PAUSED", ...over }),
+        today,
+      );
+
+    it("moves the end, keeps the start and why, and writes the reason down", async () => {
+      const before = await paused("00055500001A");
+      await extend(before.id, {
+        // What the window sends for a new pause: the start stays that of this one.
+        pausedAt: "2026-11-06",
+        pauseUntil: "2026-11-07",
+        reason: "Un mois de plus (fictif)",
+      });
+      const after = await db.person.findUniqueOrThrow({ where: { id: before.id } });
+      expect(after).toEqual({
+        ...before,
+        pauseUntil: new Date("2026-11-07T00:00:00.000Z"),
+        updatedAt: after.updatedAt,
+        updatedById: who("topaze").userId,
+      });
+      const audit = await db.auditLog.findMany({
+        where: { entity: "Person", entityId: before.id },
+        orderBy: { field: "asc" },
+        select: { field: true, newValue: true, actorId: true },
+      });
+      expect(audit.map((a) => a.field)).toEqual(["pauseUntil", "statusReason"]);
+      expect(audit.every((a) => a.actorId === who("topaze").userId)).toBe(true);
+      expect(audit[1]?.newValue).toEqual({ kind: "extend", reason: "Un mois de plus (fictif)" });
+      // Why she pauses changes only when it is said.
+      await extend(before.id, { pauseUntil: "2026-12-01", pauseReason: "Travail (fictif)" });
+      expect(await db.person.findUniqueOrThrow({ where: { id: before.id } })).toMatchObject({
+        pauseReason: "Travail (fictif)",
+        pausedAt: before.pausedAt,
+      });
+    });
+
+    it("refuses without a new date, and before tomorrow", async () => {
+      const before = await paused("00055500002B");
+      await db.person.update({
+        where: { id: before.id },
+        data: { pauseUntil: new Date("2026-11-20T00:00:00.000Z") },
+      });
+      const refused = async (over: Record<string, string>, message: string) => {
+        await expect(extend(before.id, over)).rejects.toMatchObject({
+          code: "INVALID_DATA",
+          message,
+        });
+      };
+      const same = "C'est déjà son statut. Choisis une autre date de reprise.";
+      await refused({}, same);
+      await refused({ pauseUntil: "2026-11-20", reason: "Rien de neuf (fictif)" }, same);
+      for (const pauseUntil of ["2026-11-05", "2026-11-06"])
+        await refused({ pauseUntil }, "Choisis une date à partir de demain.");
+      expect(await db.auditLog.count({ where: { entityId: before.id } })).toBe(0);
+    });
+
+    it("refuses an end before the start of a pause to come", async () => {
+      const { id } = await paused("00055500003C");
+      await db.person.update({
+        where: { id },
+        data: { pausedAt: new Date("2026-12-01T00:00:00.000Z"), pauseUntil: null },
+      });
+      await expect(extend(id, { pauseUntil: "2026-11-30" })).rejects.toMatchObject({
+        message: "La reprise prévue est avant le début de la pause.",
+      });
+    });
+  });
+
   it("refuses to change a candidate here", async () => {
     const candidate = await db.person.findFirstOrThrow({ where: { status: "CANDIDATE" } });
     await expect(

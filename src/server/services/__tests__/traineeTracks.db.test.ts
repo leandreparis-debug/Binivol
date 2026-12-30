@@ -289,6 +289,23 @@ describe("departure and return", () => {
       expect(await openTraineeIds(db)).toEqual(new Set([personId]));
     }
   });
+
+  it("a new end for a pause leaves the track as it was", async () => {
+    const { id: personId } = await volunteer({ status: "PAUSED", pausedAt: today });
+    await makeTrack(db, { personId, gearPlannedOn: plus(3) });
+    const closed = await volunteer({ status: "PAUSED", pausedAt: today });
+    await makeTrack(db, { personId: closed.id, endedOn: today, endReason: "LEFT" });
+    for (const id of [personId, closed.id]) {
+      const before = await db.traineeTrack.findMany({ where: { personId: id } });
+      await changePersonStatus(
+        db,
+        actor,
+        statusChangeSchema.parse({ personId: id, status: "PAUSED", pauseUntil: iso(plus(9)) }),
+        today,
+      );
+      expect(await db.traineeTrack.findMany({ where: { personId: id } })).toEqual(before);
+    }
+  });
 });
 
 describe("PSE results", () => {

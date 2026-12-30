@@ -15,6 +15,7 @@ describe("status transitions", () => {
   it.each([
     ["ACTIVE", "PAUSED", "pause", ["pausedAt"]],
     ["PAUSED", "ACTIVE", "resume", []],
+    ["PAUSED", "PAUSED", "extend", ["pauseUntil"]],
     ["ACTIVE", "LEFT", "leave", ["leftAt", "leftReason"]],
     ["PAUSED", "LEFT", "leave", ["leftAt", "leftReason"]],
     ["LEFT", "ACTIVE", "return", ["reason"]],
@@ -27,7 +28,8 @@ describe("status transitions", () => {
   it("refuses a candidate, a return to candidate and a no-op", () => {
     expect(decideStatusChange("CANDIDATE", "ACTIVE").allowed).toBe(false);
     expect(decideStatusChange("ACTIVE", "CANDIDATE").allowed).toBe(false);
-    expect(decideStatusChange("ACTIVE", "ACTIVE").allowed).toBe(false);
+    for (const status of ["ACTIVE", "SUSPENDED", "INACTIVE", "LEFT"] as const)
+      expect(decideStatusChange(status, status).allowed).toBe(false);
   });
 });
 
