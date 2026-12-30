@@ -249,7 +249,7 @@ describe("alert ERASURE_PENDING", () => {
 
   it("an unreadable birth, on the page or in a dossier, is said: it never solves itself", async () => {
     const unreadable = [
-      "Adresse et naissance à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+      "Adresse, naissance et personnes à prévenir à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
     ];
     const onPage = await volunteer({ birthDate: at("0201-05-04"), erasureDueAt: TODAY });
     expect(await messages(onPage.id)).toEqual(unreadable);
@@ -407,13 +407,20 @@ describe("exports", () => {
       pdf: await pdfText(files.get("resume.pdf") ?? Buffer.alloc(0)),
     };
   }
-  const NEW_KEYS = ["adresse", "naissance", "addressErasedAt", "birthErasedAt", "erasureDueAt"];
+  const NEW_KEYS = [
+    "adresse",
+    "naissance",
+    "addressErasedAt",
+    "birthErasedAt",
+    "contactsErasedAt",
+    "erasureDueAt",
+  ];
 
   it("erased, never given and present are three texts", async () => {
     // 23:30 UTC on 1 January: 2 January in Paris.
     const when = new Date("2027-01-01T23:30:00.000Z");
     const erased = await exported(
-      (await volunteer({ addressErasedAt: when, birthErasedAt: when })).id,
+      (await volunteer({ addressErasedAt: when, birthErasedAt: when, contactsErasedAt: when })).id,
     );
     const never = await exported((await volunteer()).id);
     const present = await exported(
@@ -428,6 +435,7 @@ describe("exports", () => {
     });
     expect(erased.pdf).toContain("Naissance : effacée le 2 janvier 2027");
     expect(erased.pdf).toContain("Adresse : effacée le 2 janvier 2027");
+    expect(erased.pdf).toContain("Personnes à prévenir : effacées le 2 janvier 2027");
     expect(never.pdf).toContain("Naissance : non renseignée");
     expect(never.pdf).toContain("Adresse : non renseignée");
     expect(present.json).toMatchObject({ ...ADDRESS, ...PLACE });

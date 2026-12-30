@@ -148,7 +148,7 @@ export async function gdprExport(
   });
   const sensitive = await readPersonSensitive(db, actor, personId, "export RGPD");
   // Erased (ADR-084) is not « never given »: said only when there is nothing left.
-  const { addressErasedAt, birthErasedAt, ...sensitiveValues } = sensitive;
+  const { addressErasedAt, birthErasedAt, contactsErasedAt, ...sensitiveValues } = sensitive;
   const address = [sensitive.street, sensitive.postalCode, sensitive.city]
     .filter(Boolean)
     .join(" ");
@@ -159,6 +159,10 @@ export async function gdprExport(
   const birthGone =
     birthErasedAt && BIRTH_FIELDS.every((f) => sensitive[f] === null)
       ? `effacée le ${formatLongDate(birthErasedAt)}`
+      : null;
+  const contactsGone =
+    contactsErasedAt && sensitive.emergencyContacts.length === 0
+      ? `effacées le ${formatLongDate(contactsErasedAt)}`
       : null;
   const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   const dossiers = await dossiersForGdprExport(db, actor, personId);
@@ -227,6 +231,7 @@ export async function gdprExport(
       ...sensitiveValues,
       ...(addressGone && { adresse: capitalised(addressGone) }),
       ...(birthGone && { naissance: capitalised(birthGone) }),
+      ...(contactsGone && { personnes_a_prevenir: capitalised(contactsGone) }),
     },
     verifications_annuelles: {
       _commentaire:
@@ -406,7 +411,7 @@ export async function gdprExport(
         `Naissance : ${sensitive.birthDate ? formatDate(sensitive.birthDate) : (birthGone ?? "non renseignée")}${sensitive.birthCity ? ` à ${sensitive.birthCity}` : ""}`,
         `Adresse : ${address || (addressGone ?? "non renseignée")}`,
         `B3 : ${sensitive.b3CheckedAt ? `vu le ${formatDate(sensitive.b3CheckedAt)}` : "jamais noté comme vu"}`,
-        `Personnes à prévenir : ${String(sensitive.emergencyContacts.length)}`,
+        `Personnes à prévenir : ${contactsGone ?? String(sensitive.emergencyContacts.length)}`,
       ],
     },
     {

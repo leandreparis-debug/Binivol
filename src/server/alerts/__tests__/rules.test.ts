@@ -246,6 +246,7 @@ describe("alert rules", () => {
         overdueErasure: {
           reason: "ATTESTATION",
           unreadableDraft: false,
+          contacts: false,
           address: true,
           birth: true,
         },
@@ -445,7 +446,7 @@ describe("erasure of the address and birth (ADR-084)", () => {
     });
   });
 
-  const owed = { address: true, birth: true, unreadableDraft: false };
+  const owed = { address: true, birth: true, contacts: false, unreadableDraft: false };
   it.each([
     [
       "ATTESTATION",

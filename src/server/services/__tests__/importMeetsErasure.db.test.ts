@@ -31,7 +31,8 @@ import { toParisDay } from "@/lib/dates";
  */
 const db = getTestDb();
 const FIXTURE = readFileSync("tests/fixtures/classeur-v03-fictif.xlsx");
-const LEFT_OUT = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+const LEFT_OUT =
+  "L'adresse, la naissance et la personne à prévenir ne se reportent plus : le NIVOL est ajouté.";
 const ADULT = "1990-05-04";
 const at = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const MINOR = `${String(new Date().getUTCFullYear() - 15)}-05-04`;
@@ -250,7 +251,14 @@ describe("« Reporter » from a dossier whose attestation has no birth", () => {
           submissionId: g.submissionId,
           keys: ["birthDate", "birthCity", "street"],
         }),
-      ).toEqual({ written: 0, leftOut: LEFT_OUT });
+      ).toEqual({
+        written: 0,
+        // The page says minor: only her contacts could still be reported.
+        leftOut:
+          birth === ADULT
+            ? LEFT_OUT
+            : "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.",
+      });
       expect(await page(g.personId)).toEqual(before);
       expect(await erase(g.personId)).toEqual({ status: "WAITING", reason: "ATTESTATION_BIRTH" });
       expect(await erasureOverdue(db, g.personId)).toEqual({
@@ -258,6 +266,7 @@ describe("« Reporter » from a dossier whose attestation has no birth", () => {
         unreadableDraft: false,
         address: true,
         birth: birth === ADULT,
+        contacts: birth === ADULT,
       });
       const alerts = await alertsFor(db, actor, {
         day: toParisDay(),

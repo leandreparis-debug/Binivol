@@ -16,8 +16,8 @@ import {
 import type { StorageService } from "../storage";
 
 /**
- * What the screens are told about the erasure of the address and birth
- * (ADR-084): what will go, what went and when, what waits. Read only, and never
+ * What the screens are told about the erasure of the address, the birth
+ * and the people to notify (ADR-084, ADR-093): what will go, what went and when, what waits. Read only, and never
  * a value: not journaled.
  */
 
@@ -64,7 +64,7 @@ export interface SensitiveErasure {
   /** An application is open: what adding the NIVOL will erase. */
   before: PlannedErasure | null;
   erased: ErasedDates;
-  /** A minor's birth, kept until she is 18, then erased by itself. */
+  /** A minor's birth and people to notify, kept until she is 18, then erased by itself. */
   birthWaits: boolean;
   waiting: OverdueErasure | null;
 }
@@ -88,5 +88,7 @@ export async function sensitiveErasure(
     waiting: open ? null : await erasureOverdue(db, personId, now, storage),
   };
   const { before, erased, birthWaits, waiting } = view;
-  return before || erased.address || erased.birth || birthWaits || waiting ? view : null;
+  return before || erased.address || erased.birth || erased.contacts || birthWaits || waiting
+    ? view
+    : null;
 }

@@ -1,5 +1,6 @@
 import type { PersonStatus, TrainingResult } from "@/generated/prisma/enums";
 import { MAJORITY_AGE } from "@/lib/age";
+import { namedParts } from "@/lib/erasureTexts";
 import { formatDate } from "@/lib/dates";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import { personHref, type PersonPlace } from "@/lib/personTabs";
@@ -63,7 +64,7 @@ export const ALERT_RULES = {
   ERASURE_PENDING: {
     priority: "HIGH",
     topic: "integration",
-    label: "Adresse et naissance à effacer",
+    label: "Données à effacer après le NIVOL",
     place: "arrivee",
   },
   TRAINING_EXPIRING: {
@@ -443,9 +444,11 @@ export function personAlerts(
   }
   const why = person.overdueErasure && OVERDUE_REASONS[person.overdueErasure.reason];
   if (person.overdueErasure && why) {
-    const { address, birth, unreadableDraft } = person.overdueErasure;
-    const what = address ? (birth ? "Adresse et naissance" : "Adresse") : "Naissance";
-    push("ERASURE_PENDING", `${what} à effacer : ${unreadableDraft ? UNREADABLE_DRAFT : why}`);
+    const { unreadableDraft, ...parts } = person.overdueErasure;
+    push(
+      "ERASURE_PENDING",
+      `${namedParts(parts)} à effacer : ${unreadableDraft ? UNREADABLE_DRAFT : why}`,
+    );
   }
   const inactiveLinks = new Set<string>();
   for (const a of activeAppointments) {

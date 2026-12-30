@@ -58,7 +58,8 @@ export async function retryErasures(
         eraseIfReady(tx, audit, personId, filed, now),
       );
       if (outcome.status === "WAITING") summary.waiting += 1;
-      if (outcome.status === "DONE" && (outcome.address || outcome.birth)) summary.erased += 1;
+      if (outcome.status === "DONE" && (outcome.address || outcome.birth || outcome.contacts))
+        summary.erased += 1;
     } catch (error) {
       failure(error);
     }

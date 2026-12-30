@@ -103,7 +103,12 @@ describe("retryErasures", () => {
       waiting: 0,
       failed: 0,
     });
-    expect(await held(db, personId)).toEqual({ address: false, birth: true, marked: true });
+    expect(await held(db, personId)).toEqual({
+      address: false,
+      birth: true,
+      contacts: true,
+      marked: true,
+    });
     // 00:30 in Paris on 1 February, still 31 January in UTC.
     expect((await retry(new Date("2027-01-31T23:30:00.000Z")))?.erased).toBe(1);
     expect(await held(db, personId)).toEqual(ERASED);

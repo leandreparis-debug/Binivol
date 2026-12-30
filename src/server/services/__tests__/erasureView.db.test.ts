@@ -29,7 +29,7 @@ const MINOR = `${String(today.getUTCFullYear() - 16)}-01-01`;
 const NOTHING = {
   announced: "NONE",
   keepsBirth: false,
-  erased: { address: null, birth: null },
+  erased: { address: null, birth: null, contacts: null },
   birthRequired: false,
 };
 
@@ -80,7 +80,7 @@ describe("OFF", () => {
     await setting("OFF");
     expect(await cardOf(g.personId)).toEqual({
       before: null,
-      erased: { address: expect.any(Date) as Date, birth: null },
+      erased: { address: expect.any(Date) as Date, birth: null, contacts: null },
       birthWaits: false,
       waiting: null,
     });
@@ -96,7 +96,11 @@ describe("ON", () => {
     expect(await arrivalOf(g.personId)).toMatchObject(announced);
     expect(await cardOf(g.personId)).toMatchObject({ before: announced, birthWaits: false });
     await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
-    const erased = { address: expect.any(Date) as Date, birth: expect.any(Date) as Date };
+    const erased = {
+      address: expect.any(Date) as Date,
+      birth: expect.any(Date) as Date,
+      contacts: null,
+    };
     expect(await arrivalOf(g.personId)).toEqual({ ...NOTHING, erased });
     expect(await cardOf(g.personId)).toEqual({
       before: null,
@@ -121,7 +125,7 @@ describe("ON", () => {
 
   it("an attestation that waits: why", async () => {
     const g = await signedAtGaia(db, storage, actor, { birthDate: ADULT });
-    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS");
     expect(await cardOf(g.personId)).toMatchObject({
       erased: { address: null, birth: null },
       waiting: { reason: "ATTESTATION" },
@@ -145,7 +149,13 @@ describe("ON", () => {
     const signed = await signedAtGaia(db, storage, actor, { birthDate: ADULT });
     for (const { candidacyId, personId } of [paper, signed]) {
       expect((await arrivalOf(personId)).birthRequired).toBe(false);
-      await finalizeArrival(db, actor, candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+      await finalizeArrival(
+        db,
+        actor,
+        candidacyId,
+        arrivalNivol(),
+        personId === signed.personId ? "ADDRESS_BIRTH_AND_CONTACTS" : "ADDRESS_AND_BIRTH",
+      );
     }
     await completeAttestation(db, storage, actor, signed.personId);
     for (const { candidacyId, personId } of [paper, signed])

@@ -139,7 +139,7 @@ async function onPaper(birthDate = ADULT) {
 }
 
 /** NIVOL added with the setting ON, attestation not made yet: everything still there. */
-async function waiting(options: Options = {}, announced = "ADDRESS_AND_BIRTH") {
+async function waiting(options: Options = {}, announced = "ADDRESS_BIRTH_AND_CONTACTS") {
   const arrival = await withDossier(options);
   const nivol = arrivalNivol();
   await finalizeArrival(db, actor, arrival.candidacyId, nivol, announced);
@@ -352,7 +352,7 @@ describe("the NIVOL is added", () => {
   it.each([
     ["ON, the form announced nothing", "ON", undefined],
     ["ON, the form announced a minor", "ON", "ADDRESS"],
-    ["OFF, the form announced an erasure", "OFF", "ADDRESS_AND_BIRTH"],
+    ["OFF, the form announced an erasure", "OFF", "ADDRESS_BIRTH_AND_CONTACTS"],
   ] as const)(
     "announced and real differ, %s: refused, nothing written",
     async (_n, value, said) => {
@@ -371,7 +371,7 @@ describe("the NIVOL is added", () => {
     const g = await withDossier({ birthDate: MINOR, minor: true });
     await fillPage(g.personId, ADULT);
     await expect(
-      finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH"),
+      finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS"),
     ).rejects.toThrow(CHANGED);
   });
 
@@ -398,6 +398,7 @@ describe("the NIVOL is added", () => {
         unreadableDraft,
         address: true,
         birth: true,
+        contacts: true,
       });
     },
   );
@@ -650,7 +651,7 @@ describe("returning after an erasure", () => {
     });
     await countersignDossier(db, g.storage, actor, submissionId);
     await toGaia(db, actor, candidacyId);
-    await finalizeArrival(db, actor, candidacyId, g.nivol, "ADDRESS_AND_BIRTH");
+    await finalizeArrival(db, actor, candidacyId, g.nivol, "ADDRESS_BIRTH_AND_CONTACTS");
     expect((await answersOf(submissionId)).identity).toHaveProperty("birthDate");
     await completeAttestation(db, g.storage, actor, g.personId);
     expect((await answersOf(submissionId)).identity).not.toHaveProperty("birthDate");
@@ -691,6 +692,9 @@ describe("traps of the signature", () => {
     await undo(g);
     await again(g.personId);
     expect((await previewDocument(db, g.submissionId, "aptitude")).bytes.length).toBeGreaterThan(0);
+    // The two others print the person to notify, who does not come back.
+    for (const key of ["dossier", "charte"] as const)
+      await expect(previewDocument(db, g.submissionId, key)).rejects.toThrow(/PDF signé/);
   });
 
   it("a minor: only the address is erased, the preview is refused all the same", async () => {
@@ -1182,7 +1186,7 @@ describe("review A: nothing is lost", () => {
     async (value) => {
       const g = await withDossier();
       await setting(value);
-      const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      const said = value === "ON" ? "ADDRESS_BIRTH_AND_CONTACTS" : "NONE";
       await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), said);
       expect(await attestationState(db, g.personId)).toBe("pending");
       const hand = await byHand(g.personId, g.storage);
@@ -1296,10 +1300,12 @@ describe("review B: the path", () => {
       const g = await withDossier();
       await setting(value);
       const [x, y] = [arrivalNivol(), arrivalNivol()];
-      const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      // Her person to notify goes the first time, and nothing asks for one again.
+      let said = value === "ON" ? "ADDRESS_BIRTH_AND_CONTACTS" : "NONE";
       const integrate = async (nivol: string) => {
         await finalizeArrival(db, actor, g.candidacyId, nivol, said);
         expect(await attestationState(db, g.personId)).toBe("pending");
+        if (value === "ON") said = "ADDRESS_AND_BIRTH";
         return completeAttestation(db, g.storage, actor, g.personId);
       };
       const [original] = await attestations(g.personId);
@@ -1343,7 +1349,7 @@ describe("review B: the path", () => {
 
   it("I3: « Classer ce dossier » lets the erasure go on, the answers are not touched by it", async () => {
     const g = await sentNeverSigned();
-    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS");
     expect(await late(g.personId)).toBe("DOSSIER_IN_PROGRESS");
     const answers = await answersOf(g.submissionId);
     await expect(aside(g, false)).rejects.toThrow(/Confirme/);
@@ -1364,7 +1370,7 @@ describe("review B: the path", () => {
     const g = await sentNeverSigned();
     // Open application.
     await expect(aside(g)).rejects.toThrow(/aucun effacement/);
-    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS");
     await setting("OFF");
     await expect(aside(g)).rejects.toThrow(/aucun effacement/);
     await setting("ON");
@@ -1374,7 +1380,7 @@ describe("review B: the path", () => {
     );
     for (const status of ["SIGNED", "COMPLETE", "DRAFT"] as const) {
       const h = await sentNeverSigned();
-      await finalizeArrival(db, actor, h.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+      await finalizeArrival(db, actor, h.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS");
       await db.dossierSubmission.update({ where: { id: h.submissionId }, data: { status } });
       await expect(aside(h)).rejects.toThrow();
       expect(
@@ -1385,7 +1391,7 @@ describe("review B: the path", () => {
 
   it("I3: one signature is enough to refuse", async () => {
     const g = await sentNeverSigned();
-    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS");
     await db.signature.create({
       data: {
         submissionId: g.submissionId,
@@ -1547,7 +1553,7 @@ describe("scoped re-reviews of A and B", () => {
       const g = await withDossier();
       const hand = await byHand(g.personId, g.storage);
       await setting(value);
-      const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      const said = value === "ON" ? "ADDRESS_BIRTH_AND_CONTACTS" : "NONE";
       const nivol = arrivalNivol();
       await finalizeArrival(db, actor, g.candidacyId, nivol, said);
       expect(await attestationState(db, g.personId)).toBe("pending");
@@ -1680,7 +1686,7 @@ describe("scoped re-reviews of A and B", () => {
     const old = await mark(g.personId);
     const candidacyId = await returned(g.personId);
     await toGaia(db, actor, candidacyId);
-    await finalizeArrival(db, actor, candidacyId, g.nivol, "ADDRESS_AND_BIRTH");
+    await finalizeArrival(db, actor, candidacyId, g.nivol, "ADDRESS_BIRTH_AND_CONTACTS");
     expect(await mark(g.personId)).not.toEqual(old);
     await completeAttestation(db, g.storage, actor, g.personId);
     expect(await page(g.personId)).toMatchObject({ ...NO_ADDRESS, ...NO_BIRTH });
@@ -1754,7 +1760,7 @@ describe("scoped re-reviews of A and B", () => {
     async (value) => {
       const g = await withDossier();
       await setting(value);
-      const said = value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      const said = value === "ON" ? "ADDRESS_BIRTH_AND_CONTACTS" : "NONE";
       const [original] = await signed(g.personId);
       const x = arrivalNivol();
       await finalizeArrival(db, actor, g.candidacyId, x, said);
@@ -1768,7 +1774,13 @@ describe("scoped re-reviews of A and B", () => {
       await undo({ personId: g.personId, candidacyId });
       expect((await active(g.personId)).sort()).toEqual([original, hand.id].sort());
       await again(g.personId, { birthCity: "Autreville" });
-      await finalizeArrival(db, actor, candidacyId, x, said);
+      await finalizeArrival(
+        db,
+        actor,
+        candidacyId,
+        x,
+        value === "ON" ? "ADDRESS_AND_BIRTH" : "NONE",
+      );
       expect(await attestationState(db, g.personId)).toBe("pending");
       const { documentId } = await completeAttestation(db, g.storage, actor, g.personId);
       expect(await textOf(g.storage, documentId)).toContain("Autreville");
@@ -1802,7 +1814,7 @@ describe("scoped re-reviews of A and B", () => {
     async (how) => {
       if (how !== "ON") await setting("OFF");
       const g = await withDossier();
-      const said = how === "ON" ? "ADDRESS_AND_BIRTH" : "NONE";
+      const said = how === "ON" ? "ADDRESS_BIRTH_AND_CONTACTS" : "NONE";
       await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), said);
       if (how === "by hand") await byHand(g.personId, g.storage);
       else await completeAttestation(db, g.storage, actor, g.personId);
@@ -1927,7 +1939,7 @@ describe("really at the same time", () => {
       }).catch(() => "");
       const storage = memoryStorage();
       const results = await Promise.allSettled([
-        finalizeArrival(db, actor, a.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH"),
+        finalizeArrival(db, actor, a.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS"),
         purge(a),
         createDossierLink(db, actor, { personId: b.personId }),
         purge(b),

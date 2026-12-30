@@ -19,8 +19,9 @@ import {
 import type { StorageService } from "../storage/types";
 
 /**
- * `pnpm sensitive:erase` (ADR-084, docs/rgpd.md): the address and birth of the
- * people who had their NIVOL before the setting was ON. **Final: only a backup
+ * `pnpm sensitive:erase` (ADR-084, docs/rgpd.md): the address, the
+ * birth and the people to notify of those who had their NIVOL before the setting
+ * was ON, or who were erased before the people to notify were (ADR-093). **Final: only a backup
  * gives them back.** No screen, deployment, migration, seed nor daily task runs it.
  *
  * Without `--write` it only counts, in a transaction the database itself keeps
@@ -185,7 +186,7 @@ function printPeople(
   const ready = readyIds(all).length;
   for (const line of [
     `Fiches avec un NIVOL : ${String(all.length)}`,
-    `  Déjà sans adresse ni naissance : ${count((f) => f.status === "EMPTY")}`,
+    `  Déjà sans adresse, naissance ni personne à prévenir : ${count((f) => f.status === "EMPTY")}`,
     "Laissées telles quelles :",
     `  Mineurs, rien n'est touché : ${count((f) => f.status === "MINOR")}`,
     `  Naissance inconnue : ${count((f) => f.status === "BIRTH_UNKNOWN")}`,
@@ -197,6 +198,7 @@ function printPeople(
     "À effacer :",
     `  Adresses : ${count((f) => f.status === "READY" && f.address)}`,
     `  Naissances : ${count((f) => f.status === "READY" && f.birth)}`,
+    `  Personnes à prévenir : ${count((f) => f.status === "READY" && f.contacts)}`,
     `  Sans dossier en ligne, donc sans attestation à ranger : ${count((f) => f.status === "READY" && f.onPaper)}`,
     `Rapports d'import qui citent une naissance : ${String(reports)}`,
     ready === 1 ? "1 fiche serait modifiée." : `${String(ready)} fiches seraient modifiées.`,
@@ -219,7 +221,11 @@ async function erasePeople(db: Db, { count }: Options, io: ErasureCommandIo): Pr
 
   const counted = readyIds(all);
   const on = await db.$transaction(async (tx) => (await erasureSwitch(tx)).on);
-  if (!on) return refuse(io, "le réglage « Effacer l'adresse et la naissance » n'est pas activé.");
+  if (!on)
+    return refuse(
+      io,
+      "le réglage « Effacer l'adresse, la naissance et les personnes à prévenir » n'est pas activé.",
+    );
   if (count !== counted.length) return refuse(io, WRONG_NUMBER);
   if (counted.length === 0 && reports === 0) {
     io.print("Rien à faire.");
@@ -293,7 +299,11 @@ async function eraseReady(
   if ((await erasureForecast(tx, personId, filed, now)).status !== "READY") throw new NotReady();
   await markForErasure(tx, audit, personId, now, setting);
   const outcome = await eraseIfReady(tx, audit, personId, filed, now, setting);
-  if (outcome.status !== "DONE" || outcome.keepUntil || !(outcome.address || outcome.birth))
+  if (
+    outcome.status !== "DONE" ||
+    outcome.keepUntil ||
+    !(outcome.address || outcome.birth || outcome.contacts)
+  )
     throw new NotReady();
 }
 
@@ -324,7 +334,7 @@ async function clearOldMarks(db: Db, { count }: Options, io: ErasureCommandIo): 
     io.print("Rien à faire.");
     return 0;
   }
-  io.print("Cette étape retire des marques. Elle n'efface ni adresse ni naissance.");
+  io.print("Cette étape retire des marques. Elle n'efface aucune donnée.");
   io.print("Fais quand même une sauvegarde de la base avant.");
   if (!(await confirmed(io, count))) return refuse(io, WRONG_NUMBER);
   if (!sameIds((await oldMarks(db)).old, old)) return refuse(io, CHANGED);

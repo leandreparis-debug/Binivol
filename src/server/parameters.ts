@@ -156,7 +156,7 @@ export const PARAMETERS: readonly ParameterDef[] = [
   {
     key: "SENSITIVE_ERASURE",
     theme: "delais",
-    label: "Effacer l'adresse et la naissance à l'ajout du NIVOL",
+    label: "Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL",
     help: "Ne l'active qu'après l'avis du délégué à la protection des données. L'effacement est définitif.",
     kind: "enum",
     // OFF first: the select shows it when nothing valid is stored.

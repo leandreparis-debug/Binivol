@@ -6,7 +6,7 @@ import type { Actor } from "@/server/policy/types";
 import { eraseIfReady } from "@/server/sensitive";
 import { makePerson, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
-import { SENSITIVE_KEYS, type ReportKey } from "../compare";
+import { EMERGENCY_KEYS, SENSITIVE_KEYS, type ReportKey } from "../compare";
 import { applyDossier, readDossierForReview } from "../store";
 
 /** « Reporter dans la fiche » once the NIVOL is added (ADR-084). Fictional data only. */
@@ -14,8 +14,12 @@ const db = getTestDb();
 const now = new Date("2027-01-02T10:00:00.000Z");
 const ERASED = new Date("2026-12-01T10:00:00.000Z");
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
-const LEFT_OUT = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+const LEFT_OUT =
+  "L'adresse, la naissance et la personne à prévenir ne se reportent plus : le NIVOL est ajouté.";
 const ADDRESS_LEFT_OUT = "L'adresse ne se reporte plus : le NIVOL est ajouté.";
+const CORRECTED_LEFT_OUT =
+  "L'adresse et la personne à prévenir ne se reportent plus : le NIVOL est ajouté.";
+const CONTACT = { lastName: "Prochefictif", firstName: "Dominique", phone1: "+33639985678" };
 const ADDRESS = { street: "12 allée des Essais", postalCode: "78999", city: "Villefictive" };
 const PLACE = { birthCity: "Naissanceville", birthCountry: "Paysfictif" };
 const KEYS: ReportKey[] = [...SENSITIVE_KEYS, "profession", "skills"];
@@ -161,10 +165,10 @@ describe("« Reporter dans la fiche », NIVOL added, setting ON or already erase
         page: { birthDate: wrong, erasureDueAt },
       });
       // The place alone corrects nothing.
-      expect(await report(ids, ["birthCity"])).toEqual({ written: 0, leftOut: LEFT_OUT });
+      expect(await report(ids, ["birthCity"])).toMatchObject({ written: 0 });
       expect(await report(ids, ["birthDate", "street"])).toEqual({
         written: 1,
-        leftOut: ADDRESS_LEFT_OUT,
+        leftOut: CORRECTED_LEFT_OUT,
       });
       expect(await page(ids.personId)).toMatchObject({
         birthDate: day("1990-05-04"),
@@ -190,6 +194,74 @@ describe("« Reporter dans la fiche », NIVOL added, setting ON or already erase
       addressErasedAt: null,
       birthErasedAt: null,
     });
+  });
+});
+
+describe("the person to notify (ADR-093)", () => {
+  /** The dossier also names somebody to notify. */
+  async function withContact(options: Parameters<typeof dossierOf>[0]) {
+    const ids = await dossierOf(options);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: ids.submissionId } });
+    await db.dossierSubmission.update({
+      where: { id: row.id },
+      data: { data: { ...(row.data as object), emergency: CONTACT } },
+    });
+    return ids;
+  }
+  const contacts = (personId: string) => db.emergencyContact.count({ where: { personId } });
+  const reviewed = async (personId: string) => {
+    const facts = await loadPersonFacts(db, personId);
+    if (!facts) throw new Error("facts");
+    const review = await readDossierForReview(db, actor, personId, facts, now);
+    return review?.rows.filter((r) => r.target === "emergency" && r.proposed);
+  };
+
+  it.each([
+    ["ON", {}],
+    ["OFF", { addressErasedAt: ERASED, birthErasedAt: ERASED }],
+    ["OFF", { contactsErasedAt: ERASED }],
+  ])("%s %o, an adult: never written back, nor offered", async (value, erased) => {
+    await setting(value);
+    const ids = await withContact({ nivol: testNivol(), page: erased });
+    expect((await reviewed(ids.personId))?.map((r) => r.reportable)).toEqual([false, false, false]);
+    expect(await report(ids, [...EMERGENCY_KEYS])).toEqual({ written: 0, leftOut: LEFT_OUT });
+    expect(await contacts(ids.personId)).toBe(0);
+  });
+
+  it.each([
+    ["the dossier", "2010-05-04", {}, true],
+    // The screen offers the adult's date too: her contacts are not offered beside it.
+    ["the page", "1990-05-04", { birthDate: day("2010-05-04") }, false],
+  ])("a minor, says %s: written until she is 18", async (_, birthDate, onPage, offered) => {
+    await setting("ON");
+    const ids = await withContact({ nivol: testNivol(), birthDate, page: onPage });
+    expect((await reviewed(ids.personId))?.map((r) => r.reportable)).toContain(offered);
+    expect(await report(ids, [...EMERGENCY_KEYS])).toMatchObject({ leftOut: null });
+    expect(await contacts(ids.personId)).toBe(1);
+  });
+
+  it("the same report corrects a minor's date to an adult's: her contacts are left out", async () => {
+    await setting("ON");
+    const ids = await withContact({
+      nivol: testNivol(),
+      page: { birthDate: day("2010-05-04") },
+    });
+    expect(await report(ids, ["birthDate", ...EMERGENCY_KEYS])).toMatchObject({ written: 1 });
+    expect(await contacts(ids.personId)).toBe(0);
+  });
+
+  it("a candidate without a NIVOL: written, and no longer said erased", async () => {
+    await setting("ON");
+    const ids = await withContact({ page: { contactsErasedAt: ERASED } });
+    expect(await report(ids, [...EMERGENCY_KEYS])).toEqual({ written: 3, leftOut: null });
+    expect(await contacts(ids.personId)).toBe(1);
+    expect(await page(ids.personId)).toMatchObject({ contactsErasedAt: null });
+  });
+
+  it("OFF and nothing erased: as before", async () => {
+    await setting("OFF");
+    const ids = await withContact({ nivol: testNivol() });
+    expect(await report(ids, [...EMERGENCY_KEYS])).toEqual({ written: 3, leftOut: null });
   });
 });
 

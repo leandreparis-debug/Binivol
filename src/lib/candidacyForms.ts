@@ -136,10 +136,44 @@ export const ERASURE_ANNOUNCEMENTS = [
   "ADDRESS",
   "BIRTH",
   "ADDRESS_AND_BIRTH",
+  "CONTACTS",
+  "ADDRESS_AND_CONTACTS",
+  "BIRTH_AND_CONTACTS",
+  "ADDRESS_BIRTH_AND_CONTACTS",
   "UNREADABLE",
   "BIRTH_UNKNOWN",
 ] as const;
 export type ErasureAnnouncement = (typeof ERASURE_ANNOUNCEMENTS)[number];
+
+/** What an erasure takes: the address, the birth, the people to notify. */
+export interface ErasedParts {
+  address: boolean;
+  birth: boolean;
+  contacts: boolean;
+}
+
+const PARTS = {
+  NONE: { address: false, birth: false, contacts: false },
+  ADDRESS: { address: true, birth: false, contacts: false },
+  BIRTH: { address: false, birth: true, contacts: false },
+  ADDRESS_AND_BIRTH: { address: true, birth: true, contacts: false },
+  CONTACTS: { address: false, birth: false, contacts: true },
+  ADDRESS_AND_CONTACTS: { address: true, birth: false, contacts: true },
+  BIRTH_AND_CONTACTS: { address: false, birth: true, contacts: true },
+  ADDRESS_BIRTH_AND_CONTACTS: { address: true, birth: true, contacts: true },
+} as const satisfies Partial<Record<ErasureAnnouncement, ErasedParts>>;
+
+type Announced = keyof typeof PARTS;
+
+/** Null: something is in doubt, nothing goes. */
+export const announcedParts = (announcement: ErasureAnnouncement): ErasedParts | null =>
+  announcement in PARTS ? PARTS[announcement as Announced] : null;
+
+export const announcementOf = (parts: ErasedParts): Announced =>
+  (Object.keys(PARTS) as Announced[]).find((name) => {
+    const { address, birth, contacts } = PARTS[name];
+    return address === parts.address && birth === parts.birth && contacts === parts.contacts;
+  }) ?? "NONE";
 
 /** Finalisation (GAIA → DONE): NIVOL required, CRF e-mail optional, entry date. */
 export const finalizeSchema = z.object({

@@ -404,19 +404,23 @@ async function imagesOf(
   return images;
 }
 
-/** Is the address or the birth of this dossier erased (ADR-084)? */
-async function answersErased(db: DbOrTx, loaded: Loaded): Promise<boolean> {
-  const { identity, contact } = loaded.data;
-  if (identity?.birthDate && contact?.street) return false;
+/**
+ * Is something that this document prints erased from the dossier (ADR-084,
+ * ADR-093)? The attestation does not name the person to notify.
+ */
+async function answersErased(db: DbOrTx, loaded: Loaded, key: TemplateKey): Promise<boolean> {
+  const { identity, contact, emergency } = loaded.data;
   const dates = await erasureDates(db, loaded.row.personId);
   return (
-    (!contact?.street && dates.address !== null) || (!identity?.birthDate && dates.birth !== null)
+    (!contact?.street && dates.address !== null) ||
+    (!identity?.birthDate && dates.birth !== null) ||
+    (key !== "aptitude" && !emergency?.lastName && dates.contacts !== null)
   );
 }
 
 /**
  * A document as it will be signed, generated on the fly (never stored),
- * marked « Aperçu », without signatures. Refused once the address or the birth
+ * marked « Aperçu », without signatures. Refused once an answer it prints
  * is erased: it would no longer look like what was signed.
  */
 export async function previewDocument(
@@ -426,10 +430,10 @@ export async function previewDocument(
   now = new Date(),
 ): Promise<{ bytes: Uint8Array; fileName: string; disposition: string }> {
   const loaded = await loadSubmission(db, submissionId);
-  if (await answersErased(db, loaded)) {
+  if (await answersErased(db, loaded, key)) {
     throw new DomainError(
       "SIGNATURE_STATE",
-      "L'adresse ou la naissance est effacée : pas d'aperçu. Ouvre le PDF signé, dans Documents.",
+      "Des réponses de ce dossier sont effacées : pas d'aperçu. Ouvre le PDF signé, dans Documents.",
     );
   }
   const settings = await dossierSettings(db);

@@ -3,6 +3,7 @@ import { createDb, type Db } from "@/server/db";
 import { sensitiveErasureCommand } from "@/server/maintenance/sensitiveErasure";
 import { memoryStorage } from "@/server/storage/memory";
 import {
+  addContact,
   addDossier,
   breakPage,
   dossierAnswers,
@@ -121,6 +122,7 @@ describe("without option", () => {
     await leftAlone();
     const empty = await volunteer(db);
     await db.personSensitive.deleteMany({ where: { personId: empty } });
+    await db.emergencyContact.deleteMany({ where: { personId: empty } });
     await volunteer(db, { nivol: null, person: { status: "CANDIDATE" } });
     for (const setting of ["ON", "OFF"]) {
       await setErasure(db, setting);
@@ -132,7 +134,7 @@ describe("without option", () => {
       expect(text).toContain(`Base : ${name}, sur l'hôte ${HOST}`);
       for (const line of [
         "Fiches avec un NIVOL : 15",
-        "Déjà sans adresse ni naissance : 1",
+        "Déjà sans adresse, naissance ni personne à prévenir : 1",
         "Mineurs, rien n'est touché : 2",
         "Date de naissance illisible, à regarder à la main : 1",
         "Dossier en cours : 2",
@@ -144,6 +146,7 @@ describe("without option", () => {
         "Saisis-la, ou décide à part avec le responsable du projet.",
         "Adresses : 2",
         "Naissances : 2",
+        "Personnes à prévenir : 2",
         "Sans dossier en ligne, donc sans attestation à ranger : 1",
         "2 fiches seraient modifiées.",
         "Rien n'est écrit.",
@@ -179,6 +182,10 @@ describe("--write", () => {
         where: { personId: { in: ids } },
         orderBy: { id: "asc" },
       }),
+      contacts: await db.emergencyContact.findMany({
+        where: { personId: { in: ids } },
+        orderBy: { id: "asc" },
+      }),
       dossiers: await db.dossierSubmission.findMany({
         where: { personId: { in: ids } },
         orderBy: { id: "asc" },
@@ -200,8 +207,8 @@ describe("--write", () => {
     expect(text).toContain("Fiches effacées : 2 sur 2.");
     const audit = await db.auditLog.findMany({ where: { entity: "SensitiveErasure" } });
     expect(audit.map((a) => [a.actorLabel, a.newValue])).toEqual([
-      ["CLI", ["adresse", "naissance"]],
-      ["CLI", ["adresse", "naissance"]],
+      ["CLI", ["adresse", "naissance", "personnes à prévenir"]],
+      ["CLI", ["adresse", "naissance", "personnes à prévenir"]],
     ]);
     const versions = await db.$queryRaw<{ n: bigint }[]>`
       SELECT count(DISTINCT xmin::text) AS n FROM person_sensitive
@@ -214,6 +221,37 @@ describe("--write", () => {
     expect(again.code).toBe(0);
     expect(again.text).toContain("Rien à faire.");
     expect(await sensitiveRows(db)).toEqual(after);
+  });
+
+  it("somebody erased before the people to notify were (ADR-093): only they go, the days stay", async () => {
+    const personId = await volunteer(db);
+    const { submissionId } = await filedDossier(db, storage, personId);
+    expect((await erase(1)).code).toBe(0);
+    // As the version before left her.
+    const { addressErasedAt, birthErasedAt } = await db.personSensitive.update({
+      where: { personId },
+      data: { contactsErasedAt: null },
+    });
+    await addContact(db, personId);
+    const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
+    await db.dossierSubmission.update({
+      where: { id: submissionId },
+      data: { data: { ...(row.data as object), emergency: dossierAnswers().emergency } },
+    });
+
+    const { text } = await run([]);
+    for (const line of ["Adresses : 0", "Naissances : 0", "Personnes à prévenir : 1"])
+      expect(text).toContain(line);
+    expect((await erase(1)).code).toBe(0);
+    expect(await held(db, personId)).toEqual(ERASED);
+    expect(await db.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } })).toEqual({
+      ...row,
+      updatedAt: expect.any(Date) as Date,
+    });
+    const page = await db.personSensitive.findUniqueOrThrow({ where: { personId } });
+    expect(page).toMatchObject({ addressErasedAt, birthErasedAt });
+    expect(page.contactsErasedAt).not.toBeNull();
+    expect((await run([])).text).toContain("0 fiches seraient modifiées.");
   });
 
   it("says which database, that a backup is needed and that nothing comes back, before it asks", async () => {
