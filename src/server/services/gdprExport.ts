@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import { GDPR_PRIVATE_TODOS_NOTICE, todosForGdprExport } from "./todos";
 import { formatDate, formatDateTime, formatLongDate, toParisDay } from "@/lib/dates";
+import { parseCheckedStates } from "@/lib/gaia";
 import {
   ABANDON_REASON_LABELS,
   APTITUDE_LABELS,
@@ -290,7 +291,11 @@ export async function gdprExport(
       rencontre_le: iso(c.meetingAt),
       prochaine_action: c.nextAction,
       relance_le: iso(c.followUpAt),
-      creation_gaia: c.gaiaChecklist,
+      // Who ticked it is about the responsible: left out.
+      creation_gaia: Object.entries(parseCheckedStates(c.gaiaChecklist)).map(([element, s]) => ({
+        element,
+        coche_le: s.at,
+      })),
       motif_d_abandon: c.abandonReason && ABANDON_REASON_LABELS[c.abandonReason],
       precision_sur_l_abandon: c.abandonNote,
       notes: c.notes,
