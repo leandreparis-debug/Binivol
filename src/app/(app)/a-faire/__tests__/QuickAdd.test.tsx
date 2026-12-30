@@ -112,7 +112,9 @@ it("sends the next task even if the list is still being refreshed", async () => 
   });
   render(tab("Ma liste"));
   await userEvent.type(field(), "Acheter des piles{Enter}");
-  expect(field()).toHaveValue("");
+  await waitFor(() => {
+    expect(field()).toHaveValue("");
+  });
   await userEvent.type(field(), "Appeler le garage{Enter}");
   expect(createTodoAction).toHaveBeenCalledTimes(2);
 });

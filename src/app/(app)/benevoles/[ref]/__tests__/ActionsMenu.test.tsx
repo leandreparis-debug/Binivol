@@ -90,6 +90,14 @@ async function menu() {
   await userEvent.click(trigger());
   return within(screen.getByRole("dialog", { name: "Anne Exemple" }));
 }
+/** The form opened by the menu, once it can be used. */
+async function formNamed(name: string) {
+  const dialog = await screen.findByRole("dialog", { name });
+  await waitFor(() => {
+    expect(dialog).toHaveStyle({ pointerEvents: "auto" });
+  });
+  return within(dialog);
+}
 type Menu = Awaited<ReturnType<typeof menu>>;
 const rows = (list: Menu) => list.getAllByRole("listitem").map((row) => row.textContent.trim());
 
@@ -182,7 +190,7 @@ describe("« Suivre jusqu'au PSE »", () => {
   const openForm = async () => {
     render(<ActionsMenu {...props()} />);
     await userEvent.click((await menu()).getByRole("button", { name: "Suivre jusqu'au PSE" }));
-    return within(await screen.findByRole("dialog", { name: "Suivre jusqu'au PSE" }));
+    return formNamed("Suivre jusqu'au PSE");
   };
 
   it("nothing before the second click, then her track", async () => {
@@ -213,7 +221,7 @@ describe("« Planifier un suivi »", () => {
   const openForm = async (openFollowUp: ActionsMenuProps["openFollowUp"]) => {
     render(<ActionsMenu {...props({ openFollowUp })} />);
     await userEvent.click((await menu()).getByRole("button", { name: "Planifier un suivi" }));
-    return within(await screen.findByRole("dialog", { name: "Planifier un suivi" }));
+    return formNamed("Planifier un suivi");
   };
 
   it("creates a point when none is open", async () => {
