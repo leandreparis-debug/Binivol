@@ -1369,6 +1369,13 @@ et signée.
 - **Les anciennes adresses redirigent**, après la vérification des droits. Toutes les adresses de la
   fiche sont construites par `src/lib/personTabs.ts`.
 
+- **Complément (lot 13) : la note de la fiche monte dans l'en-tête**, sur tous les onglets et sur la page
+  d'un stagiaire. On la change sur place. C'est son seul endroit : elle quitte « Modifier la fiche » et le
+  journal. Elle garde qui l'a changée en dernier et quand, mais pas son ancien texte. Si quelqu'un d'autre
+  l'a changée entre-temps, rien n'est écrasé : l'écran montre sa version et garde le texte tapé. Un import
+  ne remplace jamais une note changée dans Binivole ; il le signale. Les lignes d'audit écrites avant ce
+  lot gardent l'ancien texte en clair, car ce journal est en ajout seul.
+
 **Conséquences.** Une migration, qui ajoute une table seulement. Attribuer ou terminer un parrainage n'a
 plus d'écran. Le retour en arrière est décrit dans `docs/deploy.md`.
 
@@ -1603,6 +1610,46 @@ d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblig
 plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
 (`docs/mise-en-service.md`).
 
+## ADR-090 — Téléphone et e-mail professionnels : plus demandés, plus montrés
+
+**Contexte.** Le responsable du projet n'en veut plus. Aucune fiche en ligne n'en a.
+
+**Décision.**
+
+- **Retirés partout où on les voit** : fiche, « Modifier la fiche », dossier en ligne, relecture et ses
+  copies, « Reporter dans la fiche ». Les deux cases du PDF officiel restent vides.
+- **Les colonnes restent**, sans être écrites. L'export RGPD et la purge les lisent encore.
+- **Un brouillon qui en contient les perd** à sa prochaine ouverture, et l'envoi ne les vérifie plus : une
+  valeur fausse que personne ne voit ne bloque pas.
+- **Un dossier déjà envoyé garde ses réponses** dans la base, sans les montrer. S'il n'est pas encore
+  contresigné, son PDF final laisse les deux cases vides. C'est la seule réponse signée qui n'y est plus
+  écrite.
+- **Un classeur avec ces colonnes** s'importe : « Colonne inconnue, ignorée », comme avant.
+
+**Conséquences.** Aucune migration. Un retour en arrière remontre les champs.
+
+## ADR-091 — « Assistant de formation » est une compétence, pas une fonction
+
+**Contexte.** `ASSIST_FORM` était une hypothèse de Binivole, rangée avec les nominations. Le responsable du
+projet la corrige : ce n'est pas une fonction.
+
+**Décision.** `ASSIST_FORM` devient une formation, comme « Initiateur GQS » : on la note avec « Ajouter une
+formation ». Personne n'y est plus nommé, et `managed_by` est vide. Son périmètre reste FORMAT GP : cette
+fonction suit toujours les assistants.
+
+**Migration.** `20270103100000_assistant_formation` change une ligne du référentiel et l'écrit dans le
+journal d'audit. Le seed n'ajoute que ce qui manque, il ne pouvait pas le faire.
+
+- **S'il existe une seule nomination, même annulée, elle ne touche à rien** : une nomination doit porter sur
+  une fonction.
+- Elle fonctionne pendant que l'ancienne version sert : celle-ci lit une formation de plus. Une nomination
+  saisie au même moment attend, puis est refusée.
+- Relancée, elle ne change rien.
+
+**Conséquences.** Une base de démonstration déjà remplie garde l'ancienne fonction, car elle a des
+nominations fictives : la recréer. Un retour en arrière ne défait pas le changement et n'en souffre pas.
+Sans durée de validité, elle donne une ligne d'information de plus sur le référentiel, comme « Initiateur GQS ».
+
 ## ADR-094 — Une FCFPSE vaut une FCPSE
 
 **Contexte.** Un formateur PSE se recycle avec la FCFPSE, « Formation continue formateur PSE ». Ce recyclage
@@ -1695,6 +1742,39 @@ choisi, on peut le changer mais plus le vider. Un `enum` et un texte, liés par 
 
 **Conséquence.** « Chiffres » n'en tient pas compte : ce n'était pas demandé, et les anciennes missions
 formeraient une part « non renseigné ».
+
+## ADR-098 — Dossier en ligne : seulement les questions utiles
+
+**Contexte.** Le responsable du projet trouve le dossier trop long. Il veut les activités en quatre mots, le
+permis de conduire et le NIVOL des personnes déjà bénévoles. Il ne veut plus des autres noms, des compléments
+de contact, des diplômes, de la profession ni de l'adhésion.
+
+**Décision.**
+
+- **Une question retirée l'est partout** : formulaire, résumé, relecture. Elle n'est posée nulle part ailleurs ;
+  un responsable peut compléter la fiche.
+- **« Nom » demande le nom de naissance** : c'est la case du PDF officiel. S'il diffère du nom de la fiche, la
+  revue le propose comme « Nom de naissance », coché, et la fiche garde son nom. La fiche Gaia donne alors les
+  deux : le nom de la fiche y est le nom d'usage. Un dossier de version 4 ou moins se reporte comme avant.
+  Dans un brouillon, un nom de naissance déjà noté à part devient le nom.
+- **Activités : Secours, Urgence, Formation, Autre.** Les anciens libellés d'un brouillon sont convertis ;
+  Logistique et Communication deviennent Autre. Chiffres compte ensemble les anciens et les nouveaux. Pour
+  comparer un dossier à la fiche, deux activités différentes ne deviennent jamais la même.
+- **Permis de conduire : la seule question obligatoire de « Ton profil ».** Après « Oui », au moins une
+  catégorie. Ni copie, ni numéro. Le PDF officiel n'a pas de case « Non » : il reste vide, et la revue le dit.
+- **NIVOL demandé après « Déjà bénévole : Oui », sans bloquer l'envoi**, vide ou mal écrit. Un texte qui n'a pas
+  la bonne forme part tel quel, et la revue dit « NIVOL à vérifier ». Il reste une déclaration.
+- **La demande d'adhésion n'est plus acceptée**, ni dans le dossier ni sur la fiche. Les fichiers déjà
+  déposés se lisent. Dans un brouillon, celui qui est là peut seulement être retiré.
+- **Un dossier déjà envoyé n'est jamais converti** : il s'ouvre, se reporte et se contresigne avec ses
+  réponses, et son PDF montre ce qui a été signé.
+
+**Gardés**, car il ne les a pas cités : e-mail Croix-Rouge, langues, autres compétences, parent ou tuteur.
+
+**Conséquences.** Version 5 du dossier, aucune migration de la base. Un brouillon perd à son ouverture les
+réponses qui ne sont plus demandées. L'étape « Adhésion enregistrée » de la liste Gaia n'apparaît que pour une
+demande déjà déposée. En cas de retour en arrière, l'ancienne version ignore la réponse sur le permis et garde
+les catégories.
 
 ## ADR-099 — « Peut faire » dit le terrain, et la FCCI se fait chaque année
 

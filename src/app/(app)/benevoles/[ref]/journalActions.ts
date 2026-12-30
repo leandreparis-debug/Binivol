@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { addCommentSchema, archiveCommentSchema } from "@/lib/journalForms";
+import { addCommentSchema, archiveCommentSchema, saveNoteSchema } from "@/lib/journalForms";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
@@ -12,8 +12,9 @@ import {
   commentPerson,
   unknownComment,
 } from "@/server/services/journal";
+import { saveNote } from "@/server/services/personNote";
 
-/* Journal of a person. */
+/* Journal and note of a person. */
 
 const refresh = () => {
   revalidatePath("/benevoles/[ref]", "page");
@@ -48,5 +49,16 @@ export const archiveCommentAction = defineAction({
     await archiveComment(getDb(), actor, input);
     refresh();
     return null;
+  },
+});
+
+export const saveNoteAction = defineAction({
+  action: "journal.write",
+  input: saveNoteSchema,
+  resource: (input) => personResource(input.personId),
+  handler: async ({ input, actor }) => {
+    const outcome = await saveNote(getDb(), actor, input);
+    refresh();
+    return outcome;
   },
 });

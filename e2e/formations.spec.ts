@@ -165,7 +165,7 @@ test("une date, de sa création à « À inscrire »", async ({ page }, info: Te
   // The page of a date keeps its own title.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^${code} — `));
   await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Inscriptions");
-  await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Récapitulatif/ })).toHaveCount(0);
   await expectNoHorizontalScroll(page);
   await expectNoSeriousViolation(page);
   await expect(page.getByRole("button", { name: "Annuler cette date" })).toBeVisible();

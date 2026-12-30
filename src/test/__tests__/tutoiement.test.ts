@@ -112,7 +112,7 @@ describe("texts shown to the users", () => {
   it("still parses a draft holding a removed activity", () => {
     const old = "Action sociale (maraudes, aide alimentaire)";
     expect(ACTIVITY_OPTIONS).not.toContain(old);
-    const draft = { crf: { activities: [old, "Logistique"] } };
+    const draft = { crf: { activities: [old, "Autre"] } };
     expect(dossierDraftSchema.parse(draft)).toEqual(draft);
   });
 });

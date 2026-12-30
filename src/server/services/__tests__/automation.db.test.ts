@@ -8,7 +8,6 @@ import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { runDailyTask, runGreetings } from "@/server/services/automation";
 import { recordTrainingGroup } from "@/server/services/trainings";
-import { sendUrgenceSummary } from "@/server/services/urgence";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -139,10 +138,6 @@ describe("prévenance du pôle Urgence", () => {
       where: { kind: "URGENCE_NOTICE", recipients: 1 },
     });
     expect(notice).toMatchObject({ status: "SKIPPED", error: null });
-    expect(await sendUrgenceSummary(db, who("format"), now)).toMatchObject({ outcome: "SKIPPED" });
-    expect(await sendUrgenceSummary(db, who("format"), now)).toMatchObject({
-      outcome: "DUPLICATE",
-    });
   });
 
   it("the entry is kept when the e-mail fails, and the failure is recorded", async () => {

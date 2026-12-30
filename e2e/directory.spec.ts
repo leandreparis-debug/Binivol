@@ -303,7 +303,10 @@ test.describe("Annuaire et fiche (bureau)", () => {
     await dialog.getByLabel("Téléphone", { exact: true }).fill("+33 6 39 98 77 01");
     await dialog.getByRole("button", { name: "Enregistrer" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("button", { name: "06 39 98 77 01" })).toBeVisible();
+    await page.getByRole("button", { name: /^Téléphone, / }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Téléphone" }).getByText("06 39 98 77 01"),
+    ).toBeVisible();
   });
 
   test("les données sensibles s'affichent à la demande, avec la mention de journalisation", async ({

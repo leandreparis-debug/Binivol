@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { choose } from "./dossierFlow";
 import { query } from "./facts";
 import { loginAs } from "./helpers";
 import {
@@ -317,6 +318,11 @@ test("dossier du candidat : chaque étape à chaque largeur", async ({ page }) =
   for (let press = 0; press < 12 && (await forward.count()) > 0; press += 1) {
     const step = (await title.textContent()) ?? "";
     steps.add(step);
+    if (step === "Ton profil") {
+      // Everything these two answers open: the NIVOL, the licence categories.
+      await choose(page, "dossier-crf-alreadyVolunteer");
+      await choose(page, "dossier-profile-hasLicense");
+    }
     faults.push(...(await faultsAtEverySize(page, step)));
     await forward.last().click();
     await expect(

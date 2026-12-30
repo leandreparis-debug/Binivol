@@ -1,6 +1,8 @@
 import type { DocumentKind, SubmissionStatus } from "@/generated/prisma/enums";
 import { formatDate, toParisDay } from "@/lib/dates";
+import { DOSSIER_ATTACHMENT_KINDS, type DossierAttachmentKind } from "@/lib/dossierForms";
 import {
+  activitiesToday,
   DOSSIER_SCHEMA_VERSION,
   migrateDossierData,
   modernizeDraft,
@@ -30,10 +32,10 @@ import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { newStorageKey, StorageUnavailableError, type StorageService } from "../storage";
 import {
-  activitiesToday,
   buildComparison,
   EMERGENCY_KEYS,
   LIST_KEYS,
+  namesFor,
   PERSON_KEYS,
   SENSITIVE_KEYS,
   type ComparisonRow,
@@ -223,9 +225,6 @@ export async function saveDraft(
   });
 }
 
-export const ATTACHMENT_KINDS = ["PARENTAL_AUTH", "ADHESION"] as const;
-export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
-
 /**
  * Adds a file to a draft: checked by signature and size, stored under a random
  * key, then recorded. Storage down or not configured: clear message, the draft
@@ -234,7 +233,7 @@ export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export async function addAttachment(
   db: DbOrTx,
   storage: StorageService,
-  input: { submissionId: string; kind: AttachmentKind; fileName: string; bytes: Uint8Array },
+  input: { submissionId: string; kind: DossierAttachmentKind; fileName: string; bytes: Uint8Array },
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<DraftAttachment> {
   const draft = await db.dossierSubmission.findUnique({
@@ -243,8 +242,8 @@ export async function addAttachment(
   });
   if (draft?.status !== "DRAFT")
     throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
-  // Even called without the form: only the kinds still accepted (no diploma copy, ADR-049).
-  if (!(ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
+  // Even called without the form: only the kinds still accepted (ADR-049, ADR-098).
+  if (!(DOSSIER_ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError("INVALID_DATA", "Ce type de pièce n'est plus accepté.");
   }
   const type = checkDocumentFile(input.bytes);
@@ -315,7 +314,7 @@ export async function removeAttachment(
 export type SubmitOutcome = { ok: true; submittedAt: Date } | { ok: false; issues: DossierIssue[] };
 
 /**
- * Submits a draft: old activity labels renamed, complete rules (minors on the
+ * Submits a draft: answers of an older form converted, complete rules (minors on the
  * submission day, in Paris), normalised data stored with its `schemaVersion`,
  * attachments turned into documents of the person. All in one transaction;
  * nothing written when the dossier is incomplete.
@@ -486,8 +485,6 @@ async function currentValues(db: DbOrTx, personId: string): Promise<CurrentValue
       firstName: person.firstName,
       email: person.email,
       phone: phone(person.phone),
-      proEmail: person.proEmail,
-      proPhone: phone(person.proPhone),
       profession: person.profession,
       sector: person.sector,
       company: person.company,
@@ -585,7 +582,12 @@ export async function readDossierForReview(
   await db.accessLog.create({
     data: { userId: actor.userId, personId, scope: "SENSITIVE_VIEW", context: "dossier" },
   });
-  const rows = buildComparison(found.data, current, { nivolHolder, closed: closed.keys });
+  const rows = buildComparison(found.data, current, {
+    nivolHolder,
+    pageHasNivol: nivol !== null,
+    closed: closed.keys,
+    schemaVersion: found.row.schemaVersion,
+  });
   return {
     submissionId: found.row.id,
     submittedAt: found.row.submittedAt,
@@ -695,16 +697,16 @@ export async function applyDossier(
     for (const key of closed.keys) if (keys.delete(key)) leftOut = closed.why;
 
     // persons
+    const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
+    const names = namesFor(id, submission.schemaVersion, before);
     const personValues: Record<string, unknown> = {
       civility: id.civility ?? null,
-      lastName: id.lastName,
-      birthName: id.birthName ?? null,
+      lastName: names.lastName,
+      birthName: names.birthName,
       usageName: id.usageName ?? null,
       firstName: id.firstName,
       email: c.email ?? null,
       phone: c.phone ?? null,
-      proEmail: c.proEmail ?? null,
-      proPhone: c.proPhone ?? null,
       profession: p.profession ?? null,
       sector: p.sector ?? null,
       company: p.company ?? null,
@@ -715,7 +717,6 @@ export async function applyDossier(
       ).map((k) => [k, personValues[k]]),
     );
     if (Object.keys(personData).length > 0) {
-      const before = await tx.person.findUniqueOrThrow({ where: { id: input.personId } });
       const after = await tx.person.update({
         where: { id: input.personId },
         data: { ...personData, updatedById: actor.userId },

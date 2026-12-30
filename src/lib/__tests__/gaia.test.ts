@@ -62,6 +62,17 @@ describe("Gaia sheet", () => {
     expect(value("nationality")).toBe("");
   });
 
+  it("a married person: the name at birth, and the name of the page as usage name", () => {
+    const names = (lastName: string, birthName: string | null, usageName: string | null) =>
+      gaiaRows({ ...source, lastName, birthName, usageName })
+        .filter((r) => ["birthName", "usageName"].includes(r.key))
+        .map((r) => r.value);
+    expect(names("MARTIN", "DURAND", null)).toEqual(["DURAND", "MARTIN"]);
+    expect(names("DURAND", "DURAND", "MARTIN")).toEqual(["DURAND", "MARTIN"]);
+    expect(names("DURAND", "Durand", null)).toEqual(["Durand", ""]);
+    expect(names("DURAND", null, null)).toEqual(["DURAND", ""]);
+  });
+
   it("« Tout copier » is tab-separated, one field per line, in the same order", () => {
     const text = gaiaCopyText(gaiaRows(source));
     const lines = text.split("\n");

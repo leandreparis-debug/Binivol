@@ -64,7 +64,6 @@ vi.mock("@/server/services/personProfile", () => ({
       },
       age: 24,
       minor: false,
-      perimeters: [],
       alertDays: 60,
       permissions: { readFollowUp: true },
     }),

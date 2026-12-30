@@ -42,15 +42,13 @@ function yesNo(value: boolean | null) {
   return value ? "Oui" : "Non";
 }
 
-/** The five ways to reach her, her NIVOL to copy, and the form that changes them. */
+/** The three ways to reach her, her NIVOL to copy, and the form that changes them. */
 function Contacts({ header }: { header: PersonHeader }) {
   const { person, permissions } = header;
   const lines = [
     ["phone", "Téléphone", person.phone],
     ["email", "E-mail", person.email],
     ["email", "E-mail Croix-Rouge", person.crfEmail],
-    ["phone", "Téléphone professionnel", person.proPhone],
-    ["email", "E-mail professionnel", person.proEmail],
   ] as const;
   return (
     <Section title="Coordonnées">
@@ -260,7 +258,6 @@ export async function DossierTab({
     <JournalCard
       key="journal"
       personId={person.id}
-      note={person.notes}
       entries={journal.entries}
       total={journal.total}
       moreHref={wholeJournal ? undefined : personHref(person.ref, "journalEntier", { voir })}

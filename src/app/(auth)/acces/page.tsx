@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Lock } from "lucide-react";
+import { CardShell } from "@/components/layout/CardShell";
 import { AccessLinkForm } from "./AccessLinkForm";
 
 export const metadata: Metadata = {
@@ -14,17 +14,11 @@ export const metadata: Metadata = {
  */
 export default function AccessLinkPage() {
   return (
-    <div>
-      <div className="flex flex-col gap-2">
-        <h1 className="text-title text-ink">Accès à Binivole</h1>
-      </div>
+    <CardShell note="Données confidentielles (C3)">
+      <h1 className="text-title text-ink">Accès à Binivole</h1>
       <div className="mt-6">
         <AccessLinkForm />
       </div>
-      <p className="mt-8 flex items-center gap-2 border-t border-line pt-4 text-small text-muted">
-        <Lock aria-hidden="true" className="size-4" />
-        Données confidentielles (C3)
-      </p>
-    </div>
+    </CardShell>
   );
 }

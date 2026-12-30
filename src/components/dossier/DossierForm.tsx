@@ -579,7 +579,6 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
       {fields && (
         <FieldsStep
           key={current}
-          step={current}
           fields={fields}
           draft={draft}
           today={view.today}
@@ -608,7 +607,6 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
         <>
           <ProfileStep
             draft={draft}
-            catalog={view.diplomaCatalog}
             errorOf={errorOf}
             onCrf={(value) => {
               patch("crf", value);
@@ -617,14 +615,16 @@ export function DossierForm({ view, actions, personId, exitHref }: DossierFormPr
               patch("profile", value);
             }}
           />
-          <AttachmentField
-            {...attachmentProps}
-            kind="ADHESION"
-            required={false}
-            hint="Seulement si l'unité locale te l'a remise."
-            files={filesOf("ADHESION")}
-            upload={uploads.ADHESION}
-          />
+          {filesOf("ADHESION").length > 0 && (
+            <AttachmentField
+              {...attachmentProps}
+              kind="ADHESION"
+              required={false}
+              hint="Elle n'est plus demandée. Tu peux la retirer."
+              files={filesOf("ADHESION")}
+              removeOnly
+            />
+          )}
           {!minor && (filesOf("PARENTAL_AUTH").length > 0 || shownUploads.PARENTAL_AUTH) && (
             <AttachmentField
               {...attachmentProps}

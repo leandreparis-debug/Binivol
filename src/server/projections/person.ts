@@ -29,8 +29,6 @@ export const FULL_FIELDS = [
   ...DIRECTORY_FIELDS,
   "civility",
   "birthName",
-  "proEmail",
-  "proPhone",
   "crfEmail",
   "entryDate",
   "leftAt",

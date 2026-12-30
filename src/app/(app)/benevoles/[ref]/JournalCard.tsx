@@ -116,18 +116,16 @@ const linkClasses =
 
 /**
  * Journal of a person: a field to add a dated and signed comment, then the
- * latest ones. Above, the undated note of her page, which is another text.
+ * latest ones. The note of her page is another text, in the header (`PersonNote`).
  */
 export function JournalCard({
   personId,
-  note,
   entries,
   total,
   moreHref,
   followUpHref,
 }: {
   personId: string;
-  note: string | null;
   entries: JournalEntry[];
   /** Live comments in all, shown or not. */
   total: number;
@@ -156,12 +154,7 @@ export function JournalCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        {note && (
-          <div className="flex flex-col gap-1 rounded-inner bg-band p-4">
-            <h3 className="text-small font-semibold">Note de la fiche</h3>
-            <p className="wrap-anywhere whitespace-pre-line">{note}</p>
-          </div>
-        )}
+        <p>Chaque commentaire garde sa date et son auteur.</p>
         <AddComment personId={personId} />
         {entries.length === 0 ? (
           <p>Aucun commentaire pour l&apos;instant.</p>

@@ -46,12 +46,13 @@ async function fillDraft(ref: string, who: ReturnType<typeof fictitious>) {
       relationship: "Sœur",
       phone1: "0639980002",
     },
+    profile: { hasLicense: false },
   };
   const db = new pg.Client({ connectionString: E2E_DATABASE_URL });
   await db.connect();
   try {
     const { rowCount } = await db.query(
-      `UPDATE dossier_submissions SET data = $1, schema_version = 4
+      `UPDATE dossier_submissions SET data = $1, schema_version = 5
         WHERE status = 'DRAFT' AND person_id = (SELECT id FROM persons WHERE ref = $2)`,
       [JSON.stringify(data), ref],
     );

@@ -58,10 +58,10 @@ const auditActor = (actor: Actor) => ({ userId: actor.userId, label: actor.name 
 async function prefill(db: DbOrTx, personId: string): Promise<DossierDraft> {
   const p = await db.person.findUniqueOrThrow({
     where: { id: personId },
-    select: { firstName: true, lastName: true, email: true, phone: true },
+    select: { firstName: true, lastName: true, birthName: true, email: true, phone: true },
   });
   return {
-    identity: { firstName: p.firstName, lastName: p.lastName },
+    identity: { firstName: p.firstName, lastName: p.birthName ?? p.lastName },
     contact: { ...(p.email ? { email: p.email } : {}), ...(p.phone ? { phone: p.phone } : {}) },
   };
 }

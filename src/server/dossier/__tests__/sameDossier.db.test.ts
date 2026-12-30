@@ -66,6 +66,7 @@ const complete = (firstName: string): DossierDraft => ({
     relationship: "Père",
     phone1: "06 39 98 43 21",
   },
+  profile: { hasLicense: false },
   consent: { rgpd: true },
 });
 
@@ -117,8 +118,8 @@ describe("two dossiers on one phone", () => {
     b.openLink();
     const file = await addAttachment(db, memoryStorage(), {
       submissionId: b.submissionId,
-      kind: "ADHESION",
-      fileName: "adhesion.pdf",
+      kind: "PARENTAL_AUTH",
+      fileName: "autorisation.pdf",
       bytes: new Uint8Array(Buffer.from("%PDF-1.7\n% fictif\n%%EOF\n")),
     });
     const before = await b.row();
@@ -126,7 +127,7 @@ describe("two dossiers on one phone", () => {
 
     const upload = new FormData();
     upload.set("submissionId", a.submissionId);
-    upload.set("kind", "ADHESION");
+    upload.set("kind", "PARENTAL_AUTH");
     upload.set("file", new File(["%PDF-1.7\n%%EOF\n"], "a.pdf"));
     const submissionId = a.submissionId;
     expect(await saveDossierAction({ submissionId, data: complete("Aya") })).toEqual(OTHER);

@@ -1,17 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { demoSignInAction, passwordSignInAction } from "./actions";
 import type { DemoAccount } from "@/server/auth/demo";
 
-/** Identifier + password form (ADR-070). The password field is emptied after a refusal. */
+/** Identifier + password form (ADR-070). After a refusal, the password is emptied and takes the focus. */
 export function PasswordSignInForm() {
   const [pending, startTransition] = useTransition();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   return (
     <form
       className="flex flex-col gap-4"
@@ -24,6 +26,7 @@ export function PasswordSignInForm() {
           if (!result.ok) {
             setError(result.error);
             setPassword("");
+            passwordRef.current?.focus();
           }
         });
       }}
@@ -41,9 +44,9 @@ export function PasswordSignInForm() {
         />
       </Field>
       <Field label="Mot de passe" required>
-        <Input
+        <PasswordInput
+          ref={passwordRef}
           name="password"
-          type="password"
           autoComplete="current-password"
           value={password}
           onChange={(e) => {
@@ -60,7 +63,7 @@ export function PasswordSignInForm() {
           {error}
         </p>
       )}
-      <Button type="submit" size="lg" className="w-full" loading={pending}>
+      <Button type="submit" size="lg" className="mt-2 w-full" loading={pending}>
         Se connecter
       </Button>
     </form>

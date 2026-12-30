@@ -74,7 +74,7 @@ function answers(birthDate: string | null = ADULT) {
     crf: { hasNivol: false, activities: ["Secourisme"] },
     emergency: { lastName: "Fictif", address: "9 rue du Parent", postalCode: "78000", city: "V" },
     guardian: { lastName: "Fictif", firstName: "Dominique", email: "parent@exemple.test" },
-    profile: { skills: [{ label: "Cuisine" }], profession: "Testeuse" },
+    profile: { skills: [{ label: "Cuisine" }], profession: "Testeuse", hasLicense: false },
     consent: { rgpd: true },
     structure: "Unité locale de Versailles",
   };

@@ -36,8 +36,6 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
 - « FCPSE sans PSE » dans « À corriger » : ajoute le PSE de la personne, ou corrige la ligne.
 - Une Formation chef d'intervention demande une FCCI chaque année, à partir de l'année suivante. « FCCI à
   faire » n'est jamais en retard et ne retire rien à la personne.
-- « Récapitulatif TCAU », en haut de la page, prépare la liste pour le pôle Urgence. Si la page dit
-  qu'aucun e-mail n'est parti, transmets-la toi-même.
 
 ## Avertissement ou refus
 
@@ -53,7 +51,7 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
 le terrain et les fonctions ; les formations suivies sont dans **Formations**. **En tableau**, touche une case pour corriger
 une formation. **Exporter la vue (CSV)** donne un fichier pour Excel.
 
-Une personne a déclaré un diplôme dans son dossier ? Sur sa fiche, **Formations**, touche
+Une personne a déclaré un diplôme dans un ancien dossier ? Sur sa fiche, **Formations**, touche
 **Ouvrir « à vérifier dans Pegass »**. La formation s'ajoute à sa fiche. Vérifie-la ensuite dans Pegass.
 
 ## Qui contacter

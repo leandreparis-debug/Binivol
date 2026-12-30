@@ -36,6 +36,8 @@ const emergency = {
   relationship: "Sœur",
   phone1: "0639980002",
 };
+/** The only question of « Ton profil » that has to be answered. */
+const profile = { hasLicense: false };
 const guardian = {
   quality: "Mère",
   lastName: "Exemple",
@@ -75,7 +77,6 @@ const formView = (data: DossierDraft, view: Partial<DossierFormView> = {}): Doss
   savedAt: "2026-11-05T09:00:00.000Z",
   ulName: "UL",
   rgpdNotice: "Information.",
-  diplomaCatalog: [],
   attachmentsEnabled: true,
   ...view,
 });
@@ -114,7 +115,7 @@ describe("home", () => {
     expect(stepButton("Ton identité : 5 à compléter")).toBeInTheDocument();
     expect(stepButton("Te joindre : À remplir")).toBeInTheDocument();
     expect(stepButton("Personne à prévenir : À remplir")).toBeInTheDocument();
-    expect(stepButton("Ton profil : Facultatif")).toBeInTheDocument();
+    expect(stepButton("Ton profil : À remplir")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     await click("Commencer");
     expect(title()).toHaveTextContent("Ton identité");
@@ -147,7 +148,7 @@ describe("home", () => {
   });
 
   it("a complete dossier leads to the review", async () => {
-    show({ identity, contact, emergency });
+    show({ identity, contact, emergency, profile });
     await click("Relire et envoyer");
     expect(title()).toHaveTextContent("Relis ton dossier");
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
@@ -192,7 +193,7 @@ describe("a missing answer never blocks", () => {
   });
 
   it("the review lists every missing answer with its step and refuses to send", async () => {
-    const actions = show({ identity, contact: { ...contact, phone: "" }, emergency: {} });
+    const actions = show({ identity, contact: { ...contact, phone: "" }, emergency: {}, profile });
     await click(/^Ton profil/);
     await click("Relire");
     const todo = screen.getByRole("region", { name: "À compléter avant l'envoi (5)" });
@@ -215,7 +216,7 @@ describe("a missing answer never blocks", () => {
   });
 
   it("sends a complete dossier once the information is ticked", async () => {
-    const actions = show({ identity, contact, emergency });
+    const actions = show({ identity, contact, emergency, profile });
     await click("Relire et envoyer");
     await userEvent.click(screen.getByRole("checkbox"));
     await click("Envoyer mon dossier");
@@ -226,37 +227,50 @@ describe("a missing answer never blocks", () => {
   });
 });
 
-describe("secondary fields", () => {
-  it("are folded, and the button gives the focus to the first one", async () => {
+describe("what is no longer asked", () => {
+  it.each([
+    ["Ton identité", /Nom de naissance|Nom d'usage|Second prénom/],
+    ["Te joindre", /Complément|professionnel/],
+    ["Personne à prévenir", /Civilité|Autre téléphone|E-mail|Adresse|Code postal/],
+  ])("%s: no other field, and nothing to unfold", async (step, absent) => {
+    show({ identity, contact, emergency });
+    await click(new RegExp(`^${step}`));
+    expect(title()).toHaveTextContent(step);
+    expect(screen.queryByRole("button", { name: /^Ajouter/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(absent, { selector: "label, legend" })).not.toBeInTheDocument();
+  });
+
+  it("« Nom » says which name to write", async () => {
     show({ identity });
     await click(/^Ton identité/);
-    expect(screen.queryByLabelText("Nom de naissance")).not.toBeInTheDocument();
-    await click("Ajouter un autre nom ou prénom");
-    await waitFor(() => {
-      expect(screen.getByLabelText("Nom de naissance")).toHaveFocus();
-    });
+    expect(screen.getByLabelText(/^Nom/)).toHaveAccessibleDescription(/nom de naissance/);
   });
 
-  it("once shown, never take the focus from a field being typed", async () => {
-    show({ identity: { ...identity, firstName: "" } });
-    await click("Reprendre");
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter un autre nom ou prénom" }));
-    await typesBeforeTheNextFrame(screen.getByLabelText(/^Prénom/));
-  });
-
-  it("are shown when one holds a value, and stay while it is cleared", async () => {
-    show({ identity, contact: { ...contact, proEmail: "faux" } });
-    await click(/^Te joindre/);
-    const field = screen.getByLabelText("E-mail professionnel");
-    await userEvent.clear(field);
-    expect(field).toBeInTheDocument();
-    expect(field).toHaveFocus();
-  });
-
-  it("the country is required, so never folded", async () => {
+  it("the country is asked", async () => {
     show({ identity });
     await click(/^Te joindre/);
     expect(screen.getByLabelText(/Pays de résidence/)).toBeInTheDocument();
+  });
+
+  it("a membership form already deposited can only be removed", async () => {
+    const actions = show(
+      { identity },
+      { attachments: [{ id: "b1", kind: "ADHESION", fileName: "adhesion.pdf", sizeBytes: 10 }] },
+    );
+    await click(/^Ton profil/);
+    expect(screen.getByText("adhesion.pdf")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /photo ou un PDF|autre fichier/ })).toBeNull();
+    await click("Retirer adhesion.pdf");
+    await waitFor(() => {
+      expect(screen.queryByText("Demande d'adhésion")).not.toBeInTheDocument();
+    });
+    expect(actions.removeAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  it("nothing is asked about a membership otherwise", async () => {
+    show({ identity });
+    await click(/^Ton profil/);
+    expect(screen.queryByText(/adhésion/i)).not.toBeInTheDocument();
   });
 });
 
@@ -266,6 +280,7 @@ describe("under 18", () => {
     contact,
     emergency,
     guardian,
+    profile,
   });
 
   it("15 years old: five steps, the authorisation is asked in the parent step", async () => {
@@ -322,7 +337,7 @@ describe("under 18", () => {
   });
 
   it("birth date corrected to a minor: the fifth step appears and the sending is refused", async () => {
-    const actions = show({ identity, contact, emergency, consent: { rgpd: true } });
+    const actions = show({ identity, contact, emergency, profile, consent: { rgpd: true } });
     await click(/^Ton identité/);
     expect(title()).toHaveAccessibleDescription("Étape 1 sur 4");
     const birth = screen.getByLabelText(/Date de naissance/);
@@ -344,7 +359,7 @@ describe("under 18", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
-  it("files off: the message is in the two attachment fields only", async () => {
+  it("files off: the message is in the attachment field only", async () => {
     show(at("2011-01-01"), { attachmentsEnabled: false });
     const off = /n'est pas disponible/;
     expect(screen.queryByText(off)).not.toBeInTheDocument();
@@ -353,16 +368,24 @@ describe("under 18", () => {
     await click("Continuer");
     await click("Continuer quand même");
     expect(title()).toHaveTextContent("Ton profil");
-    expect(screen.getAllByText(off)).toHaveLength(1);
+    expect(screen.queryByText(off)).not.toBeInTheDocument();
   });
 });
 
 describe("a file being sent", () => {
-  const ready: DossierDraft = { identity, contact, emergency, consent: { rgpd: true } };
-  const file = new File(["x"], "adhesion.pdf", { type: "application/pdf" });
+  /** 17 years old: the authorisation is offered, not asked. */
+  const ready: DossierDraft = {
+    identity: { ...identity, birthDate: "2009-01-01" },
+    contact,
+    emergency,
+    guardian,
+    profile,
+    consent: { rgpd: true },
+  };
+  const file = new File(["x"], "autorisation.pdf", { type: "application/pdf" });
   type Added = Awaited<ReturnType<DossierFormActions["addAttachment"]>>;
 
-  /** Chooses a file in « Ton profil », then goes to the review before the answer. */
+  /** Chooses a file in « Ton parent ou tuteur », then goes to the review before the answer. */
   async function leaveWhileSending() {
     const actions = show(ready);
     let answer: (result: Added) => void = () => undefined;
@@ -371,8 +394,9 @@ describe("a file being sent", () => {
         answer = resolve;
       }),
     );
-    await click(/^Ton profil/);
-    await userEvent.upload(screen.getByLabelText("Fichier : Demande d'adhésion"), file);
+    await click(/^Ton parent ou tuteur/);
+    await userEvent.upload(screen.getByLabelText("Fichier : Autorisation parentale"), file);
+    await click("Continuer");
     await click("Relire");
     return {
       actions,
@@ -386,7 +410,7 @@ describe("a file being sent", () => {
 
   it("the dossier waits for it, then can be sent", async () => {
     const { actions, answer } = await leaveWhileSending();
-    expect(screen.getByText("« adhesion.pdf » est en cours d'envoi.")).toBeInTheDocument();
+    expect(screen.getByText("« autorisation.pdf » est en cours d'envoi.")).toBeInTheDocument();
     expect(actions.addAttachment.mock.lastCall?.[0].get("submissionId")).toBe("s-1");
     await click("Envoyer mon dossier");
     expect(actions.submit).not.toHaveBeenCalled();
@@ -395,10 +419,10 @@ describe("a file being sent", () => {
     );
     await answer({
       ok: true,
-      data: { id: "b1", kind: "ADHESION", fileName: "adhesion.pdf", sizeBytes: 10 },
+      data: { id: "b1", kind: "PARENTAL_AUTH", fileName: "autorisation.pdf", sizeBytes: 10 },
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("adhesion.pdf")).toBeInTheDocument();
+    expect(screen.getByText("autorisation.pdf")).toBeInTheDocument();
     await click("Envoyer mon dossier");
     expect(actions.submit).toHaveBeenCalledTimes(1);
   });
@@ -406,23 +430,23 @@ describe("a file being sent", () => {
   it("a failure is told on the review and in the step, until another file succeeds", async () => {
     const { actions, answer } = await leaveWhileSending();
     await answer({ ok: false, code: "INVALID_DATA", error: "Fichier trop lourd." });
-    const text = "« adhesion.pdf » n'a pas été envoyé. Fichier trop lourd.";
+    const text = "« autorisation.pdf » n'a pas été envoyé. Fichier trop lourd.";
     expect(screen.getByText(text)).toBeInTheDocument();
-    await click("Revoir le fichier : Ton profil");
+    await click("Revoir le fichier : Ton parent ou tuteur");
     expect(screen.getByText(text)).toBeInTheDocument();
     actions.addAttachment.mockResolvedValue({
       ok: true,
-      data: { id: "b1", kind: "ADHESION", fileName: "adhesion.pdf", sizeBytes: 10 },
+      data: { id: "b1", kind: "PARENTAL_AUTH", fileName: "autorisation.pdf", sizeBytes: 10 },
     });
-    await userEvent.upload(screen.getByLabelText("Fichier : Demande d'adhésion"), file);
+    await userEvent.upload(screen.getByLabelText("Fichier : Autorisation parentale"), file);
     expect(screen.queryByText(text)).not.toBeInTheDocument();
   });
 
   it("a lost connection is a failure too", async () => {
     const actions = show(ready);
     actions.addAttachment.mockRejectedValue(new Error("network"));
-    await click(/^Ton profil/);
-    await userEvent.upload(screen.getByLabelText("Fichier : Demande d'adhésion"), file);
+    await click(/^Ton parent ou tuteur/);
+    await userEvent.upload(screen.getByLabelText("Fichier : Autorisation parentale"), file);
     expect(
       await screen.findByText(/n'a pas été envoyé\. Vérifie ta connexion/),
     ).toBeInTheDocument();
@@ -443,7 +467,7 @@ describe("reload just after typing", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
-  const latest = { identity: { ...identity, birthCity: "Rennes" }, contact, emergency };
+  const latest = { identity: { ...identity, birthCity: "Rennes" }, contact, emergency, profile };
 
   it("asks the server again after a reload only", () => {
     navigation("navigate");
@@ -715,7 +739,12 @@ describe("saving, with fake time", () => {
       const actions = formActions();
       if (answer instanceof Error) actions.submit.mockRejectedValue(answer);
       else actions.submit.mockResolvedValue(answer);
-      render(<DossierForm actions={actions} view={formView({ identity, contact, emergency })} />);
+      render(
+        <DossierForm
+          actions={actions}
+          view={formView({ identity, contact, emergency, profile })}
+        />,
+      );
       await typing.click(screen.getByRole("button", { name: "Relire et envoyer" }));
       await typing.click(screen.getByRole("checkbox"));
       expect(status()).toHaveTextContent("Enregistrement…");
@@ -738,7 +767,12 @@ describe("saving, with fake time", () => {
         ok: true,
         data: { submitted: false, issues: [], savedAt: LATER },
       });
-      render(<DossierForm actions={actions} view={formView({ identity, contact, emergency })} />);
+      render(
+        <DossierForm
+          actions={actions}
+          view={formView({ identity, contact, emergency, profile })}
+        />,
+      );
       await typing.click(screen.getByRole("button", { name: "Relire et envoyer" }));
       await typing.click(screen.getByRole("checkbox"));
       await settle(1000);
@@ -766,7 +800,12 @@ describe("saving, with fake time", () => {
       const actions = formActions();
       actions.save.mockResolvedValue(SENT);
       actions.submit.mockRejectedValue(new Error("network"));
-      render(<DossierForm actions={actions} view={formView({ identity, contact, emergency })} />);
+      render(
+        <DossierForm
+          actions={actions}
+          view={formView({ identity, contact, emergency, profile })}
+        />,
+      );
       await typing.click(screen.getByRole("button", { name: "Relire et envoyer" }));
       await typing.click(screen.getByRole("checkbox"));
       await typing.click(screen.getByRole("button", { name: "Envoyer mon dossier" }));
@@ -822,7 +861,7 @@ describe("files known by the server", () => {
   });
 
   it("a failed authorisation is forgotten once the candidate is an adult", async () => {
-    const actions = show({ ...minor, contact, emergency });
+    const actions = show({ ...minor, contact, emergency, profile });
     actions.addAttachment.mockResolvedValue({ ok: false, error: "Fichier trop lourd." });
     await click(/^Ton parent ou tuteur/);
     await userEvent.upload(

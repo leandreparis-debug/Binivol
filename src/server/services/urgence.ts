@@ -1,15 +1,8 @@
 import { createHash } from "node:crypto";
-import { toParisDay } from "@/lib/dates";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
-import { DomainError } from "../errors";
-import { urgenceNoticeMail, urgenceSummaryMail } from "../mail/automatedTexts";
-import { authorize } from "../policy/can";
-import { newVolunteerMonths } from "../policy/facts";
+import { urgenceNoticeMail } from "../mail/automatedTexts";
 import type { Actor } from "../policy/types";
-import { visibleSql } from "../policy/visibility";
-import { decidingCodes, heldState, QUALIFICATION_LABELS } from "../qualification";
-import { numericSettings } from "../settings";
 import { sendAutomated, type SendOutcome } from "./automation";
 
 /**
@@ -76,81 +69,4 @@ export async function notifyUrgence(
     // Even the record of the failure failed: the entry itself is already saved.
     return "FAILED";
   }
-}
-
-/**
- * « Récapitulatif TCAU »: the state of the listed trainings for every present
- * volunteer the sender may see (`training.read`), to the Urgence recipients.
- */
-export async function sendUrgenceSummary(
-  db: DbOrTx,
-  actor: Actor,
-  now: Date = new Date(),
-): Promise<{ outcome: SendOutcome; people: number }> {
-  authorize(actor, "trainingSession.manage");
-  const settings = await automationSettings(db);
-  if (settings.urgenceNotifyRecipients.length === 0) {
-    throw new DomainError(
-      "INVALID_DATA",
-      "Aucun destinataire du pôle Urgence n'est réglé (Réglages, prévenance Urgence).",
-    );
-  }
-  const day = toParisDay(now);
-  const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  const visible = await db.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM persons p
-    WHERE ${visibleSql(actor, "training.read", ctx)}
-      AND p.archived_at IS NULL
-      AND p.status IN ('ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus")`;
-  const ids = visible.map((v) => v.id);
-  const [people, records, { alertDays }] = await Promise.all([
-    db.person.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, ...personName },
-    }),
-    db.trainingRecord.findMany({
-      where: {
-        personId: { in: ids },
-        cancelledAt: null,
-        // Nobody is expected on a cancelled date.
-        NOT: { result: "REGISTERED", session: { cancelledAt: { not: null } } },
-        reference: {
-          code: { in: settings.urgenceNotifyCodes.flatMap(decidingCodes) },
-        },
-      },
-      select: {
-        personId: true,
-        result: true,
-        date: true,
-        expiresAt: true,
-        cancelledAt: true,
-        session: { select: { startDate: true } },
-        reference: { select: { code: true } },
-      },
-    }),
-    numericSettings(db),
-  ]);
-  const rows = people.sort(byName).map((p) => ({
-    name: fullName(p),
-    states: settings.urgenceNotifyCodes.map((code) => {
-      const linesOf = (of: string) =>
-        records
-          .filter((r) => r.personId === p.id && r.reference.code === of)
-          .map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null }));
-      const { status } = heldState(code, linesOf, day, alertDays);
-      return `${code} ${QUALIFICATION_LABELS[status].toLowerCase()}`;
-    }),
-  }));
-  const text = urgenceSummaryMail({
-    codes: settings.urgenceNotifyCodes,
-    rows,
-    author: actor.name,
-    day,
-  });
-  const outcome = await sendAutomated(db, {
-    dedupeKey: `URGENCE_SUMMARY:${actor.userId}:${now.toISOString()}`,
-    kind: "URGENCE_SUMMARY",
-    messages: settings.urgenceNotifyRecipients.map((to) => ({ to, ...text })),
-  });
-  return { outcome, people: rows.length };
 }

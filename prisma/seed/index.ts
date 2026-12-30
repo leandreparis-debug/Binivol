@@ -208,27 +208,18 @@ export function seedDossierData(
       hasNivol: declaredNivol !== null,
       ...(declaredNivol ? { nivol: declaredNivol } : {}),
       hasCrfEmail: false,
-      activities: ["Secourisme", "Formation du public"],
+      activities: ["Secours", "Formation"],
     },
     emergency: {
-      civility: "MME",
       lastName: p.lastName,
       firstName: "Dominique",
       relationship: p.minor ? "Mère" : "Sœur",
       phone1: fictionalMobile(7000 + p.index),
-      email: `dominique.${slug(p.lastName)}${p.index}@exemple.test`,
     },
     profile: {
-      profession: p.minor ? "Lycéen" : "Comptable",
-      sector: p.minor ? "Étudiant" : "Services",
       skills: [{ label: "Informatique" }],
       languages: [{ label: "Anglais" }],
-      diplomas: [
-        {
-          code: "PSC",
-          label: "PSC (Prévention et secours civiques, ex-PSC1)",
-        },
-      ],
+      hasLicense: !p.minor,
       licenses: p.minor ? [] : ["B"],
     },
     ...(p.minor
@@ -717,8 +708,6 @@ export async function seedDemo(
           usageName: null,
           email: `${emailLocal}@exemple.test`,
           phone: fictionalMobile(p.index),
-          proEmail: p.index % 5 === 0 ? `${emailLocal}@entreprise.exemple.test` : null,
-          proPhone: p.index % 5 === 0 ? `01 99 00 ${pad(p.index % 100, 2)} 00` : null,
           crfEmail: isCandidate ? null : `${emailLocal}@crf.exemple.test`,
           status: p.status,
           entryDate,
@@ -752,7 +741,7 @@ export async function seedDemo(
                 "Fonction publique",
               ]),
           company: !p.dossierSubmitted && p.index % 2 === 0 ? faker.company.name() : null,
-          notes: SEED_MARK,
+          notes: p.index % 5 === 0 ? `Préfère un appel le soir. ${SEED_MARK}` : SEED_MARK,
           legacyImport: p.legacyImport,
           archivedAt: null,
           purgeEligibleAt: leftAt ? addYears(leftAt, 5) : null,
@@ -973,8 +962,9 @@ export async function seedDemo(
       });
       appoint(pick(6), "CH_TECH", 7);
       appoint(pick(7), "CH_RESEAUX", 8);
-      appoint(pick(8), "ASSIST_FORM", 9);
-      appoint(pick(9), "ASSIST_FORM", 10);
+      [8, 9].forEach((n) => {
+        record(pick(n), "ASSIST_FORM", addDays(today, -(200 + n * 10)));
+      });
       appoint(pick(10), "CH_FIXE", 11, {
         startDate: addDays(today, -900),
         endDate: addDays(today, -200),

@@ -1,5 +1,11 @@
 import { diplomaPdfText } from "@/lib/diplomas";
-import { modernizeDraft, type DossierDraft } from "@/lib/dossierSchema";
+import {
+  activitiesToday,
+  BIRTH_NAME_SINCE,
+  declaredCrf,
+  nivolToCheck,
+  type DossierDraft,
+} from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
 
 /**
@@ -44,8 +50,6 @@ export const PERSON_KEYS = [
   "firstName",
   "email",
   "phone",
-  "proEmail",
-  "proPhone",
   "profession",
   "sector",
   "company",
@@ -80,6 +84,7 @@ export const INFO_KEYS = [
   "alreadyVolunteer",
   "nivol",
   "crfEmail",
+  "hasLicense",
   "guardian",
 ] as const;
 
@@ -105,8 +110,6 @@ const LABELS: Record<ReportKey | InfoKey, string> = {
   firstName: "Prénom",
   email: "E-mail personnel",
   phone: "Téléphone personnel",
-  proEmail: "E-mail professionnel",
-  proPhone: "Téléphone professionnel",
   profession: "Profession",
   sector: "Secteur professionnel",
   company: "Entreprise",
@@ -139,6 +142,7 @@ const LABELS: Record<ReportKey | InfoKey, string> = {
   alreadyVolunteer: "Déjà bénévole",
   nivol: "NIVOL déclaré",
   crfEmail: "E-mail Croix-Rouge déclaré",
+  hasLicense: "Permis de conduire",
   guardian: "Représentant légal",
 };
 
@@ -180,8 +184,6 @@ export function proposedValues(draft: DossierDraft): Record<ReportKey, string | 
     firstName: v(id.firstName),
     email: v(c.email),
     phone: phone(c.phone),
-    proEmail: v(c.proEmail),
-    proPhone: phone(c.proPhone),
     profession: v(p.profession),
     sector: v(p.sector),
     company: v(p.company),
@@ -231,6 +233,24 @@ const key = (s: string | null) =>
     .replace(/[\s.]/g, "")
     .toLowerCase();
 
+/**
+ * The names a dossier gives to the page. Since version 5 it asks one name, the
+ * one at birth (ADR-098): different from the page's, it is her « Nom de
+ * naissance » and the page keeps the name in use. An older dossier says which is which.
+ */
+export function namesFor(
+  identity: DossierDraft["identity"],
+  schemaVersion: number,
+  page: { lastName: string | null; birthName: string | null },
+): { lastName: string | null; birthName: string | null } {
+  const lastName = v(identity?.lastName);
+  if (schemaVersion < BIRTH_NAME_SINCE) return { lastName, birthName: v(identity?.birthName) };
+  if (lastName === null || (page.birthName === null && key(lastName) === key(page.lastName))) {
+    return { lastName, birthName: null };
+  }
+  return { lastName: null, birthName: lastName };
+}
+
 function groupOf(k: ReportKey | InfoKey): string {
   if ((PERSON_KEYS as readonly string[]).includes(k)) {
     return ["profession", "sector", "company"].includes(k) ? "Profil" : "Identité et coordonnées";
@@ -241,22 +261,29 @@ function groupOf(k: ReportKey | InfoKey): string {
   return "Pour information";
 }
 
-/** Wished activities under the labels offered today, only to compare them: never stored nor shown. */
-export function activitiesToday(labels: readonly string[]): string[] {
-  const activities = labels.map((label) => label.trim());
-  return modernizeDraft({ crf: { activities } }).crf?.activities ?? [];
-}
-
 /**
  * Builds the review table. `nivolHolder` names the page already holding the declared
- * NIVOL. `closed`: shown, but no longer written in the page (ADR-084).
+ * NIVOL. `pageHasNivol`: nothing to ask to a volunteer who gave none.
+ * `closed`: shown, but no longer written in the page (ADR-084).
  */
 export function buildComparison(
   draft: DossierDraft,
   current: CurrentValues,
-  options: { nivolHolder?: string | null; closed?: readonly ReportKey[] } = {},
+  options: {
+    nivolHolder?: string | null;
+    pageHasNivol?: boolean;
+    closed?: readonly ReportKey[];
+    /** Form version of the dossier; 0: before the one name of version 5. */
+    schemaVersion?: number;
+  } = {},
 ): ComparisonRow[] {
-  const proposed = proposedValues(draft);
+  const { person } = current;
+  const schemaVersion = options.schemaVersion ?? 0;
+  const proposed = {
+    ...proposedValues(draft),
+    ...namesFor(draft.identity, schemaVersion, person),
+  };
+  const oneName = schemaVersion >= BIRTH_NAME_SINCE;
   const currentOf = (k: ReportKey): string | null => {
     if ((PERSON_KEYS as readonly string[]).includes(k)) return current.person[k as PersonKey];
     if ((SENSITIVE_KEYS as readonly string[]).includes(k))
@@ -281,16 +308,25 @@ export function buildComparison(
         : k.startsWith("emergency.")
           ? "emergency"
           : "list";
+    const differs = prop !== null && key(now) !== key(was);
+    const newBirthName = oneName && k === "birthName" && differs;
+    // Her usage name typed instead of the one at birth.
+    const usageTyped = newBirthName && key(prop) === key(person.usageName);
     return {
       key: k,
       group: groupOf(k),
       label: LABELS[k],
       current: cur,
       proposed: prop,
-      differs: prop !== null && key(now) !== key(was),
-      defaultChecked: prop !== null && cur === null && !options.closed?.includes(k),
+      differs,
+      defaultChecked: prop !== null && cur === null && !usageTyped && !options.closed?.includes(k),
       reportable: prop !== null && !options.closed?.includes(k),
       target,
+      ...(newBirthName
+        ? {
+            warning: `« Nom » reste ${person.lastName ?? ""} sur la fiche. S'il est faux, corrige-le là-bas.`,
+          }
+        : {}),
     };
   });
   const crf = draft.crf ?? {};
@@ -305,9 +341,16 @@ export function buildComparison(
     [
       "nivol",
       v(crf.nivol),
-      options.nivolHolder ? `Ce NIVOL est déjà attribué à ${options.nivolHolder}.` : undefined,
+      options.nivolHolder
+        ? `Ce NIVOL est déjà attribué à ${options.nivolHolder}.`
+        : crf.alreadyVolunteer && !options.pageHasNivol && declaredCrf(draft).nivol === ""
+          ? "NIVOL à compléter : demande-le à la personne."
+          : !options.pageHasNivol && nivolToCheck(declaredCrf(draft).nivol)
+            ? "NIVOL à vérifier : il a 11 chiffres et une lettre."
+            : undefined,
     ],
     ["crfEmail", v(crf.crfEmail), undefined],
+    ["hasLicense", draft.profile?.hasLicense === false ? "Non" : null, undefined],
     [
       "guardian",
       v([g.firstName, g.lastName].filter(Boolean).join(" ")) &&
@@ -316,7 +359,7 @@ export function buildComparison(
     ],
   ];
   for (const [k, value, warning] of info) {
-    if (value === null || value === "") continue;
+    if (!value && !warning) continue;
     rows.push({
       key: k,
       group: "Pour information",

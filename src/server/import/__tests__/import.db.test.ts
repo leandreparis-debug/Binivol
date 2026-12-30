@@ -9,6 +9,7 @@ import { perimetersOf } from "@/server/perimeter";
 import { runImport, SIMULATION_VALIDITY_MS, type ImportActor } from "@/server/import/service";
 import type { ImportReport } from "@/server/import/report";
 import { loadActor } from "@/server/auth/loadActor";
+import { saveNote } from "@/server/services/personNote";
 import { importReportExport } from "@/server/services/exports";
 import { makePerson, makeTrack } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
@@ -88,6 +89,27 @@ describe("simulation", () => {
     expect(await businessCounts()).toEqual(before);
     expect(await db.importRun.count({ where: { dryRun: true, status: "SUCCEEDED" } })).toBe(1);
   });
+
+  it("a workbook with columns for the work contacts is read without them", async () => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(FIXTURE as unknown as ExcelJS.Buffer);
+    const sheet = workbook.getWorksheet("Benevoles");
+    const next = (sheet?.columnCount ?? 0) + 1;
+    for (const [i, title] of ["Téléphone professionnel", "E-mail professionnel"].entries()) {
+      const column = sheet?.getColumn(next + i);
+      if (column) column.values = [title, ...Array<string>(5).fill("pro@exemple.test")];
+    }
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+    const { report } = await simulateAndImport(buffer);
+    expect(issues(report, "blocking")).toEqual([]);
+    for (const key of ["Téléphone professionnel", "E-mail professionnel"])
+      expect(issues(report, "warning")).toContainEqual(
+        expect.objectContaining({ key, message: `Colonne inconnue « ${key} » ignorée.` }),
+      );
+    expect(await db.person.count()).toBeGreaterThan(20);
+    const held = { OR: [{ proEmail: { not: null } }, { proPhone: { not: null } }] };
+    expect(await db.person.count({ where: held })).toBe(0);
+  }, 60_000);
 
   it("produces the right outcome for each trap", async () => {
     const report = (await simulate()).report;
@@ -385,6 +407,24 @@ describe("real import", () => {
     });
     expect((await db.person.findUniqueOrThrow({ where: { id: person.id } })).phone).toBe(
       "01 99 00 00 01",
+    );
+  });
+
+  it("keeps the note a responsible wrote on the page, and says it", async () => {
+    await simulateAndImport();
+    const { id: personId, notes } = await db.person.findUniqueOrThrow({
+      where: { nivol: nivol(3) },
+    });
+    const actor = await loadActor(db, topaze.userId ?? "");
+    if (!actor) throw new Error("no actor");
+    await saveNote(db, actor, { personId, note: "Écrite sur la fiche", seen: notes });
+    const outcome = await simulateAndImport();
+    expect(issues(outcome.report, "conflict")[0]).toMatchObject({
+      key: nivol(3),
+      message: expect.stringContaining("notes") as string,
+    });
+    expect((await db.person.findUniqueOrThrow({ where: { id: personId } })).notes).toBe(
+      "Écrite sur la fiche",
     );
   });
 

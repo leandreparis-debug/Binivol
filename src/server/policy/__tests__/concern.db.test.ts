@@ -122,7 +122,8 @@ const FORMAT_ALERTS = {
   TRAINING_EXPIRED: 12,
   TRAINING_EXPIRING: 16,
 };
-const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 16 };
+// 17 since « Assistant de formation » is a skill (ADR-091).
+const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 17 };
 const DIAMANT_ALERTS = { CANDIDACY_FOLLOW_UP_LATE: 1, PROFILE_INCOMPLETE: 2 };
 const EVERY_ALERT = {
   ...FORMAT_ALERTS,
@@ -732,13 +733,13 @@ describe("digest", () => {
       totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
     }
     expect(totals).toEqual({
-      topaze: 168,
+      topaze: 169,
       action: 128,
       laser: 124,
-      format: 144,
+      format: 145,
       "format-gp": 40,
       diamant: 8,
-      "format-diamant": 152,
+      "format-diamant": 153,
       [NO_FUNCTION]: 0,
     });
     await db.outboundMail.deleteMany();

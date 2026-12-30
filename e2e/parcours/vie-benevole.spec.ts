@@ -11,6 +11,7 @@ import {
   finishArrival,
   next,
   phone,
+  sayNoLicence,
   sendDossier,
   sign,
   signingTitle,
@@ -87,6 +88,7 @@ async function signOnPhone(
     await fillMinorSteps(page, bornYearsAgo(16), parent);
     await addAuthorisation(page);
     await next(page, "Ton profil");
+    await sayNoLicence(page);
   } else await fillAdultSteps(page, bornYearsAgo(30));
   await next(page, "Relis ton dossier");
   await sendDossier(page);

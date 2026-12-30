@@ -95,26 +95,6 @@ export function urgenceNoticeMail(input: {
   return mail(`${input.code} : formation ${what} (${String(input.people.length)})`, text);
 }
 
-/** « Récapitulatif TCAU »: everyone with their state for the listed codes. */
-export function urgenceSummaryMail(input: {
-  codes: string[];
-  rows: { name: string; states: string[] }[];
-  author: string;
-  day: Date;
-}): MailText {
-  const text = [
-    "Bonjour,",
-    "",
-    `Voici l'état ${input.codes.join(", ")} des bénévoles au ${formatDate(input.day)} :`,
-    input.rows.map((r) => `- ${r.name} : ${r.states.join(", ")}`).join("\n"),
-    "",
-    `Envoyé par ${input.author}.`,
-    "",
-    "Binivole",
-  ].join("\n");
-  return mail(`Récapitulatif ${input.codes.join(", ")} au ${formatDate(input.day)}`, text);
-}
-
 /** Birthday: the configured text, never the age. */
 export function birthdayMail(input: {
   firstName: string;

@@ -1,16 +1,16 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Check, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Field, fieldErrorClasses, Input } from "@/components/ui/Field";
 import { IconButton } from "@/components/ui/IconButton";
 import { cn } from "@/lib/cn";
-import type { DiplomaCatalogItem } from "@/lib/diplomas";
 import { ACTIVITY_OPTIONS, LICENSE_OPTIONS, type DossierAttachmentKind } from "@/lib/dossierForms";
 import {
   declaredCrf,
+  nivolToCheck,
   DOSSIER_STEP_LABELS,
   LIMITS,
   stepState,
@@ -21,8 +21,7 @@ import {
 import type { AddressSuggestion } from "@/lib/geo";
 import { DOCUMENT_KIND_LABELS } from "@/lib/labels";
 import type { SuggestAddress } from "./AddressCombobox";
-import { displayValue, fieldId, fieldValue, STEP_FIELDS, STEP_MORE, type FieldDef } from "./config";
-import { DiplomaPicker } from "./DiplomaPicker";
+import { displayValue, fieldId, fieldValue, STEP_FIELDS, type FieldDef } from "./config";
 import {
   DeclaredField,
   MultiChoice,
@@ -61,7 +60,7 @@ export function HomeStep({
     const { state, missing } = stepState(step, draft, issues);
     if (state === "done") return "Complet";
     if (state === "missing") return `${String(missing)} à compléter`;
-    return step === "profil" ? "Facultatif" : "À remplir";
+    return "À remplir";
   };
   return (
     <>
@@ -115,13 +114,8 @@ export function HomeStep({
   );
 }
 
-/**
- * The declared fields of a simple step. The secondary ones are folded, unless
- * one already holds a value; once shown, they stay (clearing a field must not
- * take it away from under the fingers).
- */
+/** The declared fields of a simple step. */
 export function FieldsStep({
-  step,
   fields,
   draft,
   today,
@@ -130,30 +124,15 @@ export function FieldsStep({
   suggest,
   onPick,
 }: StepProps & {
-  step: DossierStep;
   fields: readonly FieldDef[];
   today: string;
   onText: (def: FieldDef, value: string) => void;
   suggest: SuggestAddress;
   onPick: (def: FieldDef, suggestion: AddressSuggestion) => void;
 }) {
-  const secondary = fields.filter((f) => f.secondary);
-  const [open, setOpen] = useState(() =>
-    secondary.some((def) => fieldValue(draft, def).trim() !== ""),
-  );
-  const first = secondary[0];
-  const firstId = first && fieldId(first.section, first.name);
-  // With the fields on screen, not a frame later: the person may already be typing.
-  const wasOpen = useRef(open);
-  useLayoutEffect(() => {
-    if (wasOpen.current === open) return;
-    wasOpen.current = open;
-    if (firstId) document.getElementById(firstId)?.focus();
-  }, [open, firstId]);
-  const more = STEP_MORE[step];
   return (
     <div className="flex flex-col gap-5">
-      {(open ? fields : fields.filter((f) => !f.secondary)).map((def) => (
+      {fields.map((def) => (
         <DeclaredField
           key={`${def.section}.${def.name}`}
           def={def}
@@ -169,15 +148,6 @@ export function FieldsStep({
           }}
         />
       ))}
-      {!open && more && first && (
-        <AddButton
-          onClick={() => {
-            setOpen(true);
-          }}
-        >
-          {more}
-        </AddButton>
-      )}
     </div>
   );
 }
@@ -205,7 +175,7 @@ function AddButton({
   );
 }
 
-/** A short list of rows (diplomas, languages, skills), each with « Retirer ». */
+/** A short list of rows (languages, skills), each with « Retirer ». */
 function Rows({
   title,
   hint,
@@ -257,29 +227,24 @@ function Rows({
 }
 
 /**
- * Step « Ton profil », all optional: wished activities, already a volunteer,
- * diplomas, licence categories, work, languages and skills. Levels, years and
- * issuers of an older draft stay in the data, unseen, and are dropped at
- * sending.
+ * Step « Ton profil »: wished activities, already a volunteer, driving licence
+ * (the only answer that is required), languages and skills. Levels of an older
+ * draft stay in the data, unseen, and are dropped at sending.
  */
 export function ProfileStep({
   draft,
   errorOf,
   onCrf,
   onProfile,
-  catalog,
 }: StepProps & {
   onCrf: (patch: Partial<Crf>) => void;
   onProfile: (patch: Partial<Profile>) => void;
-  /** Catalogue of diplomas (setting `DECLARED_DIPLOMA_CATALOG`). */
-  catalog: readonly DiplomaCatalogItem[];
 }) {
   const crf = draft.crf ?? {};
   const p = draft.profile ?? {};
   const activities = crf.activities ?? [];
   const skills = p.skills ?? [];
   const languages = p.languages ?? [];
-  const diplomas = p.diplomas ?? [];
   const without = <T,>(list: readonly T[], index: number) => list.filter((_, j) => j !== index);
   // A choice no longer offered stays listed while the draft holds it, so it can be unticked.
   const offered: readonly string[] = ACTIVITY_OPTIONS;
@@ -296,23 +261,11 @@ export function ProfileStep({
   };
   const said = (value: string) => (value.trim() === "" ? undefined : true);
 
-  const text = (name: "profession" | "sector" | "company", label: string, auto?: string) => (
-    <Field label={label} htmlFor={fieldId("profile", name)}>
-      <Input
-        value={p[name] ?? ""}
-        maxLength={60}
-        autoComplete={auto ?? "off"}
-        onChange={(e) => {
-          onProfile({ [name]: e.target.value });
-        }}
-      />
-    </Field>
-  );
   return (
     <div className="flex flex-col gap-7">
       <MultiChoice
         legend="Ce que tu aimerais faire"
-        hint={`${String(LIMITS.activities)} choix au plus.`}
+        hint="Plusieurs choix possibles."
         options={[...ACTIVITY_OPTIONS, ...kept]}
         values={activities}
         max={LIMITS.activities}
@@ -338,9 +291,11 @@ export function ProfileStep({
             <Field
               label="Ton NIVOL"
               htmlFor={fieldId("crf", "nivol")}
-              hint="11 chiffres et une lettre, si tu le connais."
-              error={errorOf("nivol")}
-              quietError
+              hint={
+                nivolToCheck(declared.nivol)
+                  ? "À vérifier : 11 chiffres et une lettre. Tu peux quand même envoyer ton dossier."
+                  : "11 chiffres et une lettre. Tu le trouves dans Pegass. Sinon, laisse vide."
+              }
             >
               <Input
                 value={crf.hasNivol === false ? "" : (crf.nivol ?? "")}
@@ -373,53 +328,31 @@ export function ProfileStep({
         )}
       </div>
 
-      <Rows
-        title="Diplômes"
-        hint="Pas de copie à envoyer."
-        rows={diplomas.length}
-        max={LIMITS.diplomas}
-        add="Ajouter un diplôme"
-        removeLabel={(i) => `Retirer le diplôme ${String(i + 1)}`}
-        onAdd={() => {
-          onProfile({ diplomas: [...diplomas, { label: "" }] });
-        }}
-        onRemove={(i) => {
-          onProfile({ diplomas: without(diplomas, i) });
-        }}
-      >
-        {(i) => (
-          <Field label={`Diplôme ${String(i + 1)}`} htmlFor={`dossier-diploma-${String(i)}`}>
-            <DiplomaPicker
-              id={`dossier-diploma-${String(i)}`}
-              catalog={catalog}
-              value={diplomas[i]?.label ?? ""}
-              onChange={(next) => {
-                onProfile({
-                  diplomas: diplomas.map((d, j) =>
-                    j === i ? { ...d, label: next.label, code: next.code } : d,
-                  ),
-                });
-              }}
-            />
-          </Field>
-        )}
-      </Rows>
-
-      <MultiChoice
-        legend="Permis de conduire"
-        hint={`${String(LIMITS.licenses)} choix au plus. Pas de copie à envoyer.`}
-        options={LICENSE_OPTIONS}
-        values={p.licenses ?? []}
-        max={LIMITS.licenses}
-        onChange={(licenses) => {
-          onProfile({ licenses });
-        }}
-      />
-
       <div className="flex flex-col gap-4">
-        {text("profession", "Profession ou études", "organization-title")}
-        {text("sector", "Secteur professionnel")}
-        {text("company", "Entreprise", "organization")}
+        <YesNo
+          legend="As-tu le permis de conduire ?"
+          name="hasLicense"
+          id={fieldId("profile", "hasLicense")}
+          value={p.hasLicense}
+          error={errorOf("hasLicense")}
+          onChange={(v) => {
+            onProfile({ hasLicense: v });
+          }}
+        />
+        {p.hasLicense && (
+          <MultiChoice
+            legend="Quelles catégories ?"
+            hint={`${String(LIMITS.licenses)} au plus. Pas de copie à envoyer.`}
+            options={LICENSE_OPTIONS}
+            values={p.licenses ?? []}
+            max={LIMITS.licenses}
+            required
+            error={errorOf("licenses")}
+            onChange={(licenses) => {
+              onProfile({ licenses });
+            }}
+          />
+        )}
       </div>
 
       <Rows
@@ -530,13 +463,14 @@ export function summaryRows(
     rows.push(
       ["Ce que tu aimerais faire", (crf.activities ?? []).join(", ")],
       ["Déjà bénévole", crf.alreadyVolunteer ? "Oui" : no(crf.alreadyVolunteer)],
-      ["NIVOL", declared.nivol || no(crf.hasNivol)],
+      [
+        "NIVOL",
+        nivolToCheck(declared.nivol)
+          ? `${declared.nivol} (à vérifier)`
+          : declared.nivol || (crf.alreadyVolunteer ? "À compléter" : no(crf.hasNivol)),
+      ],
       ["E-mail Croix-Rouge", declared.crfEmail || no(crf.hasCrfEmail)],
-      ["Diplômes", labels(p.diplomas)],
-      ["Permis", (p.licenses ?? []).join(", ")],
-      ["Profession ou études", p.profession ?? ""],
-      ["Secteur professionnel", p.sector ?? ""],
-      ["Entreprise", p.company ?? ""],
+      ["Permis de conduire", no(p.hasLicense) || (p.licenses ?? []).join(", ")],
       ["Langues", labels(p.languages)],
       ["Compétences", labels(p.skills)],
     );

@@ -98,6 +98,11 @@ describe("mappings", () => {
     const { fields } = MAPPINGS.dossier(context());
     expect(fields["Prénom - 2"]).toBe("Łucja");
     expect(fields["Nom de naissance"]).toBe("Ñúñez-O'Brien");
+    // A dossier of version 5 has one name, the one at birth.
+    const { fields: married } = MAPPINGS.dossier(
+      context({ data: { identity: { lastName: "DURAND" } } }),
+    );
+    expect([married["Nom de naissance"], married["Nom d'usage"]]).toEqual(["DURAND", ""]);
     expect(fields["Civilité - Mme"]).toBe(true);
     expect(fields["Civilité - M"]).toBe(false);
     expect(fields["NIVOL - Oui"]).toBe(true);
@@ -106,9 +111,44 @@ describe("mappings", () => {
     expect(fields["Compétence 1"]).toBe("Informatique");
     expect(fields["Langue 1"]).toBe("Anglais");
     expect(fields["Structure de rattachement"]).toBe("Unité locale de Versailles");
-    // Declared diplomas: the label alone; empty boxes stay empty.
-    expect(fields["Diplome 1"]).toBe("PSC (Prévention et secours civiques, ex-PSC1)");
-    expect(fields["Diplome 2"]).toBe("");
+    expect([1, 2, 3, 4].map((n) => fields[`Activité ${String(n)}`])).toEqual([
+      "Secours",
+      "Formation",
+      "",
+      "",
+    ]);
+  });
+
+  it("what the form no longer asks leaves its place blank", () => {
+    const { fields } = MAPPINGS.dossier(context());
+    for (const box of [
+      "Nom d'usage",
+      "Complément adresse résidence",
+      "Adresse urgence",
+      "Code Postal et ville urgence",
+      "Pays urgence",
+      "Email urgence",
+      "Téléphone 2 urgence",
+      "Profession",
+      "Secteur professionnel",
+      "Entreprise",
+      "Diplome 1",
+    ]) {
+      expect(fields[box], box).toBe("");
+    }
+    expect(fields["Civilité urgence - Mme"]).toBe(false);
+  });
+
+  it("a dossier already signed keeps what was signed", () => {
+    const { data } = context();
+    const old = {
+      ...data,
+      identity: { ...data.identity, birthName: "Fictif", usageName: "Exemple" },
+      profile: { ...data.profile, profession: "Comptable", diplomas: [{ label: "BAFA" }] },
+    };
+    const { fields } = MAPPINGS.dossier(context({ data: old }));
+    expect([fields["Nom de naissance"], fields["Nom d'usage"]]).toEqual(["Fictif", "Exemple"]);
+    expect([fields.Profession, fields["Diplome 1"]]).toEqual(["Comptable", "BAFA"]);
   });
 
   it("a dossier sent before version 4 keeps its levels and its year", () => {
@@ -124,7 +164,15 @@ describe("mappings", () => {
     expect(fields["Diplome 1"]).toBe("PSC (2019)");
   });
 
-  it("empty boxes of a version 4 dossier", async () => {
+  it("the work contacts stay empty, even when an older dossier holds them", () => {
+    const { data } = context();
+    const contact = { ...data.contact, proPhone: "0639980004", proEmail: "pro@exemple.test" };
+    const mapping = MAPPINGS.dossier(context({ data: { ...data, contact } }));
+    expect(Object.keys(mapping.empty)).toEqual(["Téléphone professionnel", "Email professionnel"]);
+    expect(JSON.stringify(mapping.fields)).not.toMatch(/pro@exemple|39 98 00 04/);
+  });
+
+  it("empty boxes of a dossier sent today", async () => {
     const { data } = context();
     const levels = [
       ...[1, 2, 3, 4].flatMap((n) =>
@@ -151,12 +199,14 @@ describe("mappings", () => {
         diplomas: [{ label: "BAFA", year: "2019" }],
       },
     };
-    const { fields } = MAPPINGS.dossier(context({ data: normalizeSubmission(typed, today) }));
+    const { fields, empty } = MAPPINGS.dossier(
+      context({ data: normalizeSubmission(typed, today) }),
+    );
     for (const box of levels) expect(fields[box], box).toBe(false);
     expect([fields["Compétence 4"], fields["Langue 3"], fields["Diplome 1"]]).toEqual([
       "Dessin",
       "Arabe",
-      "BAFA",
+      "",
     ]);
     const crfBoxes = [
       "Déjà bénévole - OUI",
@@ -179,7 +229,9 @@ describe("mappings", () => {
       .getForm()
       .getFields()
       .map((f) => f.getName());
-    expect([...Object.keys(fields), "Signature"].sort()).toEqual(names.sort());
+    expect([...Object.keys(fields), ...Object.keys(empty), "Signature"].sort()).toEqual(
+      names.sort(),
+    );
   });
 
   it("the charte: volunteer left, Croix-Rouge right, parent below, emergency contact", () => {

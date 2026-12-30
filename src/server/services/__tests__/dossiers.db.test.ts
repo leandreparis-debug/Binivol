@@ -11,6 +11,7 @@ import {
   submitDraft,
 } from "@/server/dossier/store";
 import { accessLinkUrl } from "@/server/auth/credentials";
+import { REPORT_KEYS } from "@/server/dossier/compare";
 import { dossierLinkUrl, hashDossierToken, newDossierToken } from "@/server/dossier/token";
 import { logMail, openMail } from "@/server/mail";
 import { accessLinkMail, dossierLinkMail } from "@/server/mail/templates";
@@ -78,10 +79,9 @@ function completeDossier(birthDate = "1995-04-12"): DossierDraft {
       hasNivol: true,
       nivol: "000 9988 1111 a",
       hasCrfEmail: false,
-      activities: ["Postes de secours"],
+      activities: ["Secours"],
     },
     emergency: {
-      civility: "M",
       lastName: "Fictif",
       firstName: "Paul",
       relationship: "Père",
@@ -89,9 +89,8 @@ function completeDossier(birthDate = "1995-04-12"): DossierDraft {
     },
     profile: {
       skills: [{ label: "Logistique", level: "EXPERT" }],
-      profession: "Infirmière (fictif)",
       languages: [{ label: "Anglais", level: "FLUENT" }],
-      diplomas: [{ label: "BAFA" }],
+      hasLicense: true,
       licenses: ["b"],
     },
     consent: { rgpd: true },
@@ -163,7 +162,7 @@ describe("dossier links", () => {
     if (!draft) throw new Error("draft");
     await saveDraft(db, draft.submissionId, {
       ...draft.data,
-      profile: { profession: "Saisi avant (fictif)" },
+      contact: { ...draft.data.contact, city: "Saisi avant (fictif)" },
     });
     const second = await createDossierLink(db, who("diamant"), { personId: c.personId });
     expect(linkState(await db.dossierLink.findUniqueOrThrow({ where: { id: first.linkId } }))).toBe(
@@ -173,7 +172,7 @@ describe("dossier links", () => {
     expect(await openDossierLink(db, second.token)).toEqual({ ok: true, linkId: second.linkId });
     const ctx = await resolveDossierLink(db, second.linkId);
     expect(ctx?.draft.submissionId).toBe(draft.submissionId);
-    expect(ctx?.draft.data.profile?.profession).toBe("Saisi avant (fictif)");
+    expect(ctx?.draft.data.contact?.city).toBe("Saisi avant (fictif)");
   });
 
   it("refuses unknown, expired and revoked tokens alike, and audits the attempt without the token", async () => {
@@ -270,7 +269,7 @@ describe("draft, submission and review", () => {
     });
     expect(ok.ok).toBe(true);
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
-    expect(row).toMatchObject({ status: "SUBMITTED", schemaVersion: 4 });
+    expect(row).toMatchObject({ status: "SUBMITTED", schemaVersion: 5 });
     expect(row.data).toMatchObject({
       crf: { nivol: "00099881111A" },
       contact: { phone: "0639981234" },
@@ -291,32 +290,41 @@ describe("draft, submission and review", () => {
     expect(JSON.stringify(audit)).not.toContain("Lilou");
   });
 
-  it("drops levels, year and issuer at sending, not before", async () => {
+  it("a draft of an older form opens in the new one and is sent without what it hid", async () => {
     const c = await confirmedCandidate();
     await createDossierLink(db, who("diamant"), { personId: c.personId });
     const first = await loadDraft(db, c.personId);
     if (!first) throw new Error("draft");
-    const profile = {
+    const kept = {
       skills: [{ label: "Logistique", level: "EXPERT" }],
       languages: [{ label: "Anglais", level: "FLUENT" }],
-      diplomas: [{ code: "PSC", label: "PSC", year: "21", issuer: "OTHER" }],
+      licenses: ["B"],
     };
+    const old = completeDossier();
     // As the previous version of the application left it.
     await db.dossierSubmission.update({
       where: { id: first.submissionId },
       data: {
         schemaVersion: 3,
         data: {
-          ...completeDossier(),
+          ...old,
+          identity: { ...old.identity, birthName: "Naissance", usageName: "Caché" },
+          contact: { ...old.contact, addressComplement: "Caché" },
+          emergency: { ...old.emergency, civility: "M", email: "caché", phone2: "12" },
           crf: { activities: ["Formation grand public", "Formation du public", "Ancien choix"] },
-          profile,
+          profile: {
+            ...kept,
+            profession: "Caché",
+            diplomas: [{ code: "PSC", label: "Caché", year: "21", issuer: "OTHER" }],
+          },
         },
       },
     });
     const draft = await loadDraft(db, c.personId);
     expect(draft?.warnings).toEqual([]);
-    expect(draft?.data.profile).toEqual(profile);
-    expect(draft?.data.crf?.activities).toEqual(["Formation du public", "Ancien choix"]);
+    expect(draft?.data.profile).toEqual({ ...kept, hasLicense: true });
+    expect(draft?.data.identity?.lastName).toBe("Naissance");
+    expect(draft?.data.crf?.activities).toEqual(["Formation", "Ancien choix"]);
 
     const sent = await submitDraft(db, {
       submissionId: first.submissionId,
@@ -325,16 +333,19 @@ describe("draft, submission and review", () => {
     });
     expect(sent.ok).toBe(true);
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: first.submissionId } });
-    expect(row.schemaVersion).toBe(4);
+    expect(row.schemaVersion).toBe(5);
     expect(row.data).toMatchObject({
-      crf: { activities: ["Formation du public", "Ancien choix"] },
+      crf: { activities: ["Formation", "Ancien choix"] },
       profile: {
         skills: [{ label: "Logistique" }],
         languages: [{ label: "Anglais" }],
-        diplomas: [{ code: "PSC", label: "PSC" }],
+        hasLicense: true,
+        licenses: ["B"],
       },
     });
-    expect(JSON.stringify(row.data)).not.toMatch(/"(level|year|issuer|hasNivol|hasCrfEmail)"/);
+    expect(JSON.stringify(row.data)).not.toMatch(
+      /Caché|"(level|diplomas|hasNivol|hasCrfEmail|birthName|phone2)"/,
+    );
   });
 
   it("converts an old label at sending whatever the stored version (after a rollback)", async () => {
@@ -348,7 +359,7 @@ describe("draft, submission and review", () => {
     });
     await submitDraft(db, { submissionId: draft.submissionId, now: day, structure: "UL" });
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: draft.submissionId } });
-    expect(row.data).toMatchObject({ crf: { activities: ["Secourisme"] } });
+    expect(row.data).toMatchObject({ crf: { activities: ["Secours"] } });
   });
 
   it.each([
@@ -448,7 +459,10 @@ describe("draft, submission and review", () => {
     expect(row.submittedAt).toEqual(new Date(midnight));
   });
 
-  it("refuses a diploma copy, even called without the form (ADR-049)", async () => {
+  it.each([
+    ["a diploma copy (ADR-049)", "DIPLOMA_COPY"],
+    ["a membership form (ADR-098)", "ADHESION"],
+  ])("refuses %s, even called without the form", async (_, kind) => {
     const c = await confirmedCandidate();
     await createDossierLink(db, who("diamant"), { personId: c.personId });
     const draft = await loadDraft(db, c.personId);
@@ -456,7 +470,7 @@ describe("draft, submission and review", () => {
     await expect(
       addAttachment(db, memoryStorage(), {
         submissionId: draft.submissionId,
-        kind: "DIPLOMA_COPY" as "ADHESION",
+        kind: kind as "ADHESION",
         fileName: "diplome.pdf",
         bytes: PDF,
       }),
@@ -471,7 +485,7 @@ describe("draft, submission and review", () => {
     await expect(
       addAttachment(db, memoryStorage({ failPut: true }), {
         submissionId: draft.submissionId,
-        kind: "ADHESION",
+        kind: "PARENTAL_AUTH",
         fileName: "d.pdf",
         bytes: PDF,
       }),
@@ -562,7 +576,7 @@ describe("draft, submission and review", () => {
   async function report(
     personId: string,
     schemaVersion: number,
-    parts: Pick<DossierDraft, "crf" | "profile">,
+    parts: Pick<DossierDraft, "identity" | "contact" | "crf" | "profile">,
     keys: Parameters<typeof applyDossier>[2]["keys"],
   ) {
     await createDossierLink(db, who("diamant"), { personId });
@@ -587,6 +601,62 @@ describe("draft, submission and review", () => {
     return personOverview(db, who("diamant"), personId, facts, 60, day);
   }
 
+  it.each([
+    [5, { lastName: "MARTIN", birthName: "DURAND" }],
+    [4, { lastName: "DURAND", birthName: null }],
+  ])("a married person, version %i of the dossier: %o", async (version, names) => {
+    const { personId } = await confirmedCandidate();
+    await db.person.update({ where: { id: personId }, data: { lastName: "MARTIN" } });
+    const identity = { ...completeDossier().identity, lastName: "DURAND" };
+    await report(personId, version, { identity }, ["lastName", "birthName"]);
+    expect(await db.person.findUniqueOrThrow({ where: { id: personId } })).toMatchObject(names);
+    // Reported once more: the same.
+    const { id: submissionId } = await db.dossierSubmission.findFirstOrThrow({
+      where: { personId },
+    });
+    expect(
+      await applyDossier(db, who("diamant"), {
+        personId,
+        submissionId,
+        keys: ["lastName", "birthName"],
+      }),
+    ).toEqual({ written: 0, leftOut: null });
+  });
+
+  it("a new draft starts with the name at birth when the page has one", async () => {
+    const { personId } = await confirmedCandidate();
+    await db.person.update({
+      where: { id: personId },
+      data: { lastName: "MARTIN", birthName: "DURAND" },
+    });
+    await createDossierLink(db, who("diamant"), { personId });
+    expect((await loadDraft(db, personId))?.data.identity?.lastName).toBe("DURAND");
+  });
+
+  it("a NIVOL of a wrong form is sent as typed, and to be checked in the review", async () => {
+    const { personId } = await confirmedCandidate();
+    await createDossierLink(db, who("diamant"), { personId });
+    const draft = await loadDraft(db, personId);
+    const facts = await loadPersonFacts(db, personId);
+    if (!draft || !facts) throw new Error("draft");
+    await saveDraft(db, draft.submissionId, {
+      ...completeDossier(),
+      crf: { alreadyVolunteer: true, hasNivol: true, nivol: "000 9988" },
+    });
+    const sent = await submitDraft(db, {
+      submissionId: draft.submissionId,
+      now: day,
+      structure: "UL",
+    });
+    expect(sent.ok).toBe(true);
+    const review = await readDossierForReview(db, who("diamant"), personId, facts);
+    expect(review?.rows.find((r) => r.key === "nivol")).toMatchObject({
+      proposed: "000 9988",
+      reportable: false,
+      warning: "NIVOL à vérifier : il a 11 chiffres et une lettre.",
+    });
+  });
+
   it("reports a skill without inventing a level", async () => {
     const { personId } = await confirmedCandidate();
     const profile = { skills: [{ label: "Cuisine" }], languages: [{ label: "Anglais" }] };
@@ -598,6 +668,20 @@ describe("draft, submission and review", () => {
     const overview = await overviewOf(personId);
     expect(overview.skills).toMatchObject([{ label: "Cuisine", level: null }]);
     expect(overview.languages).toMatchObject([{ label: "Anglais", level: null }]);
+  });
+
+  it("an older dossier with work contacts is reported without them", async () => {
+    const { personId } = await confirmedCandidate();
+    const held = { proPhone: "0639980012", proEmail: "tenu@exemple.test" };
+    await db.person.update({ where: { id: personId }, data: held });
+    const contact = {
+      ...completeDossier().contact,
+      proPhone: "0639980004",
+      proEmail: "pro@exemple.test",
+    };
+    expect(await report(personId, 4, { contact }, REPORT_KEYS)).toBeGreaterThan(0);
+    // What the page already held is neither shown nor overwritten.
+    expect(await db.person.findUniqueOrThrow({ where: { id: personId } })).toMatchObject(held);
   });
 
   it("keeps the level of an older dossier", async () => {
@@ -687,8 +771,11 @@ describe("draft, submission and review", () => {
 
   it.each([
     ["Secourisme (postes de secours)", "Secourisme"],
-    ["Urgence et réponse aux crises", "Urgence et crises"],
-    ["Formation grand public", "Formation du public"],
+    ["Secourisme", "Secours"],
+    ["Urgence et réponse aux crises", "Urgence"],
+    ["Urgence et crises", "Urgence"],
+    ["Formation grand public", "Formation"],
+    ["Formation du public", "Formation"],
     ["Communication et vie associative", "Communication"],
   ])("« %s » and « %s » are one activity: the page keeps the one it has", async (old, current) => {
     for (const [held, sent] of [

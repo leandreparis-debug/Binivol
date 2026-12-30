@@ -54,7 +54,6 @@ vi.mock("@/server/services/trainees", async (original) => ({
       { personId: "p7", name: "Gaspard Démo", missing: [{ kind: "GEAR" }, { kind: "POST" }] },
     ]),
 }));
-vi.mock("../(inscriptions)/UrgenceSummary", () => ({ UrgenceSummary: () => null }));
 vi.mock("../actions", () => ({
   addTrainingDateAction: vi.fn(),
   cancelRecordAction: m.cancelRecord,

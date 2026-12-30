@@ -98,12 +98,9 @@ export const identitySchema = z.object({
   usageName: optionalText(100),
   email: optionalEmail,
   phone: optionalPhone,
-  proEmail: optionalEmail,
-  proPhone: optionalPhone,
   profession: optionalText(),
   sector: optionalText(),
   company: optionalText(),
-  notes: optionalText(4000),
   /** « Ne pas recevoir les messages d'anniversaire » (step 12). */
   greetingOptOut: z.boolean().default(false),
 });

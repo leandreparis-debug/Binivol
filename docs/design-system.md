@@ -162,6 +162,7 @@ Pas de petites capitales décoratives.
 | `StatusDot`                                      | point cerné de noir **et** libellé ; statuts dans `src/lib/status.ts`                                                   |
 | `SectionTabs`                                    | onglets sur un rail vert pâle, défilement horizontal si la place manque                                                 |
 | `Field`, `Input`, `Textarea`, `Select`           | libellé obligatoire, aide et erreur reliées par `aria-describedby`                                                      |
+| `PasswordInput`                                  | « Afficher » et « Masquer » ; caché de nouveau à l'envoi, pour les gestionnaires de mots de passe                       |
 | `SearchInput`, `Checkbox`                        | champ avec loupe ; case à bord noir, coche noire sur vert                                                               |
 | `Dialog`, `DropdownMenu`                         | carte au centre ; sur téléphone, le dialogue monte du bas                                                               |
 | `DataTable`, `ScrollRegion`                      | cartes sur téléphone ; un tableau large défile dans la page                                                             |
@@ -180,7 +181,8 @@ Pas de petites capitales décoratives.
 - **Journal** : « Sofia Lambert, 14 janvier 2026 » en gras, puis le texte avec ses retours à la ligne.
   « Retirer » demande confirmation, puis le focus revient au titre du journal.
 - **Joindre quelqu'un** : `ContactButtons` et `ContactValue`. Le téléphone appelle, l'ordinateur montre la
-  valeur en grand. Le pointeur décide, en CSS, jamais la largeur.
+  valeur en grand. Le pointeur décide, en CSS, jamais la largeur. En tête de fiche, les boutons seuls : ni
+  numéro ni adresse écrits à côté, et une phrase dit ce qui manque.
 
 La taille `sm` des boutons fait 44 px avec un texte plus petit. Tout ce qui se clique mesure au
 moins 44 × 44 px.
@@ -250,8 +252,10 @@ les pages existantes sous chaque rubrique.
 | Données           | Importer le classeur ; Exporter vers Excel ; Purge RGPD              |
 | Contrôle          | Journaux ; E-mails (seulement avec `MAIL_DRIVER=log`)                |
 
-- **Pages sans menu** (connexion, lien d'accès, dossier du candidat) : bandeau avec le logo,
-  puis la feuille blanche.
+- **Pages sans menu** (dossier du candidat) : bandeau avec le logo, puis la feuille blanche.
+- **Connexion, lien d'accès, lien de dossier non valable** (`CardShell`) : fond vert pâle uni, une carte
+  blanche de 400 px au centre avec le logo, une ligne discrète dessous. Aucune décoration, c'est un choix
+  du responsable du projet.
 - **Données fictives** : un seul repère, au bord de la feuille, en démonstration seulement.
 
 ## Langue

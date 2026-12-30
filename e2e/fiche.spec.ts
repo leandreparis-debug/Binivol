@@ -76,6 +76,7 @@ test("joindre la personne : un appui au téléphone, un grand numéro à l'ordin
   }
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await expect(header.getByRole("link", { name: /^Appeler / })).toBeHidden();
+  await expect(header.getByText(/^\d\d( \d\d){4}$|@/)).toHaveCount(0);
   await header.getByRole("button", { name: /^Téléphone, / }).click();
   const dialog = page.getByRole("dialog", { name: "Téléphone" });
   const number = dialog.getByText(/^\d\d( \d\d){4}$/);
@@ -119,6 +120,56 @@ test("le journal : écrire, relire, retirer", async ({ page }) => {
   await page.reload();
   await expect(page.getByLabel("Ajouter un commentaire")).toBeVisible();
   await expect(page.getByText(text)).toHaveCount(0);
+});
+
+test("la note de la fiche : sur tous les onglets, changée sur place, puis vidée", async ({
+  page,
+}, info) => {
+  await loginAs(page, "action");
+  await page.goto("/benevoles?statut=ACTIVE");
+  const hrefs = await page
+    .locator('a[href^="/benevoles/P-"]')
+    .evaluateAll((all) => all.map((a) => (a.getAttribute("href") ?? "").split("?")[0] ?? ""));
+  // The phone and the computer run together: one person each.
+  const person = [...new Set(hrefs)][isMobileProject(info) ? 1 : 0] ?? "";
+  const note = page.getByRole("region", { name: "Note de la fiche" });
+  const field = page.getByLabel("Note de la fiche");
+  const first = `Note fictive ${String(Date.now())}`;
+  await page.goto(person);
+  await page.getByRole("button", { name: /^(Ajouter une note|Modifier la note)$/ }).click();
+  await expect(field).toBeFocused();
+  await field.fill(`${first}\nDeuxième ligne`);
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(note).toContainText(first);
+  await expect(page.getByRole("button", { name: "Modifier la note" })).toBeFocused();
+
+  for (const tab of ["", "?onglet=formations", "?onglet=dossier", "?onglet=activite"]) {
+    await page.goto(`${person}${tab}`);
+    await expect(note).toContainText(first);
+    await expect(note.getByText(/^Modifiée par .+ le /)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  }
+  await expectNoSeriousViolation(page);
+
+  // Escape asks before dropping a text, then changes nothing; the shortcut of the keyboard saves.
+  await page.getByRole("button", { name: "Modifier la note" }).click();
+  await field.fill("Autre texte");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Continuer à écrire" })).toBeFocused();
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Effacer mon texte" }).click();
+  await expect(note).toContainText(first);
+  await page.getByRole("button", { name: "Modifier la note" }).click();
+  await field.fill("");
+  await page.keyboard.press("Control+Enter");
+  // Still open, the field hides the note too: only the button says that it is saved.
+  await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeVisible();
+  await expect(note).toHaveCount(0);
 });
 
 test("la personne à prévenir : rien avant le bouton, puis « Masquer »", async ({ page }) => {

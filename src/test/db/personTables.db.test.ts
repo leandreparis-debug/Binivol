@@ -72,7 +72,7 @@ const LEFT_OUT: Record<string, Record<string, string>> = {
     legacy_import: "technical",
     legacy_drive_folder_id: "technical",
   },
-  persons: { archived_at: "place in the lists" },
+  persons: { archived_at: "place in the lists", notes_updated_by_id: "names somebody else" },
   person_sensitive: {
     erasure_due_at: "technical: an erasure is owed",
     address_erased_at: "said when nothing is left (gdprExport.db.test.ts)",
@@ -215,6 +215,7 @@ async function someoneWithEverything() {
     sector: text("secteur"),
     company: text("entreprise"),
     notes: text("notes"),
+    notesUpdatedAt: date(),
     pausedAt: date(),
     pauseUntil: date(),
     pauseReason: text("pause"),

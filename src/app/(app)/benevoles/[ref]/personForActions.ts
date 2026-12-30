@@ -25,12 +25,9 @@ export function personForActions({
       usageName: person.usageName,
       email: person.email,
       phone: person.phone,
-      proEmail: person.proEmail,
-      proPhone: person.proPhone,
       profession: person.profession,
       sector: person.sector,
       company: person.company,
-      notes: person.notes,
       greetingOptOut: person.greetingOptOut,
     },
   };

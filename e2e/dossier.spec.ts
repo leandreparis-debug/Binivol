@@ -17,6 +17,7 @@ import {
   fillProfile,
   next,
   phone,
+  sayNoLicence,
   sendDossier,
   sign,
   signingTitle,
@@ -38,6 +39,8 @@ async function storeOldDraft(ref: string, who: ReturnType<typeof fictitious>) {
       civility: "MME",
       firstName: who.firstName,
       lastName: who.lastName,
+      birthName: "Naissancefictive",
+      usageName: who.lastName,
       birthDate: "1995-04-12",
       birthCity: "Versailles",
       birthDepartment: "78",
@@ -61,6 +64,8 @@ async function storeOldDraft(ref: string, who: ReturnType<typeof fictitious>) {
     profile: {
       skills: [{ label: "Informatique", level: "CONFIRMED" }, { label: "Cuisine" }],
       diplomas: [{ code: "PSC", label: "PSC", year: "21", issuer: "CRF" }],
+      profession: "Comptable",
+      licenses: ["B"],
     },
   };
   const db = new pg.Client({ connectionString: E2E_DATABASE_URL });
@@ -134,17 +139,18 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await expect(steps.getByRole("listitem")).toHaveCount(4);
     await expect(steps.getByRole("listitem").nth(0)).toContainText("1 à compléter");
     await expect(steps.getByRole("listitem").nth(1)).toContainText("Complet");
-    await expect(steps.getByRole("listitem").nth(3)).toContainText("Facultatif");
+    await expect(steps.getByRole("listitem").nth(3)).toContainText("À remplir");
     await expect(again.page.getByRole("button", { name: "Reprendre" })).toBeVisible();
     await next(again.page, "Ton identité");
     await continueAnyway(again.page, "Te joindre");
     await next(again.page, "Personne à prévenir");
     await next(again.page, "Ton profil");
-    await next(again.page, "Relis ton dossier");
+    await continueAnyway(again.page, "Relis ton dossier");
 
     // Sending is refused: the missing answers are listed, each with its step.
     await again.page.getByRole("button", { name: "Envoyer mon dossier" }).click();
-    await expect(again.page.getByText("À compléter avant l'envoi (1)")).toBeVisible();
+    await expect(again.page.getByText("À compléter avant l'envoi (2)")).toBeVisible();
+    await expect(again.page.getByText("Dis si tu as le permis de conduire.")).toBeVisible();
     await expect(again.page.getByText("La ville de naissance est obligatoire.")).toBeVisible();
     await expect(again.page.getByText(/Coche la case/)).toBeVisible();
     await expect(again.page.getByText(/Le dossier est incomplet/)).toBeVisible();
@@ -157,7 +163,8 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await next(again.page, "Ton profil");
     await fillProfile(again.page);
     await next(again.page, "Relis ton dossier");
-    await expect(again.page.getByText("Comptable")).toBeVisible();
+    await expect(again.page.getByText("Informatique")).toBeVisible();
+    await expect(again.page.getByText("00012345678A")).toBeVisible();
     // Sent: the page goes straight to the signature screens.
     await sendDossier(again.page);
     await expectNoSeriousViolation(again.page);
@@ -223,17 +230,30 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await candidate.page.goto(url);
     await expect(title(candidate.page)).toHaveText(`Bonjour ${who.firstName}`);
     await expect(candidate.page.getByText(/Une partie de tes réponses précédentes/)).toHaveCount(0);
-    // Nothing no longer asked holds it back: no level, a wrong year, no word on the NIVOL.
+    // Nothing no longer asked holds it back: no level, no diploma, no word on the NIVOL.
     await candidate.page.getByRole("button", { name: /^Ton profil/ }).click();
     await expect(title(candidate.page)).toHaveText("Ton profil");
-    await expect(
-      candidate.page.getByRole("checkbox", { name: "Formation du public" }),
-    ).toBeChecked();
+    await expect(candidate.page.getByRole("checkbox", { name: "Formation" })).toBeChecked();
+    // Categories already chosen: a « Oui ». A volunteer is asked for her NIVOL, it can wait.
+    await expect(candidate.page.locator("#dossier-profile-hasLicense")).toBeChecked();
+    await expect(candidate.page.getByRole("checkbox", { name: "B", exact: true })).toBeChecked();
+    await expect(candidate.page.getByLabel("Ton NIVOL")).toHaveValue("");
     await expect(candidate.page.getByText("Formation grand public")).toHaveCount(0);
     await expect(candidate.page.locator("#dossier-skill-0")).toHaveValue("Informatique");
     await expect(candidate.page.locator("#dossier-skill-1")).toHaveValue("Cuisine");
     await next(candidate.page, "Relis ton dossier");
     await expect(candidate.page.getByText(/À compléter avant l'envoi/)).toHaveCount(0);
+    await expect(candidate.page.getByText("À compléter", { exact: true })).toBeVisible();
+    await expect(candidate.page.getByText(/Comptable|PSC/)).toHaveCount(0);
+    // A NIVOL of a wrong form is said, and does not hold the dossier back.
+    await candidate.page.getByRole("button", { name: "Modifier : Ton profil" }).click();
+    await candidate.page.getByLabel("Ton NIVOL").fill("0001234");
+    await expect(candidate.page.getByText(/^À vérifier : 11 chiffres/)).toBeVisible();
+    await expectNoSeriousViolation(candidate.page);
+    await expectSaved(candidate.page);
+    await next(candidate.page, "Relis ton dossier");
+    await expect(candidate.page.getByText("0001234 (à vérifier)")).toBeVisible();
+    await expect(candidate.page.getByText("Naissancefictive", { exact: true })).toBeVisible();
     await sendDossier(candidate.page);
     await candidate.context.close();
 
@@ -241,11 +261,17 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     await page.goto(`/benevoles/${ref}/dossier`);
     await page.getByRole("button", { name: "Afficher le dossier" }).click();
     await expect(page.getByTestId("review-street")).toBeVisible();
+    await expect(page.getByTestId("review-nivol")).toContainText("NIVOL à vérifier");
+    // A married person: her name at birth beside the name of the page, which stays.
+    await expect(page.getByTestId("review-birthName")).toContainText("Naissancefictive");
+    await expect(page.getByTestId("review-birthName").getByRole("checkbox")).toBeChecked();
+    await expectNoSeriousViolation(page);
     await page.getByRole("button", { name: /Reporter dans la fiche/ }).click();
     await expect(page.getByRole("status").filter({ hasText: "Report effectué" })).toBeVisible();
     await page.goto(`/benevoles/${ref}?onglet=formations`);
     await expect(page.getByText("Informatique", { exact: true })).toBeVisible();
     await expect(page.getByText(/Débutant|Confirmé/)).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(who.lastName);
   });
 
   test("un candidat de 15 ans : cinq étapes, autorisation obligatoire, deux signatures sur le même téléphone", async ({
@@ -265,6 +291,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
 
     // Without the authorisation: every screen opens, the sending is refused.
     await continueAnyway(candidate.page, "Ton profil");
+    await sayNoLicence(candidate.page);
     await next(candidate.page, "Relis ton dossier");
     await candidate.page.getByText(/J'ai lu l'information/).click();
     await candidate.page.getByRole("button", { name: "Envoyer mon dossier" }).click();
@@ -309,6 +336,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
       email: `parent.${who.email}`,
     });
     await next(candidate.page, "Ton profil");
+    await sayNoLicence(candidate.page);
     await next(candidate.page, "Relis ton dossier");
     await sendDossier(candidate.page);
     await sign(candidate.page);
@@ -393,6 +421,7 @@ test.describe("Dossier en ligne (mobile 390 px)", () => {
     });
     await addAuthorisation(page);
     await next(page, "Ton profil");
+    await sayNoLicence(page);
     await next(page, "Relis ton dossier");
     await sendDossier(page);
     await sign(page, { onSite: true });

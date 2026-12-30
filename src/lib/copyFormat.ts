@@ -39,7 +39,7 @@ const NAME_KEYS = new Set([
 ]);
 
 function isPhoneKey(key: string): boolean {
-  return /(^|\.)(phone\d?|proPhone)$/.test(key);
+  return /(^|\.)phone\d?$/.test(key);
 }
 
 /** The text copied for one field: NOM in capitals, phones in the chosen style. */

@@ -11,6 +11,7 @@ import {
   fillMinorSteps,
   next,
   phone,
+  sayNoLicence,
   sendDossier,
   sign,
   signingTitle,
@@ -42,6 +43,7 @@ async function sentDossier(
     });
     await addAuthorisation(candidate.page);
     await next(candidate.page, "Ton profil");
+    await sayNoLicence(candidate.page);
   } else {
     await fillAdultSteps(candidate.page, "1995-04-12");
   }

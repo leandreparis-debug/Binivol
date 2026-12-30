@@ -219,6 +219,7 @@ export async function gdprExport(
       secteur: person.sector,
       entreprise: person.company,
       notes: person.notes,
+      notes_modifiees_le: iso(person.notesUpdatedAt),
       refus_des_messages_d_anniversaire: person.greetingOptOut,
       purge_possible_a_partir_du: iso(person.purgeEligibleAt),
     },
