@@ -615,6 +615,14 @@ export function IntegrationPanel({
     if (moved) message.current?.scrollIntoView({ block: "center" });
   }, [moved]);
   const c = tab.current;
+  // Undone since: the application was closed, and is open again.
+  const open = c !== null && c.closedAt === null;
+  const wasClosed = useRef(false);
+  useEffect(() => {
+    if (!finalized) return;
+    if (open && wasClosed.current) setFinalized(false);
+    wasClosed.current = !open;
+  }, [finalized, open]);
   const stageIndex = (stage: CandidacyStage) =>
     ["FIRST_CONTACT", "MEETING", "CONFIRMED", "FILE", "GAIA", "DONE"].indexOf(stage) + 1;
   return (

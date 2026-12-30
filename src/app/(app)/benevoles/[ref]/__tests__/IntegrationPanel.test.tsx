@@ -113,4 +113,10 @@ it("finalizing: goes to « Arrivée » first, where the message stays once she i
   expect(replace.mock.invocationCallOrder[0]).toBeLessThan(
     finalizeAction.mock.invocationCallOrder[0] ?? 0,
   );
+
+  // Undone: the application is open again, the message would be wrong.
+  rerender(panel({ ...tab, current, personStatus: "CANDIDATE" }));
+  await waitFor(() => {
+    expect(screen.queryByText(/Intégration finalisée/)).not.toBeInTheDocument();
+  });
 });
