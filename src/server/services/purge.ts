@@ -143,7 +143,39 @@ async function footprint(tx: Tx, personId: string) {
     ...sensitive.rowIds,
     ...dossier.rowIds,
   ];
-  return { ids, storageKeys: [...sensitive.storageKeys, ...dossier.storageKeys] };
+  return {
+    ids,
+    storageKeys: [...sensitive.storageKeys, ...dossier.storageKeys],
+    emails: dossier.emails,
+  };
+}
+
+/**
+ * What names her outside her own rows: the e-mails kept by the `log` driver, and her NIVOL in the
+ * reports of the imports. An address that an account or somebody else uses too is left alone.
+ */
+async function eraseMentions(tx: Tx, personId: string, dossierEmails: (string | null)[]) {
+  const person = await tx.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true, email: true, proEmail: true, crfEmail: true },
+  });
+  const emails = [person.email, person.proEmail, person.crfEmail, ...dossierEmails].flatMap((e) =>
+    e?.trim() ? [e.trim().toLowerCase()] : [],
+  );
+  await tx.$executeRaw`
+    DELETE FROM outbound_mails WHERE string_to_array(lower("to"), ', ') && ARRAY(
+      SELECT mine FROM unnest(${emails}::text[]) AS mine
+      WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = mine)
+        AND NOT EXISTS (
+          SELECT 1 FROM persons WHERE id <> ${personId}
+            AND mine IN (lower(email), lower(pro_email), lower(crf_email)))
+        AND NOT EXISTS (
+          SELECT 1 FROM signatures s JOIN dossier_submissions d ON d.id = s.submission_id
+          WHERE d.person_id <> ${personId} AND lower(s.verified_email) = mine))`;
+  if (person.nivol)
+    await tx.$executeRaw`
+      UPDATE import_runs SET report = replace(report::text, ${person.nivol}, 'effacé')::jsonb
+      WHERE strpos(report::text, ${person.nivol}) > 0`;
 }
 
 export interface PurgeOutcome {
@@ -205,7 +237,8 @@ export async function purgePeople(
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
         if (locked.length === 0) return null;
-        const { ids, storageKeys } = await footprint(tx, personId);
+        const { ids, storageKeys, emails } = await footprint(tx, personId);
+        await eraseMentions(tx, personId, emails);
         const alias = pseudonym();
         await tx.$executeRawUnsafe("SET LOCAL binivol.allow_purge = 'on'");
         await tx.$executeRaw`
