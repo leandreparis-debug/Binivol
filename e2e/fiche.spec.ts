@@ -160,9 +160,11 @@ test("la note de la fiche : sur tous les onglets, changée sur place, puis vidé
   await page.getByRole("button", { name: "Modifier la note" }).click();
   await field.fill("");
   await page.keyboard.press("Control+Enter");
-  await expect(note).toHaveCount(0);
+  // Still open, the field hides the note too: only the button says that it is saved.
+  await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeFocused();
   await page.reload();
   await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeVisible();
+  await expect(note).toHaveCount(0);
 });
 
 test("la personne à prévenir : rien avant le bouton, puis « Masquer »", async ({ page }) => {
