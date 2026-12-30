@@ -24,6 +24,7 @@ import type {
   LanguageLevel,
   LeftReason,
   MissionAttendanceState,
+  MissionOrganizer,
   MissionRole,
   MissionType,
   NotificationChannel,
@@ -176,6 +177,12 @@ export const MISSION_TYPE_LABELS: Record<MissionType, string> = {
   POSTE: "Poste",
   RESEAU: "Réseau",
   URGENCE: "Urgence",
+  AUTRE: "Autre",
+};
+
+export const MISSION_ORGANIZER_LABELS: Record<MissionOrganizer, string> = {
+  UL_VERSAILLES: "UL Versailles",
+  DT78: "DT78",
   AUTRE: "Autre",
 };
 
@@ -335,6 +342,7 @@ export const ENUM_LABELS = {
   CandidacyStage: CANDIDACY_STAGE_LABELS,
   FollowUpKind: FOLLOW_UP_KIND_LABELS,
   MissionType: MISSION_TYPE_LABELS,
+  MissionOrganizer: MISSION_ORGANIZER_LABELS,
   MissionAttendanceState: MISSION_ATTENDANCE_STATE_LABELS,
   MissionRole: MISSION_ROLE_LABELS,
   TraineeEndReason: TRAINEE_END_REASON_LABELS,

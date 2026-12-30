@@ -28,8 +28,12 @@ describe("migrations", () => {
       SELECT proname FROM pg_proc WHERE proname LIKE 'binivol_%' ORDER BY proname
     `;
     expect(functions.map((f) => f.proname)).toEqual([
+      "binivol_attendance_hours",
       "binivol_check_appointment_reference",
+      "binivol_end_time",
+      "binivol_engagement_minutes",
       "binivol_forbid_log_mutation",
+      "binivol_mission_end",
       "binivol_next_ref",
       "binivol_normalize",
     ]);
@@ -40,6 +44,8 @@ describe("migrations", () => {
       "access_logs_append_only",
       "appointments_reference_is_function",
       "audit_logs_append_only",
+      "mission_attendances_hours_follow",
+      "missions_end_follows",
     ]);
   });
 
