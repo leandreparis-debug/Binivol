@@ -269,7 +269,7 @@ const OVERDUE_REASONS: Record<
   READY: null,
   DOSSIER_IN_PROGRESS: {
     text: "un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
-    place: "dossier",
+    place: "arrivee",
   },
   ATTESTATION: { text: "l'attestation n'est pas rangée.", place: "arrivee" },
   ATTESTATION_BIRTH: {
@@ -282,7 +282,7 @@ const OVERDUE_REASONS: Record<
   },
   UNREADABLE: {
     text: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
-    place: "dossier",
+    place: "arrivee",
   },
   LATE: { text: "l'effacement n'a pas encore eu lieu.", place: "dossier" },
 };

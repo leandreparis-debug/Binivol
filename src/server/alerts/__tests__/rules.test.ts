@@ -474,19 +474,19 @@ describe("erasure of the address and birth (ADR-084)", () => {
       "DOSSIER_IN_PROGRESS",
       owed,
       "Adresse et naissance à effacer : un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
-      "dossier",
+      "arrivee",
     ],
     [
       "UNREADABLE",
       owed,
       "Adresse et naissance à effacer : une donnée est illisible. Vérifie sa naissance et ses dossiers.",
-      "dossier",
+      "arrivee",
     ],
     [
       "UNREADABLE",
       { ...owed, unreadableDraft: true },
       "Adresse et naissance à effacer : un brouillon de dossier est illisible. Ouvre-le sur place et corrige la date de naissance.",
-      "dossier",
+      "arrivee",
     ],
     [
       "LATE",
