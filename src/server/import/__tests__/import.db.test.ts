@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { seedBase } from "../../../../prisma/seed/index";
+import { withAudit } from "@/server/audit";
 import { personRepository } from "@/server/repositories/personRepository";
 import { perimetersOf } from "@/server/perimeter";
 import { runImport, SIMULATION_VALIDITY_MS, type ImportActor } from "@/server/import/service";
@@ -327,6 +328,57 @@ describe("real import", () => {
     expect((await db.person.findUniqueOrThrow({ where: { id: person.id } })).phone).toBe(
       "01 99 00 00 01",
     );
+  });
+
+  describe("a sensitive value modified in Binivole since the last import", () => {
+    const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    /** The fixture with one cell of its first line of data replaced. */
+    async function withCell(sheet: string, column: string, value: ExcelJS.CellValue) {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(FIXTURE as unknown as ArrayBuffer);
+      const ws = wb.getWorksheet(sheet);
+      if (!ws) throw new Error(sheet);
+      const columns: number[] = [];
+      ws.getRow(1).eachCell((header, i) => {
+        if (header.text.replace(/\s+/g, " ").trim() === column) columns.push(i);
+      });
+      expect(columns).toHaveLength(1);
+      for (const i of columns) ws.getRow(2).getCell(i).value = value;
+      return Buffer.from(await wb.xlsx.writeBuffer());
+    }
+    const PROSPECT = { candidacies: { some: { legacyRef: "P-00001" } } };
+    const VOLUNTEER = { nivol: nivol(1) };
+
+    it.each([
+      ["Prospects", "Date de naissance", null, PROSPECT, { birthDate: day("1991-02-03") }],
+      ["Prospects", "Date de naissance", "12/03/1977", PROSPECT, { birthDate: day("1991-02-03") }],
+      ["Benevoles", "Date de naissance", null, VOLUNTEER, { birthDate: day("1991-02-03") }],
+      ["Benevoles", "Date vérif. B3", null, VOLUNTEER, { b3CheckedAt: day("2026-02-03") }],
+      ["Benevoles", "Autorisation parentale", "Non", VOLUNTEER, { parentalAuthorization: true }],
+      [
+        "Benevoles",
+        "Date autorisation",
+        null,
+        VOLUNTEER,
+        { parentalAuthorizationDate: day("2026-02-03") },
+      ],
+    ])("%s, « %s » %s: a conflict, the value stays", async (sheet, column, value, where, typed) => {
+      await simulateAndImport();
+      const { id: personId } = await db.person.findFirstOrThrow({ where });
+      await withAudit(db, { userId: topaze.userId, label: "Alex Démo" }, async (tx, audit) => {
+        const before = await tx.personSensitive.findUniqueOrThrow({ where: { personId } });
+        const after = await tx.personSensitive.update({ where: { personId }, data: typed });
+        expect(audit.updated("PersonSensitive", before.id, before, after)).toBeGreaterThan(0);
+      });
+      const later = new Date(NOW.getTime() + 60_000);
+      const outcome = await simulateAndImport(await withCell(sheet, column, value), later);
+      expect(outcome.report?.counts[sheet as "Prospects"]).toMatchObject({
+        conflicts: 1,
+        updated: 0,
+      });
+      const stored = await db.personSensitive.findUniqueOrThrow({ where: { personId } });
+      expect(stored).toMatchObject(typed);
+    });
   });
 
   it("restores the leading 0 of numeric phones and normalises +33 texts", async () => {
