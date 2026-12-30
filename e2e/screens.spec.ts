@@ -64,7 +64,7 @@ async function peopleScreens(): Promise<Record<string, string[]>> {
     one(`SELECT p.ref AS value FROM persons p WHERE p.status = 'ACTIVE'
          ORDER BY (SELECT count(*) FROM mission_attendances a WHERE a.person_id = p.id) DESC, p.ref
          LIMIT 1`),
-    // Her « Toutes les actions » offers the B3 too.
+    // « B3 vu » is on her page.
     one(`SELECT ref AS value FROM persons WHERE status = 'ACTIVE' AND regular_minor_supervisor
          ORDER BY ref LIMIT 1`),
     one(`SELECT p.ref AS value FROM persons p JOIN trainee_tracks t ON t.person_id = p.id
@@ -231,7 +231,6 @@ const MENU_FORMS = [
   "Modifier la fiche",
   "Changer le statut",
   "Corriger le NIVOL",
-  "Enregistrer la vérification du B3",
 ];
 
 test("chaque fenêtre, celles de « Toutes les actions » comprises : entière, sans faute axe, fermée par Échap, focus rendu", async ({
