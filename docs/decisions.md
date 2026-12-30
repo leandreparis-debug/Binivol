@@ -1538,10 +1538,12 @@ sauvegarde.
   commande à ses 18 ans.
 - **Sur ON, une date valide du classeur remplace une naissance douteuse** ou celle d'une personne mineure,
   et remplit une naissance inconnue partout s'il reste une adresse ou un lieu de naissance.
-- **Les journaux de l'application** ne reçoivent d'une erreur imprévue que sa classe, son code et l'endroit,
-  jamais son texte : il peut citer une valeur. Les actions et les routes relancent une erreur réduite à
-  cela ; pour les pages et tout ce que Next affiche lui-même, la console est filtrée au démarrage. C'est
-  vrai aussi sur OFF. Le texte entier reste affiché en développement. PostgreSQL tient ses propres
+- **Dans les journaux de l'application, les erreurs sont coupées** : il n'en reste que la classe, le code et
+  l'endroit, car leur texte peut citer une valeur. Les actions et les routes relancent une erreur réduite à
+  cela. Pour les pages et ce que Next affiche lui-même, la console est filtrée au démarrage : elle coupe
+  les erreurs, seules ou rangées dans un objet simple ou une liste. **Elle ne coupe rien d'autre** : un
+  texte ou un autre objet passe tel quel. Le code ne doit donc jamais y écrire une valeur. C'est vrai aussi
+  sur OFF. Le texte entier reste affiché en développement. PostgreSQL tient ses propres
   journaux, que Binivole ne règle pas.
 
 **Ce qui reste.** Les PDF signés et leurs versions, les fichiers déposés, le B3, l'autorisation parentale,
