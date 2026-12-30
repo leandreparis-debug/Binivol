@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Profile } from "@/generated/prisma/enums";
 import { statusChangeSchema } from "@/lib/personForms";
 import { addDaysIso, isoDay } from "@/lib/todos";
@@ -19,8 +20,6 @@ import { comingUp, todayCorrections, todayLines } from "@/server/services/today"
 import {
   archiveTodo,
   createTodo,
-  listMyTodos,
-  listRestorableTodos,
   myTodoLists,
   setTodoCompleted,
   updateTodo,
@@ -503,7 +502,7 @@ describe("what is mine", () => {
 
 describe("same people as before", () => {
   it.each(KEYS)("%s: the tasks of « À faire », up to Sunday", async (key) => {
-    const { open } = await listMyTodos(db, who(key), { now: day });
+    const { open } = await myTodoLists(db, who(key), day);
     const lines = (await linesOf(who(key))).filter((l) => l.kind === "TODO");
     const due = open.filter((t) => t.dueDate !== null && t.dueDate <= SUNDAY);
     expect(lines.map((l) => l.key)).toEqual(
@@ -532,10 +531,19 @@ describe("same people as before", () => {
     for (const { id } of await Promise.all(gone)) await archiveTodo(db, actor, { todoId: id });
     const now = new Date();
     const { open, done, restorable } = await myTodoLists(db, actor, now);
-    expect({ open, done }).toEqual(await listMyTodos(db, actor, { now }));
+    const ids = async (where: Prisma.TodoWhereInput) =>
+      (await db.todo.findMany({ where, select: { id: true } })).map((t) => t.id).sort();
+    const month = { gte: new Date(now.getTime() - 30 * 86_400_000) };
+    const own = {
+      archivedAt: null,
+      assignees: { some: { userId: actor.userId, removedAt: null } },
+    };
+    expect(open.map((t) => t.id).sort()).toEqual(await ids({ ...own, completedAt: null }));
+    expect(done.map((t) => t.id).sort()).toEqual(await ids({ ...own, completedAt: month }));
     expect(restorable.length).toBeGreaterThanOrEqual(2);
-    const byId = (list: typeof open) => [...list].sort((a, b) => a.id.localeCompare(b.id));
-    expect(byId(restorable)).toEqual(byId(await listRestorableTodos(db, actor, now)));
+    expect(restorable.map((t) => t.id).sort()).toEqual(
+      await ids({ ownerId: actor.userId, archivedAt: month }),
+    );
   });
 
   it("the trainees are those of the board, with the same steps", async () => {

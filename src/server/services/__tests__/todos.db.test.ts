@@ -18,7 +18,7 @@ import {
   getTodo,
   listConfidedTodos,
   linkablePerson,
-  listMyTodos,
+  myTodoLists,
   listProjects,
   personTodos,
   removeProjectMember,
@@ -137,7 +137,7 @@ describe("todoVisibleSql mirrors can() on the seed", () => {
 
 describe("lists", () => {
   it("« Ma liste » holds the tasks assigned to me, projects included; « Confiées » the others", async () => {
-    const mine = await listMyTodos(db, who("action"), { now: day });
+    const mine = await myTodoLists(db, who("action"), day);
     const titles = mine.open.map((t) => t.id);
     expect(titles).toContain("seed_todo_action_late");
     expect(titles).toContain("seed_todo_shared");
@@ -485,7 +485,7 @@ describe("the same tasks and projects for every responsible", () => {
 
 describe("a task is never lost", () => {
   const listed = async (key: string, id: string) =>
-    (await listMyTodos(db, who(key))).open.some((t) => t.id === id);
+    (await myTodoLists(db, who(key))).open.some((t) => t.id === id);
   const told = (key: string, todoId: string, title: string) =>
     db.notification.count({
       where: { userId: who(key).userId, href: { contains: todoId }, title: { contains: title } },

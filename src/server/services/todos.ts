@@ -221,24 +221,6 @@ const splitMine = (views: TodoView[]) => ({
 });
 
 /**
- * « Ma liste »: every task assigned to the actor (projects included), open
- * ones in her own order, then those done in the last 30 days.
- */
-export async function listMyTodos(
-  db: DbOrTx,
-  actor: Actor,
-  options: { projectId?: string | null; now?: Date } = {},
-): Promise<{ open: TodoView[]; done: TodoView[] }> {
-  authorize(actor, "todo.read");
-  const now = options.now ?? new Date();
-  const rows = await todoRepository(db).assignedTo(actor.userId, {
-    doneSince: doneSince(now),
-    projectId: options.projectId ?? null,
-  });
-  return splitMine(await toViews(db, actor, rows));
-}
-
-/**
  * « Confiées »: what the actor put in someone else's list, with its state: the
  * tasks she created, and those she passed on. A task given back to its author
  * is nobody else's any more: it is private again, and left out, unless a
@@ -264,8 +246,9 @@ export async function listConfidedTodos(
 }
 
 /**
- * `listMyTodos` and `listRestorableTodos` at once, for the queries of one: the
- * folded lists of « Aujourd'hui ».
+ * The folded lists of « Aujourd'hui », in one read: every task assigned to the
+ * actor (projects included), open ones in her own order, then those done in the
+ * last 30 days; apart, her archived tasks that can still be restored (30 days).
  */
 export async function myTodoLists(
   db: DbOrTx,
@@ -281,20 +264,6 @@ export async function myTodoLists(
       .filter((t) => t.archivedAt !== null)
       .sort((a, b) => (b.archivedAt?.getTime() ?? 0) - (a.archivedAt?.getTime() ?? 0)),
   };
-}
-
-/** Archived tasks of the actor that can still be restored (30 days). */
-export async function listRestorableTodos(
-  db: DbOrTx,
-  actor: Actor,
-  now: Date = new Date(),
-): Promise<TodoView[]> {
-  authorize(actor, "todo.read");
-  return toViews(
-    db,
-    actor,
-    await todoRepository(db).archivedOwnedSince(actor.userId, doneSince(now)),
-  );
 }
 
 /** One task with its comments, or a 404-like error when the actor may not see it. */
@@ -420,33 +389,6 @@ export async function linkablePerson(
 export async function listResponsibles(db: DbOrTx, actor: Actor): Promise<TodoUser[]> {
   authorize(actor, "todo.read");
   return todoRepository(db).activeUsers();
-}
-
-/** Open tasks of the actor due today or overdue (navigation badge, home card). */
-export async function urgentTodos(
-  db: DbOrTx,
-  actor: Actor,
-  options: { limit?: number; now?: Date } = {},
-): Promise<{ count: number; items: TodoView[] }> {
-  const today = toParisDay(options.now);
-  const where: Prisma.TodoWhereInput = {
-    archivedAt: null,
-    completedAt: null,
-    dueDate: { lte: today },
-    assignees: { some: { userId: actor.userId, removedAt: null } },
-  };
-  const [count, rows] = await Promise.all([
-    db.todo.count({ where }),
-    options.limit === 0
-      ? Promise.resolve([])
-      : db.todo.findMany({
-          where,
-          orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-          take: options.limit ?? 5,
-          select: todoSelect,
-        }),
-  ]);
-  return { count, items: await toViews(db, actor, rows) };
 }
 
 /**

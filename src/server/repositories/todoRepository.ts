@@ -61,24 +61,10 @@ const OWN_ORDER = [
 
 export function todoRepository(db: DbOrTx) {
   return {
-    /** Tasks in the user's own list (active assignment), open, then done since `doneSince`. */
-    async assignedTo(
-      userId: string,
-      options: { doneSince: Date; projectId?: string | null },
-    ): Promise<TodoRow[]> {
-      return db.todo.findMany({
-        where: {
-          archivedAt: null,
-          assignees: { some: { userId, removedAt: null } },
-          ...(options.projectId ? { projectId: options.projectId } : {}),
-          OR: [{ completedAt: null }, { completedAt: { gte: options.doneSince } }],
-        },
-        orderBy: OWN_ORDER,
-        select: todoSelect,
-      });
-    },
-
-    /** `assignedTo` and `archivedOwnedSince` in one read. */
+    /**
+     * Tasks assigned to the user (open, or done since a day) and the tasks she
+     * created that were archived since that day.
+     */
     async ownLists(userId: string, since: Date): Promise<TodoRow[]> {
       return db.todo.findMany({
         where: {
@@ -161,15 +147,6 @@ export function todoRepository(db: DbOrTx) {
             },
           },
         },
-      });
-    },
-
-    /** Archived tasks the user manages, still restorable (since `since`). */
-    async archivedOwnedSince(userId: string, since: Date): Promise<TodoRow[]> {
-      return db.todo.findMany({
-        where: { ownerId: userId, archivedAt: { gte: since } },
-        orderBy: { archivedAt: "desc" },
-        select: todoSelect,
       });
     },
 
