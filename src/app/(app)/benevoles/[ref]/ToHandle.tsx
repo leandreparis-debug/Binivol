@@ -42,13 +42,12 @@ const linkClasses =
 
 /** The first day, as on the page of a trainee; over once the last one is past. */
 function plannedText({ date, lastDay }: TrainingLine, today: Date): string {
-  if (!lastDay) return "Date inconnue, à confirmer";
-  return `Prévue le ${formatDate(date ?? lastDay)}${lastDay < today ? ", résultat à saisir" : ""}`;
+  if (!date || !lastDay) return "Date inconnue, à confirmer";
+  return `Prévue le ${formatDate(date)}${lastDay < today ? ", résultat à saisir" : ""}`;
 }
 
-function toConfirmText({ date, lastDay }: TrainingLine): string {
-  const day = date ?? lastDay;
-  return `À confirmer, ${day ? `date du ${formatDate(day)}` : "date inconnue"}`;
+function toConfirmText({ date }: TrainingLine): string {
+  return `À confirmer, ${date ? `date du ${formatDate(date)}` : "date inconnue"}`;
 }
 
 /** « À traiter »: one line per thing to do, each with the button that does it. */

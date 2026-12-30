@@ -404,7 +404,11 @@ export async function personTrainings(
           code: r.reference.code,
           label: r.reference.label,
           result: r.result,
-          date: r.date,
+          // Registered on a date: its first day, whatever the line says.
+          date:
+            r.result === "REGISTERED" || r.result === "TO_CONFIRM"
+              ? (r.session?.startDate ?? r.date)
+              : r.date,
           lastDay: r.session ? (r.session.endDate ?? r.session.startDate) : r.date,
           pending,
           comesBackAfterMiss: pending && comesBackAfterMiss(r),
