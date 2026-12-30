@@ -40,7 +40,8 @@ Binitenue lit la même base (`docs/binivol-share.md`).
 
 ## Avant
 
-1. La CI est verte sur `main`.
+1. La CI est verte sur `main`. **Obligatoire** : le serveur ne relit plus le code en construisant l'image
+   (`CHECKED_BY_CI`, dans le `Dockerfile`), faute de mémoire. Seule la CI vérifie le lint et les types.
 2. Regarde ce qui va partir, et s'il y a des migrations :
 
    ```bash

@@ -44,7 +44,16 @@ const dossierHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
 ];
 
+/**
+ * The server's image build has too little memory to lint and type-check the whole
+ * code again. The CI does both (`pnpm verify`) on every commit before a deployment
+ * (docs/deploy.md). Only the Dockerfile sets this: everywhere else, both still run.
+ */
+const checkedByCi = process.env.CHECKED_BY_CI === "1";
+
 const nextConfig: NextConfig = {
+  eslint: { ignoreDuringBuilds: checkedByCi },
+  typescript: { ignoreBuildErrors: checkedByCi },
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
