@@ -43,13 +43,13 @@ async function shoot(
   await page.setViewportSize(original);
 }
 
-/** The same, with the block `id` of a person page at the top. */
-const shootAt = (page: Page, name: string, id: string) =>
+/** The same, with the block `id` of a person page at the top, or in the middle. */
+const shootAt = (page: Page, name: string, id: string, block: ScrollLogicalPosition = "start") =>
   shoot(page, name, {
     prepare: async () => {
-      await page.locator(`#${id}`).evaluate((block) => {
-        block.scrollIntoView();
-      });
+      await page.locator(`#${id}`).evaluate((element, at) => {
+        element.scrollIntoView({ block: at });
+      }, block);
     },
   });
 
@@ -149,6 +149,8 @@ test("Dossier", async ({ browser }) => {
   await visit(diamant, `/benevoles/${ref}?onglet=dossier&voir=arrivee`);
   await shootAt(diamant, "dossier-bloc", "arrivee");
   await visit(diamant, `/benevoles/${ref}/dossier`);
+  await diamant.getByRole("button", { name: "Afficher le dossier" }).click();
+  await expect(diamant.getByRole("button", { name: /^Reporter dans la fiche/ })).toBeVisible();
   await shoot(diamant, "dossier-revue", { widths: [1440, 390] });
 
   // Signature with the typed name, then the confirmation (no code: ADR-072).
@@ -165,7 +167,7 @@ test("Dossier", async ({ browser }) => {
 
   // The responsible countersigns (typed name).
   await visit(diamant, `/benevoles/${ref}?onglet=dossier&voir=arrivee`);
-  await shootAt(diamant, "signature-bloc-acontresigner", "arrivee");
+  await shootAt(diamant, "signature-bloc-acontresigner", "dossier-signature-title", "center");
   await diamant.getByRole("link", { name: "Contresigner" }).click();
   await expect(diamant.getByRole("heading", { level: 1 })).toContainText("Contresigner");
   await shoot(diamant, "contresignature");
@@ -181,7 +183,7 @@ test("Dossier", async ({ browser }) => {
   await visit(diamant, "/benevoles/P-00058/dossier/sur-place");
   await shoot(diamant, "dossier-sur-place", phone);
   await visit(diamant, "/benevoles/P-00062?onglet=dossier&voir=arrivee");
-  await shootAt(diamant, "signature-bloc-parent", "arrivee");
+  await shootAt(diamant, "signature-bloc-parent", "dossier-signature-title", "center");
   await visit(diamant, "/benevoles/P-00062/dossier/sur-place");
   await shoot(diamant, "signature-parent", phone);
 });
