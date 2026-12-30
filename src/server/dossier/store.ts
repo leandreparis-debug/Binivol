@@ -11,9 +11,16 @@ import {
 } from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
 import { withAudit, type Actor as AuditActor } from "../audit";
+import { sensitiveErasureOn } from "../automationSettings";
 import type { DbOrTx, Tx } from "../db";
 import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
-import { ADDRESS_FIELDS, BIRTH_FIELDS, readDossierBirth, type AddressAndBirth } from "../erasure";
+import {
+  ADDRESS_FIELDS,
+  BIRTH_FIELDS,
+  isMinorsBirth,
+  readDossierBirth,
+  type AddressAndBirth,
+} from "../erasure";
 import { DomainError } from "../errors";
 import { authorize, can } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
@@ -516,14 +523,22 @@ function isoToDay(value: string | undefined): Date | null {
  * (new items added, a missing level completed, nothing removed). The declared
  * NIVOL and CRF e-mail are never written (step 9). The caller authorised
  * `dossier.manage`.
+ *
+ * Once the NIVOL is added, with the erasure ON or something already erased
+ * (ADR-084), the address and birth are left out and `leftOut` says so. Only a
+ * minor's birth is still written. The person is locked first, as an erasure does.
  */
 export async function applyDossier(
   db: DbOrTx,
   actor: Actor,
   input: { personId: string; submissionId: string; keys: readonly ReportKey[] },
-): Promise<number> {
+  now: Date = new Date(),
+): Promise<{ written: number; leftOut: string | null }> {
   const keys = new Set(input.keys);
   return withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
+    const erasureOn = await sensitiveErasureOn(tx);
+    const [person] = await tx.$queryRaw<{ nivol: string | null }[]>`
+      SELECT nivol FROM persons WHERE id = ${input.personId} FOR UPDATE`;
     const submission = await tx.dossierSubmission.findFirst({
       where: {
         id: input.submissionId,
@@ -539,6 +554,16 @@ export async function applyDossier(
     const e = data.emergency ?? {};
     const p = data.profile ?? {};
     let written = 0;
+
+    const page = await tx.personSensitive.findUnique({ where: { personId: input.personId } });
+    let leftOut: string | null = null;
+    if (person?.nivol && (erasureOn || page?.addressErasedAt || page?.birthErasedAt)) {
+      const birthStays = isMinorsBirth(isoToDay(id.birthDate), toParisDay(now));
+      for (const key of [...ADDRESS_FIELDS, ...(birthStays ? [] : BIRTH_FIELDS)]) {
+        if (keys.delete(key))
+          leftOut = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+      }
+    }
 
     // persons
     const personValues: Record<string, unknown> = {
@@ -588,13 +613,19 @@ export async function applyDossier(
       ]),
     );
     if (Object.keys(sensitiveData).length > 0) {
-      const before = await tx.personSensitive.findUnique({ where: { personId: input.personId } });
-      if (before) {
+      // What is there again is no longer said erased.
+      const has = (fields: readonly string[]) => fields.some((f) => f in sensitiveData);
+      const back = {
+        ...(page?.addressErasedAt && has(ADDRESS_FIELDS) ? { addressErasedAt: null } : {}),
+        ...(page?.birthErasedAt && has(BIRTH_FIELDS) ? { birthErasedAt: null } : {}),
+      };
+      if (page) {
         const after = await tx.personSensitive.update({
-          where: { id: before.id },
-          data: { ...sensitiveData, updatedById: actor.userId },
+          where: { id: page.id },
+          data: { ...sensitiveData, ...back, updatedById: actor.userId },
         });
-        written += audit.updated("PersonSensitive", before.id, before, after);
+        written += audit.updated("PersonSensitive", page.id, page, after);
+        written -= Object.keys(back).length;
       } else {
         const created = await tx.personSensitive.create({
           data: {
@@ -791,7 +822,7 @@ export async function applyDossier(
       field: "reportedToPage",
       newValue: { fields: [...keys].sort() },
     });
-    return written;
+    return { written, leftOut };
   });
 }
 

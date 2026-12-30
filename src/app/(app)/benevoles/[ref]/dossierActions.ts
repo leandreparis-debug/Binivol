@@ -136,9 +136,9 @@ export const applyDossierAction = defineAction({
     if (input.keys.length === 0) {
       throw new DomainError("INVALID_DATA", "Coche au moins un champ à reporter.");
     }
-    const written = await applyDossier(getDb(), actor, input);
+    const result = await applyDossier(getDb(), actor, input);
     refresh();
-    return { written };
+    return result;
   },
 });
 
