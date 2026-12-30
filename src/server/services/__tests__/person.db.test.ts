@@ -292,7 +292,7 @@ describe("status change", () => {
     // Step 11: the return of a former volunteer carries its reason.
     expect(
       timeline
-        .filter((e) => e.type === "status")
+        .filter((e) => e.type === "status" && !e.id.startsWith("check-"))
         .map((e) => e.title)
         .sort(),
     ).toEqual(

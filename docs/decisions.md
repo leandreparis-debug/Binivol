@@ -764,6 +764,8 @@ date. Le dépôt d'un document `B3_ATTESTATION` est refusé, comme la copie de d
 par la personne. Rétention : ces champs suivent la fiche, purgée `RETENTION_YEARS_AFTER_LEAVE`
 ans (5 par défaut, paramètre) après le départ (`purgeEligibleAt`, étape 14).
 
+**Remplacé en partie (ADR-092).** L'issue n'est plus demandée, ni gardée : une case « B3 vu » par année.
+
 ## ADR-055 — Le compte rendu d'un point de suivi n'est pas une donnée sensible
 
 **Contexte.** Le compte rendu d'un point de suivi (2 000 caractères au plus) décrit l'intégration
@@ -1602,3 +1604,30 @@ les personnes à prévenir, les textes libres, les sauvegardes jusqu'à leur sup
 d'âge et ne reçoit plus de message d'anniversaire. Une clôture annulée oblige à ressaisir. Une panne est
 plus difficile à comprendre avec les seuls journaux. Le retour en arrière demande OFF d'abord
 (`docs/mise-en-service.md`).
+
+## ADR-092 — « B3 vu » et « Autorisation de conduite » : une case par année, sans fichier ni résultat
+
+**Contexte.** Le responsable voit le B3 et ne veut noter que cela. L'issue (ADR-054) disait qu'une personne a
+un casier : une donnée d'infraction que rien n'oblige à garder. L'autorisation de conduite se donne aussi
+pour l'année.
+
+**Décision.**
+
+- **Une table, `yearly_checks`**, pour les deux : même geste, même durée, même correction. Des colonnes sur la
+  fiche n'auraient gardé que la dernière année. Une ligne par personne, sorte et année civile, avec le
+  jour et l'auteur ; un index unique partiel n'en laisse qu'une valable. Décocher l'annule, sans la supprimer.
+- **Le B3 n'est demandé qu'à qui encadre des mineurs.** La case « Encadre des mineurs » est sur la fiche, et
+  « B3 vu » dessous seulement quand elle est cochée. Le serveur relit cette case sous verrou avant
+  d'accepter un B3. La décocher cache le B3 et retire l'alerte, sans rien effacer.
+- **L'autorisation de conduite est pour tout le monde**, sans alerte et sans effet sur les nominations.
+- **Plus aucune issue.** La migration vide `b3_status` et un déclencheur la garde vide, même si une ancienne
+  version écrit encore. La colonne et son type restent : cette version les lit.
+- **Aucun fichier de B3.** `B3_ATTESTATION` reste refusé. Sous un autre type, un fichier dont le nom dit
+  « B3 », « bulletin n° 3 » ou « casier judiciaire » est refusé aussi, sur la fiche et dans le dossier.
+- **La carte est dans le premier affichage de la fiche**, sans journal de consultation : elle dit si, quand et
+  par qui, jamais ce qui a été lu. L'alerte « B3 à vérifier » le disait déjà.
+- `b3_checked_at` reste, comme dernier B3 connu : l'import, les alertes et l'ancienne version s'en servent.
+
+**Conséquences.** Un fichier de B3 au nom neutre passe encore : Binivole ne lit pas le contenu. Les anciens
+documents « Attestation B3 », s'il y en a, restent visibles et se retirent à la main. Un B3 vu par une
+personne qui n'encadre pas de mineurs ne peut pas être noté.

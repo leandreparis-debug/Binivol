@@ -107,7 +107,7 @@ function Commitment({
           ) : null}
         </Info>
         <Info label="Autre AASC">{yesNo(person.otherAasc)}</Info>
-        <Info label="Encadrant régulier de mineurs">{yesNo(person.regularMinorSupervisor)}</Info>
+        <Info label="Encadre des mineurs">{yesNo(person.regularMinorSupervisor)}</Info>
         <Info label="Formateur">{yesNo(person.isTrainer)}</Info>
         <Info label="Profession">
           {[person.profession, person.sector, person.company].filter(Boolean).join(", ") || null}

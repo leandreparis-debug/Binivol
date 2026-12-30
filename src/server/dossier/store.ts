@@ -10,6 +10,7 @@ import {
   type DossierDraft,
   type DossierIssue,
 } from "@/lib/dossierSchema";
+import { looksLikeB3 } from "@/lib/dossierForms";
 import { formatPhone } from "@/lib/phone";
 import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audit";
 import { automationSettings, erasureSwitch } from "../automationSettings";
@@ -247,6 +248,11 @@ export async function addAttachment(
   if (!(ATTACHMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError("INVALID_DATA", "Ce type de pièce n'est plus accepté.");
   }
+  if (looksLikeB3(input.fileName))
+    throw new DomainError(
+      "INVALID_DATA",
+      "On ne garde jamais de casier judiciaire. Si ce fichier n'en est pas un, renomme-le.",
+    );
   const type = checkDocumentFile(input.bytes);
   const key = newStorageKey(type.extension, "dossiers");
   const body = Buffer.from(input.bytes);

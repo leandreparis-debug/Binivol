@@ -119,7 +119,6 @@ async function volunteer(
       ...PLACE,
       birthDate: birth ? day(birth) : null,
       b3CheckedAt: day("2026-02-03"),
-      b3Status: "CLEAR",
       parentalAuthorization: true,
       parentalAuthorizationDate: day("2026-02-01"),
       erasureDueAt: options.marked === false ? null : MARK,
@@ -227,7 +226,6 @@ describe("eraseIfReady: what goes", () => {
     await erase(personId);
     expect(await page(personId)).toMatchObject({
       b3CheckedAt: day("2026-02-03"),
-      b3Status: "CLEAR",
       parentalAuthorization: true,
       parentalAuthorizationDate: day("2026-02-01"),
     });
@@ -438,7 +436,7 @@ describe("eraseIfReady: exactly these fields, for her alone", () => {
 
   /** Something in every table: two dossiers, the parental authorisation, a parent to notify. */
   async function fullPerson(birth: string) {
-    const { personId, nivol } = await volunteer({ birth, page: { b3Status: "FLAGGED" } });
+    const { personId, nivol } = await volunteer({ birth });
     const { filed } = await filedDossier(personId, nivol, answers(birth));
     await submit(personId, "VOID", answers(birth));
     await db.emergencyContact.create({
@@ -1047,7 +1045,7 @@ describe("enterAgain", () => {
       ...typed,
       addressErasedAt: null,
       birthErasedAt: null,
-      b3Status: "CLEAR",
+      b3CheckedAt: day("2026-02-03"),
     });
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: submission.id } });
     const base = without({ address: true, birth: true });

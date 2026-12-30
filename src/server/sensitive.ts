@@ -47,7 +47,6 @@ import type {
   DocumentKind,
 } from "@/generated/prisma/enums";
 import { authorize, can, ForbiddenError } from "./policy/can";
-import { b3Due } from "./statusRules";
 import { getStorage, type StorageService } from "./storage";
 import { loadPersonFacts } from "./policy/facts";
 import type { Actor, PersonFacts } from "./policy/types";
@@ -77,7 +76,6 @@ export interface SensitiveView {
   addressErasedAt: Date | null;
   birthErasedAt: Date | null;
   b3CheckedAt: Date | null;
-  b3Status: string | null;
   /** Null when unknown (empty legacy cell). */
   parentalAuthorization: boolean | null;
   parentalAuthorizationDate: Date | null;
@@ -140,11 +138,6 @@ export async function readPersonSensitive(
       addressErasedAt: sensitive?.addressErasedAt ?? null,
       birthErasedAt: sensitive?.birthErasedAt ?? null,
       b3CheckedAt: sensitive?.b3CheckedAt ?? null,
-      // The outcome FLAGGED needs `b3.manage`; without it, only the date of the check is given.
-      b3Status:
-        sensitive?.b3Status === "FLAGGED" && !can(actor, "b3.manage", { person: facts }).allowed
-          ? null
-          : (sensitive?.b3Status ?? null),
       parentalAuthorization: sensitive?.parentalAuthorization ?? null,
       parentalAuthorizationDate: sensitive?.parentalAuthorizationDate ?? null,
       emergencyContacts: contacts.map((c) => ({
@@ -630,51 +623,53 @@ export async function hasDocumentOfKind(
 }
 
 // ---------------------------------------------------------------------------
-// B3 (step 11): the date, the outcome and who checked. Never a copy.
+// B3 (ADR-092): the day it was last seen, and by whom. Never a copy, never an
+// outcome. Each year is a tick of `yearlyChecks.ts`, the only caller of these.
 // ---------------------------------------------------------------------------
 
-/**
- * Records a B3 check (`b3.manage`): date, outcome (`CLEAR` or
- * `FLAGGED`), who checked. **No copy of the record is ever stored**
- * (ADR-054). One check per civil year. The audit masks the outcome; a
- * separate entry « b3Check » (date only) feeds the timeline.
- */
-export async function recordB3Check(
-  db: DbOrTx,
-  actor: Actor,
-  input: { personId: string; checkedAt: Date; status: "CLEAR" | "FLAGGED" },
+export interface LastB3 {
+  on: Date;
+  byId: string | null;
+}
+
+const lastB3Of = (
+  page: { b3CheckedAt: Date | null; b3CheckedById: string | null } | null,
+): LastB3 | null => (page?.b3CheckedAt ? { on: page.b3CheckedAt, byId: page.b3CheckedById } : null);
+
+/** The last known check. Not journaled: like the alerts, a date that says nothing of the record. */
+export const lastB3 = async (db: DbOrTx, personId: string): Promise<LastB3 | null> =>
+  lastB3Of(
+    await db.personSensitive.findUnique({
+      where: { personId },
+      select: { b3CheckedAt: true, b3CheckedById: true },
+    }),
+  );
+
+/** Locks the person and her page: one tick at a time. */
+export const lockLastB3 = async (tx: Tx, personId: string): Promise<LastB3 | null> =>
+  lastB3Of((await lockPerson(tx, personId)).page);
+
+/** Writes the last check, or none. The caller holds `lockLastB3`. */
+export async function writeLastB3(
+  tx: Tx,
+  audit: AuditRecorder,
+  actorId: string,
+  personId: string,
+  last: LastB3 | null,
 ): Promise<void> {
-  const facts = await personFactsOrThrow(db, input.personId);
-  authorize(actor, "b3.manage", { person: facts });
-  await withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
-    const before = await tx.personSensitive.findUnique({ where: { personId: input.personId } });
-    if (!b3Due(before?.b3CheckedAt ?? null, input.checkedAt)) {
-      throw new DomainError(
-        "INVALID_DATA",
-        `Le B3 est déjà vérifié pour ${String(input.checkedAt.getUTCFullYear())} : une vérification par année civile.`,
-      );
-    }
-    const data = {
-      b3CheckedAt: input.checkedAt,
-      b3Status: input.status,
-      b3CheckedById: actor.userId,
-      updatedById: actor.userId,
-    };
-    const after = before
-      ? await tx.personSensitive.update({ where: { personId: input.personId }, data })
-      : await tx.personSensitive.create({
-          data: { personId: input.personId, ...data, createdById: actor.userId },
-        });
-    if (before) audit.updated("PersonSensitive", after.id, before, after);
-    else audit.created("PersonSensitive", after.id, after);
-    audit.log({
-      action: "UPDATE",
-      entity: "Person",
-      entityId: input.personId,
-      field: "b3Check",
-      newValue: { checkedAt: input.checkedAt.toISOString().slice(0, 10) },
-    });
+  const data = {
+    b3CheckedAt: last?.on ?? null,
+    b3CheckedById: last?.byId ?? null,
+    updatedById: actorId,
+  };
+  const before = await tx.personSensitive.findUnique({ where: { personId } });
+  const after = await tx.personSensitive.upsert({
+    where: { personId },
+    update: data,
+    create: { personId, ...data, createdById: actorId },
   });
+  if (before) audit.updated("PersonSensitive", after.id, before, after);
+  else audit.created("PersonSensitive", after.id, after);
 }
 
 // ---------------------------------------------------------------------------

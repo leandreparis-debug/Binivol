@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDate, formatLongDate } from "@/lib/dates";
 import { beforeErasure, erasedOn, waitNotice } from "@/lib/erasureTexts";
-import { B3_STATUS_LABELS } from "@/lib/labels";
 import { formatPhone } from "@/lib/phone";
 import type { SensitiveErasure } from "@/server/services/erasureView";
 import { revealSensitiveAction } from "./actions";
@@ -104,7 +103,7 @@ export function SensitivePanel({
         {!data ? (
           <>
             <p className="text-body text-ink-2">
-              Naissance, adresse, personnes à prévenir, B3 et autorisation parentale.
+              Naissance, adresse, personnes à prévenir et autorisation parentale.
             </p>
             <div>
               <Button
@@ -150,18 +149,6 @@ export function SensitivePanel({
                 ]
                   .filter(Boolean)
                   .join(", ") || gone("Effacée", data.addressErasedAt)}
-              </Row>
-              <Row label="B3">
-                {data.b3Status || data.b3CheckedAt
-                  ? [
-                      data.b3Status
-                        ? B3_STATUS_LABELS[data.b3Status as keyof typeof B3_STATUS_LABELS]
-                        : null,
-                      data.b3CheckedAt ? `vérifié le ${day(data.b3CheckedAt) ?? ""}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(", ")
-                  : null}
               </Row>
               <Row label="Autorisation parentale">
                 {data.parentalAuthorization === null

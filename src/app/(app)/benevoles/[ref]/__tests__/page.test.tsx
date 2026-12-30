@@ -125,6 +125,15 @@ vi.mock("@/server/services/erasureView", () => ({
   sensitiveErasure: m.sensitiveErasure,
 }));
 vi.mock("@/server/sensitive", () => ({ listPersonDocuments: m.listPersonDocuments }));
+vi.mock("@/server/services/yearlyChecks", () => ({
+  yearlyChecks: () =>
+    Promise.resolve({
+      year: 2026,
+      minors: true,
+      B3: { on: new Date("2026-03-02T00:00:00.000Z"), by: "Camille Essai" },
+      DRIVING: null,
+    }),
+}));
 vi.mock("@/server/timeline", () => ({ timelineOf: m.timelineOf }));
 // Unchanged blocks, tested on their own.
 vi.mock("../IntegrationPanel", () => ({ IntegrationPanel: () => <p>Bloc candidature</p> }));
@@ -608,24 +617,24 @@ describe("nothing of the seven tabs is lost", () => {
     expect(m.personActivity.mock.lastCall?.[3]).toEqual({ limit: 50 });
   });
 
-  it("Activité: follow-up points and the B3", async () => {
+  it("Activité: follow-up points", async () => {
     await show({ onglet: "activite" });
     const followUp = within(block("suivi"));
     expect(followUp.getByText("En retard")).toBeInTheDocument();
-    for (const name of [
-      "Compléter le point",
-      "Planifier un suivi",
-      "Enregistrer la vérification du B3",
-    ]) {
+    for (const name of ["Compléter le point", "Planifier un suivi"]) {
       expect(followUp.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.queryByText(/Parrain/)).toBeNull();
   });
 
-  it("Activité: no B3 for somebody who does not supervise minors", async () => {
-    m.person.regularMinorSupervisor = false;
-    await show({ onglet: "activite" });
-    expect(screen.queryByRole("button", { name: /B3/ })).toBeNull();
+  it("Aperçu: the boxes of the year, without any outcome", async () => {
+    await show({ onglet: "apercu" });
+    expect(screen.getByRole("checkbox", { name: /^B3 vu en 2026/ })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /^Autorisation de conduite 2026/ }),
+    ).not.toBeChecked();
+    // Seen or not, when, by whom: nothing else about it.
+    expect(document.body.textContent).not.toMatch(/mention|vierge|issue/i);
   });
 
   it("Dossier: contacts, commitment, note, journal, sensitive data, documents", async () => {
@@ -645,7 +654,7 @@ describe("nothing of the seven tabs is lost", () => {
       "Adhérent",
       "Aptitude",
       "Autre AASC",
-      "Encadrant régulier de mineurs",
+      "Encadre des mineurs",
       "Formateur",
       "Profession",
       "Comptable",

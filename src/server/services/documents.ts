@@ -1,4 +1,4 @@
-import { RETIRED_DOCUMENT_KINDS } from "@/lib/dossierForms";
+import { B3_FILE_REFUSED, looksLikeB3, RETIRED_DOCUMENT_KINDS } from "@/lib/dossierForms";
 import type { DocumentKind } from "@/generated/prisma/enums";
 import type { Db } from "../db";
 import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
@@ -40,12 +40,12 @@ export async function uploadDocument(
   actor: Actor,
   input: UploadInput,
 ): Promise<string> {
+  if (input.kind === "B3_ATTESTATION" || looksLikeB3(input.fileName))
+    throw new DomainError("INVALID_DATA", B3_FILE_REFUSED);
   if ((RETIRED_DOCUMENT_KINDS as readonly string[]).includes(input.kind)) {
     throw new DomainError(
       "INVALID_DATA",
-      input.kind === "B3_ATTESTATION"
-        ? "Aucune copie du casier judiciaire n'est conservée : enregistre seulement la date et l'issue de la vérification du B3."
-        : "Les copies de diplôme ne sont plus conservées : les diplômes se vérifient dans Pegass.",
+      "Les copies de diplôme ne sont plus conservées : les diplômes se vérifient dans Pegass.",
     );
   }
   const type = checkDocumentFile(input.bytes);

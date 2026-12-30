@@ -89,7 +89,7 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 - Calcul à la demande en sept requêtes groupées, sans N+1 ; testé à 500 personnes sous une
   seconde (`automation.db.test.ts`).
 - Les faits sensibles nécessaires (âge, date du dernier B3, autorisation parentale) sortent
-  de `sensitive.ts` sous forme dérivée, jamais l'issue du B3 ni la date de naissance (ADR-058).
+  de `sensitive.ts` sous forme dérivée, jamais la date de naissance (ADR-058).
 
 ## Règles de rappel
 

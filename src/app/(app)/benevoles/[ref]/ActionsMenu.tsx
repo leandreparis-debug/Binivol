@@ -21,12 +21,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
-import { JOURNAL_FIELD_ID, personHref } from "@/lib/personTabs";
+import { yearlyCheckLabel } from "@/lib/labels";
+import { B3_BOX_ID, JOURNAL_FIELD_ID, personHref, type PersonPlace } from "@/lib/personTabs";
 import { addTodoHref } from "@/lib/todayAddresses";
 import type { TrainingOption } from "../../formations/TrainingForms";
 import type { DialogControl } from "./dialogControl";
 import { FollowToPseDialog } from "./FollowToPse";
-import { B3Dialog, type OpenFollowUp, PlanFollowUpDialog } from "./FollowUpTools";
+import { type OpenFollowUp, PlanFollowUpDialog } from "./FollowUpTools";
 import {
   IdentityDialog,
   NivolDialog,
@@ -37,16 +38,7 @@ import {
 import { AddTrainingDialog, AddWishDialog, AppointDialog } from "./TrainingTabTools";
 
 type FormKey =
-  | "pse"
-  | "training"
-  | "wish"
-  | "appoint"
-  | "followUp"
-  | "identity"
-  | "status"
-  | "return"
-  | "nivol"
-  | "b3";
+  "pse" | "training" | "wish" | "appoint" | "followUp" | "identity" | "status" | "return" | "nivol";
 
 export interface ActionsMenuProps {
   person: PersonForActions;
@@ -68,7 +60,8 @@ export interface ActionsMenuProps {
     update: boolean;
     changeStatus: boolean;
     returnFormer: boolean;
-    recordB3: boolean;
+    /** « B3 vu », only for somebody who supervises minors. */
+    seeB3: boolean;
     correctNivol: boolean;
     gdprExport: boolean;
   };
@@ -117,10 +110,11 @@ export function ActionsMenu({
     next.current = run;
     setMenuOpen(false);
   };
-  const writeInJournal = () => {
-    const field = document.getElementById(JOURNAL_FIELD_ID);
+  /** To a field of the page: right here, or on its tab. */
+  const goTo = (fieldId: string, place: PersonPlace) => () => {
+    const field = document.getElementById(fieldId);
     if (field) field.focus();
-    else router.push(personHref(person.ref, "journal"));
+    else router.push(personHref(person.ref, place));
   };
 
   const formRow = (key: FormKey, icon: LucideIcon, label: string, hint?: string) => (
@@ -135,6 +129,19 @@ export function ActionsMenu({
         }}
       >
         <RowLabel icon={icon} label={label} {...(hint && { hint })} />
+      </button>
+    </li>
+  );
+  const fieldRow = (go: () => void, icon: LucideIcon, label: string) => (
+    <li>
+      <button
+        type="button"
+        className={rowClasses}
+        onClick={() => {
+          afterMenu(go);
+        }}
+      >
+        <RowLabel icon={icon} label={label} />
       </button>
     </li>
   );
@@ -190,25 +197,23 @@ export function ActionsMenu({
             {functions.length > 0 && formRow("appoint", BadgePlus, "Nommer à une fonction")}
             {can.planFollowUp && formRow("followUp", CalendarPlus, "Planifier un suivi")}
             {linkRow(addTodoHref(person.ref), ListPlus, "Créer une tâche")}
-            {can.writeJournal && (
-              <li>
-                <button
-                  type="button"
-                  className={rowClasses}
-                  onClick={() => {
-                    afterMenu(writeInJournal);
-                  }}
-                >
-                  <RowLabel icon={MessageSquareText} label="Écrire dans le journal" />
-                </button>
-              </li>
-            )}
+            {can.writeJournal &&
+              fieldRow(
+                goTo(JOURNAL_FIELD_ID, "journal"),
+                MessageSquareText,
+                "Écrire dans le journal",
+              )}
             {can.update && formRow("identity", Pencil, "Modifier la fiche")}
             {can.changeStatus &&
               formRow("status", RefreshCw, "Changer le statut", "Pause, départ, retour")}
             {can.returnFormer && formRow("return", RefreshCw, "Retour d'un ancien")}
             {can.correctNivol && formRow("nivol", Hash, "Corriger le NIVOL")}
-            {can.recordB3 && formRow("b3", ShieldCheck, "Enregistrer la vérification du B3")}
+            {can.seeB3 &&
+              fieldRow(
+                goTo(B3_BOX_ID, "b3"),
+                ShieldCheck,
+                yearlyCheckLabel("B3", Number(today.slice(0, 4))),
+              )}
             {can.gdprExport && (
               <li>
                 <a href={`/api/rgpd/${person.ref}`} download className={rowClasses}>
@@ -226,7 +231,6 @@ export function ActionsMenu({
       {form === "followUp" && (
         <PlanFollowUpDialog {...{ personId, today, control }} open={openFollowUp} />
       )}
-      {form === "b3" && <B3Dialog {...{ personId, today, control }} />}
       {form === "identity" && <IdentityDialog {...{ person, control }} />}
       {form === "status" && <StatusDialog {...{ person, control }} />}
       {form === "return" && <ReturnDialog {...{ person, control }} />}

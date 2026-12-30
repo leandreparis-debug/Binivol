@@ -27,8 +27,6 @@ const empty = {
   country: null,
   addressErasedAt: null,
   birthErasedAt: null,
-  b3CheckedAt: null,
-  b3Status: null,
   parentalAuthorization: null,
   parentalAuthorizationDate: null,
   emergencyContacts: [],
@@ -96,7 +94,7 @@ it("open: erased is said with its date, different from never given", async () =>
   expect(row("Date de naissance")).toHaveTextContent("Effacée le 2 janvier 2027");
   expect(row("Lieu de naissance")).toHaveTextContent("Effacé le 2 janvier 2027");
   expect(row("Adresse")).toHaveTextContent("Effacée le 2 janvier 2027");
-  expect(row("B3")).toHaveTextContent("Non renseigné");
+  expect(screen.queryByText("B3")).toBeNull();
 });
 
 it("a value that is there wins over an old date of erasure", async () => {

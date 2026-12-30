@@ -15,6 +15,8 @@ import {
   PERSON_STATUS_LABELS,
   TRAINEE_END_REASON_LABELS,
   TRAINING_RESULT_LABELS,
+  YEARLY_CHECK_LABELS,
+  yearlyCheckLabel,
 } from "@/lib/labels";
 import { declaredLevel } from "./personProfile";
 import type { DbOrTx } from "../db";
@@ -134,6 +136,8 @@ export async function gdprExport(
       },
       // Ended tracks included.
       traineeTracks: { orderBy: [{ startedOn: "asc" }, { createdAt: "asc" }] },
+      // Unticked ones included.
+      yearlyChecks: { orderBy: [{ year: "asc" }, { kind: "asc" }, { createdAt: "asc" }] },
       menteeships: {
         include: { mentor: { select: { firstName: true, lastName: true } } },
       },
@@ -219,10 +223,20 @@ export async function gdprExport(
     },
     donnees_sensibles: {
       _commentaire:
-        "Données sensibles : naissance, adresse, vérification du B3 (jamais de copie du casier), autorisation parentale, personnes à prévenir.",
+        "Données sensibles : naissance, adresse, dernier B3 vu (jamais de copie du casier, ni de résultat), autorisation parentale, personnes à prévenir.",
       ...sensitiveValues,
       ...(addressGone && { adresse: capitalised(addressGone) }),
       ...(birthGone && { naissance: capitalised(birthGone) }),
+    },
+    verifications_annuelles: {
+      _commentaire:
+        "Ce qu'un responsable coche une fois par an : B3 vu (ni copie, ni résultat), autorisation de conduite.",
+      cases: person.yearlyChecks.map((c) => ({
+        verification: YEARLY_CHECK_LABELS[c.kind],
+        annee: c.year,
+        coche_le: iso(c.checkedOn),
+        decoche_le: c.cancelledAt ? iso(toParisDay(c.cancelledAt)) : null,
+      })),
     },
     competences_declarees: {
       competences: person.skills.map((s) => ({ libelle: s.label, niveau: declaredLevel(s) })),
@@ -391,9 +405,16 @@ export async function gdprExport(
       lines: [
         `Naissance : ${sensitive.birthDate ? formatDate(sensitive.birthDate) : (birthGone ?? "non renseignée")}${sensitive.birthCity ? ` à ${sensitive.birthCity}` : ""}`,
         `Adresse : ${address || (addressGone ?? "non renseignée")}`,
-        `B3 : ${sensitive.b3CheckedAt ? `vérifié le ${formatDate(sensitive.b3CheckedAt)}` : "aucune vérification"}`,
+        `B3 : ${sensitive.b3CheckedAt ? `vu le ${formatDate(sensitive.b3CheckedAt)}` : "jamais noté comme vu"}`,
         `Personnes à prévenir : ${String(sensitive.emergencyContacts.length)}`,
       ],
+    },
+    {
+      heading: "Vérifications annuelles",
+      lines: person.yearlyChecks.map(
+        (c) =>
+          `${yearlyCheckLabel(c.kind, c.year)} : coché le ${formatDate(c.checkedOn)}${c.cancelledAt ? `, décoché le ${formatDate(c.cancelledAt)}` : ""}`,
+      ),
     },
     {
       heading: "Formations",

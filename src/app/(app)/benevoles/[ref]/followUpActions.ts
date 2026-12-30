@@ -1,16 +1,16 @@
 "use server";
 
-import { b3CheckSchema, completeFollowUpSchema, planFollowUpSchema } from "@/lib/followUpForms";
+import { completeFollowUpSchema, planFollowUpSchema, yearlyCheckSchema } from "@/lib/followUpForms";
 import { toParisDay } from "@/lib/dates";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
 import { refreshToday } from "@/server/refreshToday";
-import { recordB3Check } from "@/server/sensitive";
 import { completeFollowUp, followUpPerson, planFollowUp } from "@/server/services/followUps";
+import { setYearlyCheck } from "@/server/services/yearlyChecks";
 
-/* Follow-ups and B3 (step 11). */
+/* Follow-ups (step 11), and the boxes of the year (ADR-092). */
 
 async function personResource(personId: string | null) {
   const facts = personId ? await loadPersonFacts(getDb(), personId, toParisDay()) : null;
@@ -40,12 +40,12 @@ export const planFollowUpAction = defineAction({
   },
 });
 
-export const recordB3Action = defineAction({
+export const setYearlyCheckAction = defineAction({
   action: "b3.manage",
-  input: b3CheckSchema,
+  input: yearlyCheckSchema,
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
-    await recordB3Check(getDb(), actor, input);
+    await setYearlyCheck(getDb(), actor, input);
     refreshToday();
     return null;
   },

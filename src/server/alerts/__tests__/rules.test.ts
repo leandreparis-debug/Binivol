@@ -324,6 +324,7 @@ describe("alert rules", () => {
   it("every rule leads to a place of the person page", () => {
     const places: Record<PersonPlace, true> = {
       apercu: true,
+      b3: true,
       formations: true,
       activite: true,
       dossier: true,

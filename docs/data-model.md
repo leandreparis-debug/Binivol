@@ -1,7 +1,7 @@
 # Modèle de données
 
 Source de vérité : `prisma/schema.prisma` et `prisma/migrations/`. Ce document en donne la
-lecture métier : 50 tables. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 et l'adaptateur
+lecture métier : 51 tables. PostgreSQL standard (15 et 16), accès uniquement par Prisma 7 et l'adaptateur
 `pg`, via la couche `src/server/`.
 
 ## Diagramme
@@ -250,6 +250,7 @@ jamais supprimé, seulement désactivé.
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `persons`                  | Candidat **et** bénévole (un seul modèle) ; `is_trainer` (colonne « Formateur », nul = inconnu, vrai → périmètre FORMAT_GP) et `legacy_drive_folder_id` (colonne « Dossier Drive ») | `ref`, `nivol`, identité, contacts, `status`, départ, aptitude, `legacy_import`, `archived_at`, `purge_eligible_at`                                   | N     |
 | `person_sensitive`         | Naissance, adresse, B3, autorisation parentale (1–1)                                                                                                                                | `person_id` unique ; `address_erased_at`, `birth_erased_at` (effacées ce jour-là), `erasure_due_at` (effacement à faire), nuls par défaut (ADR-084)   | S     |
+| `yearly_checks`            | « B3 vu » et « Autorisation de conduite » : une ligne par année civile, annulée si on la décoche (ADR-092)                                                                          | `kind`, `year`, `checked_on`, `checked_by_id`, `cancelled_at` ; une seule valable par `(person_id, kind, year)`                                       | N     |
 | `emergency_contacts`       | Personnes à prévenir, ordonnées (`position`)                                                                                                                                        | civilité, nom, lien, adresse, 2 téléphones, e-mail                                                                                                    | S     |
 | `person_skills`            | Compétences et niveau ; `level_declared` faux : aucun niveau déclaré, ne pas l'afficher (ADR-077) ; archivage `archived_at`                                                         | `label`, `level`, `level_declared`                                                                                                                    | N     |
 | `person_languages`         | Langues et niveau ; `level_declared` faux : aucun niveau déclaré, ne pas l'afficher (ADR-077) ; archivage `archived_at`                                                             | `label`, `level`, `level_declared`                                                                                                                    | N     |
@@ -480,7 +481,7 @@ TO_CONFIRM, avec avertissement si autre). Étape (Premier contact → FIRST_CONT
 | Autre AASC                 | importée → `other_aasc`                                   | Oui/Non, vide = inconnu                                                                                 |
 | Formateur                  | importée → `is_trainer`                                   | vrai → périmètre FORMAT_GP                                                                              |
 | Encadrant régulier mineurs | importée → `regular_minor_supervisor`                     | Oui/Non, vide = inconnu                                                                                 |
-| Date vérif. B3             | importée → `person_sensitive.b3_checked_at`               | sensible ; `b3_status` reste vide (le résultat n'est pas dans le classeur)                              |
+| Date vérif. B3             | importée → `person_sensitive.b3_checked_at`               | sensible ; `b3_status` est toujours vide (ADR-092)                                                      |
 | Autorisation parentale     | importée → `person_sensitive.parental_authorization`      | sensible, vide = inconnu                                                                                |
 | Date autorisation          | importée → `person_sensitive.parental_authorization_date` | sensible                                                                                                |
 | Notes                      | importée → `notes`                                        |                                                                                                         |

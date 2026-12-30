@@ -18,12 +18,12 @@ describe("migrations", () => {
     expect(rows.every((r) => r.finished_at !== null && r.rolled_back_at === null)).toBe(true);
   });
 
-  it("create the 50 tables (40 up to step 15, 5 for « À faire », account_tokens, 2 for the missions, person_comments, trainee_tracks), the SQL helpers and the triggers", async () => {
+  it("create the 51 tables (40 up to step 15, 5 for « À faire », account_tokens, 2 for the missions, person_comments, trainee_tracks, yearly_checks), the SQL helpers and the triggers", async () => {
     const db = getTestDb();
     const [tables] = await db.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
     `;
-    expect(Number(tables?.n)).toBe(50);
+    expect(Number(tables?.n)).toBe(51);
     const functions = await db.$queryRaw<{ proname: string }[]>`
       SELECT proname FROM pg_proc WHERE proname LIKE 'binivol_%' ORDER BY proname
     `;
@@ -40,6 +40,7 @@ describe("migrations", () => {
       "access_logs_append_only",
       "appointments_reference_is_function",
       "audit_logs_append_only",
+      "person_sensitive_no_b3_outcome",
     ]);
   });
 

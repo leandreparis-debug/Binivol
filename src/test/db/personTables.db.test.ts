@@ -45,6 +45,7 @@ const EXPORTED = [
   "mission_attendances",
   "person_comments",
   "trainee_tracks",
+  "yearly_checks",
 ];
 const NOT_EXPORTED: Record<string, string> = {
   dossier_links: "a fingerprint and dates of a link, no answer of hers",
@@ -77,6 +78,8 @@ const LEFT_OUT: Record<string, Record<string, string>> = {
     erasure_due_at: "technical: an erasure is owed",
     address_erased_at: "said when nothing is left (gdprExport.db.test.ts)",
     birth_erased_at: "said when nothing is left (gdprExport.db.test.ts)",
+    contacts_erased_at: "said when nothing is left (gdprExport.db.test.ts)",
+    b3_status: "always empty: no outcome is kept (yearlyChecksMigration.db.test.ts)",
   },
   appointments: { authorized_by: "names somebody else" },
   dossier_submissions: {
@@ -235,11 +238,11 @@ async function someoneWithEverything() {
       city: text("ville"),
       country: text("pays"),
       b3CheckedAt: date(),
-      b3Status: "CLEAR",
       parentalAuthorization: true,
       parentalAuthorizationDate: date(),
       addressErasedAt: date(),
       birthErasedAt: date(),
+      contactsErasedAt: date(),
     },
   });
   await db.emergencyContact.create({
@@ -435,6 +438,17 @@ async function someoneWithEverything() {
       gearDoneOn: date(),
       endedOn: date(),
       endReason: "LEFT",
+    },
+  });
+  await db.yearlyCheck.create({
+    data: {
+      personId,
+      kind: "DRIVING",
+      year: 1961,
+      checkedOn: date(),
+      checkedById: responsible,
+      cancelledAt: date(),
+      cancelledById: responsible,
     },
   });
   await db.notification.create({

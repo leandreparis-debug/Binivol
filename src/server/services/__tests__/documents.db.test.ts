@@ -60,6 +60,29 @@ describe("retired document kinds", () => {
       }),
     ).rejects.toThrow(/plus conservées/);
   });
+
+  // The B3 is seen, never kept (ADR-092): neither under its former kind, nor under another one.
+  it.each([
+    ["B3_ATTESTATION", "attestation.pdf"],
+    ["OTHER", "B3 Dupont.pdf"],
+    ["OTHER", "bulletin_n°3.pdf"],
+    ["ADHESION", "Casier-judiciaire.PDF"],
+  ] as const)("refuses a B3 given as %s, « %s », storing nothing", async (kind, fileName) => {
+    const p = await person();
+    const storage = memoryStorage();
+    const before = await db.document.count();
+    await expect(
+      uploadDocument(db, storage, who("topaze"), {
+        personId: p.id,
+        kind,
+        expiresAt: null,
+        fileName,
+        bytes: PDF,
+      }),
+    ).rejects.toThrow(/Coche seulement « B3 vu »/);
+    expect(storage.files.size).toBe(0);
+    expect(await db.document.count()).toBe(before);
+  });
 });
 
 describe("documents with the local driver", () => {
