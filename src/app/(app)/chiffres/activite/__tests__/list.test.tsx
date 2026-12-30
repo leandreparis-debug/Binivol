@@ -87,7 +87,7 @@ describe("/chiffres/activite/liste", () => {
     await show({}, MISSIONS);
     expect(title()).toBe("Missions");
     const [first, second] = screen.getAllByRole("listitem");
-    expect(first).toHaveTextContent("Poste, jeudi 05/11/2026");
+    expect(first).toHaveTextContent("Poste, jeudi 5 novembre 2026");
     expect(first).toHaveTextContent("4 présents, 32 h");
     expect(second).toHaveTextContent("1 présent, 1 h 30");
     expect(screen.getAllByRole("link", { name: "Poste fictif" })[0]).toHaveAttribute(

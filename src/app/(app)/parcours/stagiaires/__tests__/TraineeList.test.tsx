@@ -283,7 +283,9 @@ describe("a row", () => {
       "/benevoles/missions/nouvelle?personne=P-Clémence",
     );
     await userEvent.click(
-      dialog.getByRole("button", { name: "Choisir Marché de Noël, Vendredi 20/11/2026 à 09:00" }),
+      dialog.getByRole("button", {
+        name: "Choisir Marché de Noël, Vendredi 20 novembre 2026 à 09:00",
+      }),
     );
     expect(m.placeTraineeAction).toHaveBeenCalledWith({
       personId: "p_Clémence",

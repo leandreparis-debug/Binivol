@@ -43,13 +43,13 @@ describe("a line", () => {
       "href",
       "/benevoles/missions/m1",
     );
-    expect(within(line()).getByText("Poste, samedi 24/10/2026 à 09:00, Parc")).toBeVisible();
+    expect(within(line()).getByText("Poste, samedi 24 octobre 2026 à 09:00, Parc")).toBeVisible();
   });
 
   it("leaves out an empty place and an unknown start time", () => {
     show({ upcoming: [row({ place: null, durationMinutes: 90 })] });
 
-    expect(within(line()).getByText("Poste, samedi 24/10/2026")).toBeVisible();
+    expect(within(line()).getByText("Poste, samedi 24 octobre 2026")).toBeVisible();
   });
 
   it.each([

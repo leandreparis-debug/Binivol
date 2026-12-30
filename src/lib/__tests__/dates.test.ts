@@ -72,7 +72,10 @@ describe("daysBetween", () => {
 describe("formatDayWithWeekday", () => {
   it("prefixes the Paris weekday, capitalised", () => {
     // 23:30 UTC on Thursday 05/11/2026 is already Friday in Paris.
-    expect(formatDayWithWeekday(new Date("2026-11-05T23:30:00Z"))).toBe("Vendredi 06/11/2026");
+    expect(formatDayWithWeekday(new Date("2026-11-05T23:30:00Z"))).toBe("Vendredi 6 novembre 2026");
+    expect(formatDayWithWeekday(new Date("2027-01-01T00:00:00Z"))).toBe(
+      "Vendredi 1er janvier 2027",
+    );
   });
 
   it("renders the placeholder for a missing date", () => {
