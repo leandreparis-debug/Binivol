@@ -326,26 +326,27 @@ test.describe("Formations (bureau)", () => {
       }
       return [...new Set(refs)].sort();
     };
-    let team: string[] = [];
     // Read together: another test may add or delete somebody meanwhile.
     await expect(async () => {
       const pse = await people("/benevoles?avec=PSE");
       const psc = await people("/benevoles?avec=PSC");
-      team = await people("/formations/trouver?c1=PSE&c2=PSC");
+      const team = await people("/formations/trouver?c1=PSE&c2=PSC");
       // « Trouver » asked for every skill: the people of both lists.
       expect(team).toEqual(pse.filter((ref) => psc.includes(ref)));
-    }).toPass({ timeout: 20_000 });
 
-    await page.goto("/formations/trouver?c1=PSE&c2=PSC");
-    await expect(page).toHaveURL(/\/benevoles\?avec=PSE,PSC$/);
+      await page.goto("/formations/trouver?c1=PSE&c2=PSC");
+      await expect(page).toHaveURL(/\/benevoles\?avec=PSE,PSC$/);
+      await expect(total).toHaveText(new RegExp(`^${String(team.length)} bénévoles?$`), {
+        timeout: 1000,
+      });
+      await page.getByRole("button", { name: "Copier les e-mails" }).click();
+      await expect(page.getByText(/e-mails? copiés?\./)).toBeVisible();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copied).toMatch(/@/);
+      expect(copied.split(";")).toHaveLength(emails);
+    }).toPass({ timeout: 25_000 });
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Annuaire");
-    await expect(total).toHaveText(new RegExp(`^${String(team.length)} bénévoles?$`));
     await expectNoSeriousViolation(page);
-    await page.getByRole("button", { name: "Copier les e-mails" }).click();
-    await expect(page.getByText(/e-mails? copiés?\./)).toBeVisible();
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copied).toMatch(/@/);
-    expect(copied.split(";")).toHaveLength(emails);
   });
 
   test("LASER nomme un CI depuis la fiche", async ({ page }) => {
