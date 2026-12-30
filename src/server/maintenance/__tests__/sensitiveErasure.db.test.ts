@@ -438,7 +438,7 @@ describe("old import reports", () => {
     const { id } = await report([QUOTED]);
     await db.$executeRawUnsafe(`
       CREATE FUNCTION test_turn_off() RETURNS trigger AS $$
-      BEGIN UPDATE settings SET value = 'OFF' WHERE key = 'SENSITIVE_ERASURE'; RETURN NULL; END
+      BEGIN UPDATE settings SET value = '"OFF"' WHERE key = 'SENSITIVE_ERASURE'; RETURN NULL; END
       $$ LANGUAGE plpgsql`);
     await db.$executeRawUnsafe(`
       CREATE TRIGGER test_turn_off AFTER UPDATE ON person_sensitive
