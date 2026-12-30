@@ -8,7 +8,7 @@ import { getDb } from "@/server/db";
 import { listImportRuns } from "@/server/import/history";
 import { ImportWizard } from "./ImportWizard";
 
-export const metadata: Metadata = { title: "Import du classeur" };
+export const metadata: Metadata = { title: "Importer le classeur" };
 
 /** Import of the legacy workbook (simulation, then real import). */
 export default async function ImportPage() {
@@ -16,9 +16,9 @@ export default async function ImportPage() {
   const runs = await listImportRuns(getDb());
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
-        title="Import du classeur"
+        title="Importer le classeur"
         subtitle="Reprise de l'ancien classeur v03 : simulation d'abord, import réel ensuite, du même fichier."
       />
       {isHostedDemo() ? (

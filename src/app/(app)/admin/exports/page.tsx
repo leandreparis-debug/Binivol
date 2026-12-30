@@ -8,7 +8,7 @@ import { requirePageAccess } from "@/server/auth/page";
 import { automationSettings } from "@/server/automationSettings";
 import { getDb } from "@/server/db";
 
-export const metadata: Metadata = { title: "Exports" };
+export const metadata: Metadata = { title: "Exporter vers Excel" };
 export const dynamic = "force-dynamic";
 
 const DOWNLOAD =
@@ -23,9 +23,9 @@ export default async function ExportsPage() {
   const { prefectureCodes } = await automationSettings(getDb());
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
-        title="Exports"
+        title="Exporter vers Excel"
         subtitle="Fichiers CSV pour Excel. Chaque export est enregistré dans le journal des accès."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -30,7 +30,7 @@ export default async function PurgePage() {
   ]);
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
         title="Purge RGPD"
         subtitle="La seule suppression définitive : la fiche, tout ce qui en dépend et ses fichiers. Les journaux sont anonymisés."

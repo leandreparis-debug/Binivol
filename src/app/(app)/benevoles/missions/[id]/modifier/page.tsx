@@ -24,7 +24,7 @@ export default async function EditMissionPage({ params }: { params: Promise<{ id
   const { lines: _lines, ...mission } = detail;
   return (
     <>
-      <BackLink href={`/benevoles/missions/${id}`}>Retour à la mission</BackLink>
+      <BackLink href={`/benevoles/missions/${id}`}>Mission</BackLink>
       <PageHeader title="Modifier la mission" subtitle={mission.name} className="break-words" />
       <Card>
         <MissionForm mission={mission} today={isoDay(toParisDay())} />

@@ -226,7 +226,7 @@ test("les choix restent en revenant sur la page, et sans réseau", async ({
   await people(page).nth(1).getByText("Absent", { exact: true }).click();
   await page.getByRole("link", { name: "Ajouter des personnes" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajouter des personnes");
-  await page.getByRole("link", { name: "Retour à la mission" }).click();
+  await page.getByRole("link", { name: "Mission", exact: true }).click();
   await expect(page).toHaveURL(url);
   await expect(second).toBeChecked();
   await expect(

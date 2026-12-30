@@ -28,12 +28,14 @@ it("gives every account the same lines, even without a function", () => {
     expect(adminGroups({ profiles: new Set([profile]) }, "log"), profile).toEqual(all);
 });
 
-it("asks for each page the action that the page itself checks; each leads back to /admin", () => {
-  for (const { href, access } of ADMIN_GROUPS.flatMap((group) => group.pages)) {
+it("asks for each page the action that the page itself checks; each has the title of its line, and leads back to /admin", () => {
+  for (const { href, label, access } of ADMIN_GROUPS.flatMap((group) => group.pages)) {
     const file = join(process.cwd(), "src/app/(app)", href, "page.tsx");
     expect(existsSync(file), href).toBe(true);
     const source = readFileSync(file, "utf8");
     expect(source, href).toContain(`requirePageAccess("${access}")`);
-    expect(source, href).toContain('<BackLink href="/admin">Retour à Administration</BackLink>');
+    expect(source, href).toContain(`title: "${label}"`);
+    expect(source, href).toContain(`title="${label}"`);
+    expect(source, href).toContain('<BackLink href="/admin">Administration</BackLink>');
   }
 });

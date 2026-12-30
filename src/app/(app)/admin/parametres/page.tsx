@@ -9,7 +9,7 @@ import { PARAMETER_THEME_LABELS, PARAMETER_THEMES, PARAMETERS } from "@/server/p
 import { parametersOverview } from "@/server/services/parameters";
 import { ParameterForm } from "./ParameterForm";
 
-export const metadata: Metadata = { title: "Paramètres de l'UL" };
+export const metadata: Metadata = { title: "Paramètres de l'unité locale" };
 export const dynamic = "force-dynamic";
 
 const LINK =
@@ -21,9 +21,9 @@ export default async function ParametersPage() {
   const values = await parametersOverview(getDb(), actor);
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
-        title="Paramètres de l'UL"
+        title="Paramètres de l'unité locale"
         subtitle="Chaque modification est validée et tracée dans le journal d'audit."
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

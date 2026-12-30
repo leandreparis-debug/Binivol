@@ -42,7 +42,7 @@ export default async function OutboundMailsPage() {
   const mails = env.MAIL_DRIVER === "log" ? await listOutboundMails(getDb(), actor) : [];
   return (
     <>
-      <BackLink href="/admin">Retour à Administration</BackLink>
+      <BackLink href="/admin">Administration</BackLink>
       <PageHeader
         title="E-mails"
         subtitle="Les e-mails que Binivole aurait envoyés : ils sont consignés ici au lieu de partir (MAIL_DRIVER=log)."

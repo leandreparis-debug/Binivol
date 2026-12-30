@@ -12,7 +12,7 @@ test("chaque responsable ouvre /admin/import, avec ou sans fonction ; sans sessi
     await loginAs(page, key);
     const response = await page.goto("/admin/import");
     expect(response?.status(), key).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import du classeur");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Importer le classeur");
     await expect(page.getByRole("button", { name: "Lancer la simulation" })).toBeVisible();
     await page.context().clearCookies();
   }
