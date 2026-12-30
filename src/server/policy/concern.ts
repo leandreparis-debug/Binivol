@@ -160,42 +160,58 @@ export function topicFunctionSql(
     : Prisma.sql`(p.archived_at IS NULL AND p.status <> 'CANDIDATE'::"PersonStatus")`;
 }
 
-/** Mirror of `concernsActor()`, on `persons p`. */
+/**
+ * Mirror of `concernsActor()`, on `persons p`. Several topics are one subject:
+ * whoever follows it for one of them keeps it from being nobody's.
+ */
 export function concernsSql(
   actor: Account,
-  topic: PersonTopic,
+  topic: PersonTopic | readonly PersonTopic[],
   staffed: ReadonlySet<Profile>,
   ctx: VisibilityContext,
 ): Prisma.Sql {
+  const topics = typeof topic === "string" ? [topic] : topic;
   const heldBy = (held: ReadonlySet<Profile>) =>
     anyOf(
-      TOPIC_FUNCTIONS[topic]
-        .filter((f) => held.has(f.profile))
-        .map((f) => topicFunctionSql(topic, f.profile, ctx)),
+      topics.flatMap((t) =>
+        TOPIC_FUNCTIONS[t]
+          .filter((f) => held.has(f.profile))
+          .map((f) => topicFunctionSql(t, f.profile, ctx)),
+      ),
     );
-  const owned =
-    topic === "integration"
-      ? Prisma.sql`EXISTS (
+  const owned = topics.includes("integration")
+    ? Prisma.sql`EXISTS (
           SELECT 1 FROM candidacies oc
           WHERE oc.person_id = p.id AND oc.closed_at IS NULL AND oc.owner_id = ${actor.userId})`
-      : FALSE;
+    : FALSE;
   return Prisma.sql`(${heldBy(actor.profiles)} OR NOT ${heldBy(staffed)} OR ${owned})`;
 }
 
-/** For each topic, the people it concerns the actor about, archived ones included: one query. */
+/** `trainee`: her training and her integration, one subject. */
+export type ConcernedPeople = Record<PersonTopic | "trainee", ReadonlySet<string>>;
+
+/** For each topic, the people it concerns the actor about, without the archived ones: one query. */
 export async function concernedPeople(
   db: DbOrTx,
   actor: Actor,
   staffed: ReadonlySet<Profile>,
   ctx: VisibilityContext,
-): Promise<Record<PersonTopic, Set<string>>> {
-  const about = (topic: PersonTopic) => concernsSql(actor, topic, staffed, ctx);
-  const rows = await db.$queryRaw<({ id: string } & Record<PersonTopic, boolean>)[]>`
-    SELECT p.id, ${about("training")} AS training, ${about("integration")} AS integration,
-      ${about("admin")} AS admin
-    FROM persons p`;
-  const idsOf = (topic: PersonTopic) => new Set(rows.filter((r) => r[topic]).map((r) => r.id));
-  return { training: idsOf("training"), integration: idsOf("integration"), admin: idsOf("admin") };
+): Promise<ConcernedPeople> {
+  const about = (...topics: PersonTopic[]) => concernsSql(actor, topics, staffed, ctx);
+  const rows = await db.$queryRaw<({ id: string } & Record<keyof ConcernedPeople, boolean>)[]>`
+    SELECT * FROM (
+      SELECT p.id, ${about("training")} AS training, ${about("integration")} AS integration,
+        ${about("admin")} AS admin, ${about("training", "integration")} AS trainee
+      FROM persons p WHERE p.archived_at IS NULL) c
+    WHERE c.training OR c.integration OR c.admin OR c.trainee`;
+  const idsOf = (topic: keyof ConcernedPeople) =>
+    new Set(rows.filter((r) => r[topic]).map((r) => r.id));
+  return {
+    training: idsOf("training"),
+    integration: idsOf("integration"),
+    admin: idsOf("admin"),
+    trainee: idsOf("trainee"),
+  };
 }
 
 /** The accounts holding one of the functions, or every account when nobody does. */

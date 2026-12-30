@@ -12,7 +12,7 @@ import {
   concernsActor,
   concernsMission,
   staffedProfiles,
-  type PersonTopic,
+  type ConcernedPeople,
 } from "../policy/concern";
 import type { Actor } from "../policy/types";
 import { visibleSql, type VisibilityContext } from "../policy/visibility";
@@ -55,6 +55,9 @@ import { comingDates, pendingResults } from "./trainingDates";
 const sundayOf = (today: string) =>
   new Date(`${addDaysIso(today, 6 - weekdayIndex(today))}T00:00:00.000Z`);
 
+/** Neither suspended nor inactive: who has a point to do, or a next step as a trainee. */
+const FOLLOWED = Prisma.sql`p.status IN ('ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus")`;
+
 const NAME = Prisma.sql`p.first_name || ' ' || COALESCE(p.usage_name, p.last_name)`;
 
 /** Read once for the lines, then given to the corrections and to « À venir » of the same page. */
@@ -62,7 +65,7 @@ export interface TodayContext {
   numeric: NumericSettings;
   staffed: ReadonlySet<Profile>;
   /** The people each topic concerns the actor about. */
-  concerned: Record<PersonTopic, ReadonlySet<string>>;
+  concerned: ConcernedPeople;
 }
 
 async function readContext(db: DbOrTx, actor: Actor, day: Date): Promise<TodayContext> {
@@ -116,7 +119,7 @@ async function pointFacts(
     ) c ON TRUE
     LEFT JOIN users u ON u.id = c.owner_id
     WHERE ${visibleSql(actor, "followUp.manage", ctx)} AND p.archived_at IS NULL
-      AND p.status IN ('ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus")
+      AND ${FOLLOWED}
       AND f.done_at IS NULL AND f.cancelled_at IS NULL AND f.scheduled_at <= ${until}::date
     ORDER BY p.id, f.scheduled_at, f.created_at`;
   return rows
@@ -257,15 +260,16 @@ async function pauseFacts(
 async function gearFacts(
   db: DbOrTx,
   { actor, day, until, ctx }: Reading,
-  mine: (personId: string) => boolean,
+  trainee: ReadonlySet<string>,
 ): Promise<GearFact[]> {
   const rows = await db.$queryRaw<(Omit<GearFact, "plannedOn"> & { plannedOn: Date })[]>`
     SELECT p.id AS "personId", p.ref, ${NAME} AS name, t.gear_planned_on AS "plannedOn"
     FROM trainee_tracks t JOIN persons p ON p.id = t.person_id
     WHERE t.ended_on IS NULL AND t.gear_done_on IS NULL AND t.gear_planned_on <= ${until}::date
-      AND ${visibleSql(actor, "trainee.manage", ctx)} AND ${inTrackSql(day)}`;
+      AND ${visibleSql(actor, "trainee.manage", ctx)} AND ${inTrackSql(day)}
+      AND ${FOLLOWED}`;
   return rows
-    .filter((r) => mine(r.personId))
+    .filter((r) => trainee.has(r.personId))
     .map((r) => ({ ...r, plannedOn: isoDay(r.plannedOn) }));
 }
 
@@ -281,7 +285,7 @@ export async function todayLines(
   const today = isoDay(day);
   const context = await readContext(db, actor, day);
   const { staffed } = context;
-  const { integration, training } = context.concerned;
+  const { integration, training, trainee } = context.concerned;
   const reading: Reading = { actor, day, until: sundayOf(today), ctx: { ...context.numeric, day } };
   const [todos, points, arrivals, results, missions, pauses, gears] = await Promise.all([
     todoFacts(db, reading),
@@ -290,7 +294,7 @@ export async function todayLines(
     resultFacts(db, reading, training),
     missionsToConfirm(db, actor, day),
     pauseFacts(db, reading, integration),
-    gearFacts(db, reading, (id) => training.has(id) || integration.has(id)),
+    gearFacts(db, reading, trainee),
   ]);
   const lines = buildLines(
     {
@@ -330,13 +334,13 @@ async function traineeStepsOf(
   ctx: VisibilityContext,
   coreTrainingCodes: readonly string[],
 ): Promise<TraineeStep[]> {
-  const people = await db.$queryRaw<Omit<TraineeStep, "steps">[]>`
+  const people = await db.$queryRaw<Omit<TraineeStep, "steps" | "presenceAwaited">[]>`
     SELECT p.id AS "personId", p.ref, ${NAME} AS name,
       (SELECT c.owner_id FROM candidacies c WHERE c.person_id = p.id
         ORDER BY (c.closed_at IS NULL) DESC, c.created_at DESC LIMIT 1) AS "ownerId"
     FROM persons p
     WHERE ${visibleSql(actor, "trainee.manage", ctx)} AND ${inTrackSql(ctx.day)}
-      AND p.status IN ('ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus")
+      AND ${FOLLOWED}
     ORDER BY p.last_name, p.first_name, p.ref`;
   const tracks = await loadTracks(
     db,
@@ -346,7 +350,7 @@ async function traineeStepsOf(
   );
   return people.flatMap((p) => {
     const track = tracks.get(p.personId);
-    return track ? [{ ...p, steps: track.steps }] : [];
+    return track ? [{ ...p, steps: track.steps, presenceAwaited: track.presenceAwaited }] : [];
   });
 }
 
@@ -393,9 +397,7 @@ export async function todayCorrections(
       ? concernsActor(actor, "reference", null, staffed)
       : concerned[a.topic].has(a.personId);
   const myAlerts = everybody ? alerts.filter(isMine) : alerts;
-  const myTrainees = trainees.filter(
-    (t) => concerned.training.has(t.personId) || concerned.integration.has(t.personId),
-  );
+  const myTrainees = trainees.filter((t) => concerned.trainee.has(t.personId));
   const mine = corrections(myAlerts, lines, myTrainees, isoDay(day));
 
   const shown =

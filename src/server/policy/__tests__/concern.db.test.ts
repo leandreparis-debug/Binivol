@@ -6,6 +6,7 @@ import { alertCounts, alertsFor } from "@/server/alerts/load";
 import { loadActor } from "@/server/auth/loadActor";
 import { openMail } from "@/server/mail/sealed";
 import {
+  concernedPeople,
   concernsActor,
   concernsSql,
   staffedProfiles,
@@ -217,6 +218,67 @@ describe("concern in SQL mirrors concernedBy()", () => {
       }
     } finally {
       await setOwner(own.id, own.ownerId);
+    }
+  });
+});
+
+describe("concernedPeople", () => {
+  const ctx: VisibilityContext = { day, newVolunteerMonths: 6 };
+
+  it("mirrors concernsActor() on the people who are not archived", async () => {
+    const { id: archived } = await db.person.findFirstOrThrow({ where: { status: "ACTIVE" } });
+    await db.person.update({ where: { id: archived }, data: { archivedAt: new Date() } });
+    const people = await db.person.findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        candidacies: { where: { closedAt: null }, select: { ownerId: true } },
+      },
+    });
+    const facts = await loadPersonFactsMany(
+      db,
+      people.map((p) => p.id),
+      day,
+    );
+    for (const staffed of [
+      await staffedProfiles(db),
+      new Set<Profile>(["FORMAT", "DIAMANT"]),
+      new Set<Profile>(),
+    ])
+      for (const key of KEYS) {
+        const actor = who(key);
+        const found = await concernedPeople(db, actor, staffed, ctx);
+        for (const topic of ["training", "integration", "admin"] as const)
+          expect([...found[topic]].sort(), `${key} ${topic}`).toEqual(
+            people
+              .filter((p) =>
+                concernsActor(
+                  actor,
+                  topic,
+                  facts.get(p.id) ?? null,
+                  staffed,
+                  p.candidacies[0]?.ownerId,
+                ),
+              )
+              .map((p) => p.id)
+              .sort(),
+          );
+      }
+    await db.person.update({ where: { id: archived }, data: { archivedAt: null } });
+  });
+
+  it("a trainee is followed for her training or her integration: one question, not two", async () => {
+    const actor = who("format");
+    const other = who(NO_FUNCTION);
+    // Nobody follows her integration, FORMAT follows her training.
+    const staffed = new Set<Profile>(["FORMAT", "DIAMANT"]);
+    const mine = await concernedPeople(db, actor, staffed, ctx);
+    const theirs = await concernedPeople(db, other, staffed, ctx);
+    const outside = [...theirs.integration].filter((id) => mine.training.has(id));
+    expect(outside.length).toBeGreaterThan(0);
+    for (const id of outside) {
+      expect(mine.trainee.has(id)).toBe(true);
+      expect(theirs.trainee.has(id)).toBe(false);
     }
   });
 });

@@ -156,8 +156,9 @@ const declaredLine = (records: readonly StepRecord[], day: Date) =>
       (r.expiresAt === null || r.expiresAt.getTime() >= day.getTime()),
   );
 
-function postStep(posts: readonly TraineePost[], day: Date): PostStep {
-  const lines = posts
+/** Her lines as a trainee on the posts that stand, oldest first. */
+const livePosts = (posts: readonly TraineePost[]) =>
+  posts
     .filter(
       (p) =>
         p.role === "TRAINEE" &&
@@ -166,6 +167,15 @@ function postStep(posts: readonly TraineePost[], day: Date): PostStep {
         p.mission.cancelledAt === null,
     )
     .sort((a, b) => byTime(a.mission.date, b.mission.date));
+
+/** Still « Inscrit » on a post that is over: its presence is to confirm first. */
+export const awaitsPresence = (posts: readonly TraineePost[], day: Date): boolean =>
+  livePosts(posts).some(
+    (p) => p.state === "REGISTERED" && p.mission.date.getTime() < day.getTime(),
+  );
+
+function postStep(posts: readonly TraineePost[], day: Date): PostStep {
+  const lines = livePosts(posts);
   const step = (state: StepState, line: TraineePost): PostStep => ({
     state,
     on: line.mission.date,

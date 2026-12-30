@@ -462,6 +462,8 @@ export interface TraineeStep {
   /** Owner of her open candidacy, or of the latest one (« Mes candidats »). */
   ownerId: string | null;
   steps: TraineeSteps;
+  /** A post is over and she is still « Inscrit »: nothing to find before its presence. */
+  presenceAwaited: boolean;
 }
 
 /** Priority of a trainee: that of the alert she replaces. */
@@ -512,20 +514,22 @@ const alertRow = (alert: LoadedAlert): CorrectionRow => ({
 /**
  * The next step of a trainee without a date; null when nothing waits for
  * somebody, or when her arrival, all that is left, is told in `told`.
+ * `modules`: those the row names; none when it is about another step.
  */
 function traineeRow(
-  { personId, ref, name, ownerId, steps }: TraineeStep,
+  { personId, ref, name, ownerId, steps, presenceAwaited }: TraineeStep,
   told: ReadonlySet<string>,
-): CorrectionRow | null {
+): { row: CorrectionRow; modules: string[] } | null {
   // A declared diploma may be a result that one of my lines already asks for.
   const missing = steps.missing.flatMap((m) =>
     m.kind === "MODULE" && !told.has(resultKey(personId, m.referenceId)) ? [m] : [],
   );
-  const step = nextStep(steps, missing.length === 0);
+  const post = presenceAwaited ? { ...steps.post, state: "PLANNED" as const } : steps.post;
+  const step = nextStep({ ...steps, post }, missing.length === 0);
   const label = TRAINEE_WORDS[step];
   if (!label || (step === "ARRIVAL" && told.has(arrivalKey(personId)))) return null;
   const href = traineeHref(ref);
-  return {
+  const row: CorrectionRow = {
     key: `TRAINEE|${personId}`,
     code: "TRAINEE",
     personId,
@@ -540,7 +544,16 @@ function traineeRow(
       href: step === "ARRIVAL" ? personHref(ref, "arrivee") : href,
     },
   };
+  return { row, modules: step === "MODULE" ? missing.map((m) => m.referenceId) : [] };
 }
+
+/** The alerts that say of a core module what the row of a trainee says. */
+const moduleAlerts = (personId: string, referenceId: string) =>
+  [
+    tell(personId, "CORE_INCOMPLETE"),
+    tell(personId, "TRAINING_EXPIRED", referenceId),
+    tell(personId, "TRAINING_EXPIRING", referenceId),
+  ].map(alertKey);
 
 function traineeMessage(
   step: NextStep,
@@ -607,9 +620,10 @@ const toldBy = (lines: readonly TodayLine[]) =>
 
 /**
  * What there is to correct for me: my alerts, minus those that my lines tell,
- * and my trainees whose next step has no date. A trainee has one row, which
- * says more than « Tronc commun incomplet ». That alert stays when no row and
- * no result to enter tells what is missing.
+ * and my trainees whose next step has no date. A trainee has one row. When it
+ * names the modules to plan, it replaces « Tronc commun incomplet » and the
+ * expiry of these modules. Otherwise « Tronc commun incomplet » leaves only
+ * once every module is done, still to come, or waits for a result that is told.
  */
 export function corrections(
   alerts: readonly LoadedAlert[],
@@ -620,31 +634,37 @@ export function corrections(
   const told = toldBy(lines);
   const arrivals = new Set([...told, ...lateArrivals(alerts)]);
   const steps = trainees.flatMap((t) => traineeRow(t, arrivals) ?? []);
-  const results = new Set([...told, ...alerts.map(alertKey)]);
-  const settled = new Set([
-    ...steps.map((r) => r.personId),
-    ...trainees.filter((t) => modulesSettled(t, results, today)).map((t) => t.personId),
-  ]);
-  const left = alerts.filter(
-    (a) => !told.has(alertKey(a)) && !(a.code === "CORE_INCOMPLETE" && settled.has(a.personId)),
+  const byRows = new Set(
+    steps.flatMap(({ row, modules }) =>
+      modules.flatMap((id) => (row.personId ? moduleAlerts(row.personId, id) : [])),
+    ),
   );
-  return grouped([...left.map(alertRow), ...steps]);
+  const results = new Set([...told, ...alerts.map(alertKey)]);
+  const settled = new Set(
+    trainees
+      .filter((t) => modulesSettled(t, results, today))
+      .map((t) => alertKey(tell(t.personId, "CORE_INCOMPLETE"))),
+  );
+  const left = alerts.filter((a) => ![told, byRows, settled].some((keys) => keys.has(alertKey(a))));
+  return grouped([...left.map(alertRow), ...steps.map((s) => s.row)]);
 }
 
 /**
  * « Toutes », or a view by rule or person: every matching alert, those told by
  * a line included, so that an old link finds what it found. A trainee has her
- * row, unless it is about the modules that one of these alerts already names.
+ * row, unless these alerts already name every module it is about.
  */
 export function matchingCorrections(
   alerts: readonly LoadedAlert[],
   trainees: readonly TraineeStep[],
 ): CorrectionGroup[] {
-  const core = new Set(alerts.flatMap((a) => (a.code === "CORE_INCOMPLETE" ? [a.personId] : [])));
-  const arrivals = new Set(lateArrivals(alerts));
+  const shown = new Set(alerts.map(alertKey));
   const steps = trainees.flatMap((t) => {
-    const row = traineeRow(t, arrivals);
-    return row && !(t.steps.next === "MODULE" && core.has(t.personId)) ? [row] : [];
+    const step = traineeRow(t, new Set(lateArrivals(alerts)));
+    if (!step) return [];
+    const { row, modules } = step;
+    const told = (id: string) => moduleAlerts(t.personId, id).some((key) => shown.has(key));
+    return modules.length > 0 && modules.every(told) ? [] : [row];
   });
   return grouped([...alerts.map(alertRow), ...steps]);
 }

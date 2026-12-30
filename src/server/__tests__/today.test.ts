@@ -18,7 +18,12 @@ import {
   type TodoFact,
   type TraineeStep,
 } from "@/server/today";
-import { traineeSteps, type TraineeInput } from "@/server/trainees";
+import {
+  awaitsPresence,
+  traineeSteps,
+  type TraineeInput,
+  type TraineePost,
+} from "@/server/trainees";
 
 /** A Thursday: Sunday is the 8th. */
 const TODAY = "2026-11-05";
@@ -487,6 +492,7 @@ const trainee = (
   return {
     ...person,
     ownerId: null,
+    presenceAwaited: awaitsPresence(input.posts ?? [], d(TODAY)),
     steps: traineeSteps(
       {
         modules: [core("CRB", [passed("a")]), core("TCAS", tcas)],
@@ -616,6 +622,30 @@ describe("corrections: trainees", () => {
     );
   });
 
+  it("a past post still « Inscrit » is a presence to confirm, not a post to find", () => {
+    const at = (iso: string, over: Partial<TraineePost> = {}, cancelledAt: Date | null = null) => ({
+      state: "REGISTERED" as const,
+      role: "TRAINEE" as const,
+      removedAt: null,
+      mission: { id: "m", type: "POSTE" as const, name: "Poste", date: d(iso), cancelledAt },
+      ...over,
+    });
+    const label = (post: ReturnType<typeof at>, over: Partial<TraineeInput> = {}) =>
+      rows(
+        trainee({ tcas: [passed("b")], gearDoneOn: d("2026-10-01"), posts: [post], ...over }),
+        [],
+        [],
+      )[0]?.action.label;
+    expect(label(at("2026-11-01"))).toBeUndefined();
+    // What comes after it still counts.
+    expect(label(at("2026-11-01"), { arrivalOpen: true })).toBe("Finir l'arrivée");
+    // Not a registration that waits for anything.
+    expect(label(at("2026-11-01", { state: "ABSENT" }))).toBe("Placer");
+    expect(label(at("2026-11-01", { removedAt: d("2026-11-02") }))).toBe("Placer");
+    expect(label(at("2026-11-01", { role: "VOLUNTEER" }))).toBe("Placer");
+    expect(label(at("2026-11-01", {}, d("2026-10-30")))).toBe("Placer");
+  });
+
   const arriving = trainee({
     tcas: [passed("b")],
     gearPlannedOn: d("2026-11-10"),
@@ -689,6 +719,43 @@ describe("corrections: trainees", () => {
       gearPlannedOn: d("2026-11-10"),
     });
     expect(rows(old).map((r) => r.code)).toEqual(["CORE_INCOMPLETE"]);
+    // Nor does a row about another step replace it.
+    const gearToo = trainee({ tcas: [registered("2025-06-01", "TO_CONFIRM")] });
+    expect(rows(gearToo).map((r) => [r.code, r.action.label])).toEqual([
+      ["CORE_INCOMPLETE", "Inscrire"],
+      ["TRAINEE", "Fixer"],
+    ]);
+  });
+
+  it("an expired core module is told by her row; the other expired trainings stay", () => {
+    const expired = (referenceId: string, personId = "p1") =>
+      alert("TRAINING_EXPIRED", { referenceId, personId });
+    const step = trainee({ tcas: [{ ...passed("b"), expiresAt: d("2026-10-31") }] });
+    expect(
+      rows(
+        step,
+        [],
+        [core, expired("ref_tcas"), expired("ref_psc"), expired("ref_tcas", "p9")],
+      ).map((r) => [r.code, r.personId, r.referenceId]),
+    ).toEqual([
+      ["TRAINING_EXPIRED", "p1", "ref_psc"],
+      ["TRAINING_EXPIRED", "p9", "ref_tcas"],
+      ["TRAINEE", "p1", null],
+    ]);
+    // Only a row that names it: here a new date is set, and the row is about the gear.
+    const dated = trainee({
+      tcas: [{ ...passed("b"), expiresAt: d("2026-10-31") }, registered("2026-11-20")],
+    });
+    expect(rows(dated, [], [expired("ref_tcas")]).map((r) => r.code)).toEqual([
+      "TRAINING_EXPIRED",
+      "TRAINEE",
+    ]);
+    // « Toutes »: the alert is there already.
+    expect(codes(matchingCorrections([expired("ref_tcas")], [step]))).toEqual(["TRAINING_EXPIRED"]);
+    expect(codes(matchingCorrections([expired("ref_psc")], [step]))).toEqual([
+      "TRAINING_EXPIRED",
+      "TRAINEE",
+    ]);
   });
 });
 

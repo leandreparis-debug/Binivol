@@ -33,7 +33,7 @@ import {
   validateTraining,
 } from "@/server/services/trainingDates";
 import type { CorrectionGroup, LineKind, TodayLine } from "@/server/today";
-import { coreCodesFor } from "@/server/trainees";
+import { coreCodesFor, missingNames } from "@/server/trainees";
 import {
   makeMission,
   makePerson,
@@ -75,6 +75,16 @@ const keys = (lines: TodayLine[], kind?: LineKind) =>
 const rows = (groups: CorrectionGroup[]) => groups.flatMap((g) => g.rows);
 const volunteer = (data: Parameters<typeof makePerson>[1] = {}) =>
   makePerson(db, { status: "ACTIVE", nivol: testNivol(), ...data });
+/** Every core module passed. */
+async function passCore(personId: string) {
+  const { coreTrainingCodes } = await automationSettings(db);
+  for (const code of coreCodesFor(coreTrainingCodes, true)) {
+    const { id: referenceId } = await db.referenceItem.findUniqueOrThrow({ where: { code } });
+    await db.trainingRecord.create({
+      data: { personId, referenceId, result: "PASSED", date: plus(-40) },
+    });
+  }
+}
 async function dropMissions(ids: string[]) {
   await db.missionAttendance.deleteMany({ where: { missionId: { in: ids } } });
   await db.mission.deleteMany({ where: { id: { in: ids } } });
@@ -119,12 +129,19 @@ describe("one fact, once, for each account", () => {
         for (const alert of alerts) {
           const fact = factKey(alert);
           if (told.has(fact) || corrected.has(fact)) continue;
-          // The only alert replaced by something else: the core modules of a trainee.
-          expect(alert.code, fact).toBe("CORE_INCOMPLETE");
+          // The only alerts replaced by something else: the core modules of a trainee.
           const modules = trainees.get(alert.personId ?? "")?.steps.modules ?? [];
           expect(modules.length, fact).toBeGreaterThan(0);
-          if (corrected.has(`TRAINEE|${alert.personId ?? ""}`)) continue;
-          for (const m of modules.filter((x) => x.state !== "DONE")) {
+          const row = rows(groups).find((r) => r.key === `TRAINEE|${alert.personId ?? ""}`);
+          const named = (m: (typeof modules)[number]) =>
+            row?.message.includes(missingNames([{ kind: "MODULE", ...m }])[0] ?? "?") ?? false;
+          if (alert.code !== "CORE_INCOMPLETE") {
+            expect(["TRAINING_EXPIRED", "TRAINING_EXPIRING"], fact).toContain(alert.code);
+            const expired = modules.find((m) => m.referenceId === alert.referenceId);
+            expect(expired !== undefined && named(expired), fact).toBe(true);
+            continue;
+          }
+          for (const m of modules.filter((x) => x.state !== "DONE" && !named(x))) {
             const result = factKey({
               personId: alert.personId,
               code: "RESULT_PENDING",
@@ -157,7 +174,10 @@ describe("one fact, once, for each account", () => {
         expect(new Set(all).size).toBe(all.length);
         const told = new Set(lines.flatMap((l) => l.tells.map(factKey)));
         expect(rows(groups).filter((r) => told.has(r.key))).toEqual([]);
-        const trainees = rows(groups).filter((r) => r.code === "TRAINEE");
+        // A row about the modules; one about another step says nothing of them.
+        const trainees = rows(groups).filter(
+          (r) => r.code === "TRAINEE" && r.action.label === "Inscrire",
+        );
         const core = rows(groups).filter((r) => r.code === "CORE_INCOMPLETE");
         expect(trainees.filter((t) => core.some((c) => c.personId === t.personId))).toEqual([]);
       }
@@ -251,13 +271,7 @@ describe("an arrival to finish", () => {
   ])("%s: one line or one correction, never two", async (_, followUpAt, listed) => {
     const p = await volunteer();
     await makeTrack(db, { personId: p.id, startedOn: plus(-30), gearPlannedOn: plus(20) });
-    const { coreTrainingCodes } = await automationSettings(db);
-    for (const code of coreCodesFor(coreTrainingCodes, true)) {
-      const { id: referenceId } = await db.referenceItem.findUniqueOrThrow({ where: { code } });
-      await db.trainingRecord.create({
-        data: { personId: p.id, referenceId, result: "PASSED", date: plus(-40) },
-      });
-    }
+    await passCore(p.id);
     await db.candidacy.create({
       data: { personId: p.id, stage: "MEETING", followUpAt, ownerId: who("diamant").userId },
     });
@@ -294,6 +308,103 @@ describe("what is mine", () => {
     await deactivate("DIAMANT", "TOPAZE");
     for (const key of ["action", "laser", "format", "format-gp", NO_FUNCTION])
       expect(about(await linesOf(who(key))), key).toEqual(everything);
+  });
+
+  it("a trainee is followed for her training or her integration: nobody else when FORMAT is there", async () => {
+    // Outside DIAMANT's scope: only TOPAZE follows her integration.
+    const [dated, undated] = await Promise.all([volunteer(), volunteer()]);
+    await makeTrack(db, { personId: dated.id, startedOn: plus(-30), gearPlannedOn: day });
+    await makeTrack(db, { personId: undated.id, startedOn: plus(-30) });
+    const told = async (key: string) => {
+      const lines = await linesOf(who(key));
+      const { groups } = await todayCorrections(db, who(key), lines, NO_FILTER, day);
+      return [
+        ...keys(lines).filter((k) => k === `gear:${dated.id}`),
+        ...rows(groups).filter((r) => r.key === `TRAINEE|${undated.id}`),
+      ].length;
+    };
+    const receivers = async () => {
+      const counts = await Promise.all(KEYS.map(async (key) => [key, await told(key)] as const));
+      return counts.filter(([, n]) => n > 0);
+    };
+    await deactivate("TOPAZE");
+    const format = KEYS.filter((key) => who(key).profiles.has("FORMAT"));
+    // The accounts deactivated here still have their own functions.
+    const active = (await receivers()).filter(([key]) => !who(key).profiles.has("TOPAZE"));
+    expect(active).toEqual(format.map((key) => [key, 2]));
+    // Nobody follows either: everybody.
+    await nobodyFollows();
+    expect((await receivers()).map(([key]) => key)).toEqual(KEYS);
+  });
+
+  it("the gear of somebody suspended or inactive waits, like her row", async () => {
+    for (const status of ["SUSPENDED", "INACTIVE"] as const) {
+      const { id } = await volunteer({ status });
+      await makeTrack(db, { personId: id, startedOn: plus(-30), gearPlannedOn: day });
+      const lines = await linesOf(who("format"));
+      expect(keys(lines), status).not.toContain(`gear:${id}`);
+      const { groups } = await todayCorrections(db, who("format"), lines, NO_FILTER, day);
+      expect(rows(groups).map((r) => r.key)).not.toContain(`TRAINEE|${id}`);
+    }
+  });
+
+  it("a trainee at a past post still « Inscrit » is no post to find, whoever has the line", async () => {
+    const p = await volunteer();
+    await makeTrack(db, { personId: p.id, startedOn: plus(-60), gearDoneOn: plus(-20) });
+    await passCore(p.id);
+    const row = async (key: string) => {
+      const lines = await linesOf(who(key));
+      const { groups } = await todayCorrections(db, who(key), lines, NO_FILTER, day);
+      return rows(groups).find((r) => r.key === `TRAINEE|${p.id}`)?.action.label;
+    };
+    expect(await row("format")).toBe("Placer");
+    const mission = await makeMission(db, { date: plus(-2) });
+    await db.missionAttendance.create({
+      data: { missionId: mission.id, personId: p.id, role: "TRAINEE" },
+    });
+    // The line is for ACTION and TOPAZE.
+    expect(keys(await linesOf(who("format")))).not.toContain(`mission:${mission.id}`);
+    expect(await row("format")).toBeUndefined();
+    await dropMissions([mission.id]);
+  });
+
+  it("a dossier sent and not signed: a line after the delay of the rule, while it is active", async () => {
+    const p = await makePerson(db);
+    await db.candidacy.create({ data: { personId: p.id, stage: "FILE" } });
+    const link = await db.dossierLink.create({
+      data: {
+        personId: p.id,
+        tokenHash: `fictif-${p.id}`,
+        createdAt: plus(-5),
+        expiresAt: plus(20),
+      },
+    });
+    const was = await db.reminderRule.findMany({ where: { trigger: "DOSSIER_UNSIGNED" } });
+    expect(was.length).toBeGreaterThan(0);
+    const rule = (data: { active?: boolean; offsetDays?: number }) =>
+      db.reminderRule.updateMany({ where: { trigger: "DOSSIER_UNSIGNED" }, data });
+    const line = async () =>
+      (await linesOf(who("topaze"))).find((l) => l.key === `arrival:${p.id}`);
+    try {
+      await rule({ active: true, offsetDays: 5 });
+      expect(await line()).toMatchObject({
+        day: isoDay(day),
+        reason: "Dossier envoyé le 31 octobre, pas encore signé",
+        action: { type: "arrival", label: "Relancer", stage: "FILE", followUpAt: null },
+      });
+      await rule({ offsetDays: 6 });
+      expect(await line()).toBeUndefined();
+      await rule({ offsetDays: 3 });
+      expect((await line())?.day).toBe(isoDay(plus(-2)));
+      await rule({ active: false });
+      expect(await line()).toBeUndefined();
+      await rule({ active: true });
+      await db.dossierLink.update({ where: { id: link.id }, data: { revokedAt: day } });
+      expect(await line()).toBeUndefined();
+    } finally {
+      for (const { id, active, offsetDays } of was)
+        await db.reminderRule.update({ where: { id }, data: { active, offsetDays } });
+    }
   });
 
   it("the owner of a candidacy sees it on top of the functions, and her points later", async () => {
@@ -649,6 +760,7 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
     const reminded = await create();
     await leaves("diamant", `arrival:${reminded}`, (line) => {
       if (line.action.type !== "arrival") throw new Error("action");
+      const { stage: seenStage } = line.action;
       const { candidacyId, followUpAt, nextAction } = line.action;
       return planCandidacyReminder(
         db,
@@ -659,6 +771,7 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
           nextAction: null,
           seenFollowUpAt: followUpAt === null ? null : d(followUpAt),
           seenNextAction: nextAction,
+          seenStage,
         },
         day,
       );
