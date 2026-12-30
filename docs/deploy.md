@@ -191,6 +191,19 @@ version précédente. Aucun script n'y met personne.
   la liste. Son parcours se ferme à la prochaine modification qui la concerne. Une arrivée finalisée
   entre-temps n'a pas de parcours : « Suivre jusqu'au PSE ».
 
+## Lot 13 : heures des missions
+
+Une migration, `20270106100000_mission_hours`. Elle calcule la fin des missions dont le début est connu et
+qui durent moins de 24 h, et ne change aucune durée. Elle fonctionne avec la version précédente : deux
+déclencheurs font suivre la fin quand celle-ci n'écrit qu'une durée.
+
+**Après la mise en ligne**, ouvre une ancienne mission : sa durée est la même. « Pour » n'y est pas, c'est
+normal. **Modifier** permet de le choisir.
+
+**Pendant un retour en arrière** : **aucun export RGPD**, le sien oublie les heures de fin et « Pour ». Les
+missions, les présences et les chiffres restent justes. Une mission ajoutée entre-temps n'a pas de
+« Pour ».
+
 ## Variables de production
 
 | Variable                                            | Où                   | Valeur                                            |

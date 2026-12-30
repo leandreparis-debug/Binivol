@@ -207,10 +207,16 @@ migrations futures.
 | `todo_assignees_one_active`, `todo_project_members_one_active`       | (index partiels)             | une seule assignation / adhésion active (`removed_at` nul) par couple   |
 | `missions_name_length`, `missions_place_length`                      | missions                     | nom 1 à 120 caractères, non vide après `btrim` ; lieu ≤ 120             |
 | `missions_start_time_format`                                         | missions                     | heure nulle ou `HH:MM`, de 00:00 à 23:59                                |
-| `missions_duration_range`                                            | missions                     | durée de 1 à 10 080 minutes (7 jours)                                   |
+| `missions_end_time_format`, `missions_end_needs_start`               | missions                     | fin nulle ou `HH:MM` ; pas de fin sans début                            |
+| `missions_duration_range`                                            | missions                     | temps d'engagement de 1 à 10 080 minutes (7 jours)                      |
+| `missions_engagement`                                                | missions                     | avec une fin, `duration_minutes` est exactement l'écart des deux heures |
+| `missions_organizer_other`                                           | missions                     | texte de 1 à 60 caractères avec `AUTRE`, nul sinon                      |
 | `missions_cancelled_complete`                                        | missions                     | date, auteur et motif d'annulation tous nuls ou tous remplis            |
 | `mission_attendances_mission_id_person_id_key` (unique)              | mission_attendances          | une ligne par personne et par mission, même retirée                     |
 | `mission_attendances_minutes`                                        | mission_attendances          | `minutes` nul, ou état PRESENT et 1 à 10 080                            |
+| `mission_attendances_time_format`, `_hours_complete`                 | mission_attendances          | heures `HH:MM` ; début et fin nuls ou remplis ensemble                  |
+| `mission_attendances_engagement`                                     | mission_attendances          | avec ses heures, `minutes` est exactement leur écart                    |
+| `missions_end_follows`, `mission_attendances_hours_follow`           | (déclencheurs)               | une écriture qui ne donne que la durée fait suivre la fin (ADR-096)     |
 | `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
 | `person_comments_body_length`                                        | person_comments              | commentaire 1 à 2 000 caractères, non vide après `btrim`                |
 | `person_comments_archived_complete`                                  | person_comments              | `archived_at` et `archived_by_id` nuls ou remplis ensemble              |
@@ -307,16 +313,22 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
 
 ### Missions et présences
 
-| Table                 | Rôle                                    | Champs clés                                                                                                                                              | Sens. |
-| --------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `missions`            | Mission passée ou à venir               | `type` (`POSTE`, `RESEAU`, `URGENCE`, `AUTRE`), `name`, `date`, `start_time` (`HH:MM`, heure de Paris), `duration_minutes`, `place`, annulation          | N     |
-| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `minutes`, `removed_at`, `removed_by_id` | N     |
+| Table                 | Rôle                                    | Champs clés                                                                                                                                                                                                                                | Sens. |
+| --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `missions`            | Mission passée ou à venir               | `type` (`POSTE`, `RESEAU`, `URGENCE`, `AUTRE`), `name`, `date`, `start_time` et `end_time` (`HH:MM`, heure de Paris), `duration_minutes` (calculé), `organizer` (`UL_VERSAILLES`, `DT78`, `AUTRE`), `organizer_other`, `place`, annulation | N     |
+| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `start_time`, `end_time`, `minutes` (calculé), `removed_at`, `removed_by_id`                                               | N     |
 
 - **Toute lecture ignore les lignes retirées (`removed_at` rempli) et les missions annulées
   (`cancelled_at` rempli)** : elles ne comptent nulle part. Seuls l'export RGPD et la purge les
   prennent.
 - Le statut d'une mission (à venir, à confirmer, faite, annulée) est **calculé**, jamais stocké.
-- `minutes` n'est rempli que si la durée de la personne diffère de celle de la mission.
+- **Le temps d'engagement est calculé** par `engagementMinutes()` (`src/lib/missions.ts`) et par rien
+  d'autre ; la base refuse une autre valeur. Une fin plus tôt que le début est le lendemain. Ce sont les
+  heures de l'horloge : de 22:00 à 06:00, 8 h, même la nuit d'un changement d'heure (ADR-096).
+- `start_time`, `end_time` et `minutes` d'une présence ne sont remplis que si les heures de la personne
+  diffèrent de celles de la mission.
+- **Ancienne mission** : `end_time` et `organizer` peuvent être nuls. Sa durée notée reste comptée tant que
+  personne ne donne ses heures. De même, `minutes` sans heures est une ancienne durée.
 - Retirer une personne remplit `removed_at` ; la remettre réutilise la même ligne.
 - La purge d'une personne supprime ses lignes ; la mission et les autres lignes restent.
 
