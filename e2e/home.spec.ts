@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loginAs, sectionNav } from "./helpers";
+import { formatDayWithWeekday } from "../src/lib/dates";
 
 test.describe("Aujourd'hui", () => {
   test.beforeEach(async ({ page }) => {
@@ -9,8 +10,7 @@ test.describe("Aujourd'hui", () => {
   test("affiche la date, ma liste et ce qui est à corriger, sans graphique", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aujourd'hui");
     await expect(sectionNav(page).locator("a[aria-current='page']")).toHaveText("Ma liste");
-    const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
-    await expect(page.getByRole("main")).toContainText(today);
+    await expect(page.getByRole("main")).toContainText(formatDayWithWeekday(new Date()));
     await expect(page.getByTestId("today-line").first()).toBeVisible();
     // One yellow card, the same on every screen.
     await expect(page.locator("[data-variant=highlight]:visible")).toHaveCount(1);
