@@ -1643,3 +1643,21 @@ choisi, on peut le changer mais plus le vider. Un `enum` et un texte, liés par 
 
 **Conséquence.** « Chiffres » n'en tient pas compte : ce n'était pas demandé, et les anciennes missions
 formeraient une part « non renseigné ».
+
+## ADR-100 — Missions : le rôle parmi ce que la personne peut faire
+
+**Contexte.** Une présence ne disait que Bénévole ou Stagiaire. Le responsable veut noter le vrai rôle : PSE,
+CI, chauffeur.
+
+**Décision.**
+
+- La liste propose Bénévole (par défaut), Stagiaire, puis ce que la personne peut faire **le jour de la
+  mission** : la règle de « Peut faire », jamais une formation suivie. Un rôle par personne et par mission.
+- Le rôle précis est à côté de `role`, dans `role_reference_id`. `role` ne change pas de sens : les chiffres et
+  le parcours des stagiaires n'y voient rien. Une stagiaire n'a pas de rôle précis (`CHECK`).
+- « PSE en réseau » n'est pas un code de la liste de référence. Il est gardé comme l'ECG, qui le donne.
+- Le serveur refuse un rôle que la personne n'a pas ce jour-là. Un rôle déjà noté reste, et se lit encore, si
+  elle perd la fonction, si la mission change de date ou si le code n'est plus utilisé.
+- L'écran est une liste du téléphone, sous « Heures ou rôle » : certaines personnes ont dix rôles.
+
+**Conséquence.** Aucun chiffre par rôle : ce n'était pas demandé.

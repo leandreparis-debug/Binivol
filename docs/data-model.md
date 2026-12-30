@@ -216,6 +216,8 @@ migrations futures.
 | `mission_attendances_minutes`                                        | mission_attendances          | `minutes` nul, ou état PRESENT et 1 à 10 080                            |
 | `mission_attendances_time_format`, `_hours_complete`                 | mission_attendances          | heures `HH:MM` ; début et fin nuls ou remplis ensemble                  |
 | `mission_attendances_engagement`                                     | mission_attendances          | avec ses heures, `minutes` est exactement leur écart                    |
+| `mission_attendances_precise_role`                                   | mission_attendances          | pas de rôle précis avec `TRAINEE`                                       |
+| `mission_attendances_role_follows`                                   | (déclencheur)                | devenir stagiaire ou revenir sur la liste retire le rôle précis         |
 | `missions_end_follows`, `mission_attendances_hours_follow`           | (déclencheurs)               | une écriture qui ne donne que la durée fait suivre la fin (ADR-096)     |
 | `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
 | `person_comments_body_length`                                        | person_comments              | commentaire 1 à 2 000 caractères, non vide après `btrim`                |
@@ -316,7 +318,7 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
 | Table                 | Rôle                                    | Champs clés                                                                                                                                                                                                                                | Sens. |
 | --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
 | `missions`            | Mission passée ou à venir               | `type` (`POSTE`, `RESEAU`, `URGENCE`, `AUTRE`), `name`, `date`, `start_time` et `end_time` (`HH:MM`, heure de Paris), `duration_minutes` (calculé), `organizer` (`UL_VERSAILLES`, `DT78`, `AUTRE`), `organizer_other`, `place`, annulation | N     |
-| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `start_time`, `end_time`, `minutes` (calculé), `removed_at`, `removed_by_id`                                               | N     |
+| `mission_attendances` | Une personne sur la liste d'une mission | `(mission_id, person_id)` unique, `state` (`REGISTERED`, `PRESENT`, `ABSENT`), `role` (`VOLUNTEER`, `TRAINEE`), `role_reference_id` (rôle précis), `start_time`, `end_time`, `minutes` (calculé), `removed_at`, `removed_by_id`            | N     |
 
 - **Toute lecture ignore les lignes retirées (`removed_at` rempli) et les missions annulées
   (`cancelled_at` rempli)** : elles ne comptent nulle part. Seuls l'export RGPD et la purge les
@@ -327,6 +329,9 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
   heures de l'horloge : de 22:00 à 06:00, 8 h, même la nuit d'un changement d'heure (ADR-096).
 - `start_time`, `end_time` et `minutes` d'une présence ne sont remplis que si les heures de la personne
   diffèrent de celles de la mission.
+- **Rôle précis** (ADR-100) : `role_reference_id` désigne ce que la personne a fait, parmi ce qu'elle pouvait
+  faire ce jour-là (`preciseRolesOn()`, `src/server/missionRoles.ts`). L'ECG s'y lit « PSE en réseau ». `role`
+  garde son sens : lui seul compte pour les chiffres et pour le parcours des stagiaires.
 - **Ancienne mission** : `end_time` et `organizer` peuvent être nuls. Sa durée notée reste comptée tant que
   personne ne donne ses heures. De même, `minutes` sans heures est une ancienne durée.
 - Retirer une personne remplit `removed_at` ; la remettre réutilise la même ligne.
