@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { FlaskConical, Lock } from "lucide-react";
+import { FlaskConical } from "lucide-react";
+import { Confidential, LetterShell } from "@/components/layout/LetterShell";
 import { Chip } from "@/components/ui/Chip";
 import { getEnv, isDemoLoginEnabled } from "@/lib/env";
 import { getActor } from "@/server/auth/actor";
@@ -29,13 +30,31 @@ export default async function SignInPage({
   const demoAccounts = demo ? await listDemoAccounts(getDb()) : [];
 
   return (
-    <div>
-      <div className="flex flex-col gap-2">
-        <h1 className="text-title text-ink">Connexion</h1>
-        <p className="text-body text-muted">
-          Espace réservé aux responsables de l'unité locale de Versailles.
-        </p>
-      </div>
+    <LetterShell
+      below={
+        demo && (
+          <section
+            aria-labelledby="demo-title"
+            className="flex w-full max-w-lg flex-col gap-3 rounded-card bg-surface p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="demo-title" className="text-section text-ink">
+                Comptes de démonstration
+              </h2>
+              <Chip tone="warn" icon={<FlaskConical />} data-testid="demo-banner">
+                Mode démonstration
+              </Chip>
+            </div>
+            <p className="text-small text-muted">Données fictives. Indisponible en production.</p>
+            <DemoAccounts accounts={demoAccounts} />
+          </section>
+        )
+      }
+    >
+      <h1 className="text-display text-ink">Connexion</h1>
+      <p className="mt-1 text-body text-balance text-ink">
+        Espace réservé aux responsables de l'unité locale de Versailles.
+      </p>
 
       {message && (
         <p
@@ -60,32 +79,10 @@ export default async function SignInPage({
       <div className="mt-6">
         <PasswordSignInForm />
       </div>
-      <p className="mt-3 text-small text-muted">
+      <p className="mt-4 text-small text-balance text-ink">
         Mot de passe oublié ? Demande un nouveau lien à un responsable.
       </p>
-
-      {demo && (
-        <section
-          aria-labelledby="demo-title"
-          className="mt-6 flex flex-col gap-3 border-t border-line pt-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="demo-title" className="text-section text-ink">
-              Comptes de démonstration
-            </h2>
-            <Chip tone="warn" icon={<FlaskConical />} data-testid="demo-banner">
-              Mode démonstration
-            </Chip>
-          </div>
-          <p className="text-small text-muted">Données fictives. Indisponible en production.</p>
-          <DemoAccounts accounts={demoAccounts} />
-        </section>
-      )}
-
-      <p className="mt-8 flex items-center gap-2 border-t border-line pt-4 text-small text-muted">
-        <Lock aria-hidden="true" className="size-4" />
-        Données confidentielles (C3)
-      </p>
-    </div>
+      <Confidential />
+    </LetterShell>
   );
 }
