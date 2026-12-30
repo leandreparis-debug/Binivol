@@ -8,17 +8,10 @@ import { authorize, canSome } from "../policy/can";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
-import { numericSettings } from "../settings";
-import {
-  followUpBucket,
-  MONTH_DAYS,
-  mentorshipEndSuggested,
-  nextAnniversary,
-  type FollowUpBucket,
-} from "../statusRules";
+import { followUpBucket, MONTH_DAYS, nextAnniversary, type FollowUpBucket } from "../statusRules";
 
 /**
- * Follow-ups and mentorships (step 11, docs/suivi.md). The 3-month point is
+ * Follow-ups (step 11, docs/suivi.md). The 3-month point is
  * planned at the Gaia closure (step 9); completing a point plans the next
  * annual one. The short report (2 000 characters) is **not sensitive data**
  * but is never shown in a list (ADR-055).
@@ -263,68 +256,6 @@ export async function followUpBoard(
     ownerId: r.owner_id,
     owner: r.owner,
     otherOpenAt: r.other_open_at,
-  }));
-}
-
-export interface BoardMentorship {
-  id: string;
-  menteeId: string;
-  menteeRef: string;
-  mentee: string;
-  mentorRef: string;
-  mentor: string;
-  startDate: Date;
-  lastFollowUpAt: Date | null;
-  /** Suggested end after NEW_VOLUNTEER_MONTHS months (never imposed). */
-  endSuggested: boolean;
-}
-
-/** Ongoing mentorships of mentees who are not archived (`mentorship.manage`). */
-export async function mentorshipBoard(
-  db: DbOrTx,
-  actor: Actor,
-  day: Date = toParisDay(),
-): Promise<BoardMentorship[]> {
-  if (!canSome(actor, "mentorship.manage")) authorize(actor, "mentorship.manage");
-  const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  const visible = await db.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM persons p
-    WHERE ${visibleSql(actor, "mentorship.manage", ctx)} AND p.archived_at IS NULL`;
-  const { newVolunteerMonths: months } = await numericSettings(db);
-  const rows = await db.mentorship.findMany({
-    where: {
-      menteeId: { in: visible.map((v) => v.id) },
-      startDate: { lte: day },
-      OR: [{ endDate: null }, { endDate: { gte: day } }],
-    },
-    orderBy: { startDate: "asc" },
-    include: {
-      mentee: {
-        select: {
-          ref: true,
-          firstName: true,
-          lastName: true,
-          followUps: {
-            where: { doneAt: { not: null } },
-            orderBy: { doneAt: "desc" },
-            take: 1,
-            select: { doneAt: true },
-          },
-        },
-      },
-      mentor: { select: { ref: true, firstName: true, lastName: true } },
-    },
-  });
-  return rows.map((m) => ({
-    id: m.id,
-    menteeId: m.menteeId,
-    menteeRef: m.mentee.ref,
-    mentee: `${m.mentee.firstName} ${m.mentee.lastName}`,
-    mentorRef: m.mentor.ref,
-    mentor: `${m.mentor.firstName} ${m.mentor.lastName}`,
-    startDate: m.startDate,
-    lastFollowUpAt: m.mentee.followUps[0]?.doneAt ?? null,
-    endSuggested: mentorshipEndSuggested(m.startDate, months, day),
   }));
 }
 

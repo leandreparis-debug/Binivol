@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, seedUserEmail, USERS } from "../../../../prisma/seed/index";
 import {
-  assignMentorSchema,
   candidacyReminderSchema,
   candidacyUpdateSchema,
   finalizeSchema,
@@ -15,14 +14,11 @@ import { DEFAULT_NEXT_ACTIONS } from "@/server/candidacy/rules";
 import { loadPersonFactsMany } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
 import {
-  assignMentor,
   candidacyBoard,
   changeStage,
   createCandidate,
-  endMentorship,
   finalizeCandidacy,
   integrationTab,
-  mentorSuggestions,
   overdueCandidacies,
   ownerOptions,
   planCandidacyReminder,
@@ -501,48 +497,6 @@ describe("finalisation", () => {
     expect(
       await db.auditLog.findMany({ where: { entityId: first.followUpId, action: "CANCEL" } }),
     ).toMatchObject([{ entity: "FollowUp", newValue: { reason: "Nouvelle intégration" } }]);
-  });
-});
-
-describe("mentorship", () => {
-  it("proposes active adult mentors, fewest mentees first, and enforces the rules", async () => {
-    const { personId } = await created();
-    const suggestions = await mentorSuggestions(db, personId, day);
-    expect(suggestions.length).toBeGreaterThan(0);
-    const counts = suggestions.map((s) => s.activeMentees);
-    expect(counts).toEqual([...counts].sort((a, b) => a - b));
-    const [first] = suggestions;
-    if (!first) throw new Error("no mentor");
-    const assign = (mentorId: string) =>
-      assignMentor(
-        db,
-        who("diamant"),
-        assignMentorSchema.parse({ menteeId: personId, mentorId, startDate: "2026-11-05" }),
-        day,
-      );
-    const id = await assign(first.id);
-    await expect(assign(first.id)).rejects.toThrow(/déjà en cours/);
-    await expect(assign(personId)).rejects.toThrow(/autre personne/);
-    const inactive = await db.person.findFirstOrThrow({ where: { status: "INACTIVE" } });
-    await expect(assign(inactive.id)).rejects.toThrow(/actif/);
-    const minor = await db.personSensitive.findFirstOrThrow({
-      where: {
-        birthDate: { gt: new Date("2008-11-06T00:00:00.000Z") },
-        person: { status: "ACTIVE" },
-      },
-    });
-    await expect(assign(minor.personId)).rejects.toThrow(/majeur/);
-    expect(suggestions.map((s) => s.id)).not.toContain(minor.personId);
-    await endMentorship(db, who("diamant"), {
-      mentorshipId: id,
-      endDate: day,
-      note: "Fin (fictif).",
-    });
-    const ended = await db.mentorship.findUniqueOrThrow({ where: { id } });
-    expect(ended.endDate?.toISOString().slice(0, 10)).toBe("2026-11-05");
-    await expect(
-      endMentorship(db, who("diamant"), { mentorshipId: id, endDate: day, note: null }),
-    ).rejects.toThrow(/déjà terminé/);
   });
 });
 

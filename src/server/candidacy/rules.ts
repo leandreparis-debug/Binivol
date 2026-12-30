@@ -1,6 +1,6 @@
 /**
  * Pure rules of the integration screens: follow-up delays, idle days,
- * grouped sources, ranking of the proposed mentors. Dates are calendar days
+ * grouped sources. Dates are calendar days
  * at 00:00 UTC (`toParisDay()`), instants are converted by the caller.
  */
 
@@ -76,30 +76,4 @@ export function canonicalSource(value: string | null, existing: readonly string[
   const typed = value?.replace(/\s+/g, " ").trim();
   if (!typed) return null;
   return existing.find((s) => sourceKey(s) === sourceKey(typed)) ?? typed;
-}
-
-export interface MentorCandidate {
-  id: string;
-  /** Current mentees (mentorship not ended). */
-  activeMentees: number;
-  /** Entry date; null (unknown) ranks last among equals. */
-  entryDate: Date | null;
-  lastName: string;
-  firstName: string;
-}
-
-/**
- * Proposed mentors: fewest current mentees first, then the longest seniority
- * (earliest entry date), then by name.
- */
-export function rankMentors<T extends MentorCandidate>(candidates: readonly T[]): T[] {
-  return [...candidates].sort((a, b) => {
-    if (a.activeMentees !== b.activeMentees) return a.activeMentees - b.activeMentees;
-    const ea = a.entryDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    const eb = b.entryDate?.getTime() ?? Number.POSITIVE_INFINITY;
-    if (ea !== eb) return ea - eb;
-    return (
-      a.lastName.localeCompare(b.lastName, "fr") || a.firstName.localeCompare(b.firstName, "fr")
-    );
-  });
 }

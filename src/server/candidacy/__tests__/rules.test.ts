@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  canonicalSource,
-  defaultFollowUp,
-  followUpState,
-  groupSources,
-  idleDays,
-  rankMentors,
-} from "../rules";
+import { canonicalSource, defaultFollowUp, followUpState, groupSources, idleDays } from "../rules";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const day = d("2026-11-05");
@@ -51,26 +44,5 @@ describe("sources", () => {
     expect(canonicalSource("site INTERNET", ["Site internet"])).toBe("Site internet");
     expect(canonicalSource("Salon", ["Site internet"])).toBe("Salon");
     expect(canonicalSource("  ", ["Site internet"])).toBeNull();
-  });
-});
-
-describe("rankMentors", () => {
-  it("orders by current mentees, then seniority, then name", () => {
-    const m = (id: string, activeMentees: number, entry: string | null, lastName = id) => ({
-      id,
-      activeMentees,
-      entryDate: entry ? d(entry) : null,
-      lastName,
-      firstName: "A",
-    });
-    expect(
-      rankMentors([
-        m("busy", 2, "2010-01-01"),
-        m("new", 0, "2025-01-01"),
-        m("old", 0, "2012-01-01"),
-        m("unknown", 0, null),
-        m("one", 1, "2011-01-01"),
-      ]).map((x) => x.id),
-    ).toEqual(["old", "new", "unknown", "one", "busy"]);
   });
 });

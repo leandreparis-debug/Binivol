@@ -2,7 +2,7 @@ import type { PersonStatus } from "@/generated/prisma/enums";
 
 /**
  * Pure rules of step 11: changes of status (pause, resume, departure,
- * return of a former volunteer), dates of the follow-ups, mentorship. Tested
+ * return of a former volunteer), dates of the follow-ups. Tested
  * like the candidacy state machine; the services refuse what they refuse.
  */
 
@@ -82,26 +82,6 @@ export function followUpBucket(scheduledAt: Date, day: Date): FollowUpBucket {
   if (diff <= 7) return "week";
   if (diff <= MONTH_DAYS) return "month";
   return "later";
-}
-
-/** End of a mentorship is suggested (never imposed) after N months (NEW_VOLUNTEER_MONTHS). */
-export function mentorshipEndSuggested(startDate: Date, months: number, day: Date): boolean {
-  const limit = new Date(
-    Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + months, startDate.getUTCDate()),
-  );
-  return day.getTime() >= limit.getTime();
-}
-
-/** A mentor is present (ACTIVE or PAUSED) and is not the mentee. */
-export function mentorProblem(
-  mentee: { id: string },
-  mentor: { id: string; status: PersonStatus },
-): string | null {
-  if (mentee.id === mentor.id) return "Un parrain ne peut pas être son propre filleul.";
-  if (mentor.status !== "ACTIVE" && mentor.status !== "PAUSED") {
-    return "Le parrain doit être un bénévole présent.";
-  }
-  return null;
 }
 
 /** One B3 check per civil year: is one still due in `day`'s year? */

@@ -3,9 +3,9 @@ import { NIVOL_EXAMPLE, normalizeNivol } from "./nivol";
 import { isoDay, optionalEmail, optionalPhone } from "./personForms";
 
 /**
- * Zod schemas of the integration forms (candidates, stages, finalisation,
- * mentorship). Client-safe: the same schema validates on the server and
- * gives the field-by-field French messages.
+ * Zod schemas of the integration forms (candidates, stages, finalisation).
+ * Client-safe: the same schema validates on the server and gives the
+ * field-by-field French messages.
  */
 
 const id = z.string().min(1).max(40);
@@ -155,16 +155,3 @@ export const finalizeSchema = z.object({
   entryDate: isoDay,
 });
 export type FinalizeInput = z.input<typeof finalizeSchema>;
-
-export const assignMentorSchema = z.object({
-  menteeId: id,
-  mentorId: z.string({ error: "Choisis un parrain." }).min(1, "Choisis un parrain.").max(40),
-  startDate: isoDay,
-  note: text(1000),
-});
-
-export const endMentorshipSchema = z.object({
-  mentorshipId: id,
-  endDate: isoDay,
-  note: text(1000),
-});

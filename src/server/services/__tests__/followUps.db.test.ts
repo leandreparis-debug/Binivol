@@ -4,12 +4,7 @@ import { statusChangeSchema } from "@/lib/personForms";
 import { loadActor } from "@/server/auth/loadActor";
 import type { Actor } from "@/server/policy/types";
 import { b3ToCheck, readPersonSensitive, recordB3Check } from "@/server/sensitive";
-import {
-  completeFollowUp,
-  followUpBoard,
-  mentorshipBoard,
-  planFollowUp,
-} from "@/server/services/followUps";
+import { completeFollowUp, followUpBoard, planFollowUp } from "@/server/services/followUps";
 import { changePersonStatus } from "@/server/services/personWrites";
 import { makePerson, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
@@ -185,7 +180,7 @@ describe("B3", () => {
   });
 });
 
-describe("follow-ups and mentorships", () => {
+describe("follow-ups", () => {
   it("completing a point plans the next annual one on the entry anniversary", async () => {
     const planned = await db.followUp.findFirstOrThrow({
       where: {
@@ -231,33 +226,24 @@ describe("follow-ups and mentorships", () => {
     ).rejects.toThrow(/déjà complété/);
   });
 
-  it("board: overdue points; mentorship of 13 months suggested to end; the same for every account", async () => {
+  it("board: overdue points; the same for every account", async () => {
     const board = await followUpBoard(db, who("diamant"), { owner: "all" }, day);
     expect(board.every((f) => ["overdue", "week", "month"].includes(f.bucket))).toBe(true);
-    const mentorships = await mentorshipBoard(db, who("diamant"), day);
-    expect(mentorships.some((m) => m.endSuggested)).toBe(true);
     expect(board.length).toBeGreaterThan(0);
     expect(await followUpBoard(db, who("action"), { owner: "all" }, day)).toEqual(board);
-    expect(await mentorshipBoard(db, who("action"), day)).toEqual(mentorships);
   });
 
-  it("boards: an archived person is not followed any more", async () => {
+  it("board: an archived person is not followed any more", async () => {
     const board = await followUpBoard(db, who("diamant"), { owner: "all" }, day);
-    const mentorships = await mentorshipBoard(db, who("diamant"), day);
     const followed = board[0]?.personId;
-    const mentee = mentorships[0]?.menteeId;
-    if (!followed || !mentee) throw new Error("empty boards");
-    const archived = { id: { in: [followed, mentee] } };
-    await db.person.updateMany({ where: archived, data: { archivedAt: new Date() } });
+    if (!followed) throw new Error("empty board");
+    await db.person.update({ where: { id: followed }, data: { archivedAt: new Date() } });
     try {
       expect(await followUpBoard(db, who("diamant"), { owner: "all" }, day)).toEqual(
-        board.filter((f) => f.personId !== followed && f.personId !== mentee),
-      );
-      expect(await mentorshipBoard(db, who("diamant"), day)).toEqual(
-        mentorships.filter((m) => m.menteeId !== followed && m.menteeId !== mentee),
+        board.filter((f) => f.personId !== followed),
       );
     } finally {
-      await db.person.updateMany({ where: archived, data: { archivedAt: null } });
+      await db.person.update({ where: { id: followed }, data: { archivedAt: null } });
     }
   });
 });
