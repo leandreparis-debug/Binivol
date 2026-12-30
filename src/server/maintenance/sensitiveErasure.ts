@@ -35,7 +35,7 @@ import type { StorageService } from "../storage/types";
  * dossiers): addresses, people to notify and marks stay as they are.
  *
  * What goes is what was counted: somebody who holds something more by then is
- * left alone, or everything is refused.
+ * left alone, or everything is refused. The import reports to mask are part of it.
  *
  * Minors are never touched, nor anybody without a birth date or with something
  * missing or unreadable.
@@ -149,6 +149,8 @@ async function oneByOne(
 }
 
 class SwitchedOff extends Error {}
+/** Thrown to mask no report: more of them than what was agreed. */
+class MoreReports extends Error {}
 /** Thrown to cancel the transaction of a person who turned out not to be ready. */
 class NotReady extends Error {}
 
@@ -162,6 +164,8 @@ const WAIT_LABELS: [WaitReason | "ATTESTATION_FILE", string][] = [
   ["ATTESTATION_BIRTH", "Dossier signé sans date de naissance"],
   ["UNREADABLE", "Date de naissance illisible, à regarder à la main"],
 ];
+
+const REPORTS = "Rapports d'import qui citent une naissance";
 
 type Filed = Map<string, FiledAttestation | null>;
 
@@ -231,7 +235,7 @@ function printPeople(
     ...kind("Naissances", "birth"),
     ...(birthsOnly ? [] : kind("Personnes à prévenir", "contacts")),
     `  Sans dossier en ligne, donc sans attestation à ranger : ${count((f) => f.status === "READY" && f.onPaper && goes(f, birthsOnly).length > 0)}`,
-    `Rapports d'import qui citent une naissance : ${String(reports)}`,
+    `${REPORTS} : ${String(reports)}`,
     ready === 1 ? "1 fiche serait modifiée." : `${String(ready)} fiches seraient modifiées.`,
   ])
     io.print(line);
@@ -273,17 +277,32 @@ async function erasePeople(
 
   const locked = await countUnderLock(db, filed, birthsOnly);
   if (typeof locked === "string") return refuse(io, locked);
-  if (!sameIds(asLines(locked), asLines(counted))) return refuse(io, CHANGED);
+  if (!sameIds(asLines(locked.people), asLines(counted))) return refuse(io, CHANGED);
+  if (locked.reports !== reports)
+    return refuse(
+      io,
+      `${REPORTS} : ${String(reports)} au comptage, ${String(locked.reports)} maintenant. Relance sans option.`,
+    );
 
-  const what = new Map(locked.map((p) => [p.id, p.goes]));
+  const what = new Map(locked.people.map((p) => [p.id, p.goes]));
   const complete = await oneByOne(io, [...what.keys()], "Fiches effacées", (id) =>
     eraseOne(db, io.storage(), id, what.get(id) ?? "", birthsOnly),
   );
   if (!complete) return 1;
   const masked = await withAudit(db, CLI, async (tx, audit) => {
     if (!(await erasureSwitch(tx)).on) return null;
-    return maskQuotedBirths(tx, audit);
+    const done = await maskQuotedBirths(tx, audit);
+    if (done > reports) throw new MoreReports();
+    return done;
+  }).catch((error: unknown) => {
+    if (error instanceof MoreReports) return "more" as const;
+    throw error;
   });
+  if (masked === "more") {
+    io.print("Arrêt : un import vient d'en ajouter. Les rapports d'import ne sont pas masqués.");
+    io.print("Relance sans option pour recompter avant de continuer.");
+    return 1;
+  }
   if (masked === null) {
     io.print("Arrêt : le réglage n'est plus activé. Les rapports d'import ne sont pas masqués.");
     return 1;
@@ -296,7 +315,11 @@ async function erasePeople(
  * Counts again while nobody can change these people nor add them anything. Never
  * waits for somebody who is saving: refuses. Returns what would go, or why not.
  */
-function countUnderLock(db: Db, filed: Filed, birthsOnly: boolean): Promise<Agreed | string> {
+function countUnderLock(
+  db: Db,
+  filed: Filed,
+  birthsOnly: boolean,
+): Promise<{ people: Agreed; reports: number } | string> {
   return db.$transaction(async (tx) => {
     if (!(await erasureSwitch(tx)).on) return "le réglage n'est plus activé.";
     const expected = await peopleWithNivol(tx);
@@ -305,7 +328,10 @@ function countUnderLock(db: Db, filed: Filed, birthsOnly: boolean): Promise<Agre
     if (rows.length < expected.length)
       return "Quelqu'un enregistre en ce moment sur une de ces fiches. Recommence.";
     // The ids in the order of the first count.
-    return agreed(await forecasts(tx, await peopleWithNivol(tx), filed), birthsOnly);
+    return {
+      people: agreed(await forecasts(tx, await peopleWithNivol(tx), filed), birthsOnly),
+      reports: await countQuotedBirths(tx),
+    };
   }, COUNTING);
 }
 

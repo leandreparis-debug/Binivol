@@ -641,6 +641,46 @@ describe("old import reports", () => {
     expect((await run([])).text).toContain("Rapports d'import qui citent une naissance : 0");
   });
 
+  it("one more while it asked: refused, with both numbers, and nothing is written", async () => {
+    const personId = await volunteer(db);
+    const { id } = await report([QUOTED]);
+    const more = { asked: () => report([QUOTED]) };
+    const { code, text } = await erase(1, more);
+    expect(code).toBe(1);
+    expect(text).toContain(
+      "Refusé : Rapports d'import qui citent une naissance : 1 au comptage, 2 maintenant. Relance sans option. Rien n'est écrit.",
+    );
+    const births = await run(["--write", "--count=1", "--births-only"], more);
+    expect(births.text).toContain("2 au comptage, 3 maintenant.");
+    expect(await held(db, personId)).toEqual(FULL);
+    const kept = await db.importRun.findUniqueOrThrow({ where: { id } });
+    expect((kept.report as { issues: unknown }).issues).toEqual([QUOTED]);
+  });
+
+  it("one more with the last person: she is erased, no report is masked, and it says so", async () => {
+    await volunteer(db);
+    const { id } = await report([OTHER]);
+    await db.$executeRawUnsafe(`
+      CREATE FUNCTION test_quote() RETURNS trigger AS $$
+      BEGIN UPDATE import_runs SET report = jsonb_set(report::jsonb, '{issues}', '${JSON.stringify([QUOTED]).replaceAll("'", "''")}'); RETURN NULL; END
+      $$ LANGUAGE plpgsql`);
+    await db.$executeRawUnsafe(`
+      CREATE TRIGGER test_quote AFTER UPDATE ON person_sensitive
+      FOR EACH ROW EXECUTE FUNCTION test_quote()`);
+    try {
+      const { code, text } = await erase(1);
+      expect(code).toBe(1);
+      expect(text).toContain("Fiches effacées : 1 sur 1.");
+      expect(text).toContain("Les rapports d'import ne sont pas masqués.");
+    } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER test_quote ON person_sensitive");
+      await db.$executeRawUnsafe("DROP FUNCTION test_quote()");
+    }
+    const kept = await db.importRun.findUniqueOrThrow({ where: { id } });
+    expect((kept.report as { issues: unknown }).issues).toEqual([QUOTED]);
+    expect(await db.auditLog.count({ where: { field: "maskedBirths" } })).toBe(0);
+  });
+
   it("not masked while the setting is OFF", async () => {
     await setErasure(db, "OFF");
     await report([QUOTED]);
