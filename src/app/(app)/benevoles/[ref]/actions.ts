@@ -16,7 +16,10 @@ import { loadPersonFacts } from "@/server/policy/facts";
 import type { PolicyResource } from "@/server/policy/types";
 import { refreshToday } from "@/server/refreshToday";
 import { documentOwner, readEmergencyContacts, readPersonSensitive } from "@/server/sensitive";
-import { openDeclaredQualification } from "@/server/services/declaredDiplomas";
+import {
+  declaredDiplomaPerson,
+  openDeclaredQualification,
+} from "@/server/services/declaredDiplomas";
 import { archiveDocument, uploadDocument } from "@/server/services/documents";
 import {
   archivePersonListItem,
@@ -189,11 +192,16 @@ export const archiveDocumentAction = defineAction({
 
 /**
  * A declared diploma matching the reference list: open the qualification
- * « à vérifier dans Pegass » (step 16). The service checks `training.write`.
+ * « à vérifier dans Pegass » (step 16).
  */
 export const openDeclaredQualificationAction = defineAction({
-  action: "training.read",
+  action: "training.write",
   input: z.object({ diplomaId: z.string().min(1).max(40) }),
+  resource: async (input) => {
+    const personId = await declaredDiplomaPerson(getDb(), input.diplomaId);
+    if (!personId) throw new DomainError("NOT_FOUND", "Diplôme introuvable.");
+    return personResource(personId);
+  },
   handler: async ({ input, actor }) => {
     const result = await openDeclaredQualification(getDb(), actor, input);
     refreshToday();
