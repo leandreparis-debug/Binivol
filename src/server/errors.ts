@@ -44,6 +44,7 @@ export type DomainErrorCode =
   | "SIGNATURE_INVALID"
   | "SIGNATURE_STATE"
   | "LAST_PROJECT_OWNER"
+  | "WRITE_CONFLICT"
   | "NOT_FOUND";
 
 /** A rule of the domain was broken. `message` is safe to show to users. */
@@ -189,4 +190,30 @@ export function translateDbError(error: unknown): unknown {
   if (error instanceof DomainError) return error;
   const rule = findConstraintRule(error);
   return rule ? new DomainError(rule.code, rule.message, { cause: error }) : error;
+}
+
+/** Prisma's write conflict, and Postgres's deadlock when a raw query meets it. */
+const WRITE_CONFLICT_CODES: ReadonlySet<unknown> = new Set(["P2034", "40P01"]);
+
+/** Looks at the codes of an error, its `meta` and its causes, never at its text. */
+function hasWriteConflictCode(value: unknown, depth = 0): boolean {
+  if (depth > 6 || typeof value !== "object" || value === null) return false;
+  const { code, originalCode, cause } = value as Record<string, unknown>;
+  return (
+    WRITE_CONFLICT_CODES.has(code) ||
+    WRITE_CONFLICT_CODES.has(originalCode) ||
+    hasWriteConflictCode(cause, depth + 1) ||
+    Object.values(value).some((v) => hasWriteConflictCode(v, depth + 1))
+  );
+}
+
+/**
+ * Two people were changing the same page and the database stopped one of them:
+ * a `DomainError` that says to start again. The original error otherwise.
+ */
+export function translateWriteConflict(error: unknown): unknown {
+  if (error instanceof DomainError || !hasWriteConflictCode(error)) return error;
+  return new DomainError("WRITE_CONFLICT", "Quelqu'un modifiait la même fiche. Recommence.", {
+    cause: error,
+  });
 }

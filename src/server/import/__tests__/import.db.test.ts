@@ -562,10 +562,34 @@ describe("blocking errors and failures", () => {
     });
     expect(await businessCounts()).toEqual(before);
     const run = await db.importRun.findUniqueOrThrow({ where: { id: outcome.runId } });
-    expect(run).toMatchObject({
-      status: "FAILED",
-      error: expect.stringContaining("panne provoquée") as string,
+    // The history says it in French, with a code: the raw text of an error may be
+    // in English, and quote values.
+    expect(run).toMatchObject({ status: "FAILED", error: outcome.error });
+    expect(outcome.error).toContain("(code : Error)");
+    expect(outcome.error).not.toContain("panne provoquée");
+  });
+
+  it("stopped by somebody who was changing the same page: said so, nothing written", async () => {
+    await simulate();
+    const before = await businessCounts();
+    const outcome = await runImport(db, {
+      actor: topaze,
+      fileName: "classeur.xlsx",
+      buffer: FIXTURE,
+      dryRun: false,
+      now: NOW,
+      afterSheet: (sheet) => {
+        if (sheet === "Sessions")
+          throw Object.assign(new Error("Transaction failed due to a write conflict"), {
+            code: "P2034",
+          });
+      },
     });
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: "Quelqu'un modifiait la même fiche. Recommence.",
+    });
+    expect(await businessCounts()).toEqual(before);
   });
 
   it("refuses a second import running at the same time (advisory lock)", async () => {
