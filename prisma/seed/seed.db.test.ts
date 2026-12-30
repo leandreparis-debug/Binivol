@@ -122,7 +122,7 @@ describe("seed", () => {
     expect(await db.candidacy.count({ where: { closedAt: null } })).toBe(8);
   });
 
-  it("loads the exact legacy reference list, in its order, plus the 3 hypotheses and the 3 initiators", async () => {
+  it("loads the exact legacy reference list, in its order, plus the codes added since", async () => {
     const items = await db.referenceItem.findMany({ orderBy: { sortOrder: "asc" } });
     expect(items).toHaveLength(SEED_VOLUMES.referenceItems);
     expect(items.slice(0, 21).map((i) => [i.sortOrder, i.code])).toEqual(
@@ -130,7 +130,18 @@ describe("seed", () => {
     );
     expect(items.slice(21, 24).map((i) => i.code)).toEqual([...HYPOTHESIS_CODES]);
     // Step 16 (DLUS dashboard): initiators, codes to be confirmed.
-    expect(items.slice(24).map((i) => i.code)).toEqual(["I_GQS", "I_IPS", "I_IPSEN"]);
+    expect(items.slice(24, 27).map((i) => i.code)).toEqual(["I_GQS", "I_IPS", "I_IPSEN"]);
+    // The yearly course of a PSE trainer, valid until the end of the next year (ADR-094).
+    expect(items.slice(27)).toMatchObject([
+      {
+        code: "FCFPSE",
+        label: "Formation continue formateur PSE",
+        category: "FORMATION_IS",
+        kind: "TRAINING",
+        validityMonths: 12,
+        expiresEndOfYear: true,
+      },
+    ]);
     for (const seedItem of REFERENCE_ITEMS) {
       const item = items.find((i) => i.code === seedItem.code);
       expect(item, seedItem.code).toMatchObject({
@@ -139,7 +150,7 @@ describe("seed", () => {
         kind: seedItem.kind,
         forbiddenForMinors: seedItem.forbiddenForMinors,
         expiresEndOfYear: seedItem.expiresEndOfYear,
-        validityMonths: null,
+        validityMonths: seedItem.validityMonths ?? null,
         // Step 12: one inactive function in the demo (alert « entrée inactive »).
         active: seedItem.code !== "CH_RESEAUX",
       });
@@ -150,13 +161,13 @@ describe("seed", () => {
         select: { itemId: true, prerequisiteId: true },
       }),
     ).toEqual([{ itemId: "seed_ref_f_ci", prerequisiteId: "seed_ref_tcau" }]);
-    expect(items.filter((i) => i.validityMonths !== null)).toEqual([]);
+    expect(items.filter((i) => i.validityMonths !== null).map((i) => i.code)).toEqual(["FCFPSE"]);
     expect(
       items
         .filter((i) => i.expiresEndOfYear)
         .map((i) => i.code)
         .sort(),
-    ).toEqual(["FCCI", "FCPSE"]);
+    ).toEqual(["FCCI", "FCFPSE", "FCPSE"]);
     const byCode = Object.fromEntries(items.map((i) => [i.code, i]));
     expect(byCode.PSE).toMatchObject({
       label: "Premiers secours en équipe",

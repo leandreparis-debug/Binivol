@@ -18,8 +18,8 @@ async function main(): Promise<void> {
   const db = createDb(url);
   try {
     const started = Date.now();
-    if (mode === "base") await seedBase(db);
-    else await seedDemo(db);
+    const notices = mode === "base" ? await seedBase(db) : [];
+    if (mode === "demo") await seedDemo(db);
     const counts = await countRows(db);
     const width = Math.max(...Object.keys(counts).map((k) => k.length));
     const lines = Object.entries(counts).map(
@@ -30,6 +30,7 @@ async function main(): Promise<void> {
         ? "Seed de base appliqué (référentiel, paramètres, règles de rappel)"
         : "Seed de démonstration appliqué (données fictives uniquement)";
     process.stdout.write(`${title} en ${Date.now() - started} ms.\n${lines.join("\n")}\n`);
+    for (const notice of notices) process.stdout.write(`À vérifier : ${notice}\n`);
   } finally {
     await db.$disconnect();
   }

@@ -400,7 +400,7 @@ async function listNonSeedPersons(db: PrismaClient | SeedTx) {
   });
 }
 
-async function seedBaseIn(tx: SeedTx): Promise<void> {
+async function seedBaseIn(tx: SeedTx): Promise<string[]> {
   // -- Settings -----------------------------------------------------------
   const settingRows: [string, Prisma.InputJsonValue, string][] = [
     ["ALERT_DAYS_BEFORE_EXPIRY", 60, "Nombre de jours avant échéance déclenchant une alerte."],
@@ -471,6 +471,10 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
 
   // -- Reference list --------------------------------------------------------
   // Edited in the app (step 10, « Référentiel »): a deployment only adds the missing items.
+  // By code too: one created by hand has another id, and must neither change nor clash.
+  const listed = new Map(
+    (await tx.referenceItem.findMany()).map((item) => [item.code, item] as const),
+  );
   await saveMissing<Prisma.ReferenceItemUncheckedCreateInput>(
     tx.referenceItem,
     REFERENCE_ITEMS.map((item, i) => ({
@@ -480,7 +484,7 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
       category: item.category,
       kind: item.kind,
       sortOrder: i + 1,
-      validityMonths: null,
+      validityMonths: item.validityMonths ?? null,
       expiresEndOfYear: item.expiresEndOfYear,
       forbiddenForMinors: item.forbiddenForMinors,
       perimeters: item.perimeters ?? [],
@@ -488,8 +492,17 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
       active: true,
       note: item.note ?? null,
       ...audit,
-    })),
+    })).filter((row) => !listed.has(row.code)),
   );
+  const fcfpse = listed.get("FCFPSE");
+  const notices =
+    fcfpse &&
+    fcfpse.id !== refId("FCFPSE") &&
+    (fcfpse.kind !== "TRAINING" || fcfpse.validityMonths !== 12 || !fcfpse.expiresEndOfYear)
+      ? [
+          "FCFPSE existe déjà dans le référentiel avec d'autres réglages : rien n'est changé. Attendu : formation, 12 mois, puis jusqu'au 31/12.",
+        ]
+      : [];
   // The legacy workbook has no prerequisite; the links are edited by TOPAZE
   // and FORMAT (step 10): a deployment never touches them.
 
@@ -498,14 +511,16 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
     tx.reminderRule,
     DEFAULT_REMINDER_RULES.map((r) => ({ ...r, ...audit })),
   );
+  return notices;
 }
 
 /**
  * Base seed — **the only seed allowed in production**: reference list,
  * settings and default reminder rules. No person, no account. Idempotent.
+ * Returns what somebody should look at (an item kept as it is).
  */
-export async function seedBase(db: PrismaClient): Promise<void> {
-  await db.$transaction((tx) => seedBaseIn(tx), { timeout: 60_000, maxWait: 20_000 });
+export async function seedBase(db: PrismaClient): Promise<string[]> {
+  return db.$transaction((tx) => seedBaseIn(tx), { timeout: 60_000, maxWait: 20_000 });
 }
 
 /**
@@ -526,7 +541,7 @@ export async function seedDemo(
     const item = byCode.get(code);
     return computeExpiresAt(
       {
-        validityMonths: null,
+        validityMonths: item?.validityMonths ?? null,
         expiresEndOfYear: item?.expiresEndOfYear ?? false,
       },
       date,

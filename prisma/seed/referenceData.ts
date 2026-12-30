@@ -10,7 +10,7 @@ import type {
  * exact values — not personal data), plus PSC, FPSC and ASSIST_FORM, which are
  * hypotheses absent from the workbook.
  *
- * No code has a validity in months and none has a prerequisite in the
+ * No code of the workbook has a validity in months and none has a prerequisite in the
  * workbook. Perimeters (visibility) and `managedBy` (who may appoint) are
  * Binivol additions, documented in docs/data-model.md.
  */
@@ -21,6 +21,8 @@ export interface ReferenceSeed {
   kind: ReferenceKind;
   forbiddenForMinors: boolean;
   expiresEndOfYear: boolean;
+  /** Months of validity; none by default. */
+  validityMonths?: number;
   perimeters?: Perimeter[];
   managedBy?: Profile[];
   note?: string;
@@ -31,7 +33,7 @@ const DRIVER_NOTE =
   "Interprétation à valider (équipage d'évacuation interdit aux mineurs, permis requis)";
 const HYPOTHESIS = "Hypothèse, absent de l'ancien classeur";
 
-/** In workbook order: `sortOrder` is the position (1 to 21, then 22 to 24, then 25 to 27: initiators, step 16). */
+/** In workbook order: `sortOrder` is the position (1 to 21, then 22 to 24, then 25 to 27: initiators, step 16, then 28: FCFPSE). */
 export const REFERENCE_ITEMS: ReferenceSeed[] = [
   {
     code: "PSE",
@@ -283,6 +285,17 @@ export const REFERENCE_ITEMS: ReferenceSeed[] = [
     expiresEndOfYear: false,
     perimeters: ["FORMAT_GP"],
     note: HYPOTHESIS,
+  },
+  // Yearly course of a PSE trainer: done in N, valid until 31 December of N+1,
+  // and worth an FCPSE until then (`SKILL_HELD_BY`, ADR-094).
+  {
+    code: "FCFPSE",
+    label: "Formation continue formateur PSE",
+    category: "FORMATION_IS",
+    kind: "TRAINING",
+    forbiddenForMinors: false,
+    expiresEndOfYear: true,
+    validityMonths: 12,
   },
 ];
 
