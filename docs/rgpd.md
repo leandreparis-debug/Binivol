@@ -180,7 +180,8 @@ rien ne lance automatiquement. **Elle est définitive** : la procédure est dans
 docker compose run --rm migrate pnpm sensitive:erase
 ```
 
-Sans option, elle **n'écrit rien** et affiche des nombres. Elle ne touche jamais aux personnes mineures,
+Sans option, elle **n'écrit rien** et affiche des nombres, la fiche et les dossiers en ligne à part. Avec
+`--births-only`, elle compte et efface **seulement les naissances**, dans la fiche et dans les dossiers. Elle ne touche jamais aux personnes mineures,
 adresse comprise, ni à celles dont la date de naissance est inconnue ou illisible, le dossier ou la
 candidature en cours, ou l'attestation introuvable : elle les compte à part. Une personne effacée
 avant le lot 13 a gardé ses personnes à prévenir : la commande les efface, avec les mêmes conditions. Avec l'écriture, elle masque aussi les naissances

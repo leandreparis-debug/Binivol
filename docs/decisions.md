@@ -1655,6 +1655,12 @@ naissance. Ce sont des données de quelqu'un d'autre, et Gaia les a. L'ADR-084 l
   `pnpm sensitive:erase` les compte et les efface : une naissance effacée veut dire « majeure ». Sans date
   d'effacement de la naissance, il faut un effacement terminé et aucune trace d'un parent. Une personne
   mineure encore marquée les perd à ses 18 ans, par la tâche.
+- **La commande efface ce qui a été compté, rien de plus.** Elle dit à part ce qui est sur la fiche et dans les
+  dossiers en ligne. `--births-only` limite le compte et l'effacement aux naissances ; une marque déjà
+  posée est remise telle quelle, le reste est toujours dû. Si une fiche contient autre chose que ce qui a été
+  compté, la commande refuse, ou laisse cette personne.
+- **Avec un NIVOL, aucune alerte ni liste ne réclame la naissance**, sur ON comme sur OFF : Gaia l'a. Restent
+  les alertes qui protègent l'effacement : trace d'un parent sans date connue, dossier signé sans date.
 - **Une ligne d'audit par personne effacée**, sans valeur, avec la fiche concernée : la purge doit retrouver
   et rendre anonymes les anciennes lignes d'audit qui parlent d'elle.
 - **Clôture annulée** : elles ne reviennent pas, et rien ne les demande pour recommencer. L'aperçu du dossier
