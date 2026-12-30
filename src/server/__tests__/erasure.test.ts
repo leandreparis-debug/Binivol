@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { toParisDay } from "@/lib/dates";
-import { erasurePlan, readDossierBirth, type ErasureFacts } from "../erasure";
+import {
+  dossierHolds,
+  erasurePlan,
+  isDoubtfulBirth,
+  isMinorsBirth,
+  readDossierBirth,
+  type ErasureFacts,
+} from "../erasure";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const day = d("2027-01-02");
@@ -179,5 +186,44 @@ describe("readDossierBirth: a birth present but unreadable is never Â« no date Â
     ].map((data) => ({ data })),
   )("present but unreadable: in doubt (%#)", ({ data }) => {
     expect(readDossierBirth(data)).toEqual(doubt);
+  });
+});
+
+describe("a birth that may still be written (ADR-084)", () => {
+  const today = new Date("2027-01-02T00:00:00.000Z");
+  const born = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it.each([
+    ["2010-05-04", true, false],
+    ["2009-01-03", true, false],
+    // 18 today.
+    ["2009-01-02", false, false],
+    ["1990-05-04", false, false],
+    // Born today, then tomorrow.
+    ["2027-01-02", true, false],
+    ["2027-01-03", false, true],
+    ["1899-12-31", false, true],
+  ])("%s: a minor's %s, doubtful %s", (iso, minor, doubtful) => {
+    expect(isMinorsBirth(born(iso), today)).toBe(minor);
+    expect(isDoubtfulBirth(born(iso), today)).toBe(doubtful);
+  });
+
+  it("no birth is not a minor's", () => {
+    expect(isMinorsBirth(null, today)).toBe(false);
+    expect(isMinorsBirth(undefined, today)).toBe(false);
+  });
+});
+
+describe("dossierHolds", () => {
+  it("says what a dossier still holds, in its two sections only", () => {
+    expect(
+      dossierHolds({ contact: { city: "V", phone: "06" }, identity: { lastName: "F" } }),
+    ).toEqual({ address: true, birth: false });
+    expect(dossierHolds({ contact: { street: " " }, identity: { birthCity: "N" } })).toEqual({
+      address: false,
+      birth: true,
+    });
+    for (const data of [null, "x", [], {}, { emergency: { city: "V" } }, { contact: "V" }])
+      expect(dossierHolds(data)).toEqual({ address: false, birth: false });
   });
 });

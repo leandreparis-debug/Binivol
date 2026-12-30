@@ -1,4 +1,4 @@
-import { ageOn, MAJORITY_AGE } from "@/lib/age";
+import { ageOn, isMinorOn, MAJORITY_AGE } from "@/lib/age";
 import { parseIsoDay } from "@/lib/dossierSchema";
 
 /**
@@ -112,6 +112,24 @@ export function youngestBirth(births: readonly Date[]): Date | null {
   return births.reduce<Date | null>((max, b) => (max && max >= b ? max : b), null);
 }
 
+/** Before 1900 or after `day`: a typing mistake, neither an adult nor a minor. */
+export function isDoubtfulBirth(birth: Date, day: Date): boolean {
+  return birth.getUTCFullYear() < FIRST_BIRTH_YEAR || birth > day;
+}
+
+/** The only birth still written once the NIVOL is added or the values erased: a minor's. */
+export function isMinorsBirth(birth: Date | null | undefined, day: Date): birth is Date {
+  return !!birth && !isDoubtfulBirth(birth, day) && isMinorOn(birth, day);
+}
+
+/** Something owed and not erased, for the alert. Says what, never the values. */
+export interface OverdueErasure {
+  /** `LATE`: everything is ready, and it was not done the day it could be. */
+  reason: "ATTESTATION" | "UNREADABLE" | "LATE";
+  address: boolean;
+  birth: boolean;
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 /** Absent, null, a blank text or an empty list. */
@@ -139,4 +157,13 @@ export function readDossierBirth(data: unknown): { birth: Date | null; unreadabl
   const birth = parseIsoDay(text);
   // « 0020-05-04 » is read as 1920 by `Date.UTC`: it must give the same text back.
   return birth?.toISOString().slice(0, 10) === text ? { birth, unreadable: false } : doubt;
+}
+
+/** Does a dossier still hold an address, a birth? Only in the sections that the erasure cleans. */
+export function dossierHolds(data: unknown): { address: boolean; birth: boolean } {
+  const { contact, identity } = isObject(data) ? data : {};
+  return {
+    address: isObject(contact) && ADDRESS_FIELDS.some((f) => !isEmpty(contact[f])),
+    birth: isObject(identity) && BIRTH_FIELDS.some((f) => !isEmpty(identity[f])),
+  };
 }

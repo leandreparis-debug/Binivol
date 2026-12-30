@@ -17,9 +17,12 @@ import {
 import {
   ADDRESS_FIELDS,
   BIRTH_FIELDS,
+  dossierHolds,
   erasurePlan,
+  readDossierBirth,
   youngestBirth,
   type AddressAndBirth,
+  type OverdueErasure,
   type WaitReason,
 } from "./erasure";
 import { DomainError } from "./errors";
@@ -50,6 +53,9 @@ export interface SensitiveView {
   postalCode: string | null;
   city: string | null;
   country: string | null;
+  /** When the address, the birth were erased (ADR-084); null when they never were. */
+  addressErasedAt: Date | null;
+  birthErasedAt: Date | null;
   b3CheckedAt: Date | null;
   b3Status: string | null;
   /** Null when unknown (empty legacy cell). */
@@ -111,6 +117,8 @@ export async function readPersonSensitive(
       postalCode: sensitive?.postalCode ?? null,
       city: sensitive?.city ?? null,
       country: sensitive?.country ?? null,
+      addressErasedAt: sensitive?.addressErasedAt ?? null,
+      birthErasedAt: sensitive?.birthErasedAt ?? null,
       b3CheckedAt: sensitive?.b3CheckedAt ?? null,
       // The outcome FLAGGED needs `b3.manage`; without it, only the date of the check is given.
       b3Status:
@@ -419,17 +427,25 @@ export function sensitiveProblemSql(day: Date, noNivol: Prisma.Sql): Prisma.Sql 
 // A type alias (not an interface) so it is assignable to Record<string, unknown>.
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type ImportedSensitive = {
-  birthDate: Date | null;
+  /** Absent: left out of the import (ADR-084). Null: an empty cell. */
+  birthDate?: Date | null;
   b3CheckedAt?: Date | null;
   parentalAuthorization?: boolean | null;
   parentalAuthorizationDate?: Date | null;
+};
+
+/** What the page holds, and when something of it was erased. */
+export type StoredSensitive = ImportedSensitive & {
+  id: string;
+  addressErasedAt: Date | null;
+  birthErasedAt: Date | null;
 };
 
 /** Current sensitive values of people, for the import's comparison. */
 export async function loadSensitiveForImport(
   tx: DbOrTx,
   personIds: string[],
-): Promise<Map<string, ImportedSensitive & { id: string }>> {
+): Promise<Map<string, StoredSensitive>> {
   if (personIds.length === 0) return new Map();
   const rows = await tx.personSensitive.findMany({
     where: { personId: { in: personIds } },
@@ -440,9 +456,57 @@ export async function loadSensitiveForImport(
       b3CheckedAt: true,
       parentalAuthorization: true,
       parentalAuthorizationDate: true,
+      addressErasedAt: true,
+      birthErasedAt: true,
     },
   });
   return new Map(rows.map(({ personId, ...rest }) => [personId, rest]));
+}
+
+/**
+ * Locks a person, then reads her sensitive values again: an erasure committed
+ * since `loadSensitiveForImport` must win over the workbook.
+ */
+export async function lockSensitiveForImport(
+  tx: Tx,
+  personId: string,
+): Promise<{ hasNivol: boolean; stored: StoredSensitive | undefined }> {
+  const { person } = await lockPerson(tx, personId);
+  const stored = (await loadSensitiveForImport(tx, [personId])).get(personId);
+  return { hasNivol: (person?.nivol ?? null) !== null, stored };
+}
+
+/**
+ * Was the page changed in Binivole since `since` (its last import)? What the
+ * erasure writes about itself does not count: its mark, its dates, and the birth
+ * of a minor that it copies from a dossier.
+ */
+export async function sensitiveChangedSince(
+  tx: Tx,
+  personId: string,
+  rowId: string,
+  since: Date | null,
+): Promise<boolean> {
+  const after = since ? { at: { gt: since } } : {};
+  const entries = await tx.auditLog.findMany({
+    where: { entity: "PersonSensitive", entityId: rowId, action: { not: "IMPORT" }, ...after },
+    select: { action: true, field: true, newValue: true, at: true },
+  });
+  if (entries.length === 0) return false;
+  const erasures = await tx.auditLog.findMany({
+    where: { entity: "SensitiveErasure", entityId: personId, ...after },
+    select: { at: true },
+  });
+  // The entries of one transaction share the same instant (`withAudit`).
+  const erasedAt = new Set(erasures.map((e) => e.at.getTime()));
+  const own = new Set<string | null>(["erasureDueAt", "addressErasedAt", "birthErasedAt"]);
+  return entries.some((e) => {
+    if (e.action === "CREATE") {
+      // Only `markForErasure` creates a page that already carries the mark.
+      return !(e.newValue as Record<string, unknown> | null)?.erasureDueAt;
+    }
+    return !own.has(e.field) && !(e.field === "birthDate" && erasedAt.has(e.at.getTime()));
+  });
 }
 
 /**
@@ -454,8 +518,8 @@ export async function writeSensitiveForImport(
   audit: { created: AuditCreated; updated: AuditUpdated },
   actorUserId: string | null,
   personId: string,
-  data: ImportedSensitive,
-  existing: (ImportedSensitive & { id: string }) | undefined,
+  data: ImportedSensitive & { birthErasedAt?: null },
+  existing: StoredSensitive | undefined,
 ): Promise<string> {
   if (!existing) {
     const created = await tx.personSensitive.create({
@@ -603,6 +667,8 @@ export interface AlertSensitiveFacts {
   age: number | null;
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
+  /** The birth was erased (ADR-084): an adult, whose birth is not asked again. */
+  birthErased: boolean;
 }
 
 /** Facts the alert rules need, for many people in one query. Missing ids → all unknown. */
@@ -612,7 +678,10 @@ export async function alertSensitiveFacts(
   day: Date,
 ): Promise<Map<string, AlertSensitiveFacts>> {
   const result = new Map<string, AlertSensitiveFacts>(
-    personIds.map((id) => [id, { age: null, b3CheckedAt: null, parentalAuthorization: false }]),
+    personIds.map((id) => [
+      id,
+      { age: null, b3CheckedAt: null, parentalAuthorization: false, birthErased: false },
+    ]),
   );
   if (personIds.length === 0) return result;
   const rows = await db.personSensitive.findMany({
@@ -622,6 +691,7 @@ export async function alertSensitiveFacts(
       birthDate: true,
       b3CheckedAt: true,
       parentalAuthorization: true,
+      birthErasedAt: true,
     },
   });
   for (const row of rows) {
@@ -629,6 +699,7 @@ export async function alertSensitiveFacts(
       age: row.birthDate ? ageOn(row.birthDate, day) : null,
       b3CheckedAt: row.b3CheckedAt,
       parentalAuthorization: row.parentalAuthorization === true,
+      birthErased: row.birthErasedAt !== null,
     });
   }
   return result;
@@ -876,4 +947,70 @@ export async function enterAgain(
       newValue: ["adresse", "naissance"],
     });
   }
+}
+
+/**
+ * Among `personIds`, the marked people whose address or birth should be gone and
+ * is not (alert `ERASURE_PENDING`): the attestation is not filed, something
+ * cannot be read, or the erasure was possible before `day` and was not done.
+ * Nobody for a birth kept until 18, an open application or a dossier in progress.
+ * Call it only when the setting is ON. Reads without a lock and decides nothing:
+ * `eraseIfReady` does. Not journaled: no value leaves this module.
+ */
+export async function overdueErasures(
+  db: DbOrTx,
+  personIds: readonly string[],
+  day: Date,
+): Promise<Map<string, OverdueErasure>> {
+  const result = new Map<string, OverdueErasure>();
+  const marked = await db.personSensitive.findMany({
+    where: { personId: { in: [...personIds] }, erasureDueAt: { not: null } },
+    include: {
+      person: { select: { nivol: true, candidacies: { select: { closedAt: true } } } },
+    },
+  });
+  if (marked.length === 0) return result;
+  const answers = await db.$queryRaw<{ personId: string; data: unknown }[]>`
+    SELECT person_id AS "personId", data FROM dossier_submissions
+    WHERE person_id = ANY(${marked.map((p) => p.personId)}::text[])`;
+  const eve = new Date(day.getTime() - 86_400_000);
+
+  for (const page of marked) {
+    const { personId, person } = page;
+    const dossiers = answers.filter((a) => a.personId === personId).map((a) => a.data);
+    const read = dossiers.map(readDossierBirth);
+    const held = dossiers.map(dossierHolds);
+    const facts = {
+      enabled: true,
+      hasNivol: person.nivol !== null,
+      openCandidacy: person.candidacies.some((c) => c.closedAt === null),
+      dossierInProgress: false,
+      attestation: "NONE" as const,
+      births: [page.birthDate, ...read.map((r) => r.birth)].filter((b) => b !== null),
+      unreadable: read.some((r) => r.unreadable),
+    };
+    const plan = erasurePlan(facts, day);
+    const unreadable = plan.waits === "UNREADABLE";
+    if (plan.waits && !unreadable) continue;
+    const address = ADDRESS_FIELDS.some((f) => page[f] !== null) || held.some((h) => h.address);
+    const birth =
+      plan.keepUntil === null &&
+      (BIRTH_FIELDS.some((f) => page[f] !== null) || held.some((h) => h.birth));
+    if (!address && !birth && !unreadable) continue;
+    if (await dossierInProgress(db, personId, new Date())) continue;
+
+    const { nivol } = person;
+    const pending =
+      nivol !== null &&
+      (await latestComplete(db, personId)) !== null &&
+      (await recordedAttestation(db, personId, nivol)) === null;
+    if (pending) result.set(personId, { reason: "ATTESTATION", address, birth });
+    else if (unreadable) result.set(personId, { reason: "UNREADABLE", address: true, birth: true });
+    else if (page.erasureDueAt && toParisDay(page.erasureDueAt) < day) {
+      // On her 18th birthday, the daily task still has the day to do it.
+      const late = { address, birth: birth && erasurePlan(facts, eve).birth };
+      if (late.address || late.birth) result.set(personId, { reason: "LATE", ...late });
+    }
+  }
+  return result;
 }
