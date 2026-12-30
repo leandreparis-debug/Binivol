@@ -8,6 +8,7 @@ import {
   recordTrainingGroup,
   setTrainingResults,
 } from "@/server/services/trainings";
+import { seenLine } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -103,7 +104,12 @@ describe("matrix: the lines of a cell", () => {
     expect(afterChange.cell.tone).toBe("none");
 
     // Remove: cancelled with a reason, never deleted, hidden from the cell.
-    await cancelTrainingRecord(db, who("format"), { recordId, reason: "Saisie en double" }, day);
+    await cancelTrainingRecord(
+      db,
+      who("format"),
+      { recordId, reason: "Saisie en double", ...(await seenLine(db, recordId)) },
+      day,
+    );
     expect((await matrixCellDetail(db, who("format"), cell, day)).records).toEqual([]);
     const kept = await db.trainingRecord.findUniqueOrThrow({ where: { id: recordId } });
     expect(kept.cancelReason).toBe("Saisie en double");
@@ -142,7 +148,12 @@ describe("matrix: the lines of a cell", () => {
     if (!added.saved) throw new Error("not saved");
     const [recordId] = added.recordIds;
     if (!recordId) throw new Error("no id");
-    await cancelTrainingRecord(db, who("action"), { recordId, reason: "Essai" }, day);
+    await cancelTrainingRecord(
+      db,
+      who("action"),
+      { recordId, reason: "Essai", ...(await seenLine(db, recordId)) },
+      day,
+    );
     const line = await db.trainingRecord.findUniqueOrThrow({ where: { id: recordId } });
     expect(line.cancelReason).toBe("Essai");
   });

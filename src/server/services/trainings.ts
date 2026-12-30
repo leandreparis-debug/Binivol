@@ -369,6 +369,7 @@ export interface SessionDetail {
     personId: string;
     ref: string;
     firstName: string;
+    /** The usage name when she has one. */
     lastName: string;
     result: TrainingResult;
     date: Date | null;
@@ -385,7 +386,16 @@ export async function sessionDetail(
 ): Promise<SessionDetail | null> {
   authorize(actor, "trainingSession.manage");
   const include = {
-    person: { select: { id: true, ref: true, firstName: true, lastName: true, archivedAt: true } },
+    person: {
+      select: {
+        id: true,
+        ref: true,
+        firstName: true,
+        lastName: true,
+        usageName: true,
+        archivedAt: true,
+      },
+    },
   } as const;
   const s = await db.trainingSession.findUnique({
     where: { id: sessionId },
@@ -435,7 +445,7 @@ export async function sessionDetail(
       personId: r.person.id,
       ref: r.person.ref,
       firstName: r.person.firstName,
-      lastName: r.person.lastName,
+      lastName: r.person.usageName ?? r.person.lastName,
       result: r.result,
       date: r.date,
       cancelledAt: r.cancelledAt,
@@ -639,7 +649,7 @@ export async function recordTrainingGroup(
       throw new DomainError("INVALID_DATA", "Personne introuvable. Recharge la page.");
     const people = await tx.person.findMany({
       where: { id: { in: ids } },
-      select: { id: true, firstName: true, lastName: true, status: true },
+      select: { id: true, firstName: true, lastName: true, usageName: true, status: true },
     });
     const valid = await validCodesOf(tx, ids, date ?? today, alertDays);
     const lines = await tx.trainingRecord.findMany({
@@ -702,7 +712,7 @@ export async function recordTrainingGroup(
       },
       people.map((p) => ({
         id: p.id,
-        name: `${p.firstName} ${p.lastName}`,
+        name: `${p.firstName} ${p.usageName ?? p.lastName}`,
         status: p.status,
         validCodes: valid.get(p.id) ?? new Set(),
         sameTrainingDates: daysOf(lines, p.id),
@@ -830,10 +840,10 @@ async function assertAsSeen(
       await tx.person.findMany({
         where: { id: { in: lines.map((r) => r.personId) } },
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-        select: { firstName: true, lastName: true },
+        select: { firstName: true, lastName: true, usageName: true },
       })
     )
-      .map((p) => `${p.firstName} ${p.lastName.charAt(0)}.`)
+      .map((p) => `${p.firstName} ${(p.usageName ?? p.lastName).charAt(0)}.`)
       .join(", ");
   const differ = (test: (row: TrainingLineRow, line: SeenLine) => boolean) =>
     rows.filter((r) => seen.some((l) => l.id === r.id && test(r, l)));
@@ -963,17 +973,21 @@ export async function trainingRecordPersonFacts(
   return row ? loadPersonFacts(db, row.personId, today) : null;
 }
 
-/** Cancels a line (reason required): never deleted; a registration reopens the request. */
+/**
+ * Cancels a line (reason required): never deleted; a registration reopens the
+ * request. Refused when its result or its day is no longer what the page showed.
+ */
 export async function cancelTrainingRecord(
   db: Db,
   actor: Actor,
-  input: { recordId: string; reason: string },
+  input: { recordId: string; reason: string } & Omit<SeenLine, "id">,
   today: Date = toParisDay(),
 ): Promise<void> {
   const seen = await writableLine(db, actor, input.recordId, today);
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const [row] = await lockLines(tx, [seen]);
     if (!row) throw new DomainError("INVALID_DATA", LINE_NOT_FOUND);
+    if (!row.cancelledAt) await assertAsSeen(tx, [row], [{ id: row.id, ...input }]);
     const { count } = await tx.trainingRecord.updateMany({
       where: { id: row.id, cancelledAt: null },
       data: {
@@ -1237,6 +1251,8 @@ export interface EntryPerson {
   ref: string;
   firstName: string;
   lastName: string;
+  /** Shown instead of the last name; the search finds her by both. */
+  usageName: string | null;
   status: string;
 }
 
@@ -1249,10 +1265,11 @@ export async function entryCandidates(
 ): Promise<{ people: EntryPerson[]; limitReached: boolean }> {
   const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
   const people = await db.$queryRaw<EntryPerson[]>`
-    SELECT p.id, p.ref, p.first_name AS "firstName", p.last_name AS "lastName", p.status::text AS status
+    SELECT p.id, p.ref, p.first_name AS "firstName", p.last_name AS "lastName",
+      p.usage_name AS "usageName", p.status::text AS status
     FROM persons p
     WHERE ${visibleSql(actor, "training.write", ctx)} AND p.archived_at IS NULL
-    ORDER BY p.last_name, p.first_name, p.id
+    ORDER BY binivol_normalize(COALESCE(p.usage_name, p.last_name)), binivol_normalize(p.first_name), p.id
     LIMIT ${limit + 1}`;
   return { people: people.slice(0, limit), limitReached: people.length > limit };
 }

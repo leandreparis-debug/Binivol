@@ -120,6 +120,9 @@ export const moveRegistrationSchema = z.object({
   seenDate: seenDate.optional(),
 });
 
+/** One line cancelled: `seenResult` and `seenDate`, what the page displayed. */
+export const cancelRecordSchema = z.object({ id, reason, seenResult, seenDate });
+
 export const cancelSchema = z.object({ id, reason });
 
 /** One line edited from the matrix: its result and, optionally, its date. */

@@ -185,7 +185,11 @@ export default async function DatePage({ params }: { params: Promise<{ id: strin
                           comesBack={l.comesBackAfterMiss}
                         />
                       )}
-                      <CancelDialog id={l.id} label={`${date.code} de ${l.name}`} />
+                      <CancelDialog
+                        id={l.id}
+                        label={`${label}, ${l.name}`}
+                        seen={{ result: l.result, date: isoDay(date.startDate) }}
+                      />
                     </span>
                   )}
                 </li>

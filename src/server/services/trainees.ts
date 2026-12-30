@@ -483,7 +483,7 @@ export async function pseGate(
   const rows = await tx.$queryRaw<
     { id: string; name: string; hasNivol: boolean; candidate: boolean; comesBack: boolean }[]
   >`
-    SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.nivol IS NOT NULL AS "hasNivol",
+    SELECT p.id, p.first_name || ' ' || COALESCE(p.usage_name, p.last_name) AS name, p.nivol IS NOT NULL AS "hasNivol",
       p.status = 'CANDIDATE'::"PersonStatus" AS candidate,
       ${comesBackSql(day)} AS "comesBack"
     FROM persons p WHERE p.id = ANY(${ids}::text[])`;

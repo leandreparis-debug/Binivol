@@ -127,6 +127,8 @@ export interface EntryPerson {
   ref: string;
   firstName: string;
   lastName: string;
+  /** Shown instead of the last name. */
+  usageName?: string | null;
   status: string;
   /** What she misses before the PSE: she cannot be registered for it yet. */
   pseMissing?: PseBlock["missing"];
@@ -144,7 +146,7 @@ const fold = (text: string) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
-export const nameOf = (p: EntryPerson) => `${p.firstName} ${p.lastName}`;
+export const nameOf = (p: EntryPerson) => `${p.firstName} ${p.usageName ?? p.lastName}`;
 
 function homonymsOf(people: readonly EntryPerson[]): Set<string> {
   const seen = new Set<string>();
@@ -153,11 +155,11 @@ function homonymsOf(people: readonly EntryPerson[]): Set<string> {
   return twice;
 }
 
-/** The people whose name or reference holds every word typed, without case nor accents. */
+/** The people whose names (usage name, last name) or reference hold every word typed, without case nor accents. */
 export function searchPeople<P extends EntryPerson>(people: readonly P[], query: string): P[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   return people.filter((p) => {
-    const text = fold(`${nameOf(p)} ${p.ref}`);
+    const text = fold(`${nameOf(p)} ${p.lastName} ${p.ref}`);
     return words.every((word) => text.includes(word));
   });
 }

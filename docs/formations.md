@@ -100,6 +100,9 @@ rediriger.
 - **Dans une date** : avant le jour, « Retirer » à côté de chaque nom ; dès le jour, « Valider ». Les résultats
   saisis sont repliés. Puis « Copier les e-mails », « Inscrire une personne » (qui attend cette formation, ou une
   recherche par nom) et « Cette date est annulée ». Ce sont les fenêtres et les règles de la page de la date.
+- **Fiches archivées** : elles ne sont pas dans la liste des inscrits, une phrase les nomme. Annuler la date annule
+  aussi leur inscription, et la fenêtre les compte.
+- **Un seul nom** par personne : le nom d'usage, partout. La recherche la trouve aussi par son nom de naissance.
 - « Ouvrir cette date » mène à cette page, pour changer le jour ou saisir plusieurs résultats.
 - **Après un enregistrement**, la date reste affichée avec un message, même quand elle quitte la liste. Changer de
   compteur retire la date de l'adresse.

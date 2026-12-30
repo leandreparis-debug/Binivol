@@ -78,6 +78,7 @@ const date = (patch: Partial<TrainingDateRow>): TrainingDateRow => ({
   cancelledAt: null,
   cancelReason: null,
   people: [],
+  archived: [],
   ...patch,
 });
 const back = { comesBack: true, comesBackAfterMiss: true };
@@ -464,13 +465,71 @@ describe("the actions beside the list", () => {
     await show({ date: "sess1" });
     await userEvent.click(pse().getByRole("button", { name: "Retirer Anne Exemple" }));
     const dialog = within(screen.getByRole("dialog", { name: "Retirer une personne" }));
+    expect(dialog.getByText("PSE du 12/01/2027, Anne Exemple")).toBeInTheDocument();
     await userEvent.type(dialog.getByLabelText(/Motif/), "Empêchée");
     await userEvent.click(dialog.getByRole("button", { name: "Retirer une personne" }));
-    expect(m.cancelRecord).toHaveBeenCalledWith({ id: "r1", reason: "Empêchée" });
+    expect(m.cancelRecord).toHaveBeenCalledWith({
+      id: "r1",
+      reason: "Empêchée",
+      seenResult: "REGISTERED",
+      seenDate: "2027-01-12",
+    });
     await waitFor(() => {
       expect(screen.getByRole("region", { name: /^PSE/ })).toHaveFocus();
     });
     expect(pse().getByText("Inscription retirée pour Anne Exemple.")).toBeInTheDocument();
+  });
+
+  it("« Retirer » refused, she moved meanwhile: « Recharger », and the reason stays", async () => {
+    m.cancelRecord.mockResolvedValue({
+      ok: false,
+      error: "La date de Anne E. a changé. Recharge la page.",
+    });
+    await show({ date: "sess1" });
+    await userEvent.click(pse().getByRole("button", { name: "Retirer Anne Exemple" }));
+    await userEvent.type(screen.getByLabelText(/Motif/), "Empêchée");
+    await userEvent.click(screen.getByRole("button", { name: "Retirer une personne" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/a changé/);
+    await userEvent.click(screen.getByRole("button", { name: "Recharger" }));
+    expect(await screen.findByText(/La page est à jour/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Motif/)).toHaveValue("Empêchée");
+  });
+
+  it("the archived people a date holds are told, and counted when it is cancelled", async () => {
+    const zoe = { name: "Zoé Usage", result: "REGISTERED" as const };
+    lists({ upcoming: [{ ...coming, archived: [zoe] }] });
+    const view = render(await page());
+    expect(
+      pse().getByText("Aussi sur cette date, fiche archivée : Zoé Usage."),
+    ).toBeInTheDocument();
+    await userEvent.click(pse().getByRole("button", { name: "Cette date est annulée" }));
+    expect(
+      screen.getByText(
+        "2 inscrits sur 3 reviennent dans À inscrire. Pas dans la liste ensuite : Zoé Usage.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    // Alone, she is not « nobody »; with a result, the date cannot be cancelled.
+    lists({ upcoming: [{ ...coming, people: [], archived: [zoe] }] });
+    view.rerender(await page());
+    expect(pse().queryByText("Personne n'est inscrit.")).toBeNull();
+    lists({ upcoming: [{ ...coming, archived: [{ ...zoe, result: "PASSED" }] }] });
+    view.rerender(await page());
+    expect(pse().queryByRole("button", { name: "Cette date est annulée" })).toBeNull();
+    expect(pse().getByText(/^Un résultat est déjà saisi/)).toBeInTheDocument();
+  });
+
+  it("the search shows the usage name, and finds her by both", async () => {
+    m.entryCandidates.mockResolvedValue({
+      people: [{ ...entry("p8", "Zoé", "P-00008"), lastName: "Naissance", usageName: "Usage" }],
+      limitReached: false,
+    });
+    await show({ date: "sess1" });
+    for (const text of ["usage", "naissance"]) {
+      await userEvent.clear(pse().getByRole("searchbox"));
+      await userEvent.type(pse().getByRole("searchbox"), text);
+      expect(pse().getByRole("button", { name: "Inscrire Zoé Usage" })).toBeInTheDocument();
+    }
   });
 
   it("« Inscrire » sends the day seen, and says it is done", async () => {
@@ -764,6 +823,23 @@ describe("the page of a date", () => {
     for (const name of [/^Valider/, "Modifier la date", "Annuler cette date"])
       expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Inscrire des personnes" })).toBeNull();
+  });
+
+  it("« Annuler » a line shows its day, and sends what the page shows", async () => {
+    m.cancelRecord.mockResolvedValue({ ok: true, data: null });
+    await open({ lines: [line("r1", "Anne", "PASSED")] });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Annuler la ligne PSE du 12/12/2026, Anne Exemple" }),
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent("PSE du 12/12/2026, Anne Exemple");
+    await userEvent.type(screen.getByLabelText(/Motif/), "Erreur");
+    await userEvent.click(screen.getByRole("button", { name: "Annuler la ligne" }));
+    expect(m.cancelRecord).toHaveBeenCalledWith({
+      id: "r1",
+      reason: "Erreur",
+      seenResult: "PASSED",
+      seenDate: "2026-12-12",
+    });
   });
 
   it("marks an archived record, and says that she does not go back", async () => {

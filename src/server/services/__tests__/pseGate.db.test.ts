@@ -25,7 +25,14 @@ import {
   type GroupEntryInput,
 } from "@/server/services/trainings";
 import { pseRefusal } from "@/server/trainees";
-import { makeMission, makePerson, makeTrack, makeUser, testNivol } from "@/test/db/factories";
+import {
+  makeMission,
+  makePerson,
+  makeTrack,
+  makeUser,
+  seenLine,
+  testNivol,
+} from "@/test/db/factories";
 import { saveGear } from "@/test/db/gear";
 import { getTestDb, resetDatabase, resolveTestDatabaseUrl } from "@/test/db/testDatabase";
 import { toParisDay } from "@/lib/dates";
@@ -489,7 +496,12 @@ describe("a PSE result and the track", () => {
   it("cancelled pass reopens", async () => {
     const { id } = await ready();
     const recordId = await enterAnyway({ personIds: [id], result: "PASSED", date: plus(-5) });
-    await cancelTrainingRecord(db, actor, { recordId, reason: "Erreur de saisie" }, today);
+    await cancelTrainingRecord(
+      db,
+      actor,
+      { recordId, reason: "Erreur de saisie", ...(await seenLine(db, recordId)) },
+      today,
+    );
     expect(await trackOf(id)).toMatchObject({ endedOn: null, endReason: null });
   });
 

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import {
+  cancelRecordSchema,
   cancelSchema,
   editDateSchema,
   groupEntrySchema,
@@ -179,10 +180,15 @@ export const updateRecordForPersonAction = defineAction({
 /** Cancels one line, from the matrix (`training.write` on her): reason required, never deleted. */
 export const cancelRecordForPersonAction = defineAction({
   action: "training.write",
-  input: cancelSchema,
+  input: cancelRecordSchema,
   resource: recordPerson,
   handler: async ({ input, actor }) => {
-    await cancelTrainingRecord(getDb(), actor, { recordId: input.id, reason: input.reason });
+    await cancelTrainingRecord(getDb(), actor, {
+      recordId: input.id,
+      reason: input.reason,
+      seenResult: input.seenResult,
+      seenDate: input.seenDate,
+    });
     refreshToday();
     return null;
   },
@@ -200,9 +206,14 @@ export const setResultsAction = defineAction({
 
 export const cancelRecordAction = defineAction({
   action: "trainingSession.manage",
-  input: cancelSchema,
+  input: cancelRecordSchema,
   handler: async ({ input, actor }) => {
-    await cancelTrainingRecord(getDb(), actor, { recordId: input.id, reason: input.reason });
+    await cancelTrainingRecord(getDb(), actor, {
+      recordId: input.id,
+      reason: input.reason,
+      seenResult: input.seenResult,
+      seenDate: input.seenDate,
+    });
     refreshToday();
     return null;
   },

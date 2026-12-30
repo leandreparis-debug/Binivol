@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { AlertTriangle, XCircle } from "lucide-react";
-import { type FormFeedback, FormMessage, guarded } from "@/components/person/useFormAction";
+import { type FormFeedback, guarded } from "@/components/person/useFormAction";
 import { useRefusalFocus } from "@/components/person/useRefusalFocus";
 import { aboveStickyBar, StickyBar } from "@/components/ui/StickyBar";
 import { Button } from "@/components/ui/Button";
@@ -136,17 +136,30 @@ export function useGroupEntry(
 export function CancelDialog({
   id,
   label,
+  seen,
   remove,
 }: {
   id: string;
+  /** The training, its day, and the person when the page does not say who. */
   label: string;
+  /** What the page shows: the line is left alone if it changed since. */
+  seen: { result: TrainingResult; date: string | null };
   /** Beside the list of dates: « Retirer », with the name of the person. */
   remove?: string;
 }) {
   const board = useBoard();
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
-  const form = useRefusalFocus(feedback, !pending);
+  const [note, setNote] = useState<FormFeedback | null>(null);
+  const message = feedback ?? note;
+  const form = useRefusalFocus(message, !pending);
+  // What the page showed when the window opened: a line that changed since is left alone.
+  const [asSeen, setAsSeen] = useState(seen);
+  const { reload, reloading } = useReload(() => {
+    reset();
+    setAsSeen(seen);
+    setNote({ tone: "ok", text: "La page est à jour. Vérifie avant d'enregistrer." });
+  });
   const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
   const title = remove ? "Retirer une personne" : "Annuler la ligne";
   return (
@@ -154,7 +167,11 @@ export function CancelDialog({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) reset();
+        if (next) setAsSeen(seen);
+        else {
+          reset();
+          setNote(null);
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -187,7 +204,9 @@ export function CancelDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const reason = get(new FormData(event.currentTarget), "reason");
-            run(() => cancelRecordAction({ id, reason }), {
+            setNote(null);
+            const { result: seenResult, date: seenDate } = asSeen;
+            run(() => cancelRecordAction({ id, reason, seenResult, seenDate }), {
               onSuccess: () => {
                 if (remove) board.announce(`Inscription retirée pour ${remove}.`);
                 markSaved();
@@ -207,7 +226,7 @@ export function CancelDialog({
               }}
             />
           </Field>
-          <FormMessage feedback={feedback} />
+          <Message feedback={message} reload={reload} reloading={reloading} />
           <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">

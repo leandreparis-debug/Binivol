@@ -222,7 +222,7 @@ describe("results in bulk, on a page that is not up to date", () => {
 
 it("« Annuler la ligne » keeps the reason when the connection is lost", async () => {
   actions.cancelRecordAction.mockRejectedValue(new TypeError("Failed to fetch"));
-  render(<CancelDialog id="r1" label="PSE d'Anne" />);
+  render(<CancelDialog id="r1" label="PSE d'Anne" seen={{ result: "REGISTERED", date: null }} />);
   await userEvent.click(screen.getByRole("button"));
   await userEvent.type(screen.getByLabelText(/Motif/), "Erreur de saisie");
   await userEvent.click(screen.getByRole("button", { name: "Annuler la ligne" }));

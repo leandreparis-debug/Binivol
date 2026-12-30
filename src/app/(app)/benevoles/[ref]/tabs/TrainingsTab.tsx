@@ -282,6 +282,7 @@ function AllLines({
                     <CancelDialog
                       id={line.id}
                       label={`${line.code}${line.date ? ` du ${formatDate(line.date)}` : ""}`}
+                      seen={{ result: line.result, date: line.date && isoDay(line.date) }}
                     />
                   )}
                 </span>

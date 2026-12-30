@@ -20,13 +20,13 @@ import {
 import { earlyPurge } from "@/server/services/purge";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
 import {
-  cancelTrainingRecord,
+  cancelTrainingRecord as cancelSeen,
   recordTrainingGroup,
   entryCandidates,
   sessionDetail,
   setTrainingResults as setSeen,
 } from "@/server/services/trainings";
-import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
+import { makePerson, makeReference, makeUser, seenLine, testNivol } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 // The actions run for real, only the session cookie and the page cache are replaced.
@@ -106,6 +106,14 @@ const validateTraining = async (
     Date | undefined,
   ]
 ) => validateSeen(db, actor, { ...input, seenDate: await seenDate(input.recordId) }, day);
+const cancelTrainingRecord = async (
+  ...[, , input, day]: [
+    typeof db,
+    Actor,
+    Unseen<Input<typeof cancelSeen>, "seenDate" | "seenResult">,
+    Date | undefined,
+  ]
+) => cancelSeen(db, actor, { ...input, ...(await seenLine(db, input.recordId)) }, day);
 const seenSession = async (id: string) => {
   const { startDate, endDate, place, pegassUrl } = await db.trainingSession.findUniqueOrThrow({
     where: { id },
@@ -489,6 +497,43 @@ describe("a stale page", () => {
     expect(messages(results)).toEqual([CHANGED]);
     const winner = results[0].status === "fulfilled" ? "Salle A" : "Salle B";
     expect((await stored())?.place).toBe(winner);
+  });
+
+  it("taking somebody off refuses a line that got a result or another day, and writes nothing", async () => {
+    const remove = (recordId: string, seenDate: string, seenResult: "REGISTERED" | "ABSENT") =>
+      cancelSeen(
+        db,
+        actor,
+        { recordId, reason: "Essai (fictif)", seenDate: d(seenDate), seenResult },
+        today,
+      );
+    const moved = await registered("2026-12-12");
+    await moveRegistration(db, actor, { recordId: moved.recordId, day: d("2027-01-09") }, today);
+    const entered = await registered("2026-10-10");
+    await validateTraining(db, actor, { recordId: entered.recordId, outcome: "ABSENT" }, today);
+    const ids = [moved.recordId, entered.recordId];
+    const state = () =>
+      Promise.all([
+        db.trainingRecord.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } }),
+        db.trainingWish.findMany({
+          where: { personId: { in: [moved.person.id, entered.person.id] } },
+          orderBy: { id: "asc" },
+        }),
+        db.auditLog.count({ where: { entityId: { in: ids } } }),
+      ]);
+    const before = await state();
+    await expect(remove(moved.recordId, "2026-12-12", "REGISTERED")).rejects.toThrow(
+      /^La date de .* a changé\. Recharge la page\.$/,
+    );
+    await expect(remove(entered.recordId, "2026-10-10", "REGISTERED")).rejects.toThrow(
+      /^Un résultat a changé : .* Recharge la page\.$/,
+    );
+    expect(await state()).toEqual(before);
+
+    // As the page shows them now, both can go: the new day, and a result entered by mistake.
+    await remove(moved.recordId, "2027-01-09", "REGISTERED");
+    await remove(entered.recordId, "2026-10-10", "ABSENT");
+    for (const id of ids) expect((await line(id)).cancelledAt).not.toBeNull();
   });
 
   it("a bulk result refuses the whole batch when one line changed, naming her on the screen only", async () => {
@@ -1185,6 +1230,66 @@ describe("the lists", () => {
       "Essai (fictif)",
     );
     expect(lists.upcoming.find((r) => r.sessionId === running.id)?.cancelReason).toBeNull();
+  });
+
+  it("names the archived people a date still holds, and cancels as many as it says", async () => {
+    const reference = await makeReference(db);
+    const [here, gone, unattached, elsewhere] = [
+      await person(),
+      await person({ firstName: "Zoé", lastName: "Naissance", usageName: "Usage" }),
+      await person({ firstName: "Yann" }),
+      await person({ firstName: "Xavier" }),
+    ];
+    await register(reference.id, "2026-12-12", [here.id, gone.id]);
+    // An imported line of the same day: cancelling the date takes it too.
+    await db.trainingRecord.create({
+      data: {
+        personId: unattached.id,
+        referenceId: reference.id,
+        date: d("2026-12-12"),
+        result: "REGISTERED",
+      },
+    });
+    await register(reference.id, "2026-12-13", [elsewhere.id]);
+    await db.person.updateMany({
+      where: { id: { in: [gone.id, unattached.id, elsewhere.id] } },
+      data: { archivedAt: new Date() },
+    });
+    const { upcoming } = await trainingDates(db, actor, today);
+    const [row, other] = upcoming.filter((r) => r.referenceId === reference.id);
+    expect(row?.people.map((p) => p.ref)).toEqual([here.ref]);
+    expect(row?.archived.map((p) => [p.name, p.result]).sort()).toEqual([
+      ["Yann Fictif", "REGISTERED"],
+      ["Zoé Usage", "REGISTERED"],
+    ]);
+    expect(other?.archived.map((p) => p.name)).toEqual(["Xavier Fictif"]);
+    const { people } = await cancelTrainingDate(db, actor, {
+      sessionId: row?.sessionId ?? "",
+      reason: "Essai (fictif)",
+    });
+    expect(people).toBe((row?.people.length ?? 0) + (row?.archived.length ?? 0));
+  });
+
+  it("one person has one name: on a date, on its page, in the search, in « À inscrire »", async () => {
+    const reference = await makeReference(db);
+    const p = await person({ firstName: "Zoé", lastName: "Naissance", usageName: "Usage" });
+    const other = await makeReference(db);
+    await db.trainingWish.create({ data: { personId: p.id, referenceId: other.id } });
+    await register(reference.id, "2026-12-12", [p.id]);
+    const { upcoming } = await trainingDates(db, actor, today);
+    const row = upcoming.find((r) => r.referenceId === reference.id);
+    const page = await sessionDetail(db, actor, row?.sessionId ?? "", today);
+    const { people } = await entryCandidates(db, actor, today, 5000);
+    const needs = await loadTrainingNeeds(db, actor, today, [p.id]);
+    const found = people.find((x) => x.id === p.id);
+    expect([
+      row?.people[0]?.name,
+      `${page?.lines[0]?.firstName ?? ""} ${page?.lines[0]?.lastName ?? ""}`,
+      found && `${found.firstName} ${found.usageName ?? found.lastName}`,
+      needs.find((g) => g.referenceId === other.id)?.people[0]?.name,
+    ]).toEqual(Array(4).fill("Zoé Usage"));
+    // Still found by the name she had.
+    expect(found?.lastName).toBe("Naissance");
   });
 
   it("a line to confirm waits for its result for 12 months, a registration for ever", async () => {

@@ -18,6 +18,7 @@ import {
   updateReferenceItem,
 } from "@/server/services/trainings";
 import { addTrainingDate, cancelTrainingDate } from "@/server/services/trainingDates";
+import { seenLine } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
 const db = getTestDb();
@@ -130,13 +131,18 @@ describe("group entry", () => {
     await cancelTrainingRecord(
       db,
       who("format"),
-      { recordId: row.id, reason: "Saisie en double (fictif)" },
+      { recordId: row.id, reason: "Saisie en double (fictif)", ...(await seenLine(db, row.id)) },
       day,
     );
     const cancelled = await db.trainingRecord.findUniqueOrThrow({ where: { id: row.id } });
     expect(cancelled.cancelReason).toBe("Saisie en double (fictif)");
     await expect(
-      cancelTrainingRecord(db, who("format"), { recordId: row.id, reason: "x" }, day),
+      cancelTrainingRecord(
+        db,
+        who("format"),
+        { recordId: row.id, reason: "x", ...(await seenLine(db, row.id)) },
+        day,
+      ),
     ).rejects.toThrow(/déjà annulée/);
   });
 });

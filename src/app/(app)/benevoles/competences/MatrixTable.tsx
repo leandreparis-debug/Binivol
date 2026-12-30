@@ -401,9 +401,18 @@ function RecordLine({
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            run(() => cancelRecordForPersonAction({ id: record.id, reason }), {
-              onSuccess: done,
-            });
+            run(
+              () =>
+                cancelRecordForPersonAction({
+                  id: record.id,
+                  reason,
+                  seenResult: record.result,
+                  seenDate: record.date,
+                }),
+              {
+                onSuccess: done,
+              },
+            );
           }}
         >
           <Field

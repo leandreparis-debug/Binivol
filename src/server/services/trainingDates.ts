@@ -873,6 +873,8 @@ export interface TrainingDateRow {
     email: string | null;
     result: TrainingResult;
   } & Returns)[];
+  /** Archived people the date still holds: not listed, but cancelled with it. */
+  archived: { name: string; result: TrainingResult }[];
 }
 
 const PAST_LIMIT = 50;
@@ -894,6 +896,7 @@ interface Line {
   result: TrainingResult;
   ref: string;
   firstName: string;
+  /** The usage name when she has one, as everywhere on screen. */
   lastName: string;
   email: string | null;
 }
@@ -923,11 +926,11 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
   const lines = (where: Prisma.Sql) => db.$queryRaw<Line[]>`
     SELECT t.id AS "recordId", t.person_id AS "personId", t.session_id AS "sessionId", t.reference_id AS "referenceId",
       r.code, r.label, r.active, p.status::text AS status, t.date, t.place, t.result::text AS result,
-      p.ref, p.first_name AS "firstName", p.last_name AS "lastName", p.email
+      p.ref, p.first_name AS "firstName", COALESCE(p.usage_name, p.last_name) AS "lastName", p.email
     FROM training_records t JOIN persons p ON p.id = t.person_id
     JOIN reference_items r ON r.id = t.reference_id
     WHERE t.cancelled_at IS NULL AND p.archived_at IS NULL AND ${visible} AND ${where}
-    ORDER BY p.last_name, p.first_name, t.id`;
+    ORDER BY binivol_normalize(COALESCE(p.usage_name, p.last_name)), binivol_normalize(p.first_name), t.id`;
   const orphans = (
     await lines(Prisma.sql`t.session_id IS NULL AND t.date IS NOT NULL
       AND t.result IN ('REGISTERED'::"TrainingResult", 'TO_CONFIRM'::"TrainingResult")
@@ -962,6 +965,7 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
       cancelledAt: s.cancelledAt,
       cancelReason: s.cancelReason,
       people: [],
+      archived: [],
     };
     rows.set(s.id, row);
     const key = dayKey(s.referenceId, s.startDate);
@@ -1003,6 +1007,7 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
         cancelledAt: null,
         cancelReason: null,
         people: [],
+        archived: [],
       };
       rows.set(key, row);
       byDay.set(key, row);
@@ -1010,6 +1015,28 @@ async function datesWithPeople(db: DbOrTx, visible: Prisma.Sql, query: DatesQuer
     addPerson(row, line);
   }
   return { rows: [...rows.values()], waiting, personIds };
+}
+
+/** Her name on screen: the usage name when she has one. */
+const NAME = Prisma.sql`p.first_name || ' ' || COALESCE(p.usage_name, p.last_name)`;
+
+/** The archived people of these dates, with the imported lines that `attachOrphans` would add. */
+async function addArchived(db: DbOrTx, visible: Prisma.Sql, rows: readonly TrainingDateRow[]) {
+  const opened = new Map(rows.flatMap((row) => (row.sessionId ? [[row.sessionId, row]] : [])));
+  if (opened.size === 0) return;
+  const found = await db.$queryRaw<{ sessionId: string; name: string; result: TrainingResult }[]>`
+    SELECT s.id AS "sessionId", ${NAME} AS name, t.result::text AS result
+    FROM training_sessions s
+    JOIN training_records t ON t.session_id = s.id
+      OR (t.session_id IS NULL AND s.cancelled_at IS NULL
+        AND t.reference_id = s.reference_id AND t.date = s.start_date
+        AND t.result IN ('REGISTERED'::"TrainingResult", 'TO_CONFIRM'::"TrainingResult"))
+    JOIN persons p ON p.id = t.person_id
+    WHERE s.id = ANY(${[...opened.keys()]}::text[])
+      AND t.cancelled_at IS NULL AND p.archived_at IS NOT NULL AND ${visible}
+    ORDER BY binivol_normalize(COALESCE(p.usage_name, p.last_name)), binivol_normalize(p.first_name), t.id`;
+  for (const { sessionId, name, result } of found)
+    opened.get(sessionId)?.archived.push({ name, result });
 }
 
 const byDate = (a: TrainingDateRow, b: TrainingDateRow) =>
@@ -1030,7 +1057,7 @@ const withPending: Prisma.TrainingSessionWhereInput = {
  * missing, that is a registration whatever its age, or a line that
  * `awaitsConfirmation` (the rule « À inscrire » follows too); never cut.
  * `upcoming`: today or later, not cancelled. `past`: the others, the latest
- * 50. Archived people are left out.
+ * 50. Archived people are apart (`archived`).
  */
 export async function trainingDates(
   db: DbOrTx,
@@ -1079,9 +1106,9 @@ export async function trainingDates(
     upcoming: upcoming.sort(byDate),
     past: past.sort((a, b) => byDate(b, a)).slice(0, PAST_LIMIT),
   };
-  const people = Object.values(shown)
-    .flat()
-    .flatMap((row) => row.people.map((person) => ({ row, person })));
+  const all = Object.values(shown).flat();
+  await addArchived(db, visible, all);
+  const people = all.flatMap((row) => row.people.map((person) => ({ row, person })));
   const returns = await loadReturns(
     db,
     people.map(({ row, person }) => ({

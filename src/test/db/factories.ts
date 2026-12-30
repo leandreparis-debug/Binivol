@@ -80,3 +80,12 @@ export function makeComment(
   counter += 1;
   return db.personComment.create({ data: { body: `Commentaire fictif ${counter}`, ...data } });
 }
+
+/** A training line as a page loaded just now would show it, for the writes that compare. */
+export async function seenLine(db: DbOrTx, id: string) {
+  const row = await db.trainingRecord.findUnique({ where: { id }, include: { session: true } });
+  return {
+    seenResult: row?.result ?? ("REGISTERED" as const),
+    seenDate: row?.session?.startDate ?? row?.date ?? null,
+  };
+}

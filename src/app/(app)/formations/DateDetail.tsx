@@ -74,7 +74,7 @@ export function DateDetail({
           <p className="text-small">Des personnes sont encore inscrites à cette date annulée.</p>
         )}
       </div>
-      {row.people.length === 0 && <p>Personne n&apos;est inscrit.</p>}
+      {row.people.length === 0 && row.archived.length === 0 && <p>Personne n&apos;est inscrit.</p>}
       {waiting.length > 0 && <People people={waiting} {...{ row, today }} />}
       {done.length > 0 && (
         // Nobody waits any more: the results are what there is to see.
@@ -84,6 +84,11 @@ export function DateDetail({
           </summary>
           <People people={done} {...{ row, today }} />
         </details>
+      )}
+      {row.archived.length > 0 && (
+        <p className="text-small wrap-anywhere">
+          {`Aussi sur cette date, fiche archivée : ${row.archived.map((p) => p.name).join(", ")}.`}
+        </p>
       )}
       {row.people.length > 0 && (
         <div className="flex flex-col gap-1">
@@ -152,14 +157,16 @@ export function DateDetail({
 /** The same conditions, and the same words, as on the page of the date. */
 function Cancel({ row, label }: { row: TrainingDateRow; label: string }) {
   if (!row.sessionId) return null;
-  const people = row.people.filter((p) => p.result === "REGISTERED");
+  // Cancelling the date takes the archived ones too, and they do not come back.
+  const held = [...row.people, ...row.archived.map((p) => ({ ...p, comesBack: false }))];
+  const people = held.filter((p) => p.result === "REGISTERED");
   const common = { sessionId: row.sessionId, label, people, beside: true };
   if (row.cancelledAt)
     return (
       people.length > 0 && <CancelDateDialog {...common} cancelled={{ reason: row.cancelReason }} />
     );
-  const toConfirm = row.people.some((p) => p.result === "TO_CONFIRM");
-  if (row.people.some((p) => !isPending(p.result)))
+  const toConfirm = held.some((p) => p.result === "TO_CONFIRM");
+  if (held.some((p) => !isPending(p.result)))
     // Everything is entered: nobody thinks of cancelling it.
     return (
       (toConfirm || people.length > 0) && (
@@ -212,7 +219,12 @@ function People({ people, row, today }: { people: Person[]; row: TrainingDateRow
             />
           )}
           {!row.cancelledAt && !begun && isPending(p.result) && (
-            <CancelDialog id={p.recordId} label={`${row.code} de ${p.name}`} remove={p.name} />
+            <CancelDialog
+              id={p.recordId}
+              label={`${row.code} du ${formatDate(row.startDate)}, ${p.name}`}
+              seen={{ result: p.result, date: isoDay(row.startDate) }}
+              remove={p.name}
+            />
           )}
         </li>
       ))}

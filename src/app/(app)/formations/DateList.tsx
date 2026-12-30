@@ -30,7 +30,8 @@ const EVERYTHING = {
 
 /** Cancelled by the old version: its people are still registered, somebody has to take them off. */
 export const holdsPeople = (row: TrainingDateRow) =>
-  row.cancelledAt !== null && row.people.some((p) => p.result === "REGISTERED");
+  row.cancelledAt !== null &&
+  [...row.people, ...row.archived].some((p) => p.result === "REGISTERED");
 
 /** The dates in the order of the list: what waits for something, what comes, the rest folded. */
 export function datesShown(
