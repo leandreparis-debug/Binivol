@@ -10,7 +10,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { CopyAllButton, CopyField } from "@/components/ui/CopyField";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Textarea } from "@/components/ui/Field";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatLongDate } from "@/lib/dates";
+import { erasedOn, undoNotice, waitNotice, type ErasedDates } from "@/lib/erasureTexts";
 import { gaiaCopyText, type GaiaRow } from "@/lib/gaia";
 import type { GaiaBlockView } from "@/server/services/gaia";
 import {
@@ -19,9 +20,24 @@ import {
   setGaiaChecklistAction,
   undoFinalizeAction,
 } from "./gaiaActions";
+import { ReenterDialog } from "./ReenterDialog";
+
+const BIRTH_ROWS = ["birthDate", "birthPlace", "birthCountry"];
+const ADDRESS_ROWS = ["street", "addressComplement", "postalCode", "city", "country"];
+
+/** What an empty row says: erased is not the same as never given. */
+function emptyRow(key: string, erased: ErasedDates): string {
+  if (key === "nationality") return "À demander (non recueillie)";
+  const date = BIRTH_ROWS.includes(key)
+    ? erased.birth
+    : ADDRESS_ROWS.includes(key)
+      ? erased.address
+      : null;
+  return date ? `Donnée effacée le ${formatLongDate(date)}` : "Non renseigné";
+}
 
 /** The prefilled sheet: read on demand (journaled), one « Copier » per field. */
-function GaiaSheet({ personId }: { personId: string }) {
+function GaiaSheet({ personId, erased }: { personId: string; erased: ErasedDates }) {
   const [rows, setRows] = useState<GaiaRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -71,11 +87,7 @@ function GaiaSheet({ personId }: { personId: string }) {
             <div className="flex min-w-0 flex-col">
               <span className="text-small text-muted">{row.label}</span>
               <span className="text-body break-words text-ink">
-                {row.value || (
-                  <span className="text-muted">
-                    {row.key === "nationality" ? "À demander (non recueillie)" : "Non renseigné"}
-                  </span>
-                )}
+                {row.value || <span className="text-muted">{emptyRow(row.key, erased)}</span>}
               </span>
             </div>
             {row.value && <CopyField label={row.label} text={row.value} />}
@@ -129,7 +141,16 @@ function Checklist({ personId, block }: { personId: string; block: GaiaBlockView
   );
 }
 
-function UndoDialog({ personId, candidacyId }: { personId: string; candidacyId: string }) {
+function UndoDialog({
+  personId,
+  candidacyId,
+  erased,
+}: {
+  personId: string;
+  candidacyId: string;
+  erased: ErasedDates;
+}) {
+  const notice = undoNotice(erased);
   const [open, setOpen] = useState(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
@@ -163,6 +184,9 @@ function UndoDialog({ personId, candidacyId }: { personId: string; candidacyId: 
             });
           }}
         >
+          {notice && (
+            <p className="rounded-inner bg-warn-soft p-3 text-body text-warn-ink">{notice}</p>
+          )}
           <Field label="Motif" htmlFor="undo-reason" error={errorOf("reason")} required>
             <Textarea id="undo-reason" name="reason" rows={3} maxLength={500} />
           </Field>
@@ -183,21 +207,69 @@ function UndoDialog({ personId, candidacyId }: { personId: string; candidacyId: 
   );
 }
 
+/** After an undone integration, `canReenter`: type the address and birth again. */
+function Reentry({
+  personId,
+  erased,
+  birthRequired,
+}: {
+  personId: string;
+  erased: ErasedDates;
+  birthRequired: boolean;
+}) {
+  const [saved, setSaved] = useState(false);
+  const gone = erasedOn(erased);
+  const them = erased.address && erased.birth ? "les" : "la";
+  return (
+    <div className="flex flex-col gap-2">
+      {saved ? (
+        <p role="status" className="text-body font-medium text-ok-ink">
+          Adresse et naissance enregistrées.
+        </p>
+      ) : (
+        <p className="text-body text-ink-2">
+          {gone
+            ? `${gone} Ressaisis-${them} avant de finaliser l'intégration.`
+            : "Une erreur dans l'adresse ou la naissance ? Ressaisis-les avant de finaliser l'intégration."}
+          {birthRequired && " Sans sa naissance, le NIVOL ne peut pas être ajouté."}
+        </p>
+      )}
+      <ReenterDialog
+        personId={personId}
+        onSaved={() => {
+          setSaved(true);
+        }}
+      />
+    </div>
+  );
+}
+
 /**
  * « Gaia » block of the Intégration tab (step 9): the sheet to copy into Gaia,
  * the dated checklist; after the closure, the certificate completed with the
- * NIVOL and, within 7 days, the undo.
+ * NIVOL and, within 7 days, the undo. What an erasure waits for, and the way
+ * out (ADR-084).
  */
 export function GaiaBlock({
   personId,
   block,
+  erased,
+  birthRequired,
   canCompleteAttestation,
 }: {
   personId: string;
   block: GaiaBlockView;
+  /** When the address and birth were erased, if they were. */
+  erased: ErasedDates;
+  /** The server refuses the NIVOL until the birth is typed again. */
+  birthRequired: boolean;
   canCompleteAttestation: boolean;
 }) {
   const { pending, feedback, run } = useFormAction<unknown>();
+  const { attestation, canUndo, erasure } = block;
+  const wait = erasure && waitNotice(erasure, { attestation, canUndo });
+  // Says why and what to do: once is enough.
+  const saidByWait = erasure?.reason === "ATTESTATION_BIRTH";
   return (
     <Card>
       <CardHeader>
@@ -211,19 +283,45 @@ export function GaiaBlock({
               ne s&apos;y connecte jamais. Ensuite, « Finaliser l&apos;intégration » enregistre le
               NIVOL et l&apos;e-mail Croix-Rouge que Gaia a attribués.
             </p>
-            <GaiaSheet personId={personId} />
+            {block.canReenter && (
+              <Reentry personId={personId} erased={erased} birthRequired={birthRequired} />
+            )}
+            <GaiaSheet personId={personId} erased={erased} />
             <Checklist personId={personId} block={block} />
           </>
         ) : (
           <>
-            <p className="text-body text-ink-2">
-              Intégration finalisée le {block.closedAt ? formatDateTime(block.closedAt) : ""}.
-            </p>
+            {block.closedAt && (
+              <p className="text-body text-ink-2">
+                Intégration finalisée le {formatDateTime(block.closedAt)}.
+              </p>
+            )}
+            {wait && (
+              <div className="flex flex-col gap-1 rounded-inner bg-warn-soft p-3 text-warn-ink">
+                <p className="text-body font-semibold">{wait.text}</p>
+                {wait.wayOut && <p className="text-body">{wait.wayOut}</p>}
+              </div>
+            )}
+            {attestation === "kept" && (
+              <p className="text-small text-ink-2">
+                L&apos;attestation garde l&apos;ancien numéro : la naissance est effacée, on ne peut
+                plus la refaire.
+              </p>
+            )}
+            {attestation === "noBirth" && !saidByWait && (
+              <p className="text-small text-ink-2">
+                Le dossier signé n&apos;a pas de date de naissance : l&apos;attestation avec le
+                NIVOL ne peut pas être faite. Dépose dans Documents un certificat d&apos;aptitude
+                avec son NIVOL et sa date de naissance.
+              </p>
+            )}
             {block.attestation === "pending" && (
               <div className="flex flex-col gap-2">
-                <p className="text-small text-ink-2">
-                  L&apos;attestation d&apos;aptitude attend encore le NIVOL.
-                </p>
+                {erasure?.reason !== "ATTESTATION_FILE" && (
+                  <p className="text-small text-ink-2">
+                    L&apos;attestation d&apos;aptitude attend encore le NIVOL.
+                  </p>
+                )}
                 {canCompleteAttestation && (
                   <Button
                     className="self-start"
@@ -242,12 +340,15 @@ export function GaiaBlock({
             )}
             {block.attestation === "done" && (
               <p className="text-small text-ink-2">
-                L&apos;attestation d&apos;aptitude est complétée avec le NIVOL (onglet Dossier,
-                Documents).
+                {block.attestationByHand
+                  ? "Une attestation d'aptitude a été déposée à la main (onglet Dossier, Documents). Binivole n'a pas vérifié son NIVOL."
+                  : "L'attestation d'aptitude est complétée avec le NIVOL (onglet Dossier, Documents)."}
               </p>
             )}
             <FormMessage feedback={feedback} />
-            {block.canUndo && <UndoDialog personId={personId} candidacyId={block.candidacyId} />}
+            {block.canUndo && block.candidacyId && (
+              <UndoDialog personId={personId} candidacyId={block.candidacyId} erased={erased} />
+            )}
           </>
         )}
       </CardContent>

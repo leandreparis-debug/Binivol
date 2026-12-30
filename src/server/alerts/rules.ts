@@ -4,6 +4,7 @@ import { formatDate } from "@/lib/dates";
 import { NIVOL_PATTERN } from "@/lib/nivol";
 import { personHref, type PersonPlace } from "@/lib/personTabs";
 import { skillLabel } from "@/lib/skillLabel";
+import type { OverdueErasure } from "../erasure";
 import type { AlertTopic } from "../policy/alerts";
 import { isValidState, trainingState, type RecordFact, type TrainingState } from "../qualification";
 import { b3Due } from "../statusRules";
@@ -58,6 +59,12 @@ export const ALERT_RULES = {
     topic: "training",
     label: "Rattachée à une entrée inactive du référentiel",
     place: "formations",
+  },
+  ERASURE_PENDING: {
+    priority: "HIGH",
+    topic: "integration",
+    label: "Adresse et naissance à effacer",
+    place: "arrivee",
   },
   TRAINING_EXPIRING: {
     priority: "MEDIUM",
@@ -214,6 +221,10 @@ export interface AlertPerson {
   /** Date of the last B3 check (never the outcome). */
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
+  /** The birth was erased (ADR-084). */
+  birthErased?: boolean;
+  /** What should be erased and is not; only loaded while the setting is ON. */
+  overdueErasure?: OverdueErasure | null;
   /** Has an open trainee pathway (`../trainees.ts`). */
   trainee: boolean;
   /** Not cancelled. */
@@ -235,7 +246,48 @@ export interface AlertConfig {
   companions: Readonly<Record<string, readonly string[]>>;
   /** `ALERT_RULES_DISABLED`. */
   disabled: ReadonlySet<AlertCode>;
+  /** `SENSITIVE_ERASURE` is ON (ADR-084). */
+  erasureOn?: boolean;
 }
+
+/** The rules the screens name. The one on the erasure is not named while the setting is OFF. */
+export function shownAlertCodes(erasure: "OFF" | "ON"): AlertCode[] {
+  return ALERT_CODES.filter((code) => erasure === "ON" || code !== "ERASURE_PENDING");
+}
+
+/**
+ * Why an erasure is overdue, after « Adresse et naissance à effacer : », and
+ * where it is settled. Null: nothing is wrong (yet), nobody is alerted.
+ */
+const OVERDUE_REASONS: Record<
+  OverdueErasure["reason"],
+  { text: string; place: "arrivee" | "dossier" } | null
+> = {
+  OFF: null,
+  NO_NIVOL: null,
+  OPEN_CANDIDACY: null,
+  READY: null,
+  DOSSIER_IN_PROGRESS: {
+    text: "un dossier est en cours. Termine-le, ou classe-le s'il est envoyé sans aucune signature.",
+    place: "arrivee",
+  },
+  ATTESTATION: { text: "l'attestation n'est pas rangée.", place: "arrivee" },
+  ATTESTATION_BIRTH: {
+    text: "le dossier signé n'a pas de date de naissance lisible, l'attestation ne peut pas être faite.",
+    place: "arrivee",
+  },
+  ATTESTATION_FILE: {
+    text: "le fichier de l'attestation n'a pas pu être relu.",
+    place: "arrivee",
+  },
+  UNREADABLE: {
+    text: "une donnée est illisible. Vérifie sa naissance et ses dossiers.",
+    place: "arrivee",
+  },
+  LATE: { text: "l'effacement n'a pas encore eu lieu.", place: "dossier" },
+};
+const UNREADABLE_DRAFT =
+  "un brouillon de dossier est illisible. Ouvre-le sur place et corrige la date de naissance.";
 
 const at = (d: Date) => d.getTime();
 
@@ -400,6 +452,13 @@ export function personAlerts(
       person.nivol === null ? "Pas de NIVOL." : `NIVOL invalide : ${person.nivol}.`,
     );
   }
+  const why = person.overdueErasure && OVERDUE_REASONS[person.overdueErasure.reason];
+  if (person.overdueErasure && why) {
+    const { address, birth, unreadableDraft } = person.overdueErasure;
+    const what = address ? (birth ? "Adresse et naissance" : "Adresse") : "Naissance";
+    const text = unreadableDraft ? UNREADABLE_DRAFT : why.text;
+    push("ERASURE_PENDING", `${what} à effacer : ${text}`, null, why.place);
+  }
   const inactiveLinks = new Set<string>();
   for (const a of activeAppointments) {
     if (references.get(a.referenceId)?.active === false) inactiveLinks.add(a.referenceId);
@@ -507,12 +566,16 @@ export function personAlerts(
   }
   const lacking: string[] = [];
   if (problems.has("NO_EMAIL")) lacking.push("e-mail");
-  // Always asked here, even with a NIVOL.
-  if (person.age === null) lacking.push("date de naissance");
+  // Asked here even with a NIVOL, unless it was erased or will be (ADR-084).
+  const hasNivol = person.nivol !== null && NIVOL_PATTERN.test(person.nivol);
+  const noBirthDate =
+    person.age === null &&
+    !(hasNivol && (config.erasureOn === true || person.birthErased === true));
+  if (noBirthDate) lacking.push("date de naissance");
   if (problems.has("UNDATED_PASS")) lacking.push("dates d'obtention");
   if (lacking.length > 0) {
     // The dates of the trainings are corrected with them, the rest in « Dossier ».
-    const place = person.email && person.age !== null ? "formations" : "dossier";
+    const place = person.email && !noBirthDate ? "formations" : "dossier";
     push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`, null, place);
   }
 

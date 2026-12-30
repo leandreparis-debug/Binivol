@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { z } from "zod";
 import { CheckCircle2, Pencil, RotateCcw } from "lucide-react";
 import type { CandidacyStage } from "@/generated/prisma/enums";
 import { FollowUpDot } from "@/components/person/FollowUpDot";
@@ -11,8 +13,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { ABANDON_REASONS } from "@/lib/candidacyForms";
+import { ABANDON_REASONS, finalizeSchema } from "@/lib/candidacyForms";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { finalizeNotice, type PlannedErasure } from "@/lib/erasureTexts";
 import { ABANDON_REASON_LABELS, CANDIDACY_STAGE_LABELS, stageChange } from "@/lib/labels";
 import { NIVOL_EXAMPLE } from "@/lib/nivol";
 import type { AllowedTransition } from "@/server/candidacy/machine";
@@ -168,15 +171,28 @@ function TransitionDialog({
   );
 }
 
-/** Finalisation: from GAIA to DONE. */
+interface FinalizeValues {
+  nivol: string;
+  crfEmail: string;
+  entryDate: string;
+}
+
+/**
+ * Finalisation: from GAIA to DONE. When the NIVOL erases something (ADR-084), a
+ * second step says what goes and what stays before anything is sent.
+ */
 function FinalizeDialog({
   candidacy,
+  firstName,
+  erasure,
   href,
   today,
   onDone,
   onClosed,
 }: {
   candidacy: CandidacyView;
+  firstName: string;
+  erasure: PlannedErasure;
   href: string;
   today: string;
   onDone: () => void;
@@ -187,76 +203,173 @@ function FinalizeDialog({
   const router = useRouter();
   const done = useRef(false);
   const { pending, feedback, errorOf, run, reset } = useFormAction<unknown>();
+  const [values, setValues] = useState<FinalizeValues>({
+    nivol: "",
+    crfEmail: "",
+    entryDate: today,
+  });
+  const [wrong, setWrong] = useState<Record<string, string[] | undefined>>({});
+  /** The second step, as it was shown: what is sent is what was read. */
+  const [check, setCheck] = useState<
+    (PlannedErasure & NonNullable<ReturnType<typeof finalizeNotice>>) | null
+  >(null);
+  const second = useRef<HTMLDivElement>(null);
+  const nivolField = useRef<HTMLInputElement>(null);
+  const checking = check !== null;
+  useEffect(() => {
+    if (checking) second.current?.closest<HTMLElement>("[role=dialog]")?.focus();
+  }, [checking]);
+
+  const send = (typed: FinalizeValues, { announced }: PlannedErasure) => {
+    // The action renders the page again. Without `onglet` or `voir`, a
+    // volunteer's page no longer shows this block, nor its last message.
+    router.replace(href, { scroll: false });
+    run(() => finalizeAction({ candidacyId: candidacy.id, ...typed, announced }), {
+      onSuccess: () => {
+        done.current = true;
+        setOpen(false);
+        onDone();
+      },
+    });
+  };
+  const error = (field: keyof FinalizeValues) => wrong[field]?.[0] ?? errorOf(field);
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) reset();
+        if (next) return;
+        reset();
+        setWrong({});
+        setCheck(null);
+        setValues({ nivol: "", crfEmail: "", entryDate: today });
       }}
     >
       <DialogTrigger asChild>
         <Button leftIcon={<CheckCircle2 aria-hidden="true" />}>Finaliser l&apos;intégration</Button>
       </DialogTrigger>
       <DialogContent
-        title="Finaliser l'intégration"
-        description="La personne devient bénévole active, et un point de suivi à 3 mois est planifié."
+        {...(check
+          ? { title: "Vérifie le NIVOL", "aria-describedby": "fin-check" }
+          : {
+              title: "Finaliser l'intégration",
+              description:
+                "La personne devient bénévole active, et un point de suivi à 3 mois est planifié.",
+            })}
         onCloseAutoFocus={(event) => {
           if (!done.current) return;
           event.preventDefault();
           onClosed();
         }}
       >
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            // The action renders the page again. Without `onglet` or `voir`, a
-            // volunteer's page no longer shows this block, nor its last message.
-            router.replace(href, { scroll: false });
-            run(
-              () =>
-                finalizeAction({
-                  candidacyId: candidacy.id,
-                  nivol: get(form, "nivol"),
-                  crfEmail: get(form, "crfEmail"),
-                  entryDate: get(form, "entryDate"),
-                }),
-              {
-                onSuccess: () => {
-                  done.current = true;
-                  setOpen(false);
-                  onDone();
-                },
-              },
-            );
-          }}
-        >
-          <Field
-            label="NIVOL"
-            htmlFor="fin-nivol"
-            hint={`11 chiffres suivis d'une lettre, ex. ${NIVOL_EXAMPLE}`}
-            error={errorOf("nivol")}
-            required
+        {check ? (
+          <div ref={second} className="flex flex-col gap-4">
+            <div id="fin-check" className="flex flex-col gap-3">
+              <p className="text-title break-all text-ink tabular-nums">{values.nivol}</p>
+              {check.lines.map((line, i) => (
+                <p
+                  key={line}
+                  className={
+                    i === 0
+                      ? "rounded-inner bg-warn-soft p-3 text-body font-semibold text-warn-ink"
+                      : "text-body text-ink"
+                  }
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+            <FormMessage feedback={feedback} />
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() => {
+                  // Before the effects of React: the field is there as soon as it is drawn.
+                  flushSync(() => {
+                    setCheck(null);
+                    reset();
+                  });
+                  nivolField.current?.focus();
+                }}
+              >
+                Corriger
+              </Button>
+              <Button
+                loading={pending}
+                onClick={() => {
+                  send(values, check);
+                }}
+              >
+                {check.erases ? "Ajouter et effacer" : "Ajouter le NIVOL"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            noValidate
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const typed = {
+                nivol: get(form, "nivol"),
+                crfEmail: get(form, "crfEmail"),
+                entryDate: get(form, "entryDate"),
+              };
+              const notice = finalizeNotice(erasure, firstName);
+              if (!notice) {
+                send(typed, erasure);
+                return;
+              }
+              const parsed = finalizeSchema.safeParse({ candidacyId: candidacy.id, ...typed });
+              setWrong(parsed.error ? z.flattenError(parsed.error).fieldErrors : {});
+              if (!parsed.success) return;
+              // The number is checked as it will be written.
+              setValues({ ...typed, nivol: parsed.data.nivol });
+              setCheck({ ...erasure, ...notice });
+            }}
           >
-            <Input id="fin-nivol" name="nivol" className="font-mono" autoComplete="off" />
-          </Field>
-          <Field
-            label="E-mail Croix-Rouge"
-            htmlFor="fin-crf"
-            hint="Facultatif, se termine par @croix-rouge.fr"
-            error={errorOf("crfEmail")}
-          >
-            <Input id="fin-crf" name="crfEmail" type="email" autoComplete="off" />
-          </Field>
-          <Field label="Date d'entrée" htmlFor="fin-entry" error={errorOf("entryDate")} required>
-            <Input id="fin-entry" name="entryDate" type="date" defaultValue={today} />
-          </Field>
-          <FormMessage feedback={feedback} />
-          <Buttons pending={pending} label="Finaliser" />
-        </form>
+            <Field
+              label="NIVOL"
+              htmlFor="fin-nivol"
+              hint={`11 chiffres suivis d'une lettre, ex. ${NIVOL_EXAMPLE}`}
+              error={error("nivol")}
+              required
+            >
+              <Input
+                ref={nivolField}
+                id="fin-nivol"
+                name="nivol"
+                className="font-mono"
+                autoComplete="off"
+                defaultValue={values.nivol}
+              />
+            </Field>
+            <Field
+              label="E-mail Croix-Rouge"
+              htmlFor="fin-crf"
+              hint="Facultatif, se termine par @croix-rouge.fr"
+              error={error("crfEmail")}
+            >
+              <Input
+                id="fin-crf"
+                name="crfEmail"
+                type="email"
+                autoComplete="off"
+                defaultValue={values.crfEmail}
+              />
+            </Field>
+            <Field label="Date d'entrée" htmlFor="fin-entry" error={error("entryDate")} required>
+              <Input id="fin-entry" name="entryDate" type="date" defaultValue={values.entryDate} />
+            </Field>
+            <FormMessage feedback={feedback} />
+            <Buttons
+              pending={pending}
+              label={finalizeNotice(erasure, firstName) ? "Continuer" : "Finaliser"}
+            />
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -477,15 +590,20 @@ function ReengageButton({ personId }: { personId: string }) {
  */
 export function IntegrationPanel({
   personId,
+  firstName,
   href,
   tab,
+  erasure,
   today,
   defaultFollowUpAt,
 }: {
   personId: string;
+  firstName: string;
   /** Address of « Arrivée », open whatever the status of the person. */
   href: string;
   tab: IntegrationTab;
+  /** What adding the NIVOL erases (ADR-084). */
+  erasure: PlannedErasure;
   today: string;
   defaultFollowUpAt: string;
 }) {
@@ -541,6 +659,8 @@ export function IntegrationPanel({
                   <FinalizeDialog
                     key={t.to}
                     candidacy={c}
+                    firstName={firstName}
+                    erasure={erasure}
                     href={href}
                     today={today}
                     onDone={() => {

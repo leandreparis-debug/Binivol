@@ -57,6 +57,8 @@ export function useFormAction<T>() {
       success?: string | ((data: T) => FormFeedback);
       lost?: string;
       onSuccess?: (data: T) => void;
+      /** True: this refusal is dealt with by the form (a question to answer), no message. */
+      onRefused?: (refusal: { error: string; code?: string }) => boolean;
     } = {},
   ) => {
     startTransition(async () => {
@@ -76,6 +78,10 @@ export function useFormAction<T>() {
         return;
       }
       setFieldErrors(result.fieldErrors ?? {});
+      if (options.onRefused?.(result)) {
+        setFeedback(null);
+        return;
+      }
       setFeedback({ tone: "danger", text: result.error });
     });
   };

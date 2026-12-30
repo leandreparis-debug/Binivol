@@ -464,6 +464,11 @@ model PersonSensitive {
   b3CheckedById             String?   @map("b3_checked_by_id")
   parentalAuthorization     Boolean?  @default(false) @map("parental_authorization")
   parentalAuthorizationDate DateTime? @map("parental_authorization_date") @db.Date
+  /// Erasure (ADR-084): when the address, then the birth, were erased. An erased birth = an adult.
+  addressErasedAt           DateTime? @map("address_erased_at") @db.Timestamptz(3)
+  birthErasedAt             DateTime? @map("birth_erased_at") @db.Timestamptz(3)
+  /// The mark: an erasure is owed since then. Only `markForErasure` sets it, setting ON.
+  erasureDueAt              DateTime? @map("erasure_due_at") @db.Timestamptz(3)
   createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdById               String?   @map("created_by_id")
@@ -471,6 +476,7 @@ model PersonSensitive {
 
   person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 
+  @@index([erasureDueAt], map: "person_sensitive_erasure_due", where: raw("erasure_due_at IS NOT NULL"))
   @@map("person_sensitive")
 }
 

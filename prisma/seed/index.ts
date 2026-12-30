@@ -460,8 +460,14 @@ async function seedBaseIn(tx: SeedTx): Promise<void> {
       ...audit,
     }),
   );
-  // Settings are edited by TOPAZE: a deployment only adds the missing ones.
-  await saveMissing(tx.setting, settings);
+  // Settings are edited by TOPAZE: a deployment only adds the missing ones. Missing by key: a
+  // value first saved on the settings screen has another id, and must neither change nor clash.
+  const present = await tx.setting.findMany({ select: { key: true } });
+  const keys = new Set(present.map((s) => s.key));
+  await saveMissing(
+    tx.setting,
+    settings.filter((s) => !keys.has(s.key)),
+  );
 
   // -- Reference list --------------------------------------------------------
   // Edited in the app (step 10, « Référentiel »): a deployment only adds the missing items.

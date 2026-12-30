@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { toParisDay } from "./dates";
+import { dossierDraftSchema, parseIsoDay, submissionIssues } from "./dossierSchema";
 import { NIVOL_EXAMPLE, normalizeNivol } from "./nivol";
 import { isoDay, optionalEmail, optionalPhone } from "./personForms";
 
@@ -132,6 +134,16 @@ export const candidacyReminderSchema = z.object({
 });
 export type CandidacyReminderInput = z.input<typeof candidacyReminderSchema>;
 
+/** What the screen says will be erased when the NIVOL is added (ADR-084): only what is held. */
+export const ERASURE_ANNOUNCEMENTS = [
+  "NONE",
+  "ADDRESS",
+  "BIRTH",
+  "ADDRESS_AND_BIRTH",
+  "UNREADABLE",
+] as const;
+export type ErasureAnnouncement = (typeof ERASURE_ANNOUNCEMENTS)[number];
+
 /** Finalisation (GAIA → DONE): NIVOL required, CRF e-mail optional, entry date. */
 export const finalizeSchema = z.object({
   candidacyId: id,
@@ -153,8 +165,55 @@ export const finalizeSchema = z.object({
     "L'e-mail Croix-Rouge doit se terminer par @croix-rouge.fr.",
   ),
   entryDate: isoDay,
+  /** A form that says nothing announced nothing: refused when something would be erased. */
+  announced: z.enum(ERASURE_ANNOUNCEMENTS).default("NONE"),
 });
 export type FinalizeInput = z.input<typeof finalizeSchema>;
+
+const birthFields = dossierDraftSchema.shape.identity
+  .unwrap()
+  .pick({ birthDate: true, birthCity: true, birthDepartment: true, birthCountry: true });
+const addressFields = dossierDraftSchema.shape.contact
+  .unwrap()
+  .pick({ street: true, addressComplement: true, postalCode: true, city: true, country: true });
+
+/**
+ * « Ressaisir l'adresse et la naissance », after an undone integration: the
+ * fields of the candidate's own form, with the same checks. `confirmed`: a date
+ * that makes a minor an adult, or the reverse, was confirmed on the screen.
+ */
+export const reenterSchema = birthFields
+  .extend({ personId: id, confirmed: z.boolean().default(false), ...addressFields.shape })
+  .transform((v, ctx) => {
+    const issues = submissionIssues(
+      { identity: birthFields.parse(v), contact: addressFields.parse(v) },
+      { day: toParisDay(), attachmentKinds: [] },
+    ).filter(
+      ({ section, field }) =>
+        (section === "identity" && field in birthFields.shape) ||
+        (section === "contact" && field in addressFields.shape),
+    );
+    for (const { field, message } of issues) {
+      ctx.addIssue({ code: "custom", path: [field], message });
+    }
+    const birthDate = parseIsoDay(v.birthDate);
+    if (issues.length > 0 || !birthDate) return z.NEVER;
+    const given = (value: string | undefined) => (value ?? "").trim();
+    return {
+      personId: v.personId,
+      confirmed: v.confirmed,
+      street: given(v.street),
+      addressComplement: given(v.addressComplement) || null,
+      postalCode: given(v.postalCode),
+      city: given(v.city),
+      country: given(v.country),
+      birthDate,
+      birthCity: given(v.birthCity),
+      birthDepartment: given(v.birthDepartment) || null,
+      birthCountry: given(v.birthCountry),
+    };
+  });
+export type ReenterInput = z.input<typeof reenterSchema>;
 
 export const assignMentorSchema = z.object({
   menteeId: id,

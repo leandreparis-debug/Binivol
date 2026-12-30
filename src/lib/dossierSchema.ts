@@ -211,7 +211,8 @@ const isFrance = (v: string | undefined) => {
 };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function parseIsoDay(value: string | undefined): Date | null {
+/** `AAAA-MM-JJ`, a day that exists, at 00:00 UTC; null otherwise. */
+export function parseIsoDay(value: string | undefined): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [y = 0, m = 1, d = 1] = value.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));

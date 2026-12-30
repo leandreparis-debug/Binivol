@@ -1,0 +1,276 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Prisma } from "@/generated/prisma/client";
+import { withAudit } from "@/server/audit";
+import type { Actor } from "@/server/policy/types";
+import { eraseIfReady } from "@/server/sensitive";
+import { makePerson, makeUser, testNivol } from "@/test/db/factories";
+import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
+import { SENSITIVE_KEYS, type ReportKey } from "../compare";
+import { applyDossier } from "../store";
+
+/** « Reporter dans la fiche » once the NIVOL is added (ADR-084). Fictional data only. */
+const db = getTestDb();
+const now = new Date("2027-01-02T10:00:00.000Z");
+const ERASED = new Date("2026-12-01T10:00:00.000Z");
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const LEFT_OUT = "L'adresse et la naissance ne se reportent plus : le NIVOL est ajouté.";
+const ADDRESS_LEFT_OUT = "L'adresse ne se reporte plus : le NIVOL est ajouté.";
+const ADDRESS = { street: "12 allée des Essais", postalCode: "78999", city: "Villefictive" };
+const PLACE = { birthCity: "Naissanceville", birthCountry: "Paysfictif" };
+const KEYS: ReportKey[] = [...SENSITIVE_KEYS, "profession", "skills"];
+let actor: Actor;
+
+async function setting(value: string) {
+  await db.setting.upsert({
+    where: { key: "SENSITIVE_ERASURE" },
+    create: { key: "SENSITIVE_ERASURE", value },
+    update: { value },
+  });
+}
+
+/** Somebody whose complete dossier says `birthDate`; `page`: her sensitive row, if any. */
+async function dossierOf(options: {
+  nivol?: string | null;
+  birthDate?: string;
+  page?: Partial<Prisma.PersonSensitiveUncheckedCreateInput>;
+}) {
+  const { id: personId } = await makePerson(db, {
+    status: options.nivol ? "ACTIVE" : "CANDIDATE",
+    nivol: options.nivol ?? null,
+  });
+  if (options.page) await db.personSensitive.create({ data: { personId, ...options.page } });
+  const submission = await db.dossierSubmission.create({
+    data: {
+      personId,
+      status: "COMPLETE",
+      submittedAt: ERASED,
+      schemaVersion: 4,
+      data: {
+        identity: {
+          lastName: "Fictif",
+          firstName: "Lina",
+          birthDate: options.birthDate ?? "1990-05-04",
+          ...PLACE,
+        },
+        contact: { ...ADDRESS, country: "Francefictive" },
+        profile: { profession: "Testeuse", skills: [{ label: "Cuisine" }] },
+      },
+    },
+  });
+  return { personId, submissionId: submission.id };
+}
+
+const report = (ids: { personId: string; submissionId: string }, keys = KEYS) =>
+  applyDossier(db, actor, { ...ids, keys }, now);
+const page = (personId: string) => db.personSensitive.findUnique({ where: { personId } });
+const reported = async (submissionId: string) =>
+  (
+    await db.auditLog.findFirstOrThrow({
+      where: { entityId: submissionId, field: "reportedToPage" },
+    })
+  ).newValue;
+
+beforeEach(async () => {
+  await resetDatabase(db);
+  const user = await makeUser(db);
+  actor = { userId: user.id, name: user.name, profiles: new Set() } as unknown as Actor;
+});
+
+describe("« Reporter dans la fiche », setting OFF and nothing erased", () => {
+  it.each(["1990-05-04", "2010-05-04"])("as before, with a NIVOL too (%s)", async (birthDate) => {
+    await setting("OFF");
+    const ids = await dossierOf({
+      nivol: testNivol(),
+      birthDate,
+      page: { street: "Ancienne", erasureDueAt: ERASED },
+    });
+    // Seven values of the page (no department, no complement), the profession, the skill.
+    expect(await report(ids)).toEqual({ written: 9, leftOut: null });
+    expect(await page(ids.personId)).toMatchObject({
+      ...ADDRESS,
+      ...PLACE,
+      birthDate: day(birthDate),
+      erasureDueAt: ERASED,
+    });
+    expect(await reported(ids.submissionId)).toEqual({ fields: [...KEYS].sort() });
+  });
+});
+
+describe("« Reporter dans la fiche », NIVOL added, setting ON or already erased", () => {
+  it.each([
+    ["ON", {}],
+    ["OFF", { addressErasedAt: ERASED, birthErasedAt: ERASED }],
+    ["OFF", { addressErasedAt: ERASED }],
+  ])("%s %o: address and birth are left out, the rest is written", async (value, erased) => {
+    await setting(value);
+    const ids = await dossierOf({ nivol: testNivol(), page: erased });
+    const before = await page(ids.personId);
+    expect(await report(ids)).toEqual({ written: 2, leftOut: LEFT_OUT });
+    expect(await page(ids.personId)).toEqual(before);
+    expect(await db.person.findUniqueOrThrow({ where: { id: ids.personId } })).toMatchObject({
+      profession: "Testeuse",
+    });
+    expect(await db.personSkill.count({ where: { personId: ids.personId } })).toBe(1);
+    // The journal says what was reported, not what was asked.
+    expect(await reported(ids.submissionId)).toEqual({ fields: ["profession", "skills"] });
+  });
+
+  it("without a page, none is created", async () => {
+    await setting("ON");
+    const ids = await dossierOf({ nivol: testNivol() });
+    expect(await report(ids, ["birthDate", "street"])).toEqual({ written: 0, leftOut: LEFT_OUT });
+    expect(await page(ids.personId)).toBeNull();
+  });
+
+  it("nothing is said when neither was asked", async () => {
+    await setting("ON");
+    const ids = await dossierOf({ nivol: testNivol() });
+    expect(await report(ids, ["profession"])).toEqual({ written: 1, leftOut: null });
+  });
+
+  it("a minor's birth is accepted, date and place; her address is not", async () => {
+    await setting("ON");
+    const ids = await dossierOf({
+      nivol: testNivol(),
+      birthDate: "2010-05-04",
+      page: { addressErasedAt: ERASED, birthErasedAt: ERASED },
+    });
+    // Date, city and country of birth, the profession, the skill.
+    expect(await report(ids)).toEqual({ written: 5, leftOut: ADDRESS_LEFT_OUT });
+    expect(await page(ids.personId)).toMatchObject({
+      ...PLACE,
+      birthDate: day("2010-05-04"),
+      street: null,
+      addressErasedAt: ERASED,
+      // An erased birth means an adult.
+      birthErasedAt: null,
+      // Only the import marks a minor's birth.
+      erasureDueAt: null,
+    });
+  });
+
+  it.each([
+    ["year 0201", new Date("0201-05-04T00:00:00.000Z")],
+    ["2010, a minor", day("2010-05-04")],
+  ])("%s on the page, an adult in the dossier: corrected, the mark as it was", async (_, wrong) => {
+    await setting("ON");
+    for (const erasureDueAt of [null, ERASED]) {
+      const ids = await dossierOf({
+        nivol: testNivol(),
+        page: { birthDate: wrong, erasureDueAt },
+      });
+      // The place alone corrects nothing.
+      expect(await report(ids, ["birthCity"])).toEqual({ written: 0, leftOut: LEFT_OUT });
+      expect(await report(ids, ["birthDate", "street"])).toEqual({
+        written: 1,
+        leftOut: ADDRESS_LEFT_OUT,
+      });
+      expect(await page(ids.personId)).toMatchObject({
+        birthDate: day("1990-05-04"),
+        street: null,
+        erasureDueAt,
+      });
+    }
+  });
+
+  it("18 years old today in Paris: left out", async () => {
+    await setting("ON");
+    const ids = await dossierOf({ nivol: testNivol(), birthDate: "2009-01-02" });
+    expect(await report(ids, ["birthDate"])).toEqual({ written: 0, leftOut: LEFT_OUT });
+  });
+
+  it("a candidate without a NIVOL: everything is reported, and no longer said erased", async () => {
+    await setting("ON");
+    const ids = await dossierOf({ page: { addressErasedAt: ERASED, birthErasedAt: ERASED } });
+    expect(await report(ids, ["street", "birthDate"])).toEqual({ written: 2, leftOut: null });
+    expect(await page(ids.personId)).toMatchObject({
+      street: ADDRESS.street,
+      birthDate: day("1990-05-04"),
+      addressErasedAt: null,
+      birthErasedAt: null,
+    });
+  });
+});
+
+describe("« Reporter dans la fiche » while an erasure is under way", () => {
+  it("waits behind the application without holding the person (common lock order)", async () => {
+    await setting("ON");
+    const ids = await dossierOf({});
+    const { id } = await db.candidacy.create({
+      data: { personId: ids.personId, stage: "FIRST_CONTACT" },
+    });
+    let reporting: ReturnType<typeof report> | undefined;
+    const free = await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${id} FOR UPDATE`;
+        reporting = report(ids, ["profession"]);
+        await expect
+          .poll(
+            async () =>
+              (
+                await db.$queryRaw<{ n: number }[]>`
+                  SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'`
+              )[0]?.n,
+            { timeout: 15_000 },
+          )
+          .toBe(1);
+        return tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM persons WHERE id = ${ids.personId} FOR UPDATE SKIP LOCKED`;
+      },
+      { timeout: 20_000 },
+    );
+    expect(free).toHaveLength(1);
+    expect(await reporting).toEqual({ written: 1, leftOut: null });
+  });
+
+  it("waits for the NIVOL being added, then reports nothing of what was erased; no deadlock", async () => {
+    await setting("ON");
+    const ids = await dossierOf({
+      page: { ...ADDRESS, birthDate: day("1990-05-04"), erasureDueAt: ERASED },
+    });
+    let release: () => void = () => undefined;
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const mayGo = new Promise<void>((resolve) => (release = resolve));
+    const erasing = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM persons WHERE id = ${ids.personId} FOR UPDATE`;
+        await tx.person.update({ where: { id: ids.personId }, data: { nivol: testNivol() } });
+        locked();
+        await mayGo;
+        // Void for a moment: no attestation to wait for.
+        await tx.dossierSubmission.update({
+          where: { id: ids.submissionId },
+          data: { status: "VOID" },
+        });
+        const outcome = await withAudit(tx, { userId: null }, (t, audit) =>
+          eraseIfReady(t, audit, ids.personId, null, now),
+        );
+        await tx.dossierSubmission.update({
+          where: { id: ids.submissionId },
+          data: { status: "COMPLETE" },
+        });
+        return outcome;
+      },
+      { timeout: 20_000 },
+    );
+    await isLocked;
+    const reporting = report(ids, ["street", "birthDate", "skills"]);
+    await expect
+      .poll(
+        async () =>
+          (
+            await db.$queryRaw<{ n: number }[]>`
+              SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          )[0]?.n,
+        { timeout: 15_000 },
+      )
+      .toBe(1);
+    release();
+    expect(await erasing).toMatchObject({ status: "DONE", address: true, birth: true });
+    expect(await reporting).toEqual({ written: 1, leftOut: LEFT_OUT });
+    expect(await page(ids.personId)).toMatchObject({ street: null, birthDate: null });
+  });
+});

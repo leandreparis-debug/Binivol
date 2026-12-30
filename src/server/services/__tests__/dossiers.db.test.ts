@@ -574,7 +574,7 @@ describe("draft, submission and review", () => {
       where: { id: submissionId },
       data: { status: "SUBMITTED", submittedAt: day, schemaVersion, data },
     });
-    const written = await applyDossier(db, who("diamant"), { personId, submissionId, keys });
+    const { written } = await applyDossier(db, who("diamant"), { personId, submissionId, keys });
     // What the candidate sent is never rewritten.
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
     expect(row).toMatchObject({ schemaVersion, data });
@@ -668,7 +668,7 @@ describe("draft, submission and review", () => {
         submissionId,
         keys: ["skills", "languages"],
       }),
-    ).toBe(0);
+    ).toEqual({ written: 0, leftOut: null });
     const where = { personId };
     expect(await db.personSkill.findMany({ where })).toMatchObject([{ levelDeclared: false }]);
     expect(await db.personLanguage.findMany({ where })).toMatchObject([{ levelDeclared: false }]);

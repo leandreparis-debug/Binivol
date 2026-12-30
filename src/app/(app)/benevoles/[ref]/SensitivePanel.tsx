@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Eye, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatLongDate } from "@/lib/dates";
+import { beforeErasure, erasedOn, waitNotice } from "@/lib/erasureTexts";
 import { B3_STATUS_LABELS } from "@/lib/labels";
 import { formatPhone } from "@/lib/phone";
+import type { SensitiveErasure } from "@/server/services/erasureView";
 import { revealSensitiveAction } from "./actions";
 import { contactName } from "./EmergencyContacts";
 
@@ -24,12 +27,57 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** What was, is or will be erased (ADR-084), before anything is shown. */
+function ErasureNote({
+  erasure: { before, erased, birthWaits, waiting },
+  arrivalHref,
+}: {
+  erasure: SensitiveErasure;
+  arrivalHref: string;
+}) {
+  // What to do about it is said in « Arrivée », where the buttons are.
+  const wait = waiting && waitNotice(waiting, { attestation: "none", canUndo: false });
+  const text = [
+    erasedOn(erased),
+    birthWaits && "Naissance gardée jusqu'à ses 18 ans, puis effacée automatiquement.",
+    before && beforeErasure(before),
+    wait?.text,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (!text) return null;
+  return (
+    <div className="flex flex-col items-start" data-testid="erasure-note">
+      <p className="text-body text-ink">{text}</p>
+      {wait?.wayOut && (
+        <Link
+          href={arrivalHref}
+          className="inline-flex min-h-11 items-center rounded-inner font-semibold underline underline-offset-4 focus-ring"
+        >
+          Voir l&apos;arrivée
+        </Link>
+      )}
+    </div>
+  );
+}
+
+const gone = (word: "Effacée" | "Effacé", date: Date | null) =>
+  date && `${word} le ${formatLongDate(date)}`;
+
 /**
  * Sensitive block, folded. Nothing sensitive is in the page as rendered by
  * the server: the button calls a Server Action that checks
  * `person.sensitive.read` and writes the access log.
  */
-export function SensitivePanel({ personId }: { personId: string }) {
+export function SensitivePanel({
+  personId,
+  erasure,
+  arrivalHref,
+}: {
+  personId: string;
+  erasure: SensitiveErasure | null;
+  arrivalHref: string;
+}) {
   const [data, setData] = useState<Revealed | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -52,6 +100,7 @@ export function SensitivePanel({ personId }: { personId: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {erasure && <ErasureNote erasure={erasure} arrivalHref={arrivalHref} />}
         {!data ? (
           <>
             <p className="text-body text-ink-2">
@@ -81,14 +130,16 @@ export function SensitivePanel({ personId }: { personId: string }) {
             </p>
             <dl className="flex flex-col gap-3">
               <Row label="Date de naissance">
-                {data.birthDate && (
+                {data.birthDate ? (
                   <span className="font-mono text-mono">{day(data.birthDate)}</span>
+                ) : (
+                  gone("Effacée", data.birthErasedAt)
                 )}
               </Row>
               <Row label="Lieu de naissance">
                 {[data.birthCity, data.birthDepartment, data.birthCountry]
                   .filter(Boolean)
-                  .join(", ") || null}
+                  .join(", ") || gone("Effacé", data.birthErasedAt)}
               </Row>
               <Row label="Adresse">
                 {[
@@ -98,7 +149,7 @@ export function SensitivePanel({ personId }: { personId: string }) {
                   data.country,
                 ]
                   .filter(Boolean)
-                  .join(", ") || null}
+                  .join(", ") || gone("Effacée", data.addressErasedAt)}
               </Row>
               <Row label="B3">
                 {data.b3Status || data.b3CheckedAt

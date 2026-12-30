@@ -146,11 +146,14 @@ export function DossierReview({ personId }: { personId: string }) {
         setError(result.error);
         return;
       }
-      load(
-        result.data.written > 0
-          ? `Report effectué : ${String(result.data.written)} valeur(s) écrite(s) dans la fiche.`
-          : "Rien à écrire : la fiche avait déjà ces valeurs.",
-      );
+      const { written, leftOut } = result.data;
+      const said =
+        written > 0
+          ? `Report effectué : ${String(written)} valeur(s) écrite(s) dans la fiche.`
+          : leftOut
+            ? "Rien n'a été écrit."
+            : "Rien à écrire : la fiche avait déjà ces valeurs.";
+      load(leftOut ? `${said} ${leftOut}` : said);
     });
   };
 

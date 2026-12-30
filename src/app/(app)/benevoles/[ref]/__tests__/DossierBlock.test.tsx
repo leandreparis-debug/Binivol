@@ -1,9 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { SignatureStatus } from "@/server/dossier/signing";
 import type { DossierBlock as DossierBlockData } from "@/server/services/dossiers";
 import { DossierBlock } from "../DossierBlock";
-import { createDossierLinkAction, resendFinalMailAction } from "../dossierActions";
+import {
+  createDossierLinkAction,
+  resendFinalMailAction,
+  setDossierAsideAction,
+} from "../dossierActions";
 
 vi.mock("next/navigation", () => ({
   unstable_rethrow: vi.fn(),
@@ -15,13 +19,18 @@ vi.mock("../dossierActions", () => ({
   resendFinalMailAction: vi.fn(),
   revokeDossierLinkAction: vi.fn(),
   sendDossierLinkAction: vi.fn(),
+  setDossierAsideAction: vi.fn(),
 }));
 
 beforeEach(() => vi.clearAllMocks());
 
 const at = new Date("2026-12-01T10:00:00Z");
 
-function show(mailDriver: "log" | "smtp", signature: Partial<SignatureStatus> | null = {}) {
+function show(
+  mailDriver: "log" | "smtp",
+  signature: Partial<SignatureStatus> | null = {},
+  holdsErasure = false,
+) {
   const block: DossierBlockData = {
     links: [],
     status: signature
@@ -43,7 +52,9 @@ function show(mailDriver: "log" | "smtp", signature: Partial<SignatureStatus> | 
     linkDays: 7,
     mailDriver,
   };
-  render(<DossierBlock personId="p_1" personRef="P-00001" block={block} />);
+  render(
+    <DossierBlock personId="p_1" personRef="P-00001" block={block} holdsErasure={holdsErasure} />,
+  );
 }
 
 const resend = () => screen.queryByRole("button", { name: "Renvoyer l'e-mail" });
@@ -123,4 +134,52 @@ it("with SMTP, the new link can be sent", async () => {
   await createLink();
   expect(screen.getByRole("dialog")).toHaveTextContent("copie-le ou envoie-le maintenant");
   expect(screen.getByRole("button", { name: "Envoyer par e-mail" })).toBeEnabled();
+});
+
+const SENT = {
+  status: "SUBMITTED",
+  volunteerSignedAt: null,
+  countersignedAt: null,
+  waitingFor: "VOLUNTEER",
+} as const;
+const setAside = () => screen.queryByRole("button", { name: "Classer ce dossier" });
+
+it.each<[string, Partial<SignatureStatus> | null, boolean]>([
+  ["the setting OFF, or no erasure held back", SENT, false],
+  ["signed by the volunteer, not yet by the parent", { ...SENT, volunteerSignedAt: at }, true],
+  ["signed by the parent alone", { ...SENT, parentSignedAt: at }, true],
+  ["to countersign", { status: "SIGNED", countersignedAt: null }, true],
+  ["complete", {}, true],
+  ["not sent", null, true],
+])("« Classer ce dossier » is not offered: %s", (_label, signature, holdsErasure) => {
+  show("log", signature, holdsErasure);
+  expect(setAside()).toBeNull();
+});
+
+it("« Classer ce dossier »: says what it does, asks, then sends once", async () => {
+  vi.mocked(setDossierAsideAction).mockResolvedValue({ ok: true, data: null });
+  show("log", SENT, true);
+  fireEvent.click(screen.getByRole("button", { name: "Classer ce dossier" }));
+  const dialog = screen.getByRole("dialog", { name: "Classer ce dossier ?" });
+  expect(dialog).toHaveTextContent("Il ne pourra plus être signé");
+  expect(dialog).toHaveTextContent("Tu ne pourras pas revenir en arrière.");
+  expect(setDossierAsideAction).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Classer le dossier" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  expect(setDossierAsideAction).toHaveBeenCalledExactlyOnceWith({
+    personId: "p_1",
+    submissionId: "sub_1",
+    confirmed: true,
+  });
+});
+
+it("refused meanwhile: said in the dialog", async () => {
+  const error = "Ce dossier est déjà signé ou classé. Recharge la page.";
+  vi.mocked(setDossierAsideAction).mockResolvedValue({ ok: false, error });
+  show("log", SENT, true);
+  fireEvent.click(screen.getByRole("button", { name: "Classer ce dossier" }));
+  fireEvent.click(screen.getByRole("button", { name: "Classer le dossier" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(error);
 });

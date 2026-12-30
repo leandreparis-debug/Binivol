@@ -61,6 +61,8 @@ it("tells each step in words, and nothing about mentorships", () => {
   const { container } = render(
     <IntegrationPanel
       personId="p1"
+      firstName="Anne"
+      erasure={{ announced: "NONE", keepsBirth: false }}
       href="/arrivee"
       tab={tab}
       today="2026-12-29"
@@ -85,6 +87,8 @@ it("finalizing: goes to « Arrivée » first, where the message stays once she i
   const panel = (shown: IntegrationTab) => (
     <IntegrationPanel
       personId="p1"
+      firstName="Anne"
+      erasure={{ announced: "NONE", keepsBirth: false }}
       href="/arrivee"
       tab={shown}
       today="2026-12-29"

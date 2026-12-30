@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { reenterSchema } from "@/lib/candidacyForms";
 import { toParisDay } from "@/lib/dates";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
@@ -10,13 +11,18 @@ import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { PersonFacts } from "@/server/policy/types";
 import { refreshToday } from "@/server/refreshToday";
-import { readGaiaSheet, setGaiaChecklistItem, undoFinalize } from "@/server/services/gaia";
+import {
+  enterAddressAndBirthAgain,
+  readGaiaSheet,
+  setGaiaChecklistItem,
+  undoFinalize,
+} from "@/server/services/gaia";
 import { getStorage } from "@/server/storage";
 
 /*
  * Gaia assistant (step 9): the sheet read on demand (journaled), the dated
  * checklist, the certificate completed with the NIVOL, and the undo of a
- * closure made by mistake (within 7 days).
+ * closure made by mistake (within 7 days), then the address and birth typed again.
  */
 
 const id = z.string().min(1).max(40);
@@ -78,6 +84,18 @@ export const undoFinalizeAction = defineAction({
   resource: async (input) => ({ person: await facts(input.personId) }),
   handler: async ({ input, actor }) => {
     await undoFinalize(getDb(), actor, await facts(input.personId), input);
+    refresh();
+    return null;
+  },
+});
+
+/** « Ressaisir l'adresse et la naissance », after an undone integration. */
+export const reenterAction = defineAction({
+  action: "candidacy.manage",
+  input: reenterSchema,
+  resource: async (input) => ({ person: await facts(input.personId) }),
+  handler: async ({ input, actor }) => {
+    await enterAddressAndBirthAgain(getDb(), actor, await facts(input.personId), input);
     refresh();
     return null;
   },
