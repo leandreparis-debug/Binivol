@@ -11,11 +11,11 @@ import { toParisDay } from "@/lib/dates";
 import { withAudit, type AuditRecorder } from "../audit";
 import type { DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
-import { authorize, can, personPageAccess } from "../policy/can";
-import { loadPersonFacts, loadPersonFactsMany } from "../policy/facts";
+import { authorize, can } from "../policy/can";
+import { loadPersonFacts, newVolunteerMonths } from "../policy/facts";
 import { loadProjectFacts, loadTodoFacts } from "../policy/todoFacts";
 import type { Actor, TodoFacts, TodoProjectFacts } from "../policy/types";
-import { todoVisibleSql } from "../policy/visibility";
+import { todoVisibleSql, visibleSql } from "../policy/visibility";
 import {
   todoRepository,
   todoSelect,
@@ -116,26 +116,17 @@ async function linkedPersons(
   const ids = [...new Set(personIds)];
   const out = new Map<string, LinkedPerson>();
   if (ids.length === 0) return out;
-  const [facts, rows] = await Promise.all([
-    loadPersonFactsMany(db, ids),
-    db.person.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, ref: true, firstName: true, lastName: true, usageName: true },
-    }),
-  ]);
-  for (const row of rows) {
-    const f = facts.get(row.id);
-    if (!f || !can(actor, "person.directory.read", { person: f }).allowed) {
-      out.set(row.id, { state: "hidden" });
-      continue;
-    }
-    out.set(row.id, {
-      state: "visible",
-      ref: row.ref,
-      name: personName(row),
-      canOpen: personPageAccess(actor, f) !== null,
-    });
-  }
+  const ctx = { day: toParisDay(), newVolunteerMonths: await newVolunteerMonths(db) };
+  const rows = await db.$queryRaw<
+    { id: string; ref: string; name: string; visible: boolean; canOpen: boolean }[]
+  >`
+    SELECT p.id, p.ref, p.first_name || ' ' || COALESCE(p.usage_name, p.last_name) AS name,
+      ${visibleSql(actor, "person.directory.read", ctx)} AS visible,
+      (${visibleSql(actor, "person.full.read", ctx)} OR ${visibleSql(actor, "training.read", ctx)})
+        AS "canOpen"
+    FROM persons p WHERE p.id = ANY(${ids}::text[])`;
+  for (const { id, ref, name, visible, canOpen } of rows)
+    out.set(id, visible ? { state: "visible", ref, name, canOpen } : { state: "hidden" });
   return out;
 }
 
@@ -223,6 +214,13 @@ function byMyOrder(a: TodoView, b: TodoView): number {
   return (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
 }
 
+const splitMine = (views: TodoView[]) => ({
+  open: views.filter((t) => t.completedAt === null).sort(byMyOrder),
+  done: views
+    .filter((t) => t.completedAt !== null)
+    .sort((a, b) => (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0)),
+});
+
 /**
  * « Ma liste »: every task assigned to the actor (projects included), open
  * ones in her own order, then those done in the last 30 days.
@@ -238,23 +236,50 @@ export async function listMyTodos(
     doneSince: doneSince(now),
     projectId: options.projectId ?? null,
   });
-  const views = await toViews(db, actor, rows);
-  return {
-    open: views.filter((t) => t.completedAt === null).sort(byMyOrder),
-    done: views
-      .filter((t) => t.completedAt !== null)
-      .sort((a, b) => (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0)),
-  };
+  return splitMine(await toViews(db, actor, rows));
 }
 
-/** « Confiées »: what the actor put in someone else's list, with its state. */
+/**
+ * « Confiées »: what the actor put in someone else's list, with its state: the
+ * tasks she created, and those she passed on. A task given back to its author
+ * is nobody else's any more: it is private again, and left out.
+ */
 export async function listConfidedTodos(
   db: DbOrTx,
   actor: Actor,
   now: Date = new Date(),
 ): Promise<TodoView[]> {
   authorize(actor, "todo.read");
-  return toViews(db, actor, await todoRepository(db).confidedBy(actor.userId, doneSince(now)));
+  const ids = await visibleTodoIds(
+    db,
+    actor.userId,
+    Prisma.sql`EXISTS (
+      SELECT 1 FROM todo_assignees a
+      WHERE a.todo_id = t.id AND a.removed_at IS NULL AND a.user_id <> ${actor.userId}
+        AND (t.owner_id = ${actor.userId}
+          OR (a.assigned_by_id = ${actor.userId} AND a.user_id <> t.owner_id)))`,
+  );
+  return toViews(db, actor, await todoRepository(db).confided(ids, doneSince(now)));
+}
+
+/**
+ * `listMyTodos` and `listRestorableTodos` at once, for the queries of one: the
+ * folded lists of « Aujourd'hui ».
+ */
+export async function myTodoLists(
+  db: DbOrTx,
+  actor: Actor,
+  now: Date = new Date(),
+): Promise<{ open: TodoView[]; done: TodoView[]; restorable: TodoView[] }> {
+  authorize(actor, "todo.read");
+  const rows = await todoRepository(db).ownLists(actor.userId, doneSince(now));
+  const views = await toViews(db, actor, rows);
+  return {
+    ...splitMine(views.filter((t) => t.archivedAt === null)),
+    restorable: views
+      .filter((t) => t.archivedAt !== null)
+      .sort((a, b) => (b.archivedAt?.getTime() ?? 0) - (a.archivedAt?.getTime() ?? 0)),
+  };
 }
 
 /** Archived tasks of the actor that can still be restored (30 days). */

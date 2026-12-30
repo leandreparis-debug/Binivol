@@ -22,7 +22,7 @@ export const todoSelect = {
   project: { select: { id: true, name: true, color: true, archivedAt: true } },
   assignees: {
     where: { removedAt: null },
-    orderBy: { assignedAt: "asc" },
+    orderBy: [{ assignedAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
       userId: true,
@@ -52,6 +52,13 @@ export const projectSelect = {
 
 export type ProjectRow = Prisma.TodoProjectGetPayload<{ select: typeof projectSelect }>;
 
+/** The id last: two tasks of the same day and instant never swap from one read to the next. */
+const OWN_ORDER = [
+  { dueDate: { sort: "asc", nulls: "last" } },
+  { createdAt: "desc" },
+  { id: "asc" },
+] satisfies Prisma.TodoOrderByWithRelationInput[];
+
 export function todoRepository(db: DbOrTx) {
   return {
     /** Tasks in the user's own list (active assignment), open, then done since `doneSince`. */
@@ -66,18 +73,64 @@ export function todoRepository(db: DbOrTx) {
           ...(options.projectId ? { projectId: options.projectId } : {}),
           OR: [{ completedAt: null }, { completedAt: { gte: options.doneSince } }],
         },
-        orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+        orderBy: OWN_ORDER,
         select: todoSelect,
       });
     },
 
-    /** Tasks the user created and put in someone else's list. */
-    async confidedBy(userId: string, doneSince: Date): Promise<TodoRow[]> {
+    /** `assignedTo` and `archivedOwnedSince` in one read. */
+    async ownLists(userId: string, since: Date): Promise<TodoRow[]> {
       return db.todo.findMany({
         where: {
-          ownerId: userId,
-          archivedAt: null,
-          assignees: { some: { removedAt: null, userId: { not: userId } } },
+          OR: [
+            {
+              archivedAt: null,
+              assignees: { some: { userId, removedAt: null } },
+              OR: [{ completedAt: null }, { completedAt: { gte: since } }],
+            },
+            { ownerId: userId, archivedAt: { gte: since } },
+          ],
+        },
+        orderBy: OWN_ORDER,
+        select: todoSelect,
+      });
+    },
+
+    /**
+     * Open tasks of the user's own list up to a day, in her order, with just
+     * what a line of « Aujourd'hui » shows. An archived person is not named.
+     */
+    async dueIn(userId: string, until: Date) {
+      return db.$queryRaw<
+        {
+          id: string;
+          title: string;
+          dueDate: Date;
+          position: number;
+          assignedById: string | null;
+          assignedBy: string | null;
+          project: string | null;
+          person: string | null;
+        }[]
+      >`
+        SELECT t.id, t.title, t.due_date AS "dueDate", a.position,
+          a.assigned_by_id AS "assignedById", u.name AS "assignedBy", pr.name AS project,
+          p.first_name || ' ' || COALESCE(p.usage_name, p.last_name) AS person
+        FROM todo_assignees a
+        JOIN todos t ON t.id = a.todo_id
+        LEFT JOIN users u ON u.id = a.assigned_by_id
+        LEFT JOIN todo_projects pr ON pr.id = t.project_id
+        LEFT JOIN persons p ON p.id = t.person_id AND p.archived_at IS NULL
+        WHERE a.user_id = ${userId} AND a.removed_at IS NULL AND t.archived_at IS NULL
+          AND t.completed_at IS NULL AND t.due_date <= ${until}::date
+        ORDER BY a.position, t.due_date, t.created_at DESC, t.id`;
+    },
+
+    /** Those of these tasks that are open, or done since `doneSince`. */
+    async confided(ids: readonly string[], doneSince: Date): Promise<TodoRow[]> {
+      return db.todo.findMany({
+        where: {
+          id: { in: [...ids] },
           OR: [{ completedAt: null }, { completedAt: { gte: doneSince } }],
         },
         orderBy: [{ completedAt: { sort: "asc", nulls: "first" } }, { dueDate: "asc" }],

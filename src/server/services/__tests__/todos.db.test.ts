@@ -148,6 +148,38 @@ describe("lists", () => {
     expect(confided.map((t) => t.id)).toContain("seed_todo_topaze_confided");
   });
 
+  it("a task I passed on appears in « Confiées », with who has it, and leaves with its state", async () => {
+    // Received from TOPAZE, passed by ACTION to LASER.
+    const { id } = await createTodo(db, who("topaze"), {
+      title: "Tâche transmise (fictive)",
+      assigneeIds: [who("action").userId],
+    });
+    const confided = async (key: string) =>
+      (await listConfidedTodos(db, who(key), new Date())).find((t) => t.id === id);
+    expect(await confided("action")).toBeUndefined();
+    await updateTodo(db, who("action"), { todoId: id, assigneeIds: [who("laser").userId] });
+    expect((await confided("action"))?.assignees.map((a) => a.id)).toEqual([who("laser").userId]);
+    expect(await confided("topaze")).toBeDefined();
+    expect(await confided("laser")).toBeUndefined();
+    await setTodoCompleted(db, who("laser"), { todoId: id, completed: true });
+    expect((await confided("action"))?.completedAt).not.toBeNull();
+  });
+
+  it("a task given back to its author is private again: not in the « Confiées » of who refused it", async () => {
+    const { id } = await createTodo(db, who("topaze"), {
+      title: "Tâche refusée (fictive)",
+      assigneeIds: [who("action").userId],
+    });
+    await withdrawFromTodo(db, who("action"), { todoId: id });
+    const facts = await loadTodoFacts(db, id);
+    expect(facts && isPrivateTodo(facts)).toBe(true);
+    for (const key of ["action", "topaze"])
+      expect(
+        (await listConfidedTodos(db, who(key), new Date())).map((t) => t.id),
+        key,
+      ).not.toContain(id);
+  });
+
   it("the person linked to a task is shown to every reader", async () => {
     const todo = await getTodo(db, who("action"), "seed_todo_hidden_person");
     expect(todo.person?.state).toBe("visible");
