@@ -11,6 +11,7 @@ import {
 } from "@/lib/dossierSchema";
 import { formatPhone } from "@/lib/phone";
 import { withAudit, type Actor as AuditActor } from "../audit";
+import { automationSettings } from "../automationSettings";
 import type { DbOrTx, Tx } from "../db";
 import { checkDocumentFile, cleanFileName, sha256Hex } from "../documentFile";
 import { ADDRESS_FIELDS, BIRTH_FIELDS, readDossierBirth, type AddressAndBirth } from "../erasure";
@@ -159,7 +160,27 @@ export async function submissionToSign(
   return row ? { submissionId: row.id, linkId: row.linkId } : null;
 }
 
-/** Saves a draft (last write wins, two tabs never crash). Refused once submitted. */
+/**
+ * Locks a dossier before it is read, then written: an erasure (ADR-084) that
+ * commits in between would otherwise see its values written back.
+ */
+const lockDossier = (tx: Tx, submissionId: string) =>
+  tx.$queryRaw`SELECT id FROM dossier_submissions WHERE id = ${submissionId} FOR UPDATE`;
+
+/** Does a link of the person still open her dossier? */
+async function hasWorkingLink(db: DbOrTx, personId: string, now: Date): Promise<boolean> {
+  const links = await db.dossierLink.count({
+    where: { personId, revokedAt: null, usedAt: null, expiresAt: { gt: now } },
+  });
+  return links > 0;
+}
+
+/**
+ * Saves a draft (last write wins, two tabs never crash). Refused once submitted.
+ * While addresses and births are erased (ADR-084), refused too once no link
+ * works any more: an erasure may just have emptied this draft, and what the
+ * screen sends would write everything back.
+ */
 export async function saveDraft(
   db: DbOrTx,
   submissionId: string,
@@ -167,9 +188,19 @@ export async function saveDraft(
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<Date> {
   return withAudit(db, actor, async (tx, audit) => {
+    await lockDossier(tx, submissionId);
     const before = await tx.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
     if (before.status !== "DRAFT") {
       throw new DomainError("DOSSIER_SENT", "Ce dossier a déjà été envoyé.");
+    }
+    if (
+      (await automationSettings(tx)).sensitiveErasure === "ON" &&
+      !(await hasWorkingLink(tx, before.personId, new Date()))
+    ) {
+      throw new DomainError(
+        "DOSSIER_SESSION_EXPIRED",
+        "Ce lien n'est plus valable. Contacte l'unité locale.",
+      );
     }
     const after = await tx.dossierSubmission.update({
       where: { id: submissionId },
@@ -283,6 +314,7 @@ export async function submitDraft(
   actor: AuditActor = CANDIDATE_ACTOR,
 ): Promise<SubmitOutcome> {
   return withAudit(db, actor, async (tx, audit) => {
+    await lockDossier(tx, input.submissionId);
     const before = await tx.dossierSubmission.findUniqueOrThrow({
       where: { id: input.submissionId },
       include: { attachments: { where: { archivedAt: null } } },
@@ -906,17 +938,14 @@ export async function dossiersForGdprExport(db: DbOrTx, actor: Actor, personId: 
  * signed, or a draft while one of her links still works. Takes no lock: a
  * signature under way holds its dossier and then needs the person's row.
  */
-export async function dossierInProgress(tx: Tx, personId: string, now: Date): Promise<boolean> {
-  const rows = await tx.dossierSubmission.findMany({
+export async function dossierInProgress(db: DbOrTx, personId: string, now: Date): Promise<boolean> {
+  const rows = await db.dossierSubmission.findMany({
     where: { personId, status: { in: ["DRAFT", "SUBMITTED", "SIGNED"] } },
     select: { status: true },
   });
   if (rows.some((r) => r.status !== "DRAFT")) return true;
   if (rows.length === 0) return false;
-  const links = await tx.dossierLink.count({
-    where: { personId, revokedAt: null, usedAt: null, expiresAt: { gt: now } },
-  });
-  return links > 0;
+  return hasWorkingLink(db, personId, now);
 }
 
 /** What the dossiers say, read under their locks. */
@@ -972,6 +1001,61 @@ export async function eraseDossierAnswers(
       (jsonb_typeof(data -> 'contact') = 'object' AND (data -> 'contact') ?| ${contact}::text[])
       OR (jsonb_typeof(data -> 'identity') = 'object' AND (data -> 'identity') ?| ${identity}::text[])
     )`;
+}
+
+const holds = (section: unknown, fields: readonly string[]) =>
+  section !== null &&
+  typeof section === "object" &&
+  fields.some((f) => {
+    const value = (section as Record<string, unknown>)[f];
+    return value !== undefined && value !== null && value !== "";
+  });
+
+/** What her dossiers hold, without a lock: to announce an erasure or say that one is late. */
+export interface DossierHoldings {
+  births: Date[];
+  /** See `readDossierBirth`. */
+  unreadable: boolean;
+  /** Only unsent drafts are unreadable: a birth typed halfway, whose link no longer works. */
+  unreadableDraft: boolean;
+  address: boolean;
+  birth: boolean;
+}
+
+export async function dossierHoldings(db: DbOrTx, personId: string): Promise<DossierHoldings> {
+  const rows = await db.dossierSubmission.findMany({
+    where: { personId },
+    select: { status: true, data: true },
+  });
+  const read = rows.map((r) => {
+    const data = (r.data ?? {}) as Record<string, unknown>;
+    return {
+      status: r.status,
+      ...readDossierBirth(r.data),
+      address: holds(data.contact, ADDRESS_FIELDS),
+      place: holds(data.identity, BIRTH_FIELDS),
+    };
+  });
+  const unreadable = read.filter((r) => r.unreadable);
+  return {
+    births: read.flatMap((r) => r.birth ?? []),
+    unreadable: unreadable.length > 0,
+    unreadableDraft: unreadable.length > 0 && unreadable.every((r) => r.status === "DRAFT"),
+    address: read.some((r) => r.address),
+    birth: read.some((r) => r.place),
+  };
+}
+
+/** Does the latest complete dossier lack a birth date? False without a complete dossier. */
+export async function completeWithoutBirth(db: DbOrTx, personId: string): Promise<boolean> {
+  const dossier = await latestComplete(db, personId);
+  if (!dossier) return false;
+  const { data } = await db.dossierSubmission.findUniqueOrThrow({
+    where: { id: dossier.id },
+    select: { data: true },
+  });
+  const { birth, unreadable } = readDossierBirth(data);
+  return birth === null && !unreadable;
 }
 
 /** The latest complete dossier of a person, if any (id and completion date). */
