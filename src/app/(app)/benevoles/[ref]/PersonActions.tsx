@@ -368,7 +368,13 @@ export function IdentityDialog({ person, control }: FormProps) {
   );
 }
 
-export function NivolDialog({ person, control }: FormProps) {
+export function NivolDialog({
+  person,
+  control,
+}: {
+  person: Pick<PersonForActions, "id" | "nivol">;
+  control: DialogControl;
+}) {
   const { id: personId, nivol } = person;
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
   return (
@@ -398,7 +404,8 @@ export function NivolDialog({ person, control }: FormProps) {
                 }),
               {
                 onSuccess: () => {
-                  control.onOpenChange(false);
+                  if (control.onSaved) control.onSaved();
+                  else control.onOpenChange(false);
                 },
               },
             );

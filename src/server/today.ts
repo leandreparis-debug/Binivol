@@ -428,7 +428,7 @@ export type CorrectionCode = AlertCode | "TRAINEE";
 export type CorrectionAction =
   | { type: "link"; label: string; href: string }
   /** `NivolDialog`. */
-  | { type: "nivol"; label: string }
+  | { type: "nivol"; label: string; nivol: string | null }
   /** `B3Dialog`. */
   | { type: "b3"; label: string };
 
@@ -490,7 +490,9 @@ const ALERT_WORDS: Partial<Record<AlertCode, string>> = {
 };
 
 function alertAction(alert: LoadedAlert): CorrectionAction {
-  if (alert.code === "NIVOL_INVALID") return { type: "nivol", label: "Corriger" };
+  if (alert.code === "NIVOL_INVALID") {
+    return { type: "nivol", label: "Corriger", nivol: alert.nivol };
+  }
   if (alert.code === "B3_DUE") return { type: "b3", label: "Vérifier" };
   const href = alert.code === "PURGE_DUE" ? "/admin/purge" : alert.href;
   return { type: "link", label: ALERT_WORDS[alert.code] ?? "Voir", href };

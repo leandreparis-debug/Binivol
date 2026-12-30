@@ -281,6 +281,10 @@ export function B3Dialog({
                 }),
               {
                 onSuccess: () => {
+                  if (control?.onSaved) {
+                    control.onSaved();
+                    return;
+                  }
                   markSaved();
                   setOpen(false);
                 },

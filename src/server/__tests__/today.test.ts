@@ -447,7 +447,7 @@ describe("arrivalReason", () => {
 
 const alert = (
   code: AlertCode,
-  over: Partial<Pick<LoadedAlert, "personId" | "referenceId" | "subject">> = {},
+  over: Partial<Pick<LoadedAlert, "personId" | "referenceId" | "subject" | "nivol">> = {},
 ): LoadedAlert => ({
   code,
   priority: ALERT_RULES[code].priority,
@@ -458,6 +458,7 @@ const alert = (
   message: "…",
   href: "/benevoles/P-00001?onglet=apercu",
   ownerId: null,
+  nivol: null,
   ...over,
 });
 const corrections = (
@@ -572,7 +573,10 @@ describe("corrections: one fact, told once", () => {
       label: "Inscrire",
       href: "/benevoles/P-00001?onglet=apercu",
     });
-    expect(action("NIVOL_INVALID")).toEqual({ type: "nivol", label: "Corriger" });
+    expect(action("NIVOL_INVALID")).toEqual({ type: "nivol", label: "Corriger", nivol: null });
+    const wrong = corrections([alert("NIVOL_INVALID", { nivol: "123" })], [], []);
+    // The dialog starts from the wrong one.
+    expect(wrong[0]?.rows[0]?.action).toMatchObject({ nivol: "123" });
     expect(action("B3_DUE")).toEqual({ type: "b3", label: "Vérifier" });
     expect(action("PROFILE_INCOMPLETE")).toMatchObject({ type: "link", label: "Compléter" });
     expect(action("PURGE_DUE")).toEqual({ type: "link", label: "Voir", href: "/admin/purge" });

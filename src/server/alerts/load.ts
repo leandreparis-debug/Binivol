@@ -32,6 +32,8 @@ import {
 export interface LoadedAlert extends Alert {
   /** Owner of the person's open candidacy, or of the latest one (« responsable » filter). */
   ownerId: string | null;
+  /** Her NIVOL as it is, to correct it; null without one, or for the reference list. */
+  nivol: string | null;
 }
 
 /**
@@ -265,7 +267,7 @@ export async function alertsFor(
   for (const person of people) {
     for (const alert of personAlerts(person, references, config)) {
       if (kept.get(alert.topic)?.has(person.id)) {
-        alerts.push({ ...alert, ownerId: owners.get(person.id) ?? null });
+        alerts.push({ ...alert, ownerId: owners.get(person.id) ?? null, nivol: person.nivol });
       }
     }
   }
@@ -275,7 +277,7 @@ export async function alertsFor(
     (staffed === null || concernsActor(actor, "reference", null, staffed))
   ) {
     for (const alert of referenceAlerts(references.values(), config)) {
-      alerts.push({ ...alert, ownerId: null });
+      alerts.push({ ...alert, ownerId: null, nivol: null });
     }
   }
   return sortAlerts(alerts) as LoadedAlert[];
