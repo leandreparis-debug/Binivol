@@ -1,11 +1,14 @@
 import { Prisma } from "@/generated/prisma/client";
-import { adultBornOnOrBefore, ageOn } from "@/lib/age";
+import { adultBornOnOrBefore, ageOn, isMinorOn } from "@/lib/age";
 import { toParisDay } from "@/lib/dates";
 import { withAudit, type AuditRecorder } from "./audit";
-import { sensitiveErasureOn } from "./automationSettings";
+import type { ErasureAnnouncement } from "@/lib/candidacyForms";
+import { automationSettings, sensitiveErasureOn } from "./automationSettings";
 import type { DbOrTx, Tx } from "./db";
 import { inTransaction } from "./db";
 import {
+  completeWithoutBirth,
+  dossierHoldings,
   dossierInProgress,
   enterDossierAnswers,
   eraseDossierAnswers,
@@ -689,10 +692,143 @@ export async function sensitiveFootprint(
 // ---------------------------------------------------------------------------
 
 /**
+ * What the « Ajouter le NIVOL » screen must announce. `ADDRESS`: a minor, one
+ * copy that says so is enough. `UNREADABLE`: a birth cannot be read, nothing
+ * goes until somebody has looked. Says nothing of the values.
+ */
+export async function erasureAnnouncement(
+  db: DbOrTx,
+  personId: string,
+  now: Date = new Date(),
+): Promise<ErasureAnnouncement> {
+  if ((await automationSettings(db)).sensitiveErasure !== "ON") return "NONE";
+  const plan = erasurePlan({ ...(await held(db, personId)), ...READY }, toParisDay(now));
+  if (plan.waits) return "UNREADABLE";
+  return plan.birth ? "ADDRESS_AND_BIRTH" : "ADDRESS";
+}
+
+const READY = {
+  enabled: true,
+  hasNivol: true,
+  openCandidacy: false,
+  dossierInProgress: false,
+  attestation: "NONE",
+} as const;
+
+/** What her page and her dossiers hold today, without a lock. */
+async function held(db: DbOrTx, personId: string) {
+  const page = await db.personSensitive.findUnique({ where: { personId } });
+  const dossiers = await dossierHoldings(db, personId);
+  return {
+    page,
+    births: [...dossiers.births, ...(page?.birthDate ? [page.birthDate] : [])],
+    unreadable: dossiers.unreadable,
+    unreadableDraft: dossiers.unreadableDraft,
+    address: dossiers.address || ADDRESS_FIELDS.some((f) => (page?.[f] ?? null) !== null),
+    birth: dossiers.birth || BIRTH_FIELDS.some((f) => (page?.[f] ?? null) !== null),
+  };
+}
+
+/**
+ * Before a NIVOL is added: refuses when the screen announced something else
+ * (setting changed, or minority). While the setting is ON, the setting, the
+ * person and her page stay locked until the end of the transaction.
+ */
+export async function checkAnnounced(
+  tx: Tx,
+  personId: string,
+  announced: ErasureAnnouncement,
+  now: Date,
+): Promise<void> {
+  if (await sensitiveErasureOn(tx)) await lockPerson(tx, personId);
+  if ((await erasureAnnouncement(tx, personId, now)) !== announced) {
+    throw new DomainError("STALE_CANDIDACY", "Le réglage a changé. Recharge la page.");
+  }
+}
+
+/** An erasure that should be done and is not. */
+export interface OverdueErasure {
+  /** `READY`: nothing is missing, the next try erases. */
+  reason: WaitReason | "READY";
+  /**
+   * With `UNREADABLE`: only an unsent draft cannot be read (a birth typed
+   * halfway). It never solves itself: somebody has to correct that draft.
+   */
+  unreadableDraft: boolean;
+}
+
+/**
+ * Is an erasure late for this person, and why? Null when the setting is OFF,
+ * without a mark, when nothing is left, or for a minor whose birth only waits
+ * for her 18 years. The attestation counts as filed once recorded: only
+ * `attestationFiled` reads the file. Writes nothing.
+ */
+export async function erasureOverdue(
+  db: DbOrTx,
+  personId: string,
+  now: Date = new Date(),
+): Promise<OverdueErasure | null> {
+  if ((await automationSettings(db)).sensitiveErasure !== "ON") return null;
+  const facts = await held(db, personId);
+  if (!facts.page?.erasureDueAt) return null;
+  const { nivol } = await db.person.findUniqueOrThrow({
+    where: { id: personId },
+    select: { nivol: true },
+  });
+  const recorded = nivol !== null && (await recordedAttestation(db, personId, nivol)) !== null;
+  const plan = erasurePlan(
+    {
+      ...facts,
+      enabled: true,
+      hasNivol: nivol !== null,
+      openCandidacy: (await db.candidacy.count({ where: { personId, closedAt: null } })) > 0,
+      dossierInProgress: await dossierInProgress(db, personId, now),
+      attestation: !(await latestComplete(db, personId)) ? "NONE" : recorded ? "FILED" : "PENDING",
+    },
+    toParisDay(now),
+  );
+  if (!facts.address && !(facts.birth && plan.keepUntil === null)) return null;
+  return {
+    reason: plan.waits ?? "READY",
+    unreadableDraft: plan.waits === "UNREADABLE" && facts.unreadableDraft,
+  };
+}
+
+/**
+ * Was the birth that the attestation needs erased from the latest complete
+ * dossier? A dossier that never had one is not concerned.
+ */
+export async function attestationBirthErased(db: DbOrTx, personId: string): Promise<boolean> {
+  const { birth } = await erasureDates(db, personId);
+  return birth !== null && (await completeWithoutBirth(db, personId));
+}
+
+/** When the address and the birth were erased (never the values). */
+export async function erasureDates(
+  db: DbOrTx,
+  personId: string,
+): Promise<{ address: Date | null; birth: Date | null }> {
+  const page = await db.personSensitive.findUnique({
+    where: { personId },
+    select: { addressErasedAt: true, birthErasedAt: true },
+  });
+  return { address: page?.addressErasedAt ?? null, birth: page?.birthErasedAt ?? null };
+}
+
+/** Does a birth still held say that she is a minor? */
+export async function heldBirthSaysMinor(
+  db: DbOrTx,
+  personId: string,
+  day: Date,
+): Promise<boolean> {
+  return isMinorOn(youngestBirth((await held(db, personId)).births), day);
+}
+
+/**
  * Locks the person, then her sensitive row. Everything added to her (an
  * application, a dossier, a link) needs the person's row: it waits.
  */
-async function lockPerson(tx: Tx, personId: string) {
+export async function lockPerson(tx: Tx, personId: string) {
   const [person] = await tx.$queryRaw<{ nivol: string | null }[]>`
     SELECT nivol FROM persons WHERE id = ${personId} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM person_sensitive WHERE person_id = ${personId} FOR UPDATE`;

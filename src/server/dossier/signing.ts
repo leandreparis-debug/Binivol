@@ -26,6 +26,7 @@ import {
 } from "../pdf/templates";
 import type { Actor } from "../policy/types";
 import { derivedKey } from "../secrets";
+import { attestationBirthErased, eraseIfReady, erasureDates, lockPerson } from "../sensitive";
 import { changeStage } from "../services/candidacies";
 import { dossierSettings } from "../settings";
 import { checkSignaturePng, checkTypedSignature } from "../signature/png";
@@ -65,7 +66,9 @@ async function loadSubmission(db: DbOrTx, submissionId: string) {
   const data = migrateDossierData(row.data, row.schemaVersion).data;
   const day = toParisDay(row.submittedAt ?? new Date());
   const age = dossierAge(data, day);
-  const minor = age !== null && age < 18;
+  // Her birth erased, she is an adult now: the parent's signature says that she
+  // was a minor when she sent this dossier.
+  const minor = age !== null ? age < 18 : row.signatures.some((s) => s.signerRole === "PARENT");
   return { row, data, minor };
 }
 
@@ -321,9 +324,20 @@ async function imagesOf(
   return images;
 }
 
+/** Is the address or the birth of this dossier erased (ADR-084)? */
+async function answersErased(db: DbOrTx, loaded: Loaded): Promise<boolean> {
+  const { identity, contact } = loaded.data;
+  if (identity?.birthDate && contact?.street) return false;
+  const dates = await erasureDates(db, loaded.row.personId);
+  return (
+    (!contact?.street && dates.address !== null) || (!identity?.birthDate && dates.birth !== null)
+  );
+}
+
 /**
  * A document as it will be signed, generated on the fly (never stored),
- * marked « Aperçu », without signatures.
+ * marked « Aperçu », without signatures. Refused once the address or the birth
+ * is erased: it would no longer look like what was signed.
  */
 export async function previewDocument(
   db: DbOrTx,
@@ -332,6 +346,12 @@ export async function previewDocument(
   now = new Date(),
 ): Promise<{ bytes: Uint8Array; fileName: string; disposition: string }> {
   const loaded = await loadSubmission(db, submissionId);
+  if (await answersErased(db, loaded)) {
+    throw new DomainError(
+      "SIGNATURE_STATE",
+      "L'adresse ou la naissance est effacée : pas d'aperçu. Ouvre le PDF signé, dans Documents.",
+    );
+  }
   const settings = await dossierSettings(db);
   const id = loaded.data.identity ?? {};
   const bytes = await renderTemplate({
@@ -896,12 +916,14 @@ export async function signatureStatus(
 // Step 9: the aptitude certificate completed with the NIVOL
 // ---------------------------------------------------------------------------
 
-export type AttestationState = "none" | "pending" | "done";
+export type AttestationState = "none" | "pending" | "done" | "kept";
 
 /**
  * Is the aptitude certificate still waiting for the NIVOL? `pending` when the
- * person has a NIVOL and a complete dossier, but no certificate generated
- * since the NIVOL was known (its version carries the NIVOL in the proof).
+ * person has a NIVOL and a complete dossier, but no active certificate made
+ * with this NIVOL (an archived one, after an undone closure, does not count).
+ * `kept`: her NIVOL was corrected after her birth was erased. The certificate
+ * would have no birth, so it is never made again: it keeps the old number.
  */
 export async function attestationState(db: DbOrTx, personId: string): Promise<AttestationState> {
   const [person, submission] = await Promise.all([
@@ -909,14 +931,8 @@ export async function attestationState(db: DbOrTx, personId: string): Promise<At
     latestComplete(db, personId),
   ]);
   if (!person.nivol || !submission) return "none";
-  const signature = await db.signature.findFirst({
-    where: { submissionId: submission.id, signerRole: "VOLUNTEER" },
-    select: { documentHashes: true },
-  });
-  const hashes = (signature?.documentHashes ?? {}) as Record<string, unknown>;
-  return Object.keys(hashes).some((k) => k.endsWith(`(NIVOL ${person.nivol ?? ""})`))
-    ? "done"
-    : "pending";
+  if (await recordedAttestation(db, personId, person.nivol)) return "done";
+  return (await attestationBirthErased(db, personId)) ? "kept" : "pending";
 }
 
 /**
@@ -938,14 +954,32 @@ export async function attestationFiled(
   return { documentId: recorded.documentId, sha256: recorded.sha256 };
 }
 
+const attestationNotStored = (cause?: unknown) =>
+  new DomainError(
+    "STORAGE_UNAVAILABLE",
+    "Le stockage des documents est indisponible : l'attestation sera complétée plus tard (« Compléter l'attestation »).",
+    { cause },
+  );
+const birthErased = () =>
+  new DomainError(
+    "SIGNATURE_STATE",
+    "La naissance est effacée : l'attestation n'est plus refaite. Celle qui est rangée reste valable.",
+  );
+
 /**
  * Regenerates the aptitude certificate with the person's NIVOL (step 9): a
  * new version of the UL copy, the previous one archived (never deleted), its
  * SHA-256 added to the proof (`documentHashes` of every signature, under
  * « <file> (NIVOL …) »). Storage down: nothing changes, clear message.
+ *
+ * For somebody marked for it (ADR-084), the address and birth are erased in the
+ * same transaction, right after, and only if the stored file was read back with
+ * its hash. Never made again once the birth is erased. The person is locked
+ * first, then what the PDF was made from is checked again: an undo, a purge or
+ * another attestation may have come meanwhile.
  */
 export async function completeAttestation(
-  db: Db,
+  db: DbOrTx,
   storage: StorageService,
   actor: Actor,
   personId: string,
@@ -960,6 +994,7 @@ export async function completeAttestation(
   if (!submission) {
     throw new DomainError("INVALID_DATA", "Aucun dossier signé : pas d'attestation à compléter.");
   }
+  if (await attestationBirthErased(db, personId)) throw birthErased();
   const loaded = await loadSubmission(db, submission.id);
   const settings = await dossierSettings(db);
   const id = loaded.data.identity ?? {};
@@ -992,14 +1027,28 @@ export async function completeAttestation(
   try {
     await storage.put(key, Buffer.from(bytes), "application/pdf");
   } catch (error) {
-    throw new DomainError(
-      "STORAGE_UNAVAILABLE",
-      "Le stockage des documents est indisponible : l'attestation sera complétée plus tard (« Compléter l'attestation »).",
-      { cause: error },
-    );
+    throw attestationNotStored(error);
   }
   try {
+    const stored = await storage.get(key).catch(() => null);
+    const readBack = stored !== null && sha256(new Uint8Array(stored)) === hash;
     return await withAudit(db, { userId: actor.userId, label: actor.name }, async (tx, audit) => {
+      const { person: current } = await lockPerson(tx, personId);
+      if (await attestationBirthErased(tx, personId)) throw birthErased();
+      const dossier = await tx.dossierSubmission.findUnique({
+        where: { id: submission.id },
+        select: { data: true },
+      });
+      if (
+        current?.nivol !== person.nivol ||
+        (await latestComplete(tx, personId))?.id !== submission.id ||
+        JSON.stringify(dossier?.data) !== JSON.stringify(loaded.row.data)
+      ) {
+        throw new DomainError(
+          "SIGNATURE_STATE",
+          "La fiche a changé entre-temps : recharge la page.",
+        );
+      }
       const previous = await tx.document.findMany({
         where: { personId, kind: "APTITUDE", copy: "UL", archivedAt: null },
         select: { id: true, version: true },
@@ -1045,6 +1094,13 @@ export async function completeAttestation(
         field: "nivol",
         newValue: "attestation complétée avec le NIVOL",
       });
+      const filed = readBack ? { documentId: document.id, sha256: hash } : null;
+      const erasure = await eraseIfReady(tx, audit, personId, filed, now);
+      // An erasure is owed and the file is not safe: file nothing, so that
+      // « Compléter l'attestation » stays on the page.
+      if (!filed && erasure.status === "WAITING" && erasure.reason !== "OFF") {
+        throw attestationNotStored();
+      }
       return { documentId: document.id };
     });
   } catch (error) {

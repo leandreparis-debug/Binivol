@@ -41,7 +41,13 @@ import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { addMonthsUtc } from "../reference";
-import { agesOf } from "../sensitive";
+import {
+  agesOf,
+  attestationBirthErased,
+  checkAnnounced,
+  eraseIfReady,
+  markForErasure,
+} from "../sensitive";
 import { numericSettings } from "../settings";
 import { lockFollowUps } from "./followUps";
 import { settleTrack } from "./trainees";
@@ -384,7 +390,8 @@ export type StageChange = z.output<typeof stageChangeSchema>;
  * Moves a candidacy (advance, back, abandon, resume). Refused when the
  * machine refuses, when a required field is missing, or when the stage is no
  * longer `expectedStage` (another responsible changed it). DONE goes through
- * `finalizeCandidacy`.
+ * `finalizeCandidacy`. Abandoned by somebody who has a NIVOL: her new dossier may
+ * hold an address, she is marked for the erasure (ADR-084). Nothing is erased here.
  */
 export async function changeStage(
   db: DbOrTx,
@@ -452,6 +459,13 @@ export async function changeStage(
           updatedById: actor.userId,
         },
       });
+      if (abandoning) {
+        const { nivol } = await tx.person.findUniqueOrThrow({
+          where: { id: before.personId },
+          select: { nivol: true },
+        });
+        if (nivol) await markForErasure(tx, audit, before.personId, new Date());
+      }
     });
   } catch (error) {
     throw translateDbError(error);
@@ -510,6 +524,11 @@ export interface FinalizeOptions {
  * person), the candidacy is closed, a 3-month follow-up is planned at entry
  * date + 3 months (a point still open from before is cancelled: one open point
  * per person), with the event and the audit. Any failure writes nothing.
+ *
+ * When the setting SENSITIVE_ERASURE is ON (ADR-084), the person is marked, and
+ * her address and birth are erased here only if she has no complete dossier.
+ * Otherwise `completeAttestation` erases them, once the attestation is filed.
+ * Locks: follow-ups, candidacy, person, her page, dossiers, then her track.
  */
 export async function finalizeCandidacy(
   db: Db,
@@ -524,6 +543,8 @@ export async function finalizeCandidacy(
         select: { personId: true },
       });
       await lockFollowUps(tx, personId);
+      // Before the person, as `changeStage` does.
+      await tx.$queryRaw`SELECT id FROM candidacies WHERE id = ${input.candidacyId} FOR UPDATE`;
       const candidacy = await tx.candidacy.findUniqueOrThrow({ where: { id: input.candidacyId } });
       if (candidacy.stage !== (input.expectedStage ?? "GAIA")) {
         throw new DomainError("STALE_CANDIDACY", STALE_MESSAGE);
@@ -571,7 +592,15 @@ export async function finalizeCandidacy(
         }
       }
 
+      await checkAnnounced(tx, personId, input.announced, new Date());
       const before = await tx.person.findUniqueOrThrow({ where: { id: candidacy.personId } });
+      // With a NIVOL already (a volunteer who returns), her attestation is filed.
+      if (before.nivol === null && (await attestationBirthErased(tx, personId))) {
+        throw new DomainError(
+          "INVALID_DATA",
+          "Ressaisis d'abord sa naissance : l'attestation en a besoin.",
+        );
+      }
       const person = await tx.person.update({
         where: { id: candidacy.personId },
         data: {
@@ -640,6 +669,9 @@ export async function finalizeCandidacy(
         },
       });
       audit.created("FollowUp", followUp.id, followUp);
+      await markForErasure(tx, audit, person.id, new Date());
+      // Waits for the attestation when there is a complete dossier.
+      await eraseIfReady(tx, audit, person.id, null, new Date());
       if (options.beforeCommit) await options.beforeCommit(tx);
       await settleTrack(tx, audit, actor, person.id, toParisDay(), "NIVOL_ADDED");
       return { personId: person.id, ref: person.ref, followUpId: followUp.id };
