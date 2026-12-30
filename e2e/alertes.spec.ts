@@ -86,10 +86,13 @@ test.describe("Alertes, rappels et réglages", () => {
     await expect(rows.first()).toBeVisible();
     await expect(rows.first()).toContainText(/Dernière vérification le|Jamais vérifié/);
     const before = await rows.count();
-    const button = rows.first().getByRole("button", { name: /^Vérifier, / });
-    const name = ((await button.getAttribute("aria-label")) ?? "").replace("Vérifier, ", "");
-    await button.click();
+    const name = await rows.first().getByRole("link").innerText();
+    await rows
+      .first()
+      .getByRole("button", { name: `Vérifier, ${name}, ` })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Vérification du B3" });
+    await expect(dialog).toContainText(`${name}. `);
     await expectNoSeriousViolation(page);
     await dialog.getByRole("button", { name: "Enregistrer" }).click();
     await expect(dialog).toBeHidden();
