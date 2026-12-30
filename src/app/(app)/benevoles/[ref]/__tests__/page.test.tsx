@@ -147,7 +147,7 @@ async function resolved(node: ReactNode): Promise<ReactNode> {
     : cloneElement(node as ReactElement, {}, inner);
 }
 
-const open = (query: Record<string, string> = {}) =>
+const open = (query: Record<string, string | string[]> = {}) =>
   Page({
     params: Promise.resolve({ ref: "P-00001" }),
     searchParams: Promise.resolve(query),
@@ -366,6 +366,12 @@ describe("old addresses", () => {
       await show({ onglet: key });
       expect(currentTab()).toBe(tab);
     });
+  });
+
+  it("a tab given twice: the first one counts, as in every former address", async () => {
+    await expect(open({ onglet: ["suivi", "x"] })).rejects.toThrow(
+      "redirect /benevoles/P-00001?onglet=activite#suivi",
+    );
   });
 
   it("an unknown person or a refused one is told before any redirect", async () => {

@@ -1256,7 +1256,7 @@ export async function seedDemo(
       await save(tx.followUp, followUps);
 
       // -- Step 11: pauses, departures, mentorship of 13 months, B3 ----------------------
-      // A mentorship started 13 months ago: its end is suggested (never imposed).
+      // A mentorship started 13 months ago: no screen shows it, a departure still closes it.
       const longMentee = integrated[2];
       if (longMentee) {
         await save<Prisma.MentorshipUncheckedCreateInput>(tx.mentorship, [

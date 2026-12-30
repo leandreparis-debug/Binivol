@@ -296,7 +296,7 @@ export async function alertsFor(
   return sortAlerts(alerts) as LoadedAlert[];
 }
 
-/** Whether the actor may open /alertes (at least one topic). */
+/** Whether the actor sees « À corriger » (at least one topic). */
 export function canSeeAlerts(actor: Actor): boolean {
   return (
     PERSON_TOPICS.some((t) => canSome(actor, ALERT_TOPIC_ACTION[t])) ||
