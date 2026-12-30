@@ -55,8 +55,11 @@ beforeAll(async () => {
 beforeEach(() => setting("OFF"));
 
 describe("OFF", () => {
-  it("nothing to say, before and after the NIVOL", async () => {
-    const g = await onPaper(ADULT);
+  it.each([
+    ["an adult", ADULT],
+    ["a minor", MINOR],
+  ])("nothing to say, before and after the NIVOL: %s", async (_who, birthDate) => {
+    const g = await onPaper(birthDate);
     expect(await arrivalOf(g.personId)).toEqual(NOTHING);
     expect(await cardOf(g.personId)).toBeNull();
     await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
