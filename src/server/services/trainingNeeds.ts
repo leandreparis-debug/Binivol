@@ -215,7 +215,8 @@ export async function loadTrainingNeeds(
     FROM persons p
     WHERE ${visibleSql(actor, "trainingWish.manage", { day, newVolunteerMonths })}
       AND p.archived_at IS NULL AND p.status::text = ANY(${[...NEED_STATUSES]}::text[]) ${only}
-    ORDER BY p.last_name, p.first_name, p.ref`;
+    ORDER BY binivol_normalize(COALESCE(p.usage_name, p.last_name)),
+      binivol_normalize(p.first_name), p.ref`;
   if (persons.length === 0) return [];
   const references = await db.referenceItem.findMany({
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
