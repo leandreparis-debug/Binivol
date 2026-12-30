@@ -387,6 +387,29 @@ describe("coreModules", () => {
     [
       "the day has passed, no result",
       [waiting("CRB", PAST)],
+      { code: "CRB", state: "AWAITED", date: PAST },
+    ],
+    [
+      "over two days, the last one today",
+      [waiting("CRB", PAST, { lastDay: TODAY })],
+      { code: "CRB", state: "PLANNED", date: PAST },
+    ],
+    [
+      "expired, then the day has passed, no result",
+      [line("CRB", { expiresAt: PAST }), waiting("CRB", PAST)],
+      { code: "CRB", state: "AWAITED", date: PAST },
+    ],
+    [
+      "failed since at a later date",
+      [
+        waiting("CRB", day("2026-11-10")),
+        line("CRB", { result: "FAILED", date: PAST, lastDay: PAST }),
+      ],
+      { code: "CRB", state: "MISSING", date: null },
+    ],
+    [
+      "a declared diploma waits for no result",
+      [waiting("CRB", PAST, { result: "TO_CONFIRM" })],
       { code: "CRB", state: "MISSING", date: null },
     ],
     [

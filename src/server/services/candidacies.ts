@@ -851,7 +851,7 @@ export async function candidacyPerson(db: DbOrTx, candidacyId: string): Promise<
 }
 
 // ---------------------------------------------------------------------------
-// Board (/candidats)
+// Board (/parcours/candidats)
 // ---------------------------------------------------------------------------
 
 export interface BoardFilters {
@@ -896,7 +896,7 @@ async function visibilityContext(db: DbOrTx, day: Date) {
 }
 
 /**
- * The board of `/candidats`, filtered in SQL by `candidacy.manage`. The policy
+ * The board of `/parcours/candidats`, filtered in SQL by `candidacy.manage`. The policy
  * no longer hides archived people: the board leaves them out itself.
  */
 export async function candidacyBoard(

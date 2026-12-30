@@ -1739,7 +1739,7 @@ export async function seedDemo(
             personId: candidateAt("MEETING").id,
             title: "Candidature à relancer",
             body: "Aucune action depuis 14 jours (fictif).",
-            href: "/candidats",
+            href: "/parcours/candidats",
             dedupeKey: `CANDIDACY_IDLE:${candidateAt("MEETING").id}`,
           },
           {

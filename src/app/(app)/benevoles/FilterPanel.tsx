@@ -225,12 +225,21 @@ function PanelBody({
       {label}
     </Choice>
   );
+  const trainees = query.raccourci === "stagiaires";
   const see = total > 0 ? `Voir ${peopleCount(total)}` : "Personne ne correspond";
   return (
     <div className={cn("flex flex-col gap-5", aboveDialogBar)}>
       <Group label="Situation">
         <div className="flex flex-wrap gap-2">
           {SITUATIONS.map(situation)}
+          <Choice
+            chosen={trainees}
+            onClick={() => {
+              onChange({ ...query, raccourci: trainees ? null : "stagiaires" });
+            }}
+          >
+            Stagiaire
+          </Choice>
           {canSeeArchived && flag("archives", "Archivé")}
         </div>
       </Group>
@@ -262,6 +271,8 @@ function PanelBody({
               mineur: false,
               formateur: false,
               archives: false,
+              // The one shortcut that this panel shows.
+              raccourci: trainees ? null : query.raccourci,
             });
           }}
         >

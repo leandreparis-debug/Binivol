@@ -494,6 +494,7 @@ const trainee = (
         gearDoneOn: null,
         posts: [],
         pse: [],
+        arrivalOpen: false,
         ...input,
       },
       d(TODAY),

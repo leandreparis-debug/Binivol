@@ -14,7 +14,8 @@ beforeEach(() => {
 
 it.each([
   ["/benevoles/suivi", "Bénévoles"],
-  ["/candidats", "Parcours"],
+  ["/parcours/candidats", "Parcours"],
+  ["/parcours/stagiaires", "Parcours"],
   ["/benevoles/competences", "Bénévoles"],
   ["/projets/42", "Aujourd'hui"],
 ])("on %s, only « %s » is current", (path, label) => {
@@ -24,6 +25,14 @@ it.each([
     .getAllByRole("link")
     .filter((link) => link.getAttribute("aria-current") === "page");
   expect(current.map((link) => link.textContent)).toEqual([label]);
+});
+
+it("counts the late reminders of the candidates on Parcours", () => {
+  render(<MainNav sections={sections} badges={{ parcours: 2 }} />);
+  expect(screen.getByRole("link", { name: "Parcours, 2 relances en retard" })).toHaveAttribute(
+    "href",
+    "/parcours/candidats",
+  );
 });
 
 it("lights nothing outside the sections", () => {
@@ -48,7 +57,7 @@ it("shows a badge with its meaning, and none at zero", () => {
 });
 
 it("marks the open section by an outline and a bolder word, not by colour alone", () => {
-  pathname.current = "/candidats";
+  pathname.current = "/parcours/candidats";
   render(<MainNav sections={sections} />);
   expect(screen.getByRole("link", { name: "Parcours" })).toHaveClass("inset-ring-ink", "font-bold");
   expect(screen.getByRole("link", { name: "Chiffres" })).not.toHaveClass("inset-ring-ink");

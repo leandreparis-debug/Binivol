@@ -20,6 +20,7 @@ import {
 import { directoryExport, matrixExport } from "@/server/services/exports";
 import { dlusDashboard } from "@/server/services/dlusDashboard";
 import { lookupPerson } from "@/server/services/personProfile";
+import { traineeBoard } from "@/server/services/trainees";
 import { findTeam } from "@/server/services/trainings";
 import { qualificationsOf } from "@/server/trainingSummary";
 import { makeMission, makePerson, makeReference, testNivol } from "@/test/db/factories";
@@ -559,6 +560,27 @@ describe("directory: shortcuts", () => {
     expect((await list()).shortcuts.secouristes).toBe(figure);
   });
 
+  it("« Stagiaires » is the list of « Parcours », the withdrawn ones with their status", async () => {
+    const board = await traineeBoard(db, topaze(), {}, day);
+    expect(board.total).toBeGreaterThan(0);
+    const page = await list({ raccourci: "stagiaires" });
+    expect(ids(page.rows)).toEqual(board.rows.map((r) => r.personId).sort());
+    expect(page.shortcuts.stagiaires).toBe(board.total);
+    const [someone] = board.rows;
+    if (!someone) throw new Error("seed");
+    await db.person.update({ where: { id: someone.personId }, data: { status: "SUSPENDED" } });
+    try {
+      expect((await list()).shortcuts.stagiaires).toBe(board.total - 1);
+      const away = { statut: "SUSPENDED,INACTIVE", raccourci: "stagiaires" };
+      expect(await listed(away)).toEqual([someone.personId]);
+    } finally {
+      await db.person.update({
+        where: { id: someone.personId },
+        data: { status: someone.status },
+      });
+    }
+  });
+
   it("« Fiche à corriger » in SQL equals recordProblems for every person of the seed", async () => {
     // Cases the seed may not have: a candidate without a birth date, an empty e-mail.
     const extra = [
@@ -763,6 +785,7 @@ const CASES: Record<string, string>[] = [
   { raccourci: "recycler" },
   { raccourci: "secouristes" },
   { raccourci: "corriger" },
+  { raccourci: "stagiaires" },
   { statut: "SUSPENDED" },
   { tri: "mission" },
 ];

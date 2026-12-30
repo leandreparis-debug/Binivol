@@ -4,6 +4,9 @@ import { z } from "zod";
 
 export const COMMENT_MAX = 2000;
 
+/** « Voir plus » shows the whole journal; the card says it if there are even more. */
+export const WHOLE_JOURNAL = 1000;
+
 const id = z.string().min(1).max(40);
 
 /** Text of a comment: line breaks are kept, the other control characters are dropped. */

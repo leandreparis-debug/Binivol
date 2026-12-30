@@ -40,7 +40,8 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 
 **Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Le GQS n'est demandé qu'aux
 stagiaires : les personnes dont le parcours est ouvert et qui n'ont pas de PSE valide
-(`openTraineeIds`). « À inscrire » n'ajoute personne pour un tronc commun incomplet : l'alerte suffit.
+(`openTraineeIds`). « À inscrire » ajoute les modules qui manquent aux stagiaires seulement ; pour
+les autres bénévoles, un tronc commun incomplet n'y ajoute personne : l'alerte suffit.
 
 Un NIVOL **en double** est impossible : l'index unique de `persons.nivol` le refuse à
 l'écriture (étape 2), il n'y a donc pas de règle pour lui. « Code inconnu » du référentiel est

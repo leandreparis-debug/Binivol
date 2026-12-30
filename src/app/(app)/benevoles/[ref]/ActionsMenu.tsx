@@ -15,6 +15,7 @@ import {
   MessageSquareText,
   Pencil,
   RefreshCw,
+  Route,
   ShieldCheck,
   Truck,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { JOURNAL_FIELD_ID, personHref } from "@/lib/personTabs";
 import { addTodoHref } from "@/lib/todayAddresses";
 import type { TrainingOption } from "../../formations/TrainingForms";
 import type { DialogControl } from "./dialogControl";
+import { FollowToPseDialog } from "./FollowToPse";
 import { B3Dialog, type OpenFollowUp, PlanFollowUpDialog } from "./FollowUpTools";
 import {
   IdentityDialog,
@@ -35,7 +37,16 @@ import {
 import { AddTrainingDialog, AddWishDialog, AppointDialog } from "./TrainingTabTools";
 
 type FormKey =
-  "training" | "wish" | "appoint" | "followUp" | "identity" | "status" | "return" | "nivol" | "b3";
+  | "pse"
+  | "training"
+  | "wish"
+  | "appoint"
+  | "followUp"
+  | "identity"
+  | "status"
+  | "return"
+  | "nivol"
+  | "b3";
 
 export interface ActionsMenuProps {
   person: PersonForActions;
@@ -50,6 +61,8 @@ export interface ActionsMenuProps {
     addTraining: boolean;
     addWish: boolean;
     joinMission: boolean;
+    /** « Suivre jusqu'au PSE ». */
+    followToPse: boolean;
     planFollowUp: boolean;
     writeJournal: boolean;
     update: boolean;
@@ -173,6 +186,7 @@ export function ActionsMenu({
                 Truck,
                 "Ajouter une mission",
               )}
+            {can.followToPse && formRow("pse", Route, "Suivre jusqu'au PSE")}
             {functions.length > 0 && formRow("appoint", BadgePlus, "Nommer à une fonction")}
             {can.planFollowUp && formRow("followUp", CalendarPlus, "Planifier un suivi")}
             {linkRow(addTodoHref(person.ref), ListPlus, "Créer une tâche")}
@@ -207,6 +221,7 @@ export function ActionsMenu({
       </Dialog>
       {form === "training" && <AddTrainingDialog {...{ personId, trainings, today, control }} />}
       {form === "wish" && <AddWishDialog {...{ personId, trainings, control }} />}
+      {form === "pse" && <FollowToPseDialog {...{ person, control }} />}
       {form === "appoint" && <AppointDialog {...{ personId, functions, today, control }} />}
       {form === "followUp" && (
         <PlanFollowUpDialog {...{ personId, today, control }} open={openFollowUp} />

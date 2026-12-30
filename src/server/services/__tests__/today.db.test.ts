@@ -726,10 +726,12 @@ describe("a line leaves when its fact is settled, here or elsewhere, by anybody"
       await makeTrack(db, { personId: p.id, startedOn: plus(-30), gearPlannedOn: plus(-1) });
       return p.id;
     };
+    const seen = { state: "PLANNED" as const, on: plus(-1) };
     const acts: ((personId: string) => Promise<unknown>)[] = [
-      (personId) => setGear(db, who("format"), { personId, step: "DONE", on: day }, day),
-      (personId) => setGear(db, who("laser"), { personId, step: "PLANNED", on: plus(6) }, day),
-      (personId) => setGear(db, who("laser"), { personId, step: "CLEARED" }, day),
+      (personId) => setGear(db, who("format"), { personId, seen, step: "DONE", on: day }, day),
+      (personId) =>
+        setGear(db, who("laser"), { personId, seen, step: "PLANNED", on: plus(6) }, day),
+      (personId) => setGear(db, who("laser"), { personId, seen, step: "CLEARED" }, day),
       (personId) => stopTrack(db, who("laser"), { personId }, day),
     ];
     for (const act of acts) {

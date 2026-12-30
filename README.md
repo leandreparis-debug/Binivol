@@ -193,7 +193,7 @@ prisma/                    schema.prisma, migrations/, seed.ts, seed/ (données 
 scripts/                   commandes pnpm (comptes, base, sauvegarde, import, icônes…)
 tests/fixtures/            classeurs .xlsx 100 % fictifs (les seuls .xlsx du dépôt)
 src/app/                   App Router
-  (app)/                   coquille connectée : accueil, a-faire, alertes, rappels, benevoles, candidats, formations, chiffres, aide, moi, admin, design
+  (app)/                   coquille connectée : accueil, a-faire, alertes, rappels, benevoles, parcours, formations, chiffres, aide, moi, admin, design
   (auth)/                  /connexion et /acces (liens d'accès aux comptes)
   (public)/                parcours candidat sans connexion : /dossier ; /confidentialite
   (onsite)/                mode sur place du dossier, hors coquille : /benevoles/[ref]/dossier/sur-place

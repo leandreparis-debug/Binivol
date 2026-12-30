@@ -87,10 +87,10 @@ const DATA: DlusDashboard = {
         stage: "FIRST_CONTACT",
         value: 2,
         averageDays: 12,
-        href: "/candidats?responsable=tous&etape=FIRST_CONTACT",
+        href: "/parcours/candidats?responsable=tous&etape=FIRST_CONTACT",
       },
     ],
-    overdue: { value: 2, href: "/candidats?responsable=tous&retard=1" },
+    overdue: { value: 2, href: "/parcours/candidats?responsable=tous&retard=1" },
     toCountersign: figure(1, "contresigner"),
   },
   retention: {
@@ -191,9 +191,9 @@ describe("Strength", () => {
     expect(href("Durée médiane 1 jour")).toBe(list("integration"));
     expect(href(/^Candidatures abouties 75\s%$/)).toBe(list("integration-closes"));
     expect(href("Premier contact 12 jours en moyenne : 2 personnes")).toBe(
-      "/candidats?responsable=tous&etape=FIRST_CONTACT",
+      "/parcours/candidats?responsable=tous&etape=FIRST_CONTACT",
     );
-    expect(href("Relances en retard 2")).toBe("/candidats?responsable=tous&retard=1");
+    expect(href("Relances en retard 2")).toBe("/parcours/candidats?responsable=tous&retard=1");
     expect(href("Dossiers à contresigner 1")).toBe(list("contresigner"));
     expect(href("3 arrivés, T3 2025")).toBe(list("t3"));
     expect(href("2 restés, T3 2025")).toBe(list("t3-restes"));

@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   push: vi.fn(),
   planFollowUpAction: vi.fn(),
   changeStatusAction: vi.fn(),
+  startTrackAction: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: m.push }),
@@ -19,6 +20,7 @@ vi.mock("../actions", () => ({
   returnFormerAction: vi.fn(),
   updateIdentityAction: vi.fn(),
 }));
+vi.mock("../../../parcours/stagiaires/actions", () => ({ startTrackAction: m.startTrackAction }));
 vi.mock("../appointmentActions", () => ({
   cancelAppointmentAction: vi.fn(),
   createAppointmentAction: vi.fn(),
@@ -40,6 +42,7 @@ const ALL = {
   addTraining: true,
   addWish: true,
   joinMission: true,
+  followToPse: true,
   planFollowUp: true,
   writeJournal: true,
   update: true,
@@ -100,6 +103,7 @@ it("one row per action, in order", async () => {
     "Ajouter une formation",
     "Ajouter une demande de formation",
     "Ajouter une mission",
+    "Suivre jusqu'au PSE",
     "Nommer à une fonction",
     "Planifier un suivi",
     "Créer une tâche",
@@ -130,6 +134,7 @@ describe("forms", () => {
   it.each([
     ["Ajouter une formation", "Ajouter une formation"],
     ["Ajouter une demande de formation", "Ajouter une demande de formation"],
+    ["Suivre jusqu'au PSE", "Suivre jusqu'au PSE"],
     ["Nommer à une fonction", "Nommer à une fonction"],
     ["Planifier un suivi", "Planifier un suivi"],
     ["Modifier la fiche", "Modifier l'identité et les coordonnées"],
@@ -170,6 +175,37 @@ describe("forms", () => {
     expect(m.changeStatusAction).toHaveBeenCalledWith(
       expect.not.objectContaining({ endMentorships: expect.anything() as unknown }),
     );
+  });
+});
+
+describe("« Suivre jusqu'au PSE »", () => {
+  const openForm = async () => {
+    render(<ActionsMenu {...props()} />);
+    await userEvent.click((await menu()).getByRole("button", { name: "Suivre jusqu'au PSE" }));
+    return within(await screen.findByRole("dialog", { name: "Suivre jusqu'au PSE" }));
+  };
+
+  it("nothing before the second click, then her track", async () => {
+    m.startTrackAction.mockResolvedValue({ ok: true, data: null });
+    const form = await openForm();
+    expect(form.getByText(/^Anne Exemple rejoint les stagiaires\./)).toBeVisible();
+    expect(m.startTrackAction).not.toHaveBeenCalled();
+    await userEvent.click(form.getByRole("button", { name: "Suivre" }));
+    expect(m.startTrackAction).toHaveBeenCalledWith({ personId: "p1" });
+    await waitFor(() => {
+      expect(m.push).toHaveBeenCalledWith("/parcours/stagiaires/P-00001");
+    });
+  });
+
+  it("says why it is refused, and stays here", async () => {
+    m.startTrackAction.mockResolvedValue({
+      ok: false,
+      error: "Cette personne a déjà un PSE valide.",
+    });
+    const form = await openForm();
+    await userEvent.click(form.getByRole("button", { name: "Suivre" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("a déjà un PSE valide");
+    expect(m.push).not.toHaveBeenCalled();
   });
 });
 

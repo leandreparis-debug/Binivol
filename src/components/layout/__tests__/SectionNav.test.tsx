@@ -16,7 +16,8 @@ const currentLabels = () =>
     .filter((link) => link.getAttribute("aria-current") === "page")
     .map((link) => link.textContent);
 
-it.each(["/candidats", "/moi", "/admin/comptes"])("shows nothing on %s", (path) => {
+// Parcours draws its own tabs, with their numbers.
+it.each(["/parcours/candidats", "/moi", "/admin/comptes"])("shows nothing on %s", (path) => {
   expect(show(path).container).toBeEmptyDOMElement();
 });
 

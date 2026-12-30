@@ -28,7 +28,7 @@ async function facts(personId: string): Promise<PersonFacts> {
 
 const refresh = () => {
   revalidatePath("/benevoles/[ref]", "page");
-  revalidatePath("/candidats");
+  revalidatePath("/parcours", "layout");
 };
 
 export const readGaiaSheetAction = defineAction({

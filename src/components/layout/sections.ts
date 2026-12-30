@@ -26,6 +26,8 @@ export interface Section {
   pages: readonly SectionPage[];
   /** Routes of the section which are not one of its tabs. */
   prefixes?: readonly string[];
+  /** The layout of the section draws its tabs, with a number in each: `SectionNav` leaves them out. */
+  ownTabs?: boolean;
 }
 
 export interface AllowedSection {
@@ -58,7 +60,11 @@ export const SECTIONS: readonly Section[] = [
   {
     key: "parcours",
     label: "Parcours",
-    pages: [{ href: "/candidats", label: "Candidats", access: "candidacy.manage", exact: true }],
+    ownTabs: true,
+    pages: [
+      { href: "/parcours/candidats", label: "Candidats", access: "candidacy.manage" },
+      { href: "/parcours/stagiaires", label: "Stagiaires", access: "trainee.manage" },
+    ],
   },
   {
     key: "formations",

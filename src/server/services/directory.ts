@@ -32,6 +32,7 @@ import {
   type QualificationState,
 } from "../trainingSummary";
 import { lastMissionSql, missionSummaries } from "./missionActivity";
+import { inTrackSql } from "./trainees";
 
 export {
   directoryQuerySchema,
@@ -179,6 +180,9 @@ function shortcutSql(
     case "corriger":
       return Prisma.sql`(${visibleSql(actor, "person.full.read", ctx)}
         AND ${recordProblemSql(ctx.day)})`;
+    case "stagiaires":
+      // The list of « Parcours »: the same total, for the same statuses.
+      return Prisma.sql`(${visibleSql(actor, "trainee.manage", ctx)} AND ${inTrackSql(ctx.day)})`;
   }
 }
 

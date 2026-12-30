@@ -19,7 +19,7 @@ import {
   type Returns,
   type TrainingNeed,
 } from "../trainingNeeds";
-import { openTraineeIds, PSE_CODES, pseGate } from "./trainees";
+import { openTraineeIds, PSE_CODES, pseGate, type TraineeContext } from "./trainees";
 
 /**
  * « À inscrire »: loads what the pure rule (`../trainingNeeds.ts`) needs, one
@@ -46,16 +46,28 @@ interface PersonRow {
 
 type LoadedTraining = NeedTraining & { records: NeedLine[]; wishes: NeedWish[] };
 
+async function traineeContext(
+  db: DbOrTx,
+  personIds: readonly string[],
+  day: Date,
+): Promise<TraineeContext> {
+  const [{ coreTrainingCodes }, trainees] = await Promise.all([
+    automationSettings(db),
+    openTraineeIds(db, personIds, day),
+  ]);
+  return { coreTrainingCodes, trainees };
+}
+
 /** What the rule needs of these people, by person then training. */
 async function loadTrainings(
   db: DbOrTx,
   where: { personId: { in: string[] }; referenceId?: { in: string[] } },
   references: readonly { id: string; code: string; active: boolean }[],
   day: Date,
-): Promise<{ byPerson: Map<string, Map<string, LoadedTraining>>; trainees: Set<string> }> {
-  const [{ coreTrainingCodes }, trainees, records, wishes] = await Promise.all([
-    automationSettings(db),
-    openTraineeIds(db, where.personId.in, day),
+  known?: TraineeContext,
+): Promise<{ byPerson: Map<string, Map<string, LoadedTraining>>; context: TraineeContext }> {
+  const [context, records, wishes] = await Promise.all([
+    known ?? traineeContext(db, where.personId.in, day),
     db.trainingRecord.findMany({
       where,
       select: {
@@ -101,11 +113,11 @@ async function loadTrainings(
   for (const r of records) bucket(r).records.push(r);
   for (const w of wishes) bucket(w).wishes.push(w);
   // The modules of a trainee, those without any line included.
-  const codes = coreCodesFor(coreTrainingCodes, true);
+  const codes = coreCodesFor(context.coreTrainingCodes, true);
   const modules = references.filter((r) => codes.includes(r.code));
-  for (const personId of trainees)
+  for (const personId of where.personId.in.filter((id) => context.trainees.has(id)))
     for (const { id } of modules) bucket({ personId, referenceId: id }).core = true;
-  return { byPerson, trainees };
+  return { byPerson, context };
 }
 
 /**
@@ -183,13 +195,15 @@ export async function returnsOf(
 
 /**
  * Trainings in the order of the reference list, people in the order of the
- * rule. `personIds`: these people only (a person page).
+ * rule. `personIds`: these people only (a person page), about whom `known` was
+ * read already.
  */
 export async function loadTrainingNeeds(
   db: DbOrTx,
   actor: Actor,
   day: Date = toParisDay(),
   personIds?: readonly string[],
+  known?: TraineeContext,
 ): Promise<NeedGroup[]> {
   if (!canSome(actor, "trainingWish.manage")) authorize(actor, "trainingWish.manage");
   const { alertDays, newVolunteerMonths } = await numericSettings(db);
@@ -207,20 +221,24 @@ export async function loadTrainingNeeds(
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     select: { id: true, code: true, label: true, active: true },
   });
-  const { byPerson, trainees } = await loadTrainings(
+  const { byPerson, context } = await loadTrainings(
     db,
     { personId: { in: persons.map((p) => p.id) } },
     references,
     day,
+    known,
   );
+  const trainees = persons.map((p) => p.id).filter((id) => context.trainees.has(id));
 
   // Who may be registered for the PSE: asked once, for those it concerns.
   const pse = references.filter((r) => PSE_CODES.includes(r.code));
   const pseOf = (personId: string) => pse.flatMap((r) => byPerson.get(personId)?.get(r.id) ?? []);
   const concerned = persons
     .map((p) => p.id)
-    .filter((id) => trainees.has(id) || pseOf(id).length > 0);
-  const blocked = new Map((await pseGate(db, concerned, day)).map((b) => [b.personId, b.missing]));
+    .filter((id) => context.trainees.has(id) || pseOf(id).length > 0);
+  const blocked = new Map(
+    (await pseGate(db, concerned, day, context)).map((b) => [b.personId, b.missing]),
+  );
   const target = pse.find((r) => r.code === "PSE" && r.active);
   for (const personId of trainees) {
     const own = pseOf(personId);

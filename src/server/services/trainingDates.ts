@@ -99,35 +99,59 @@ export function assertCanRegister(
 // The PSE: who may be registered, and the end of a track
 // ---------------------------------------------------------------------------
 
+/** A person about to be registered for a training, by its code. */
+export interface PsePlace {
+  personId: string;
+  code: string;
+}
+
 /**
  * Refuses the whole group when one of these people cannot be registered for
- * the PSE yet; any other training passes. Call it after the locks, on **every**
- * path that registers somebody on a new date. It is not a warning.
+ * the PSE yet; any other training passes. Call it on **every** path that
+ * registers somebody on a new date, after the locks. A line that already has a
+ * result: after it is written and the tracks are settled, since a wrong pass
+ * would hide what is missing. The refusal then undoes everything. It is not a
+ * warning.
  */
 export async function assertPseAllowed(
   tx: Tx,
-  code: string,
-  personIds: readonly string[],
+  places: readonly PsePlace[],
   today: Date,
 ): Promise<void> {
-  if (!PSE_CODES.includes(code)) return;
-  const blocks = await pseGate(tx, personIds, today);
+  const ids = places.filter((p) => PSE_CODES.includes(p.code)).map((p) => p.personId);
+  const blocks = await pseGate(tx, ids, today);
   if (blocks.length > 0) throw invalid(pseRefusal(blocks));
 }
 
 /**
  * A result to confirm on a day to come has no result yet: it is a registration
- * under another name.
+ * under another name. `days`: the day typed, and that of the date she is on.
  */
-export const awaitsItsDay = (result: TrainingResult, day: Date | null, today: Date) =>
-  result === "TO_CONFIRM" && day !== null && day.getTime() > today.getTime();
+export const awaitsItsDay = (
+  result: TrainingResult,
+  days: readonly (Date | null | undefined)[],
+  today: Date,
+) => result === "TO_CONFIRM" && days.some((day) => day && day.getTime() > today.getTime());
+
+const FUTURE_PASS = "La date d'obtention ne peut pas être dans le futur.";
+
+/** A pass on a day to come would end a track without a PSE. Other trainings: a warning. */
+export function assertPassPossible(
+  code: string,
+  result: TrainingResult,
+  date: Date | null,
+  today: Date,
+): void {
+  if (result === "PASSED" && PSE_CODES.includes(code) && date && date.getTime() > today.getTime())
+    throw invalid(FUTURE_PASS);
+}
 
 /** After PSE results: the track of each person ends, or opens again. Last of the transaction. */
 export async function settlePseTracks(
   tx: Tx,
   audit: AuditRecorder,
   actor: Actor,
-  lines: readonly { personId: string; code: string }[],
+  lines: readonly PsePlace[],
   today: Date,
 ): Promise<void> {
   const ids = lines.filter((l) => PSE_CODES.includes(l.code)).map((l) => l.personId);
@@ -624,6 +648,7 @@ export async function writeResult(
   const missed = input.result === "FAILED" || input.result === "ABSENT";
   const date = input.date ?? row.date ?? session?.startDate ?? null;
   if (missed) assertMissPossible({ first: session?.startDate ?? row.date, date }, today);
+  assertPassPossible(reference.code, input.result, date, today);
   const after = await tx.trainingRecord.update({
     where: { id },
     data: {
@@ -650,16 +675,16 @@ async function placement(tx: Tx, row: TrainingLineRow, day: Date) {
 }
 
 /**
- * The gate of `placeOnDate`, for all its lines at once: call it before. Somebody
- * already registered on this very day keeps her registration, so is not asked.
+ * Among these lines about to be « Inscrit », the new registrations, for
+ * `assertPseAllowed`. Read before `placeOnDate`: somebody already registered on
+ * this very day keeps her registration, so is not asked.
  */
-export async function assertPlacesAllowed(
+export async function newPlaces(
   tx: Tx,
-  places: readonly { row: TrainingLineRow; day: Date | null }[],
-  today: Date,
-): Promise<void> {
-  const byCode = new Map<string, string[]>();
-  for (const { row, day } of places) {
+  lines: readonly { row: TrainingLineRow; day: Date | null }[],
+): Promise<PsePlace[]> {
+  const places: PsePlace[] = [];
+  for (const { row, day } of lines) {
     const { code } = row.reference;
     if (!PSE_CODES.includes(code)) continue;
     const kept =
@@ -667,9 +692,9 @@ export async function assertPlacesAllowed(
       (day === null ||
         (!row.session && sameDay(row.date, day)) ||
         (await placement(tx, row, day)).stays);
-    if (!kept) byCode.set(code, [...(byCode.get(code) ?? []), row.personId]);
+    if (!kept) places.push({ personId: row.personId, code });
   }
-  for (const [code, personIds] of byCode) await assertPseAllowed(tx, code, personIds, today);
+  return places;
 }
 
 /**
@@ -677,7 +702,7 @@ export async function assertPlacesAllowed(
  * live date that starts on this day comes first. Another day of the date she
  * is already on moves nobody: refused. With `mustMove`, so is her own day,
  * which is otherwise a line saved without a change. The PSE rule is checked
- * before, by `assertPlacesAllowed`.
+ * by the caller (`newPlaces`, `assertPseAllowed`).
  */
 export async function placeOnDate(
   tx: Tx,
@@ -767,7 +792,8 @@ export async function moveRegistration(
   const seen = await writableLine(db, actor, input.recordId, today);
   await withAudit(db, auditActor(actor), async (tx, audit) => {
     const row = await pendingLine(tx, seen);
-    await assertPlacesAllowed(tx, [{ row, day: input.day }], today);
+    // Still without a result: nothing to write before the rule.
+    await assertPseAllowed(tx, await newPlaces(tx, [{ row, day: input.day }]), today);
     await placeOnDate(tx, audit, actor, row, input.day, { mustMove: true });
   });
 }
@@ -788,7 +814,7 @@ export async function validateTraining(
   if (input.date && input.date.getTime() > today.getTime())
     throw invalid(
       input.outcome === "PASSED"
-        ? "La date d'obtention ne peut pas être dans le futur."
+        ? FUTURE_PASS
         : "La date de la formation ne peut pas être dans le futur.",
     );
   const seen = await writableLine(db, actor, input.recordId, today);

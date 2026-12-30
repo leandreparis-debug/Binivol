@@ -13,6 +13,7 @@ import { numericSettings } from "../settings";
 import { heldSql, SKILL_HELD_BY } from "../skillSql";
 import {
   coreCodesFor,
+  gearStep,
   traineeSteps,
   type PseBlock,
   type StepRecord,
@@ -53,6 +54,13 @@ export function inTrackSql(day: Date): Prisma.Sql {
     AND p.status NOT IN ('LEFT'::"PersonStatus", 'CANDIDATE'::"PersonStatus")
     AND EXISTS (SELECT 1 FROM trainee_tracks tt WHERE tt.person_id = p.id AND tt.ended_on IS NULL)
     AND NOT ${heldSql("PSE", day)})`;
+}
+
+/** What the caller has read already, not to read it again. */
+export interface TraineeContext {
+  coreTrainingCodes: readonly string[];
+  /** People in a track, at least among those asked about. */
+  trainees: ReadonlySet<string>;
 }
 
 /** People in a track, among `personIds` when given. */
@@ -138,18 +146,16 @@ const closeTrack = (
 const reopenTrack = (tx: Tx, audit: AuditRecorder, writer: Writer, track: Track) =>
   updateTrack(tx, audit, writer, track, { endedOn: null, endReason: null });
 
-/** Ended by a PSE that was corrected since: no pass is left, even expired. */
+/**
+ * Ended by a PSE that was corrected since: with the passes left, she did not
+ * hold the PSE the day the track ended (`heldSql`). A pass that expired after
+ * that day still counts, and an undated one when no dated one exists.
+ */
 async function endedByLostPse(tx: Tx, track: Track | null): Promise<boolean> {
-  if (track?.endReason !== "PSE_OBTAINED") return false;
-  const passes = await tx.trainingRecord.count({
-    where: {
-      personId: track.personId,
-      result: "PASSED",
-      cancelledAt: null,
-      reference: { code: { in: [...PSE_CODES] } },
-    },
-  });
-  return passes === 0;
+  if (track?.endReason !== "PSE_OBTAINED" || !track.endedOn) return false;
+  const [person] = await tx.$queryRaw<{ held: boolean }[]>`
+    SELECT ${heldSql("PSE", track.endedOn)} AS held FROM persons p WHERE p.id = ${track.personId}`;
+  return person?.held === false;
 }
 
 /** Takes her latest track up again when its end allows it, otherwise opens a new one. */
@@ -186,8 +192,8 @@ async function openTrack(
  * - `NIVOL_ADDED`: opens, or takes the former track up again;
  * - `RETURNED`: reopens a track ended by the departure, or by a PSE corrected
  *   while she was away, never creates one;
- * - `PSE_RESULT`: reopens a track ended by the PSE when no pass is left. An
- *   expired pass is still a pass.
+ * - `PSE_RESULT`: reopens a track ended by the PSE when no pass that was valid
+ *   that day is left. An expiry alone reopens nothing.
  */
 export async function settleTrack(
   tx: Tx,
@@ -306,13 +312,19 @@ export async function stopTrack(
   });
 }
 
-export type GearInput = { personId: string } & (
-  { step: "PLANNED" | "DONE"; on: Date } | { step: "CLEARED" }
-);
+export type GearInput = {
+  personId: string;
+  /** What the window showed. */
+  seen: TraineeSteps["gear"];
+} & ({ step: "PLANNED" | "DONE"; on: Date } | { step: "CLEARED" });
+
+const sameGear = (a: TraineeSteps["gear"], b: TraineeSteps["gear"]) =>
+  a.state === b.state && a.on?.getTime() === b.on?.getTime();
 
 /**
  * « Découverte du matériel »: a day to come (which takes a validation back),
- * the day it was done, or neither.
+ * the day it was done, or neither. Refused when the gear is no longer what the
+ * window showed. One exception, the same save sent twice: nothing to write.
  */
 export async function setGear(
   db: Db,
@@ -333,6 +345,10 @@ export async function setGear(
         : input.step === "DONE"
           ? { gearDoneOn: input.on }
           : { gearPlannedOn: null, gearDoneOn: null };
+    const now = gearStep(track);
+    if (sameGear(now, gearStep({ ...track, ...data }))) return;
+    if (!sameGear(now, input.seen))
+      throw invalid("Le matériel a changé entre-temps. Recharge la page.");
     await updateTrack(tx, audit, actor, track, data);
   });
 }
@@ -347,6 +363,14 @@ interface TraineeState {
   gearDoneOn: Date | null;
   steps: TraineeSteps;
 }
+
+/**
+ * On `persons p`: she comes back, and the candidacy still open keeps her from
+ * the PSE, unless she has her NIVOL and a valid PSE.
+ */
+const comesBackSql = (day: Date) => Prisma.sql`(
+  EXISTS (SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL)
+  AND (p.nivol IS NULL OR NOT ${heldSql("PSE", day)}))`;
 
 /** Open tracks of these people with their steps, in a fixed number of queries. */
 export async function loadTracks(
@@ -365,10 +389,12 @@ export async function loadTracks(
     select: { id: true, code: true, label: true, active: true },
   });
   const [tracks, records, posts] = await Promise.all([
-    db.traineeTrack.findMany({
-      where: { personId: inList, endedOn: null },
-      select: { personId: true, startedOn: true, gearPlannedOn: true, gearDoneOn: true },
-    }),
+    db.$queryRaw<(Omit<TraineeState, "steps"> & { personId: string; arrivalOpen: boolean })[]>`
+      SELECT p.id AS "personId", tt.started_on AS "startedOn",
+        tt.gear_planned_on AS "gearPlannedOn", tt.gear_done_on AS "gearDoneOn",
+        ${comesBackSql(day)} AS "arrivalOpen"
+      FROM trainee_tracks tt JOIN persons p ON p.id = tt.person_id
+      WHERE tt.ended_on IS NULL AND p.id = ANY(${[...personIds]}::text[])`,
     db.trainingRecord.findMany({
       where: {
         personId: inList,
@@ -415,11 +441,12 @@ export async function loadTracks(
   const byCode = new Map(references.map((r) => [r.code, r]));
 
   return new Map(
-    tracks.map(({ personId, ...track }) => {
+    tracks.map(({ personId, arrivalOpen, ...track }) => {
       const linesOf = (referenceId: string) => recordsBy.get(`${personId}:${referenceId}`) ?? [];
       const steps = traineeSteps(
         {
           ...track,
+          arrivalOpen,
           modules: codes.flatMap((code) => {
             const reference = byCode.get(code);
             if (!reference) return [];
@@ -448,6 +475,7 @@ export async function pseGate(
   tx: DbOrTx,
   personIds: readonly string[],
   day: Date,
+  known?: TraineeContext,
 ): Promise<PseBlock[]> {
   const ids = [...new Set(personIds)];
   if (ids.length === 0) return [];
@@ -456,11 +484,12 @@ export async function pseGate(
   >`
     SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.nivol IS NOT NULL AS "hasNivol",
       p.status = 'CANDIDATE'::"PersonStatus" AS candidate,
-      EXISTS (SELECT 1 FROM candidacies c WHERE c.person_id = p.id AND c.closed_at IS NULL)
-        AND (p.nivol IS NULL OR NOT ${heldSql("PSE", day)}) AS "comesBack"
+      ${comesBackSql(day)} AS "comesBack"
     FROM persons p WHERE p.id = ANY(${ids}::text[])`;
   const people = new Map(rows.map((p) => [p.id, p]));
-  const tracks = await loadTracks(tx, [...(await openTraineeIds(tx, ids, day))], day);
+  const trainees = known?.trainees ?? (await openTraineeIds(tx, ids, day));
+  const inTrack = ids.filter((id) => trainees.has(id));
+  const tracks = await loadTracks(tx, inTrack, day, known?.coreTrainingCodes);
   return ids.flatMap((personId): PseBlock[] => {
     const person = people.get(personId);
     if (!person) return [];

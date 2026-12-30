@@ -48,6 +48,17 @@ par l'identifiant de la ligne :
 - personne non présente (candidat, parti, inactif, suspendu) ;
 - personne déjà inscrite à une autre date de la même formation.
 
+### Le seul refus : le PSE (ADR-082)
+
+Un stagiaire s'inscrit au PSE quand chaque module est fait ou daté, le matériel fait et le poste fait. Sinon, le
+serveur refuse, sans « Enregistrer quand même », et dit ce qui manque. Un candidat sans NIVOL est refusé
+aussi. La vérification (`pseGate`) se fait après les verrous, sur chaque chemin : page d'une date, « À inscrire », fiche,
+page du stagiaire, « Changer la date », tableau des compétences. Un résultat, une demande, un diplôme déclaré,
+l'import et le changement de jour d'une date entière restent acceptés.
+
+Annuler ensuite un module ne retire pas l'inscription au PSE : le message dit combien d'inscriptions sont à
+vérifier.
+
 Une date n'a **pas de nombre de places** : elle n'est jamais complète (ADR-075).
 
 `pnpm audit:clean-warnings` remplace d'anciens textes par des codes (`docs/mise-en-service.md`,
@@ -104,6 +115,8 @@ par personne (candidate, active ou en pause) et par formation, avec toutes ses r
 | Date annulée            | la personne y était inscrite, jour de moins de 12 mois (`RETRY_MONTHS`) |
 | Expirée, expire bientôt | échéance passée, ou dans `ALERT_DAYS_BEFORE_EXPIRY` jours               |
 | Inscription sans date   | inscrite, sans aucun jour connu                                         |
+| Module du tronc commun  | stagiaire à qui il manque                                               |
+| Parcours terminé        | stagiaire prêt pour le PSE, pas encore inscrit                          |
 
 Une inscription à une date en cours, ou un résultat plus récent, retire la personne de la liste.
 Une demande est saisie exprès : elle n'est jamais cachée. Si la formation est encore valide, au-delà
@@ -143,7 +156,7 @@ Dans l'annuaire (`/benevoles`), bouton « Filtres ».
   manque au moins une, ou aucune n'est détenue avec `sansMode=aucune`. Les deux se combinent (« PSE
   sans ECG »). L'ancien `qualification=PSE` est lu comme `avec=PSE`.
 - **Raccourcis** (`raccourci=`) : « À recycler » (une formation expirée ou proche de l'échéance),
-  « Secouristes » (l'indicateur de Chiffres), « Fiche à corriger ».
+  « Secouristes » (l'indicateur de Chiffres), « Fiche à corriger », « Stagiaires » (la liste de **Parcours**, `docs/integration.md`).
 - **Par défaut, les personnes actives et en pause.** Suspendus, inactifs, partis et archivés sont
   dans « Autres filtres ».
 - `tri=mission` : d'abord qui n'a fait aucune mission, puis la plus ancienne dernière mission.

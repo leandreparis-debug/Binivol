@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { personDisplayName } from "@/components/person/PersonName";
 import { Chip } from "@/components/ui/Chip";
 import { StatusDot } from "@/components/ui/StatusDot";
@@ -13,7 +14,10 @@ import type { Actor, PersonFacts } from "@/server/policy/types";
 import { personActivity } from "@/server/services/missionActivity";
 import { personGlance, type PersonGlance } from "@/server/services/personGlance";
 import type { PersonHeader } from "@/server/services/personProfile";
+import { traineePage } from "@/server/services/trainees";
 import { nextAnniversary } from "@/server/statusRules";
+import { traineeHref } from "../../../parcours/stagiaires/query";
+import { pseToCheck } from "../../../parcours/traineeText";
 import { ActivitySummary } from "../ActivityFigures";
 import { CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
 import { DetailLink, Section } from "../parts";
@@ -27,11 +31,16 @@ const CORE_STATES: Record<
 > = {
   HELD: { text: () => "acquis", bar: "bg-action" },
   PLANNED: { text: (day) => (day ? `prévu le ${day}` : "prévu"), bar: "bg-warn" },
+  AWAITED: {
+    text: (day) => (day ? `prévu le ${day}, résultat attendu` : "résultat attendu"),
+    bar: "bg-warn",
+  },
   EXPIRED: { text: () => "à repasser", bar: "bg-danger-soft" },
   MISSING: { text: () => "à passer", bar: "bg-hatch-track" },
 };
 
-function CoreCard({ core }: { core: CoreModule[] }) {
+/** `trackHref`: her page among the trainees, when she is one. */
+function CoreCard({ core, trackHref }: { core: CoreModule[]; trackHref: string | null }) {
   if (core.length === 0) return null;
   const held = core.filter((m) => m.state === "HELD").length;
   return (
@@ -55,6 +64,14 @@ function CoreCard({ core }: { core: CoreModule[] }) {
           </li>
         ))}
       </ul>
+      {trackHref && (
+        <Link
+          href={trackHref}
+          className="mt-3 -mb-2 inline-flex min-h-11 items-center rounded-inner font-semibold underline underline-offset-4 focus-ring"
+        >
+          Voir son parcours
+        </Link>
+      )}
     </Section>
   );
 }
@@ -124,9 +141,12 @@ export async function OverviewTab({
 }) {
   const { person } = header;
   const db = getDb();
-  const [glance, activity] = await Promise.all([
+  const [glance, activity, track] = await Promise.all([
     personGlance(db, actor, person.id, facts, day),
     personActivity(db, actor, person.id, { limit: 1 }, day),
+    can(actor, "trainee.manage", { person: facts }).allowed
+      ? traineePage(db, actor, person.id, facts, day)
+      : null,
   ]);
   const complete = can(actor, "followUp.manage", { person: facts }).allowed;
   return (
@@ -139,6 +159,7 @@ export async function OverviewTab({
             items={glance.items}
             followUp={glance.followUp}
             day={day}
+            pseToCheck={track && pseToCheck(track.steps)}
             can={{
               train: can(actor, "training.write", { person: facts }).allowed,
               completeFollowUp: complete,
@@ -168,7 +189,7 @@ export async function OverviewTab({
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
-          <CoreCard core={glance.core} />
+          <CoreCard core={glance.core} trackHref={track && traineeHref(person.ref)} />
           {activity && (
             <ActivitySummary activity={activity} href={personHref(person.ref, "activite")} />
           )}
