@@ -215,9 +215,10 @@ describe("directory: search and filters", () => {
         .map(([id]) => id)
         .sort();
 
+    const references = await db.referenceItem.findMany({ select: { id: true, code: true } });
     const pseId = records.find((r) => r.reference.code === "PSE")?.referenceId ?? "";
     const holdsPse = [...byPerson].filter(([, list]) =>
-      isValidState(statesOf({ records: list }, day, 60).get(pseId)?.status ?? "NONE"),
+      isValidState(statesOf({ records: list }, day, 60, references).get(pseId)?.status ?? "NONE"),
     );
     const pse = await allRows(topaze(), query({ qualification: "pse" }));
     expect(ids(pse)).toEqual(holdsPse.map(([id]) => id).sort());
@@ -849,7 +850,7 @@ describe("directory: export and e-mails", () => {
 });
 
 describe("directory: cost", () => {
-  it("runs 16 queries at most, the same number for 5 or 50 rows, 0 or 10 skills", async () => {
+  it("runs 17 queries at most, the same number for 5 or 50 rows, 0 or 10 skills", async () => {
     const queries: string[] = [];
     const counted = createDb(resolveTestDatabaseUrl(), { onQuery: (q) => queries.push(q) });
     const codes = (await db.referenceItem.findMany({ take: 10, orderBy: { sortOrder: "asc" } }))
@@ -863,7 +864,8 @@ describe("directory: cost", () => {
     };
     try {
       const small = await cost({}, 5);
-      expect(small).toBeLessThanOrEqual(16);
+      // 16, plus the trainings that may be held through another one.
+      expect(small).toBeLessThanOrEqual(17);
       expect(await cost({}, 50)).toBe(small);
       expect(await cost({ avec: codes, avecMode: "une" }, 50)).toBe(small);
       expect(await cost({ sans: codes, tri: "mission", raccourci: "corriger" }, 50)).toBe(small);

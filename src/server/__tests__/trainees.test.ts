@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  coreCodesFor,
   missingNames,
   pseRefusal,
   traineeSteps,
@@ -172,7 +171,6 @@ describe("modules", () => {
   });
 
   it("GQS is a module of a trainee", () => {
-    expect(coreCodesFor(["CRB", "GQS"], true)).toEqual(["CRB", "GQS"]);
     const steps = traineeSteps(input({ modules: [moduleLine("CRB"), moduleLine("GQS", [])] }), day);
     expect(steps.missing).toEqual([
       { kind: "MODULE", referenceId: "ref_GQS", code: "GQS", label: "Libellé GQS" },

@@ -38,6 +38,8 @@ const REFS = new Map(
     ref("PSC"),
     ref("OPR"),
     ref("ECG"),
+    ref("FCPSE"),
+    ref("FCFPSE"),
     ref("CRB"),
     ref("GQS"),
     ref("TCAU"),
@@ -58,9 +60,13 @@ const passed = (code: string, date: string | null, expires: string | null): Aler
 
 const CORE_OK = [
   passed("CRB", "2026-01-10", "2027-12-31"),
+  passed("GQS", "2026-01-10", null),
   passed("TCAU", "2026-01-10", "2027-12-31"),
   passed("TCAS", "2026-01-10", "2027-12-31"),
 ];
+
+/** The PSE with all it asks for. */
+const HOLDS_PSE = ["PSE", "PSC", "OPR", "ECG"].map((code) => passed(code, "2026-01-10", null));
 
 /** A volunteer without any alert. */
 function clean(extra: Partial<AlertPerson> = {}): AlertPerson {
@@ -79,7 +85,6 @@ function clean(extra: Partial<AlertPerson> = {}): AlertPerson {
     age: 30,
     b3CheckedAt: null,
     parentalAuthorization: false,
-    trainee: false,
     records: CORE_OK,
     appointments: [],
     candidacyFollowUpAt: null,
@@ -205,6 +210,18 @@ describe("alert rules", () => {
       { records: [...CORE_OK, passed("OPR", "2026-01-01", "2027-12-31")] },
     ],
     [
+      "FCPSE_WITHOUT_PSE",
+      { records: [...CORE_OK, passed("FCPSE", "2026-03-01", "2026-12-31")] },
+      {
+        records: [
+          ...CORE_OK,
+          passed("PSC", "2026-01-01", null),
+          passed("PSE", null, null),
+          passed("FCPSE", "2026-03-01", "2026-12-31"),
+        ],
+      },
+    ],
+    [
       "PURGE_DUE",
       { status: "LEFT", purgeEligibleAt: d("2026-01-01") },
       { status: "LEFT", purgeEligibleAt: d("2027-01-01") },
@@ -275,7 +292,7 @@ describe("alert rules", () => {
     const [alert] = personAlerts(
       clean({
         records: [
-          ...CORE_OK.slice(0, 2),
+          ...CORE_OK.slice(0, 3),
           { ...passed("TCAS", null, null), result: "REGISTERED", sessionStart: d("2026-12-12") },
         ],
       }),
@@ -285,14 +302,73 @@ describe("alert rules", () => {
     expect(alert?.message).toBe("Manque : TCAS (inscrit(e) le 12/12/2026).");
   });
 
-  it("the GQS is asked of trainees only", () => {
-    expect(codes(clean({ trainee: false }))).toEqual([]);
-    const [alert] = personAlerts(
-      clean({ trainee: true, records: CORE_OK.slice(0, 2) }),
-      REFS,
-      config(),
-    );
-    expect(alert).toMatchObject({ code: "CORE_INCOMPLETE", message: "Manque : GQS, TCAS." });
+  it("the common core of the PSE: what is missing, with the date taken", () => {
+    const pse = [
+      ...CORE_OK,
+      passed("PSC", "2026-01-01", "2027-12-31"),
+      passed("PSE", "2026-01-01", "2027-12-31"),
+      {
+        ...passed("ECG", null, null),
+        result: "REGISTERED" as const,
+        sessionStart: d("2026-12-12"),
+      },
+    ];
+    const [alert] = personAlerts(clean({ records: pse }), REFS, config());
+    expect(alert).toMatchObject({
+      code: "COMPANION_MISSING",
+      message: "Manque : OPR, ECG (inscrit(e) le 12/12/2026).",
+    });
+    expect(ALERT_RULES.COMPANION_MISSING.label).toBe("Tronc commun PSE incomplet");
+    // As for the common core: the people who are active or paused.
+    expect(codes(clean({ records: pse, status: "PAUSED" }))).toContain("COMPANION_MISSING");
+    expect(codes(clean({ records: pse, status: "SUSPENDED" }))).not.toContain("COMPANION_MISSING");
+  });
+
+  it("an FCPSE made up for by an FCFPSE is not to renew; the FCFPSE is, once", () => {
+    const told = (...lines: AlertRecord[]) =>
+      personAlerts(clean({ records: [...CORE_OK, ...HOLDS_PSE, ...lines] }), REFS, config()).map(
+        (a) => `${a.code} ${a.referenceId}`,
+      );
+    const fcpse = passed("FCPSE", "2026-03-01", "2026-12-31");
+    expect(told(fcpse)).toEqual(["TRAINING_EXPIRING r_FCPSE"]);
+    expect(told(fcpse, passed("FCFPSE", "2026-05-01", "2027-12-31"))).toEqual([]);
+    expect(told(fcpse, passed("FCFPSE", "2025-05-01", "2026-12-31"))).toEqual([
+      "TRAINING_EXPIRING r_FCPSE",
+      "TRAINING_EXPIRING r_FCFPSE",
+    ]);
+    const old = passed("FCPSE", "2024-03-01", "2024-12-31");
+    expect(told(old, passed("FCFPSE", "2024-05-01", "2025-12-31"))).toEqual([
+      "TRAINING_EXPIRED r_FCFPSE",
+    ]);
+  });
+
+  it("an FCPSE without a PSE: one line to correct, no deadline", () => {
+    const told = (...lines: AlertRecord[]) =>
+      personAlerts(clean({ records: [...CORE_OK, ...lines] }), REFS, config());
+    const soon = passed("FCPSE", "2026-03-01", "2026-12-31");
+    const over = passed("FCFPSE", "2023-03-01", "2024-12-31");
+    expect(told(soon, over)).toMatchObject([
+      {
+        code: "FCPSE_WITHOUT_PSE",
+        priority: "MEDIUM",
+        referenceId: "r_PSE",
+        message: "FCPSE et FCFPSE sans PSE : ajoute le PSE, ou corrige la ligne.",
+      },
+    ]);
+    // A PSE without a date is held: nothing to correct, the FCPSE has its deadline.
+    const undated = [...HOLDS_PSE.slice(1), passed("PSE", null, null)];
+    expect(told(...undated, soon).map((a) => a.code)).toEqual([
+      "TRAINING_EXPIRING",
+      "PROFILE_INCOMPLETE",
+    ]);
+    // Only planned: nothing is done yet.
+    const planned = { ...passed("FCPSE", "2026-12-01", null), result: "REGISTERED" as const };
+    expect(told(planned)).toEqual([]);
+  });
+
+  it("the common core names every module missing, in the order of the setting", () => {
+    const [alert] = personAlerts(clean({ records: CORE_OK.slice(0, 1) }), REFS, config());
+    expect(alert).toMatchObject({ code: "CORE_INCOMPLETE", message: "Manque : GQS, TCAU, TCAS." });
   });
 
   it("an alert links to the right tab, no alert for a person who left without purge date", () => {

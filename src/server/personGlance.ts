@@ -1,12 +1,11 @@
 import { ALERT_RULES, type Alert, type AlertCode } from "./alerts/rules";
-import { isValidState, trainingState } from "./qualification";
+import { heldState, isValidState } from "./qualification";
 import type { TrainingLine } from "./services/personProfile";
 import type { ReferenceOption } from "./services/trainings";
-import { coreCodesFor } from "./trainees";
 import { awaitsConfirmation, type NeedReason, type TrainingNeed } from "./trainingNeeds";
 
 /**
- * « À traiter » and « Tronc commun » of a person page. Pure: the table of
+ * « À traiter », « Tronc commun » and « Tronc commun PSE » of a person page. Pure: the table of
  * cases in `__tests__/personGlance.test.ts` is the reference of the rule.
  */
 
@@ -36,6 +35,12 @@ export interface CoreModule {
   date: Date | null;
 }
 
+/** « Tronc commun PSE »: what `of`, which she holds, asks for (`REQUIRED_COMPANIONS`). */
+export interface CompanionCore {
+  of: string;
+  modules: CoreModule[];
+}
+
 const time = (day: Date | null) => day?.getTime() ?? Number.POSITIVE_INFINITY;
 /** Waits for its day or its result; a cancelled date waits for neither. */
 const stands = (l: TrainingLine) => l.pending && l.dateCancelledAt === null;
@@ -56,6 +61,8 @@ export function handleItems(
     needs: TrainingNeed[];
     alerts: Alert[];
     core: CoreModule[];
+    /** Those asked for: none for somebody suspended or gone, like `core`. */
+    companions: CompanionCore[];
     references: ReferenceOption[];
   },
   today: Date,
@@ -104,15 +111,18 @@ export function handleItems(
       : [];
   });
   // A module only missing, like those below: it does not tell an old result to confirm.
-  const missingOnly = input.needs.filter((n) => n.reasons.every((r) => r.kind === "CORE_MODULE"));
+  const missingOnly = input.needs.filter((n) =>
+    n.reasons.every((r) => r.kind === "CORE_MODULE" || r.kind === "COMPANION"),
+  );
   const planned = validate(waiting.filter((l) => !isPast(l)));
   const covered = (referenceId: string) =>
     input.alerts.some((a) => a.code === "TRAINING_EXPIRED" && a.referenceId === referenceId) ||
-    holds(
-      input.lines.filter((l) => l.referenceId === referenceId),
-      today,
-    );
+    holds(input.lines.find((l) => l.referenceId === referenceId)?.code ?? "", input.lines, today);
   const lacking = input.core
+    .filter((m) => m.state !== "HELD")
+    .map((m) => input.references.find((r) => r.code === m.code));
+  const companions = input.companions
+    .flatMap((c) => c.modules)
     .filter((m) => m.state !== "HELD")
     .map((m) => input.references.find((r) => r.code === m.code));
   const modules = lacking.flatMap((r) => (r?.active && claim(r.id) ? [r] : []));
@@ -123,6 +133,8 @@ export function handleItems(
     // Told by the line of its date, unless that date was cancelled.
     if (a.code === "RESULT_PENDING") return false;
     if (a.code === "CORE_INCOMPLETE") return !lacking.every((r) => r && told.has(r.id));
+    if (a.code === "COMPANION_MISSING")
+      return companions.length === 0 || !companions.every((r) => r && told.has(r.id));
     return a.referenceId === null || !told.has(a.referenceId);
   });
   // After the alerts and the core modules: an old result to confirm hides no need,
@@ -151,35 +163,37 @@ export function handleItems(
   ];
 }
 
-/** State of one training, from its lines. */
-const stateOf = (lines: readonly TrainingLine[], today: Date, alertDays: number) =>
-  trainingState(
-    lines.filter((l) => !l.cancelled).map((l) => ({ ...l, cancelledAt: null })),
+/** State of one training, from all her lines: those of another one may count (`heldState`). */
+const stateOf = (code: string, lines: readonly TrainingLine[], today: Date, alertDays: number) =>
+  heldState(
+    code,
+    (c) =>
+      lines.filter((l) => l.code === c && !l.cancelled).map((l) => ({ ...l, cancelledAt: null })),
     today,
     alertDays,
   );
 
 /** A valid pass; the alert delay only tells « expire bientôt », still valid. */
-const holds = (lines: readonly TrainingLine[], today: Date) =>
-  isValidState(stateOf(lines, today, 0).status);
+const holds = (code: string, lines: readonly TrainingLine[], today: Date) =>
+  isValidState(stateOf(code, lines, today, 0).status);
 
 const isMiss = (l: TrainingLine) => l.result === "FAILED" || l.result === "ABSENT";
 const first = (l: TrainingLine) => (l.date ?? l.lastDay)?.getTime() ?? 0;
 
-/** The core modules asked of her, plus those not asked (the GQS) that she holds. */
+/**
+ * The modules of a common core, with where she is. What another training is
+ * worth is said in one place for all of them: `SKILL_HELD_BY` (`heldState`).
+ */
 export function coreModules(
   codes: readonly string[],
-  trainee: boolean,
   lines: TrainingLine[],
   today: Date,
   alertDays: number,
 ): CoreModule[] {
-  const asked = new Set(coreCodesFor(codes, trainee));
   return [...new Set(codes)].flatMap((code): CoreModule[] => {
     const own = lines.filter((l) => l.code === code && !l.cancelled);
-    const { status, obtainedAt, expiresAt } = stateOf(own, today, alertDays);
+    const { status, obtainedAt, expiresAt } = stateOf(code, lines, today, alertDays);
     if (isValidState(status)) return [{ code, state: "HELD", date: obtainedAt }];
-    if (!asked.has(code)) return [];
     const [planned] = own.filter((l) => stands(l) && l.lastDay && l.lastDay >= today).sort(byDay);
     if (planned) return [{ code, state: "PLANNED", date: planned.date ?? planned.lastDay }];
     // Like the page of a trainee: unless she failed or missed a later date.
@@ -193,4 +207,16 @@ export function coreModules(
       return [{ code, state: "EXPIRED", date: expiresAt }];
     return [{ code, state: "MISSING", date: null }];
   });
+}
+
+/** « Tronc commun PSE », for each training she holds that asks for others. */
+export function companionCores(
+  companions: Readonly<Record<string, readonly string[]>>,
+  lines: TrainingLine[],
+  today: Date,
+  alertDays: number,
+): CompanionCore[] {
+  return Object.entries(companions)
+    .filter(([of, codes]) => codes.length > 0 && holds(of, lines, today))
+    .map(([of, codes]) => ({ of, modules: coreModules(codes, lines, today, alertDays) }));
 }

@@ -1,6 +1,6 @@
 import type { PersonStatus, TrainingResult, TrainingWishStatus } from "@/generated/prisma/enums";
 import { toParisDay } from "@/lib/dates";
-import { isValidState, trainingState } from "./qualification";
+import { heldFrom, isValidState } from "./qualification";
 import { addMonthsUtc, isValidOn } from "./reference";
 import type { PseBlock } from "./trainees";
 
@@ -25,6 +25,11 @@ import type { PseBlock } from "./trainees";
  * Trainees (`./trainees.ts`): a module of theirs that is neither valid nor on a
  * date is to register, like the PSE once every step is done. Same answer as the
  * PSE rule: a date past, then a failure or an absence later, is not a date.
+ * The common core of the PSE follows the same rule, for who holds the PSE.
+ *
+ * Held through another training (`covers`: an FCPSE by an FCFPSE): a pass of
+ * the other one, or a date taken for it, does what one of its own would. The
+ * expiry is told once, on the training that decides.
  */
 
 /** A failure, an absence or a cancelled date this old no longer sends the person back. */
@@ -47,6 +52,8 @@ export type NeedReason =
   | { kind: "NO_DATE" }
   /** A module a trainee still has to do. */
   | { kind: "CORE_MODULE" }
+  /** « Tronc commun PSE »: `of`, which she holds, asks for this training (`REQUIRED_COMPANIONS`). */
+  | { kind: "COMPANION"; of: string }
   /** A trainee whose steps are all done, not registered for the PSE. */
   | { kind: "PSE_READY" };
 
@@ -75,6 +82,12 @@ export interface NeedTraining {
   wishes: readonly NeedWish[];
   /** A module asked of her, a trainee. */
   core?: boolean;
+  /** Codes she holds that ask for this training. */
+  companionOf?: readonly string[];
+  /** The trainings it may be held through (`SKILL_HELD_BY`), with her lines. */
+  covers?: readonly { code: string; active: boolean; records: readonly NeedRecord[] }[];
+  /** An FCPSE without the PSE it keeps alive (`lacksKept`): nothing to renew. */
+  withoutPse?: boolean;
   /** She is a trainee, may be registered for the PSE and is not. */
   pseReady?: boolean;
 }
@@ -216,8 +229,18 @@ function needOf(
   // A registration on a cancelled date no longer counts as one.
   const registrations = live.filter((r) => r.result === "REGISTERED" && !r.session?.cancelledAt);
   const waits = live.some((r) => waitsForDate(r, live, config.day));
-  if (registrations.some((r) => registrationDay(r) !== null) && (waits || !training.core))
-    return null;
+  const companionOf = training.companionOf ?? [];
+  const asked = training.core === true || companionOf.length > 0;
+  if (registrations.some((r) => registrationDay(r) !== null) && (waits || !asked)) return null;
+
+  const covers = (training.covers ?? []).map((c) => ({
+    ...c,
+    records: c.records.filter((r) => r.cancelledAt === null),
+  }));
+  const coverPasses = covers.flatMap((c) => passes(c.records));
+  const coverWaits = covers.some((c) =>
+    c.records.some((r) => waitsForDate(r, c.records, config.day)),
+  );
 
   const cutoff = retryCutoff(config.day);
   // Only what may replace a need: a result that counts by itself or is shown elsewhere.
@@ -229,9 +252,20 @@ function needOf(
     if (r.result === "TO_CONFIRM") return awaitsConfirmation(r, config.day);
     return r.date !== null && r.date.getTime() > cutoff.getTime();
   });
+  /** With the passes that make up for a failure or a cancelled date. */
+  const outcomesOfBoth = [...outcomes, ...coverPasses];
   const undated =
     training.referenceActive &&
-    registrations.some((r) => registrationDay(r) === null && !passedSince(r, outcomes, config.day));
+    registrations.some(
+      (r) => registrationDay(r) === null && !passedSince(r, outcomesOfBoth, config.day),
+    );
+  const stateOf = (own: readonly NeedRecord[]) =>
+    heldFrom(
+      own,
+      covers.map((c) => ({ code: c.code, records: passes(c.records) })),
+      config.day,
+      config.alertDays,
+    );
 
   const reasons: NeedReason[] = [];
   const wish = training.wishes.find(
@@ -239,18 +273,20 @@ function needOf(
       w.status === "OPEN" || w.status === "WAITLISTED" || (w.status === "SCHEDULED" && !undated),
   );
   if (wish) {
-    const { status } = trainingState(outcomes, config.day, config.alertDays);
+    const { status } = stateOf(outcomes);
     reasons.push({
       kind: "WISH",
       at: wish.createdAt,
       priority: wish.priority,
       comment: wish.comment,
-      ...(isValidState(status) && status !== "EXPIRING" && { stillValid: true }),
+      ...(isValidState(status) &&
+        status !== "EXPIRING" &&
+        !training.withoutPse && { stillValid: true }),
     });
   }
 
   if (training.referenceActive) {
-    const latest = outcomes
+    const latest = outcomesOfBoth
       .flatMap((r) => (r.date ? [{ result: r.result, date: r.date }] : []))
       .sort(
         (a, b) =>
@@ -264,31 +300,37 @@ function needOf(
         (r.result === "FAILED" || r.result === "ABSENT") && r.date === null ? [r.result] : [],
       )
       .sort((a, b) => RESULT_ORDER.indexOf(a) - RESULT_ORDER.indexOf(b))[0];
-    if (missed) {
-      if (!outcomes.some((r) => r.result === "PASSED" && r.date === null))
+    if (missed && !coverWaits) {
+      if (!outcomesOfBoth.some((r) => r.result === "PASSED" && r.date === null))
         reasons.push({ kind: missed.result as "FAILED" | "ABSENT", at: missed.date });
     } else if (
       unknown &&
+      !missed &&
+      !coverWaits &&
       !outcomes.some((r) => r.result === "TO_CONFIRM") &&
-      !isValidState(trainingState(outcomes, config.day, config.alertDays).status)
+      !isValidState(stateOf(outcomes).status)
     ) {
       reasons.push({ kind: unknown, at: null });
     }
 
-    const cancelled = cancelledDate(training.records, outcomes, config.day);
-    if (cancelled) reasons.push({ kind: "DATE_CANCELLED", at: cancelled });
+    const cancelled = cancelledDate(training.records, outcomesOfBoth, config.day);
+    if (cancelled && !coverWaits) reasons.push({ kind: "DATE_CANCELLED", at: cancelled });
 
-    if (person.status !== "CANDIDATE") {
+    if (person.status !== "CANDIDATE" && !coverWaits && !training.withoutPse) {
       // Without the registrations: an undated one must not hide the expiry.
-      const state = trainingState(expiryRecords(outcomes), config.day, config.alertDays);
-      if (state.status === "EXPIRED" || state.status === "EXPIRING") {
+      const state = stateOf(expiryRecords(outcomes));
+      // Told on the training that decides, unless nobody can be registered for it any more.
+      const told = covers.some((c) => c.code === state.via && c.active);
+      if (!told && (state.status === "EXPIRED" || state.status === "EXPIRING")) {
         reasons.push({ kind: state.status, at: state.expiresAt });
       }
     }
 
     if (undated) reasons.push({ kind: "NO_DATE" });
-    if (training.core && !waits && !isValidState(trainingState(passes(live), config.day, 0).status))
-      reasons.push({ kind: "CORE_MODULE" });
+    if (asked && !waits && !isValidState(stateOf(passes(live)).status)) {
+      if (training.core) reasons.push({ kind: "CORE_MODULE" });
+      for (const of of companionOf) reasons.push({ kind: "COMPANION", of });
+    }
     if (training.pseReady) reasons.push({ kind: "PSE_READY" });
   }
 

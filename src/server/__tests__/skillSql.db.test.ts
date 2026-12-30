@@ -2,8 +2,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { seedDemo } from "../../../prisma/seed/index";
 import type { TrainingResult } from "@/generated/prisma/enums";
 import type { SkillFilter } from "@/lib/directoryFilters";
-import { functionState, isValidState, trainingState } from "@/server/qualification";
-import { heldSql, skillsSql } from "@/server/skillSql";
+import {
+  functionState,
+  heldState,
+  isValidState,
+  trainingState,
+  type RecordFact,
+} from "@/server/qualification";
+import { heldSql, heldUntilSql, skillsSql } from "@/server/skillSql";
 import { makePerson, makeReference } from "@/test/db/factories";
 import { getTestDb } from "@/test/db/testDatabase";
 
@@ -171,6 +177,104 @@ describe("holding a skill on a day", () => {
     await db.referenceItem.deleteMany({ where: { id: { in: [one.id, two.id] } } });
   });
 
+  /** A person with these lines, and what the SQL and the pure rule say of her FCPSE and FCFPSE. */
+  async function yearly(lines: (Line & { of: string })[], on = day, obtainedBy?: Date) {
+    const person = await makePerson(db);
+    const facts = new Map<string, RecordFact[]>();
+    for (const { of, ...line } of lines) {
+      const { id } = await db.referenceItem.findUniqueOrThrow({ where: { code: of } });
+      const fact = { result: "PASSED" as const, date: null, expiresAt: null, ...line };
+      await db.trainingRecord.create({ data: { personId: person.id, referenceId: id, ...fact } });
+      facts.set(of, [...(facts.get(of) ?? []), { cancelledAt: null, ...fact }]);
+    }
+    const out: boolean[] = [];
+    for (const code of ["FCPSE", "FCFPSE"]) {
+      const rows = await db.$queryRaw<unknown[]>`
+        SELECT 1 FROM persons p WHERE p.id = ${person.id} AND ${heldSql(code, on, obtainedBy)}`;
+      const sql = rows.length === 1;
+      if (!obtainedBy) {
+        expect(await holds(person.id, code), code).toBe(sql);
+        const state = heldState(code, (c) => facts.get(c) ?? [], on, 60);
+        expect(isValidState(state.status), code).toBe(sql);
+        const [until] = await db.$queryRaw<{ day: Date | null }[]>`
+          SELECT ${heldUntilSql([code], on)} AS day FROM persons p WHERE p.id = ${person.id}`;
+        if (sql) expect(until?.day ?? null, code).toEqual(state.expiresAt);
+      }
+      out.push(sql);
+    }
+    return out;
+  }
+  const PSE = { of: "PSE" };
+  const past = { date: plus(-800), expiresAt: plus(-300) };
+  const now = { date: plus(-100), expiresAt: plus(300) };
+
+  it.each<[string, (Line & { of: string })[], [boolean, boolean]]>([
+    ["the FCFPSE is worth an FCPSE", [PSE, { of: "FCFPSE", ...now }], [true, true]],
+    ["never the reverse", [PSE, { of: "FCPSE", ...now }], [true, false]],
+    [
+      "the best of the two",
+      [PSE, { of: "FCPSE", ...past }, { of: "FCFPSE", ...now }],
+      [true, true],
+    ],
+    [
+      "an older FCFPSE valid longer than a recent FCPSE",
+      [PSE, { of: "FCPSE", date: plus(-10), expiresAt: plus(-1) }, { of: "FCFPSE", ...now }],
+      [true, true],
+    ],
+    ["both over", [PSE, { of: "FCPSE", ...past }, { of: "FCFPSE", ...past }], [false, false]],
+    ["failed", [PSE, { of: "FCFPSE", ...now, result: "FAILED" }], [false, false]],
+    ["cancelled", [PSE, { of: "FCFPSE", ...now, cancelledAt: day }], [false, false]],
+    ["planned", [PSE, { of: "FCFPSE", result: "REGISTERED", date: plus(9) }], [false, false]],
+    ["undated", [PSE, { of: "FCFPSE" }], [true, true]],
+    [
+      "undated, a dated FCPSE wins",
+      [PSE, { of: "FCFPSE" }, { of: "FCPSE", ...past }],
+      [false, true],
+    ],
+    [
+      "no PSE",
+      [
+        { of: "FCPSE", ...now },
+        { of: "FCFPSE", ...now },
+      ],
+      [false, false],
+    ],
+    [
+      "PSE planned, failed or cancelled",
+      [
+        { ...PSE, result: "REGISTERED", date: plus(9) },
+        { ...PSE, result: "FAILED", date: plus(-9) },
+        { ...PSE, date: plus(-9), cancelledAt: day },
+        { of: "FCPSE", ...now },
+      ],
+      [false, false],
+    ],
+    [
+      "a PSE that is over",
+      [
+        { ...PSE, ...past },
+        { of: "FCPSE", ...now },
+      ],
+      [true, false],
+    ],
+  ])("FCPSE and FCFPSE, SQL and pure state alike: %s", async (_, lines, expected) => {
+    expect(await yearly(lines)).toEqual(expected);
+  });
+
+  it("the FCPSE in the past: with the PSE and the FCFPSE already obtained on that day", async () => {
+    const lines = [
+      { of: "PSE", date: plus(-200) },
+      { of: "FCFPSE", ...now },
+    ];
+    expect(await yearly(lines, plus(-150), plus(-150))).toEqual([false, false]);
+    expect(await yearly(lines, plus(-90), plus(-90))).toEqual([true, true]);
+    const late = [
+      { of: "PSE", date: plus(-50) },
+      { of: "FCFPSE", ...now },
+    ];
+    expect(await yearly(late, plus(-90), plus(-90))).toEqual([false, false]);
+  });
+
   it("heldSql equals isValidState for every person and code of the seed", async () => {
     const [people, references, records, appointments] = await Promise.all([
       db.person.findMany({ select: { id: true } }),
@@ -178,6 +282,7 @@ describe("holding a skill on a day", () => {
       db.trainingRecord.findMany({ include: { session: true } }),
       db.appointment.findMany(),
     ]);
+    const codeOf = new Map(references.map((r) => [r.id, r.code]));
     let positive = 0;
     for (const item of references) {
       const rows = await db.$queryRaw<{ id: string }[]>`
@@ -188,10 +293,12 @@ describe("holding a skill on a day", () => {
         const { status } =
           item.kind === "FUNCTION"
             ? functionState(appointments.filter(mine), day)
-            : trainingState(
-                records
-                  .filter(mine)
-                  .map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
+            : heldState(
+                item.code,
+                (code) =>
+                  records
+                    .filter((r) => r.personId === id && codeOf.get(r.referenceId) === code)
+                    .map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
                 day,
                 60,
               );

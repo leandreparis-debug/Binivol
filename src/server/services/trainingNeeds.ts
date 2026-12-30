@@ -5,9 +5,11 @@ import type { DbOrTx } from "../db";
 import { authorize, canSome } from "../policy/can";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
+import { CORE_STATUSES } from "../alerts/rules";
 import { automationSettings } from "../automationSettings";
+import { decidingCodes, heldThrough, keptAliveCodes, lacksKept } from "../qualification";
 import { numericSettings } from "../settings";
-import { coreCodesFor } from "../trainees";
+import { heldSql } from "../skillSql";
 import {
   NEED_STATUSES,
   trainingNeeds,
@@ -44,32 +46,76 @@ interface PersonRow {
   status: PersonStatus;
 }
 
-type LoadedTraining = NeedTraining & { records: NeedLine[]; wishes: NeedWish[] };
+type LoadedTraining = NeedTraining & {
+  records: (NeedLine & { reference: { code: string; active: boolean } })[];
+  wishes: NeedWish[];
+};
 
-async function traineeContext(
+/** What a caller has read already, not to read it again. */
+export interface NeedContext extends TraineeContext {
+  requiredCompanions: Readonly<Record<string, readonly string[]>>;
+}
+
+async function needContext(
   db: DbOrTx,
   personIds: readonly string[],
   day: Date,
-): Promise<TraineeContext> {
-  const [{ coreTrainingCodes }, trainees] = await Promise.all([
+): Promise<NeedContext> {
+  const [{ coreTrainingCodes, requiredCompanions }, trainees] = await Promise.all([
     automationSettings(db),
     openTraineeIds(db, personIds, day),
   ]);
-  return { coreTrainingCodes, trainees };
+  return { coreTrainingCodes, requiredCompanions, trainees };
 }
 
-/** What the rule needs of these people, by person then training. */
+/**
+ * Whose common core of a training is asked for (« Tronc commun PSE »): the
+ * active and paused people who hold it, by code of `REQUIRED_COMPANIONS`.
+ */
+async function companionHolders(
+  db: DbOrTx,
+  personIds: readonly string[],
+  codes: readonly string[],
+  day: Date,
+): Promise<{ code: string; ids: string[] }[]> {
+  if (personIds.length === 0) return [];
+  return Promise.all(
+    codes.map(async (code) => {
+      const rows = await db.$queryRaw<{ id: string }[]>`
+        SELECT p.id FROM persons p
+        WHERE p.id = ANY(${[...personIds]}::text[]) AND p.archived_at IS NULL
+          AND p.status::text = ANY(${[...CORE_STATUSES]}::text[]) AND ${heldSql(code, day)}`;
+      return { code, ids: rows.map((r) => r.id) };
+    }),
+  );
+}
+
+/**
+ * What the rule needs of these people, by person then training. `only`: the
+ * lines and requests of `references`, not of every training. The lines of the
+ * trainings that these are held through are read too.
+ */
 async function loadTrainings(
   db: DbOrTx,
-  where: { personId: { in: string[] }; referenceId?: { in: string[] } },
+  personIds: readonly string[],
   references: readonly { id: string; code: string; active: boolean }[],
   day: Date,
-  known?: TraineeContext,
-): Promise<{ byPerson: Map<string, Map<string, LoadedTraining>>; context: TraineeContext }> {
+  { only = false, known }: { only?: boolean; known?: NeedContext | undefined } = {},
+): Promise<{ byPerson: Map<string, Map<string, LoadedTraining>>; context: NeedContext }> {
+  const personId = { in: [...personIds] };
+  const referenceId = { in: references.map((r) => r.id) };
   const [context, records, wishes] = await Promise.all([
-    known ?? traineeContext(db, where.personId.in, day),
+    known ?? needContext(db, personIds, day),
     db.trainingRecord.findMany({
-      where,
+      where: {
+        personId,
+        ...(only && {
+          OR: [
+            { referenceId },
+            { reference: { code: { in: references.flatMap((r) => decidingCodes(r.code)) } } },
+          ],
+        }),
+      },
       select: {
         id: true,
         personId: true,
@@ -81,10 +127,15 @@ async function loadTrainings(
         cancelledAt: true,
         createdAt: true,
         session: { select: { startDate: true, endDate: true, cancelledAt: true } },
+        reference: { select: { code: true, active: true } },
       },
     }),
     db.trainingWish.findMany({
-      where: { ...where, status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] } },
+      where: {
+        personId,
+        ...(only && { referenceId }),
+        status: { in: ["OPEN", "WAITLISTED", "SCHEDULED"] },
+      },
       select: {
         id: true,
         personId: true,
@@ -113,10 +164,39 @@ async function loadTrainings(
   for (const r of records) bucket(r).records.push(r);
   for (const w of wishes) bucket(w).wishes.push(w);
   // The modules of a trainee, those without any line included.
-  const codes = coreCodesFor(context.coreTrainingCodes, true);
-  const modules = references.filter((r) => codes.includes(r.code));
-  for (const personId of where.personId.in.filter((id) => context.trainees.has(id)))
+  const modules = references.filter((r) => context.coreTrainingCodes.includes(r.code));
+  for (const personId of personIds.filter((id) => context.trainees.has(id)))
     for (const { id } of modules) bucket({ personId, referenceId: id }).core = true;
+  // The common core of who holds a training, the same way.
+  const asked = Object.entries(context.requiredCompanions);
+  const holders = await companionHolders(
+    db,
+    personIds,
+    asked.map(([code]) => code),
+    day,
+  );
+  for (const { code, ids } of holders)
+    for (const { id } of references.filter((r) =>
+      context.requiredCompanions[code]?.includes(r.code),
+    ))
+      for (const personId of ids) {
+        const training = bucket({ personId, referenceId: id });
+        training.companionOf = [...(training.companionOf ?? []), code];
+      }
+  const covered = references.filter(
+    (r) => heldThrough(r.code).length + keptAliveCodes(r.code).length > 0,
+  );
+  for (const trainings of byPerson.values())
+    for (const { id, code } of covered) {
+      const training = trainings.get(id);
+      if (!training) continue;
+      const lines = [...trainings.values()].flatMap((t) => t.records);
+      training.withoutPse = lacksKept(code, (c) => lines.filter((r) => r.reference.code === c));
+      training.covers = heldThrough(code).flatMap((other) => {
+        const own = lines.filter((r) => r.reference.code === other);
+        return own[0] ? [{ code: other, active: own[0].reference.active, records: own }] : [];
+      });
+    }
   return { byPerson, context };
 }
 
@@ -170,12 +250,10 @@ export async function returnsOf(
   const { alertDays, persons, references } = known;
   const { byPerson: trainings } = await loadTrainings(
     db,
-    {
-      personId: { in: [...new Set(lines.map((l) => l.personId))] },
-      referenceId: { in: [...new Set(lines.map((l) => l.referenceId))] },
-    },
+    [...new Set(lines.map((l) => l.personId))],
     references,
     day,
+    { only: true },
   );
   const personOf = new Map(persons.map((p) => [p.id, p]));
   return new Map(
@@ -203,7 +281,7 @@ export async function loadTrainingNeeds(
   actor: Actor,
   day: Date = toParisDay(),
   personIds?: readonly string[],
-  known?: TraineeContext,
+  known?: NeedContext,
 ): Promise<NeedGroup[]> {
   if (!canSome(actor, "trainingWish.manage")) authorize(actor, "trainingWish.manage");
   const { alertDays, newVolunteerMonths } = await numericSettings(db);
@@ -224,10 +302,10 @@ export async function loadTrainingNeeds(
   });
   const { byPerson, context } = await loadTrainings(
     db,
-    { personId: { in: persons.map((p) => p.id) } },
+    persons.map((p) => p.id),
     references,
     day,
-    known,
+    { known },
   );
   const trainees = persons.map((p) => p.id).filter((id) => context.trainees.has(id));
 

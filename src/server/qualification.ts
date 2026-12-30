@@ -19,13 +19,65 @@ import { classifyDeadline } from "@/lib/deadlines";
  *
  * Functions: `FUNCTION_ACTIVE` (an appointment covering the day),
  * `FUNCTION_ENDED` (only finished ones), `NONE`.
+ *
+ * A training may also be held through another one (`SKILL_HELD_BY`): every
+ * screen reads `heldStates`, which looks at both.
  */
+
+/**
+ * Skills held through another one, itself included. Any other code stands for
+ * itself: a PSC is not deduced from a PSE, nor a PSE from an FCPSE. The FCFPSE
+ * (yearly course of a PSE trainer) counts as an FCPSE until its own expiry,
+ * never the reverse (ADR-094).
+ */
+export const SKILL_HELD_BY: Readonly<Record<string, readonly string[]>> = {
+  PSE: ["PSE", "PSE1", "PSE2"],
+  PSE1: ["PSE1", "PSE2"],
+  FCPSE: ["FCPSE", "FCFPSE"],
+};
+
+/** The other trainings through which `code` is held. */
+export const heldThrough = (code: string): string[] =>
+  (SKILL_HELD_BY[code] ?? []).filter((other) => other !== code);
+
+/**
+ * Yearly courses that only keep another training alive (ADR-095). Without it
+ * (a pass of PSE, PSE1 or PSE2, dated or not, even over), they are done but
+ * have no deadline and are not held: `WITHOUT_PSE`.
+ */
+export const KEEPS_ALIVE: Readonly<Record<string, string>> = { FCPSE: "PSE", FCFPSE: "PSE" };
+
+/** The codes one of which must be passed for `code` to count; none for most. */
+export const keptAliveCodes = (code: string): readonly string[] => {
+  const kept = KEEPS_ALIVE[code];
+  return kept ? (SKILL_HELD_BY[kept] ?? [kept]) : [];
+};
+
+/** Every code whose lines decide on the state of `code`. */
+export const decidingCodes = (code: string): string[] => [
+  code,
+  ...heldThrough(code),
+  ...keptAliveCodes(code),
+];
+
+const isPass = (r: RecordFact) => r.result === "PASSED" && r.cancelledAt === null;
+
+/** Nothing for `code` to keep alive: its passes count for nothing. */
+export const lacksKept = (
+  code: string,
+  linesOf: (code: string) => readonly RecordFact[],
+): boolean => {
+  const kept = keptAliveCodes(code);
+  return kept.length > 0 && !kept.some((c) => linesOf(c).some(isPass));
+};
 
 export type QualificationStatus =
   | "VALID"
   | "VALID_UNDATED"
   | "EXPIRING"
   | "EXPIRED"
+  /** Passed, but there is no PSE for it to keep alive (`KEEPS_ALIVE`). */
+  | "WITHOUT_PSE"
   | "REGISTERED"
   | "TO_CONFIRM"
   | "FUNCTION_ACTIVE"
@@ -37,6 +89,7 @@ export const QUALIFICATION_LABELS: Record<QualificationStatus, string> = {
   VALID_UNDATED: "Valide (date inconnue)",
   EXPIRING: "Expire bientôt",
   EXPIRED: "Expirée",
+  WITHOUT_PSE: "PSE à vérifier",
   REGISTERED: "Inscrit(e)",
   TO_CONFIRM: "À confirmer",
   FUNCTION_ACTIVE: "Fonction en cours",
@@ -126,6 +179,83 @@ export function trainingState(
   if (live.some((r) => r.result === "TO_CONFIRM")) return { status: "TO_CONFIRM", ...base };
   if (best) return { status: "EXPIRED", ...base };
   return { status: "NONE", ...base };
+}
+
+export interface HeldState extends TrainingState {
+  /** Code of the other training that decides (« par la FCFPSE »); null for its own lines. */
+  via: string | null;
+}
+
+/**
+ * State of a training from its own lines and from those of the trainings it is
+ * held through (`others`). The pass that counts, over all of them: a dated one before an
+ * undated one, then the one valid the longest, its own on a tie. Without a
+ * valid pass, a date taken for either is a date taken. Mirror of `heldSql`.
+ */
+export function heldFrom(
+  lines: readonly RecordFact[],
+  others: readonly { code: string; records: readonly RecordFact[] }[],
+  day: Date,
+  alertDays: number,
+): HeldState {
+  const own = { via: null as string | null, state: trainingState(lines, day, alertDays) };
+  const all = [
+    own,
+    ...others.map((o) => ({ via: o.code, state: trainingState(o.records, day, alertDays) })),
+  ];
+  const until = (s: TrainingState) => s.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  const [best] = all
+    .filter(({ state }) => isValidState(state.status) || state.expiresAt !== null)
+    .sort(
+      (a, b) =>
+        Number(b.state.obtainedAt !== null) - Number(a.state.obtainedAt !== null) ||
+        until(b.state) - until(a.state),
+    );
+  const from = (chosen: typeof own, status = chosen.state.status): HeldState => ({
+    status,
+    obtainedAt: best?.state.obtainedAt ?? null,
+    expiresAt: best?.state.expiresAt ?? null,
+    pendingResult: own.state.pendingResult,
+    via: chosen.via,
+  });
+  if (best && isValidState(best.state.status)) return from(best);
+  const waiting =
+    all.find(({ state }) => state.status === "REGISTERED") ??
+    all.find(({ state }) => state.status === "TO_CONFIRM");
+  if (waiting) return from(waiting);
+  return best ? from(best, "EXPIRED") : from(own, "NONE");
+}
+
+/** `heldFrom` for one code, `linesOf` giving the lines of any; without the PSE, no deadline. */
+export function heldState(
+  code: string,
+  linesOf: (code: string) => readonly RecordFact[],
+  day: Date,
+  alertDays: number,
+): HeldState {
+  const others = heldThrough(code).map((other) => ({ code: other, records: linesOf(other) }));
+  const state = heldFrom(linesOf(code), others, day, alertDays);
+  if (!lacksKept(code, linesOf)) return state;
+  const done = isValidState(state.status) || state.status === "EXPIRED";
+  return { ...state, expiresAt: null, status: done ? "WITHOUT_PSE" : state.status };
+}
+
+/**
+ * One state per code the person has lines for, and per code held through one of
+ * them. The latter is left out once it is over: the other training says it.
+ */
+export function heldStates(
+  lines: ReadonlyMap<string, readonly RecordFact[]>,
+  day: Date,
+  alertDays: number,
+): Map<string, HeldState> {
+  const states = new Map<string, HeldState>();
+  for (const code of new Set([...lines.keys(), ...Object.keys(SKILL_HELD_BY)])) {
+    const state = heldState(code, (c) => lines.get(c) ?? [], day, alertDays);
+    if (lines.has(code) || !["NONE", "EXPIRED", "WITHOUT_PSE"].includes(state.status))
+      states.set(code, state);
+  }
+  return states;
 }
 
 export function functionState(

@@ -1,30 +1,35 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { SkillFilter } from "@/lib/directoryFilters";
+import { keptAliveCodes, SKILL_HELD_BY } from "./qualification";
 
 /**
  * « Holds a skill » in SQL, on `persons p`: the only definition behind
  * « avec », « sans », the counts of the skills and the indicators of Chiffres. Exact mirror of
- * `isValidState(trainingState(…))` and `functionState(…)`
+ * `isValidState(heldState(…))` and `functionState(…)`
  * (`qualification.ts`), tested against them on the seed: change both together.
  */
 
+const heldBy = (code: string) => SKILL_HELD_BY[code] ?? [code];
+
 /**
- * Skills held through another one. Any other code stands for itself: a PSC is
- * not deduced from a PSE, nor a PSE from an FCPSE.
+ * She passed what `code` keeps alive (`KEEPS_ALIVE`: the PSE for an FCPSE), on
+ * `p`; true for any other code. Mirror of `lacksKept`, which it negates.
  */
-export const SKILL_HELD_BY: Readonly<Record<string, readonly string[]>> = {
-  PSE: ["PSE", "PSE1", "PSE2"],
-  PSE1: ["PSE1", "PSE2"],
-};
-
-const heldBy = (codes: readonly string[]) => [
-  ...new Set(codes.flatMap((code) => SKILL_HELD_BY[code] ?? [code])),
-];
+export function keepsAliveSql(code: string, obtainedBy?: Date): Prisma.Sql {
+  const kept = keptAliveCodes(code);
+  if (kept.length === 0) return Prisma.sql`TRUE`;
+  return Prisma.sql`p.id IN (
+    SELECT k.person_id FROM training_records k JOIN reference_items kr ON kr.id = k.reference_id
+    WHERE kr.code = ANY(${[...kept]}::text[])
+      AND k.result = 'PASSED'::"TrainingResult" AND k.cancelled_at IS NULL
+      ${obtainedBy ? Prisma.sql`AND (k.date IS NULL OR k.date <= ${obtainedBy}::date)` : Prisma.empty})`;
+}
 
 /**
- * The pass that counts for each person and training of `codes`, as rows
- * `(person_id, expires_at)`: the most recent dated one, an undated one only
- * when nothing is dated. Several passes of the same day all count.
+ * The passes that count for each person, among `codes`, the trainings one skill
+ * is held through, as rows `(person_id, expires_at)`: of each training the most
+ * recent dated one, an undated one only when nothing is dated in any of them.
+ * Several passes of the same day all count.
  * `obtainedBy`: only what was already obtained on that day.
  */
 function countingPassSql(codes: readonly string[], obtainedBy?: Date): Prisma.Sql {
@@ -38,8 +43,9 @@ function countingPassSql(codes: readonly string[], obtainedBy?: Date): Prisma.Sq
     WHERE r.code = ANY(${[...codes]}::text[])
       AND t.result = 'PASSED'::"TrainingResult" AND t.cancelled_at IS NULL ${obtained("t")}
       AND NOT EXISTS (
-        SELECT 1 FROM training_records later
-        WHERE later.person_id = t.person_id AND later.reference_id = t.reference_id
+        SELECT 1 FROM training_records later JOIN reference_items lr ON lr.id = later.reference_id
+        WHERE later.person_id = t.person_id
+          AND (lr.id = t.reference_id OR (t.date IS NULL AND lr.code = ANY(${[...codes]}::text[])))
           AND later.result = 'PASSED'::"TrainingResult" AND later.cancelled_at IS NULL
           AND later.date IS NOT NULL AND (t.date IS NULL OR later.date > t.date)
           ${obtained("later")})`;
@@ -57,30 +63,35 @@ function currentAppointmentSql(codes: readonly string[], day: Date): Prisma.Sql 
 /**
  * The person holds `code` on `day`: her most recent pass is not expired (a
  * dated pass wins over an undated one), or she has the function on that day.
- * An unknown code matches nobody. `obtainedBy`: with only the passes already
+ * An unknown code matches nobody. An FCPSE counts only for who passed the PSE. `obtainedBy`: with only the passes already
  * obtained on that day, to look at the past.
  *
  * The holders are read once per skill (`IN`, not a subquery per person): ten
  * skills on both sides stay fast on 1,000 people.
  */
 export function heldSql(code: string, day: Date, obtainedBy?: Date): Prisma.Sql {
-  const codes = heldBy([code]);
+  const codes = heldBy(code);
   return Prisma.sql`(
-    p.id IN (
+    (p.id IN (
       SELECT pass.person_id FROM (${countingPassSql(codes, obtainedBy)}) pass
       WHERE pass.expires_at IS NULL OR pass.expires_at >= ${day}::date)
+      AND ${keepsAliveSql(code, obtainedBy)})
     OR p.id IN (SELECT job.person_id FROM (${currentAppointmentSql(codes, day)}) job))`;
 }
 
 /** Scalar: the last day on which she holds one of `codes`, when it is known. */
 export function heldUntilSql(codes: readonly string[], day: Date): Prisma.Sql {
-  const all = heldBy(codes);
-  return Prisma.sql`(
-    SELECT max(until.day) FROM (
-      SELECT pass.expires_at AS day FROM (${countingPassSql(all)}) pass WHERE pass.person_id = p.id
+  if (codes.length === 0) return Prisma.sql`NULL::date`;
+  const days = codes
+    .map((code) => ({ code, all: heldBy(code) }))
+    .map(
+      ({ code, all }) => Prisma.sql`
+      SELECT pass.expires_at AS day FROM (${countingPassSql(all)}) pass
+      WHERE pass.person_id = p.id AND ${keepsAliveSql(code)}
       UNION ALL
-      SELECT job.end_date FROM (${currentAppointmentSql(all, day)}) job WHERE job.person_id = p.id
-    ) until)`;
+      SELECT job.end_date FROM (${currentAppointmentSql(all, day)}) job WHERE job.person_id = p.id`,
+    );
+  return Prisma.sql`(SELECT max(until.day) FROM (${Prisma.join(days, " UNION ALL ")}) until)`;
 }
 
 /**

@@ -88,6 +88,7 @@ describe("why somebody is in « À inscrire »", () => {
       EXPIRING: [{ kind: "EXPIRING", at }, "Expire le 12/11/2026"],
       NO_DATE: [{ kind: "NO_DATE" }, "Inscription sans date"],
       CORE_MODULE: [{ kind: "CORE_MODULE" }, "Module du tronc commun"],
+      COMPANION: [{ kind: "COMPANION", of: "PSE" }, "Tronc commun PSE"],
       PSE_READY: [{ kind: "PSE_READY" }, "Parcours terminé"],
     };
     for (const [reason, text] of Object.values(texts)) expect(needReasonText(reason)).toBe(text);

@@ -52,7 +52,10 @@ describe("alerts", () => {
   it("the demo seed has at least one case of every rule", async () => {
     const all = await alertsFor(db, who("topaze"), { day, scope: "all" });
     // The erasure is OFF in the seed (ADR-084): its alert never shows.
-    const expected = ALERT_CODES.filter((code) => code !== "ERASURE_PENDING");
+    // Nobody of the demo has an FCPSE without a PSE: pseRenewals.db.test.ts has them.
+    const expected = ALERT_CODES.filter(
+      (code) => code !== "ERASURE_PENDING" && code !== "FCPSE_WITHOUT_PSE",
+    );
     expect([...new Set(all.map((a) => a.code))].sort()).toEqual(expected.sort());
   });
 });

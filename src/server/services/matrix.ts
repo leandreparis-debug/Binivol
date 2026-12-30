@@ -7,7 +7,7 @@ import type { DbOrTx } from "../db";
 import { DomainError } from "../errors";
 import { authorize, can, canSome } from "../policy/can";
 import { loadPersonFacts, newVolunteerMonths } from "../policy/facts";
-import { trainingState } from "../qualification";
+import { decidingCodes, heldState } from "../qualification";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { numericSettings } from "../settings";
@@ -48,7 +48,7 @@ export async function matrixView(
 ): Promise<MatrixView> {
   if (!canSome(actor, "training.read")) authorize(actor, "training.read");
   const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  const [visible, items, { alertDays }] = await Promise.all([
+  const [visible, items, references, { alertDays }] = await Promise.all([
     db.$queryRaw<{ id: string; can_write: boolean }[]>`
       SELECT p.id, (${visibleSql(actor, "training.write", ctx)}) AS can_write FROM persons p
       WHERE ${visibleSql(actor, "training.read", ctx)} AND p.archived_at IS NULL
@@ -62,8 +62,11 @@ export async function matrixView(
       orderBy: { sortOrder: "asc" },
       select: { id: true, code: true, label: true },
     }),
+    // All of them: a column may be held through a training of another category.
+    db.referenceItem.findMany({ select: { id: true, code: true } }),
     numericSettings(db),
   ]);
+  const idOf = new Map(references.map((r) => [r.code, r.id]));
   const { people } = await loadAlertPeople(
     db,
     visible.map((v) => v.id),
@@ -78,7 +81,7 @@ export async function matrixView(
     category: filter.category,
     columns: items,
     rows: people.map((p) => {
-      const states = statesOf(p, day, alertDays);
+      const states = statesOf(p, day, alertDays, references);
       return {
         id: p.id,
         ref: p.ref,
@@ -88,10 +91,11 @@ export async function matrixView(
         cells: items.map((item) => {
           const state = states.get(item.id);
           if (!state) return matrixCell({ status: "NONE", expiresAt: null }, item.code);
+          const lines = idOf.get(state.via ?? item.code) ?? item.id;
           const registeredAt =
             state.status === "REGISTERED"
               ? (p.records
-                  .filter((r) => r.referenceId === item.id && r.result === "REGISTERED")
+                  .filter((r) => r.referenceId === lines && r.result === "REGISTERED")
                   .map((r) => r.sessionStart ?? r.date)
                   .filter((d): d is Date => d !== null && d.getTime() >= day.getTime())
                   .sort((x, y) => x.getTime() - y.getTime())[0] ?? null)
@@ -143,7 +147,7 @@ export async function matrixCellDetail(
   const facts = await loadPersonFacts(db, input.personId, day);
   if (!facts) throw new DomainError("INVALID_DATA", "Personne introuvable.");
   authorize(actor, "training.read", { person: facts });
-  const [person, reference, records, { alertDays }] = await Promise.all([
+  const [person, reference, { alertDays }] = await Promise.all([
     db.person.findUniqueOrThrow({
       where: { id: input.personId },
       select: { firstName: true, lastName: true },
@@ -152,35 +156,48 @@ export async function matrixCellDetail(
       where: { id: input.referenceId },
       select: { id: true, code: true, label: true, kind: true },
     }),
-    db.trainingRecord.findMany({
-      where: { personId: input.personId, referenceId: input.referenceId, cancelledAt: null },
-      orderBy: [{ date: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
-      select: {
-        id: true,
-        result: true,
-        date: true,
-        expiresAt: true,
-        place: true,
-        comment: true,
-        cancelledAt: true,
-        session: { select: { startDate: true, cancelledAt: true } },
-      },
-    }),
     numericSettings(db),
   ]);
   if (reference?.kind !== "TRAINING") {
     throw new DomainError("INVALID_DATA", "Formation introuvable.");
   }
+  // Its lines, and those of the trainings it is held through.
+  const found = await db.trainingRecord.findMany({
+    where: {
+      personId: input.personId,
+      cancelledAt: null,
+      reference: { code: { in: decidingCodes(reference.code) } },
+    },
+    orderBy: [{ date: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      referenceId: true,
+      result: true,
+      date: true,
+      expiresAt: true,
+      place: true,
+      comment: true,
+      cancelledAt: true,
+      session: { select: { startDate: true, cancelledAt: true } },
+      reference: { select: { code: true } },
+    },
+  });
+  const records = found.filter((r) => r.referenceId === reference.id);
   // Nobody is expected on a cancelled date, as in the table; the line stays listed below.
-  const counted = records.filter((r) => r.result !== "REGISTERED" || !r.session?.cancelledAt);
-  const state = trainingState(
-    counted.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
+  const counted = Map.groupBy(
+    found.filter((r) => r.result !== "REGISTERED" || !r.session?.cancelledAt),
+    (r) => r.reference.code,
+  );
+  const state = heldState(
+    reference.code,
+    (code) =>
+      (counted.get(code) ?? []).map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
     day,
     alertDays,
   );
   const registeredAt =
     state.status === "REGISTERED"
-      ? (counted
+      ? ((counted.get(state.via ?? reference.code) ?? [])
           .filter((r) => r.result === "REGISTERED")
           .map((r) => r.session?.startDate ?? r.date)
           .filter((d): d is Date => d !== null && d.getTime() >= day.getTime())

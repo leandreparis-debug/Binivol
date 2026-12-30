@@ -42,6 +42,9 @@ import { getTestDb } from "@/test/db/testDatabase";
  *   FOLLOWUP_DUE more, and 2 FOLLOW_UP_OVERDUE in December;
  * - a candidate has no next date any more: 1 CANDIDACY_FOLLOW_UP_LATE fewer in
  *   December.
+ *
+ * Common core of the PSE (ADR-095): asked of the active and paused people only,
+ * as the common core is. One suspended person fewer in COMPANION_MISSING.
  */
 
 const db = getTestDb();
@@ -106,7 +109,7 @@ afterEach(async () => {
 });
 
 const FORMAT_ALERTS = {
-  COMPANION_MISSING: 40,
+  COMPANION_MISSING: 39,
   CORE_INCOMPLETE: 44,
   INACTIVE_REFERENCE: 1,
   MINOR_FORBIDDEN_FUNCTION: 1,
@@ -351,7 +354,7 @@ describe("alerts", () => {
   it("the alerts of given people, « Toutes », are the same for everybody", async () => {
     const personIds = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
     const reference = await alertsFor(db, who("topaze"), { day, personIds, scope: "all" });
-    expect(reference).toHaveLength(149 - 16);
+    expect(reference).toHaveLength(148 - 16);
     for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
       expect(await alertsFor(db, actor, { day, personIds, scope: "all" })).toEqual(reference);
     }
@@ -725,13 +728,13 @@ describe("digest", () => {
       totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
     }
     expect(totals).toEqual({
-      topaze: 166,
-      action: 126,
-      laser: 122,
-      format: 142,
+      topaze: 165,
+      action: 125,
+      laser: 121,
+      format: 141,
       "format-gp": 40,
       diamant: 8,
-      "format-diamant": 150,
+      "format-diamant": 149,
       [NO_FUNCTION]: 0,
     });
     await db.outboundMail.deleteMany();

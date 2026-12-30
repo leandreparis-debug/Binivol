@@ -110,6 +110,7 @@ export function withPseMissing<P extends { id: string }>(
 export function needReasonText(reason: NeedReason): string {
   if (reason.kind === "NO_DATE") return "Inscription sans date";
   if (reason.kind === "CORE_MODULE") return "Module du tronc commun";
+  if (reason.kind === "COMPANION") return `Tronc commun ${reason.of}`;
   if (reason.kind === "PSE_READY") return "Parcours terminé";
   if (reason.at === null && reason.kind === "FAILED") return "Pas obtenue, date inconnue";
   if (reason.at === null && reason.kind === "ABSENT") return "Absence, date inconnue";

@@ -7,7 +7,7 @@ import { signedDossierPersonIds } from "../dossier/store";
 import { reminderReceivers, type ConcernTopic } from "../policy/concern";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
-import { trainingState } from "../qualification";
+import { heldStates } from "../qualification";
 import { alertSensitiveFacts } from "../sensitive";
 import { b3Due } from "../statusRules";
 
@@ -126,30 +126,26 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           reference: { select: { code: true, perimeters: true } },
         },
       });
-      const groups = new Map<string, typeof records>();
-      for (const r of records) {
-        const key = `${r.personId}:${r.referenceId}`;
-        groups.set(key, [...(groups.get(key) ?? []), r]);
-      }
       const items: ReminderItem[] = [];
-      for (const group of groups.values()) {
-        const first = group[0];
-        if (!first) continue;
-        const state = trainingState(
-          group.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
-          day,
-          offset,
+      for (const own of Map.groupBy(records, (r) => r.personId).values()) {
+        const lines = Map.groupBy(
+          own.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
+          (r) => r.reference.code,
         );
-        if (state.status !== "EXPIRING" || !state.expiresAt) continue;
-        items.push({
-          personId: first.personId,
-          title: `${name(first.person)} : ${first.reference.code} arrive à échéance`,
-          body: `Échéance le ${formatDate(state.expiresAt)}.`,
-          href: personHref(first.person.ref, "formations"),
-          dedupeKey: `${rule.key}:${first.personId}:${first.referenceId}:${iso(state.expiresAt)}`,
-          topic: "training" as const,
-          referencePerimeters: first.reference.perimeters,
-        });
+        for (const [code, state] of heldStates(lines, day, offset)) {
+          const first = lines.get(code)?.[0];
+          // Held through another training: the reminder is about that one.
+          if (!first || state.via || state.status !== "EXPIRING" || !state.expiresAt) continue;
+          items.push({
+            personId: first.personId,
+            title: `${name(first.person)} : ${code} arrive à échéance`,
+            body: `Échéance le ${formatDate(state.expiresAt)}.`,
+            href: personHref(first.person.ref, "formations"),
+            dedupeKey: `${rule.key}:${first.personId}:${first.referenceId}:${iso(state.expiresAt)}`,
+            topic: "training" as const,
+            referencePerimeters: first.reference.perimeters,
+          });
+        }
       }
       return items;
     }

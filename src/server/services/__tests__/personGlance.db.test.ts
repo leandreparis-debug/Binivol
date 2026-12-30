@@ -94,6 +94,7 @@ describe("personGlance", () => {
     expect(names(seen.items)).toEqual([
       "ALERT INACTIVE_REFERENCE",
       "REGISTER PSE",
+      "REGISTER GQS",
       "REGISTER TCAS",
       "ALERT PROFILE_INCOMPLETE",
       "VALIDATE TCAU",
@@ -106,6 +107,7 @@ describe("personGlance", () => {
     ]);
     expect(seen.core.map((m) => `${m.code} ${m.state}`)).toEqual([
       "CRB HELD",
+      "GQS MISSING",
       "TCAU PLANNED",
       "TCAS MISSING",
     ]);
@@ -210,8 +212,9 @@ describe("personGlance", () => {
         }
         expect(await count(busyId, tab)).toBe(most);
         // 34, plus the trainees, read once for the alerts and once for the page,
-        // and 7 for what a trainee misses before the PSE.
-        expect(most).toBeLessThanOrEqual(43);
+        // 7 for what a trainee misses before the PSE, and 1 for the trainings that
+        // may be held through another one.
+        expect(most).toBeLessThanOrEqual(44);
         expect(queries.join("\n")).not.toMatch(/emergency_contacts|"notes"/);
       }
     } finally {

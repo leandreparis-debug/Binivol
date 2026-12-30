@@ -105,7 +105,7 @@ export const AUTOMATION_KEYS: Record<keyof AutomationSettings, [AutomationKey, s
   coreTrainingCodes: ["CORE_TRAINING_CODES", "Tronc commun : codes du référentiel attendus."],
   requiredCompanions: [
     "REQUIRED_COMPANIONS",
-    "Compétences associées : une compétence valide exige ces codes (PSE → OPR, ECG).",
+    "Tronc commun PSE : codes demandés à qui a le PSE (PSE : OPR, ECG).",
   ],
   digestFrequency: [
     "DIGEST_FREQUENCY",

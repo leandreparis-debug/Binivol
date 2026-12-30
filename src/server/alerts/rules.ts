@@ -6,9 +6,8 @@ import { personHref, type PersonPlace } from "@/lib/personTabs";
 import { skillLabel } from "@/lib/skillLabel";
 import type { OverdueErasure } from "../erasure";
 import type { AlertTopic } from "../policy/alerts";
-import { isValidState, trainingState, type RecordFact, type TrainingState } from "../qualification";
+import { heldStates, isValidState, type HeldState, type RecordFact } from "../qualification";
 import { b3Due } from "../statusRules";
-import { coreCodesFor } from "../trainees";
 
 /**
  * Alert engine, pure part (step 12, docs/alertes.md). An alert is a quality
@@ -99,7 +98,13 @@ export const ALERT_RULES = {
   COMPANION_MISSING: {
     priority: "MEDIUM",
     topic: "training",
-    label: "Compétence associée manquante",
+    label: "Tronc commun PSE incomplet",
+    place: "formations",
+  },
+  FCPSE_WITHOUT_PSE: {
+    priority: "MEDIUM",
+    topic: "training",
+    label: "FCPSE sans PSE",
     place: "formations",
   },
   PURGE_DUE: {
@@ -179,6 +184,9 @@ export const PRESENT_STATUSES: readonly PersonStatus[] = [
   "SUSPENDED",
 ];
 
+/** Statuses whose common cores (`CORE_TRAINING_CODES`, `REQUIRED_COMPANIONS`) are asked for. */
+export const CORE_STATUSES: readonly PersonStatus[] = ["ACTIVE", "PAUSED"];
+
 export interface AlertReference {
   id: string;
   code: string;
@@ -225,8 +233,6 @@ export interface AlertPerson {
   birthErased?: boolean;
   /** What should be erased and is not; only loaded while the setting is ON. */
   overdueErasure?: OverdueErasure | null;
-  /** Has an open trainee pathway (`../trainees.ts`). */
-  trainee: boolean;
   /** Not cancelled. */
   records: readonly AlertRecord[];
   /** Not cancelled. */
@@ -240,9 +246,9 @@ export interface AlertPerson {
 export interface AlertConfig {
   day: Date;
   alertDays: number;
-  /** `CORE_TRAINING_CODES` (CRB, GQS, TCAU, TCAS); the GQS is asked of trainees only. */
+  /** `CORE_TRAINING_CODES` (CRB, GQS, TCAU, TCAS), asked of everybody. */
   coreCodes: readonly string[];
-  /** `REQUIRED_COMPANIONS`: competence code → codes it requires (PSE → OPR, ECG). */
+  /** `REQUIRED_COMPANIONS`: the common core of who holds a training (PSE → OPR, ECG). */
   companions: Readonly<Record<string, readonly string[]>>;
   /** `ALERT_RULES_DISABLED`. */
   disabled: ReadonlySet<AlertCode>;
@@ -287,21 +293,26 @@ function activeOn(a: AlertAppointment, day: Date): boolean {
   );
 }
 
-/** One state per reference item the person has records for. */
+/**
+ * One state per reference item, by id: those the person has records for, and
+ * those she holds through them (`heldStates`). `references`: the whole list.
+ */
 export function statesOf(
   person: Pick<AlertPerson, "records">,
   day: Date,
   alertDays: number,
-): Map<string, TrainingState> {
-  const byRef = new Map<string, AlertRecord[]>();
-  for (const r of person.records) {
-    const list = byRef.get(r.referenceId) ?? [];
-    list.push(r);
-    byRef.set(r.referenceId, list);
-  }
-  const states = new Map<string, TrainingState>();
-  for (const [id, records] of byRef) states.set(id, trainingState(records, day, alertDays));
-  return states;
+  references: Iterable<Pick<AlertReference, "id" | "code">>,
+): Map<string, HeldState> {
+  const list = [...references];
+  const codeOf = new Map(list.map((r) => [r.id, r.code]));
+  const lines = Map.groupBy(person.records, (r) => codeOf.get(r.referenceId) ?? "");
+  const states = heldStates(lines, day, alertDays);
+  return new Map(
+    list.flatMap(({ id, code }) => {
+      const state = states.get(code);
+      return state ? [[id, state] as const] : [];
+    }),
+  );
 }
 
 /** Earliest date of a registration (session start or record date) to `referenceId`. */
@@ -400,7 +411,7 @@ export function personAlerts(
   const candidate = person.status === "CANDIDATE";
   const minor = person.age !== null && person.age < MAJORITY_AGE;
   const problems = new Set(recordProblems(person));
-  const states = statesOf(person, day, config.alertDays);
+  const states = statesOf(person, day, config.alertDays, references.values());
   const byCode = new Map([...references.values()].map((r) => [r.code, r]));
   const valid = (referenceId: string | undefined) => {
     const state = referenceId ? states.get(referenceId) : undefined;
@@ -414,7 +425,8 @@ export function personAlerts(
   // -- High --------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
-      if (state.status === "EXPIRED" && state.expiresAt) {
+      // Held through another training: the alert is about that one.
+      if (state.status === "EXPIRED" && state.expiresAt && !state.via) {
         push(
           "TRAINING_EXPIRED",
           `${label(referenceId)} : expirée depuis le ${formatDate(state.expiresAt)}.`,
@@ -472,7 +484,7 @@ export function personAlerts(
   // -- Medium ------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
-      if (state.status === "EXPIRING" && state.expiresAt) {
+      if (state.status === "EXPIRING" && state.expiresAt && !state.via) {
         push(
           "TRAINING_EXPIRING",
           `${label(referenceId)} : expire le ${formatDate(state.expiresAt)}.`,
@@ -481,7 +493,7 @@ export function personAlerts(
       }
     }
     for (const [referenceId, state] of states) {
-      if (!isValidState(state.status)) continue;
+      if (!isValidState(state.status) || state.via) continue;
       for (const prerequisiteId of references.get(referenceId)?.prerequisiteIds ?? []) {
         if (!valid(prerequisiteId)) {
           push(
@@ -508,23 +520,38 @@ export function personAlerts(
         : "Jamais vérifié.",
     );
   }
-  if (person.status === "ACTIVE" || person.status === "PAUSED") {
-    const missing = coreCodesFor(config.coreCodes, person.trainee)
-      .filter((code) => !valid(byCode.get(code)?.id))
-      .map((code) => {
+  if (!candidate) {
+    // Instead of a deadline, once for both: the PSE is what is to check.
+    const done = [...states].flatMap(([id, state]) =>
+      state.status === "WITHOUT_PSE" ? [references.get(id)?.code ?? ""] : [],
+    );
+    if (done.length > 0)
+      push(
+        "FCPSE_WITHOUT_PSE",
+        `${done.join(" et ")} sans PSE : ajoute le PSE, ou corrige la ligne.`,
+        byCode.get("PSE")?.id ?? null,
+      );
+  }
+  if (CORE_STATUSES.includes(person.status)) {
+    const missing = (codes: readonly string[]) => codes.filter((c) => !valid(byCode.get(c)?.id));
+    const named = (codes: readonly string[]) => {
+      const names = codes.map((code) => {
         const ref = byCode.get(code);
         const registered = ref ? registrationDate(person, ref.id, day) : null;
         return registered ? `${code} (inscrit(e) le ${formatDate(registered)})` : code;
       });
-    if (missing.length > 0) push("CORE_INCOMPLETE", `Manque : ${missing.join(", ")}.`);
-  }
-  if (!candidate) {
+      return `${names.join(", ")}.`;
+    };
+    const core = missing(config.coreCodes);
+    if (core.length > 0) push("CORE_INCOMPLETE", `Manque : ${named(core)}`);
     for (const [code, required] of Object.entries(config.companions)) {
       if (!valid(byCode.get(code)?.id)) continue;
-      const lacking = required.filter((c) => !valid(byCode.get(c)?.id));
+      const lacking = missing(required);
       if (lacking.length === 0) continue;
       const only = lacking.length === 1 ? byCode.get(lacking[0] ?? "")?.id : undefined;
-      push("COMPANION_MISSING", `${code} sans ${lacking.join(" ni ")}.`, only ?? null);
+      // The label of the rule says « PSE ».
+      const about = code === "PSE" ? "Manque" : `${code}, manque`;
+      push("COMPANION_MISSING", `${about} : ${named(lacking)}`, only ?? null);
     }
   }
   if (person.candidacyFollowUpAt && at(person.candidacyFollowUpAt) < at(day)) {

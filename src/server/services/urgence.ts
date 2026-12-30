@@ -8,7 +8,7 @@ import { authorize } from "../policy/can";
 import { newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
-import { QUALIFICATION_LABELS, trainingState } from "../qualification";
+import { decidingCodes, heldState, QUALIFICATION_LABELS } from "../qualification";
 import { numericSettings } from "../settings";
 import { sendAutomated, type SendOutcome } from "./automation";
 
@@ -114,7 +114,9 @@ export async function sendUrgenceSummary(
         cancelledAt: null,
         // Nobody is expected on a cancelled date.
         NOT: { result: "REGISTERED", session: { cancelledAt: { not: null } } },
-        reference: { code: { in: settings.urgenceNotifyCodes } },
+        reference: {
+          code: { in: settings.urgenceNotifyCodes.flatMap(decidingCodes) },
+        },
       },
       select: {
         personId: true,
@@ -131,10 +133,12 @@ export async function sendUrgenceSummary(
   const rows = people.sort(byName).map((p) => ({
     name: fullName(p),
     states: settings.urgenceNotifyCodes.map((code) => {
-      const mine = records
-        .filter((r) => r.personId === p.id && r.reference.code === code)
-        .map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null }));
-      return `${code} ${QUALIFICATION_LABELS[trainingState(mine, day, alertDays).status].toLowerCase()}`;
+      const linesOf = (of: string) =>
+        records
+          .filter((r) => r.personId === p.id && r.reference.code === of)
+          .map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null }));
+      const { status } = heldState(code, linesOf, day, alertDays);
+      return `${code} ${QUALIFICATION_LABELS[status].toLowerCase()}`;
     }),
   }));
   const text = urgenceSummaryMail({

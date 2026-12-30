@@ -105,3 +105,45 @@ describe("directorySummary and deadlineCounts", () => {
     expect(directorySummary([]).next).toBeNull();
   });
 });
+
+describe("FCPSE and FCFPSE", () => {
+  const pse = record({ date: null });
+  const fcpse = record({
+    referenceId: "fcpse",
+    code: "FCPSE",
+    sortOrder: 2,
+    date: d("2025-03-01"),
+    expiresAt: d("2025-12-31"),
+  });
+  const fcfpse = record({
+    referenceId: "fcfpse",
+    code: "FCFPSE",
+    sortOrder: 28,
+    date: d("2026-05-01"),
+    expiresAt: d("2027-12-31"),
+  });
+  const items = [{ ...fcpse, label: "Formation continue PSE" }];
+  const of = (...records: SummaryRecord[]) => qualificationsOf(records, day, 60, items);
+
+  it("shows the FCPSE held through the FCFPSE, counted and chased once", () => {
+    for (const states of [of(pse, fcfpse), of(pse, fcpse, fcfpse)]) {
+      expect(states.map((s) => `${s.code} ${s.deadline} ${s.via ?? "own"}`)).toEqual([
+        "PSE none own",
+        "FCPSE ok FCFPSE",
+        "FCFPSE ok own",
+      ]);
+      expect(states[1]).toMatchObject({ obtainedAt: d("2026-05-01"), expiresAt: d("2027-12-31") });
+      expect(deadlineCounts(states)).toEqual({ ok: 1, soon: 0, expired: 0, none: 1 });
+      expect(directorySummary(states).next).toMatchObject({ code: "FCFPSE" });
+    }
+  });
+
+  it("without a PSE: done, on its day, neither held nor late", () => {
+    const states = of(fcpse);
+    expect(states).toMatchObject([
+      { code: "FCPSE", withoutPse: true, obtainedAt: d("2025-03-01"), expiresAt: null },
+    ]);
+    expect(deadlineCounts(states)).toEqual({ ok: 0, soon: 0, expired: 0, none: 0 });
+    expect(directorySummary(states)).toEqual({ qualifications: [], extra: 0, next: null });
+  });
+});

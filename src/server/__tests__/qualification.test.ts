@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { functionState, trainingState, type RecordFact } from "../qualification";
+import {
+  functionState,
+  heldState,
+  heldStates,
+  trainingState,
+  type RecordFact,
+} from "../qualification";
 
 const day = new Date("2026-11-06T00:00:00.000Z");
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -85,6 +91,128 @@ describe("training state (one per person and reference)", () => {
     const expired = rec({ expiresAt: d("2026-01-01") });
     const planned = rec({ result: "REGISTERED", date: d("2026-12-10") });
     expect(trainingState([expired, planned], day, 60).status).toBe("REGISTERED");
+  });
+});
+
+describe("FCPSE held through an FCFPSE", () => {
+  const fcpse = rec({ date: d("2026-03-01"), expiresAt: d("2026-12-31") });
+  const fcfpse = rec({ date: d("2026-05-01"), expiresAt: d("2027-12-31") });
+  const undated = (expiresAt: Date | null = null) => rec({ date: null, expiresAt });
+  const planned = rec({ result: "REGISTERED", date: d("2026-12-01") });
+  const told = (own: RecordFact[], other: RecordFact[], code = "FCPSE") => {
+    const lines = new Map([
+      ["PSE", [rec({})]],
+      ["FCPSE", own],
+      ["FCFPSE", other],
+    ]);
+    const state = heldState(code, (c) => lines.get(c) ?? [], day, 60);
+    const until = state.expiresAt?.toISOString().slice(0, 10) ?? "-";
+    return `${state.status} ${until} ${state.via ?? "own"}`;
+  };
+
+  it.each<[string, RecordFact[], RecordFact[], string]>([
+    ["the FCPSE alone", [fcpse], [], "EXPIRING 2026-12-31 own"],
+    ["the FCFPSE alone", [], [fcfpse], "VALID 2027-12-31 FCFPSE"],
+    ["both: the best date", [fcpse], [fcfpse], "VALID 2027-12-31 FCFPSE"],
+    [
+      "both: its own date when it is the best",
+      [rec({ expiresAt: d("2027-12-31") })],
+      [rec({ expiresAt: d("2026-12-31") })],
+      "VALID 2027-12-31 own",
+    ],
+    [
+      "an old FCPSE does not hide the FCFPSE",
+      [rec({ date: d("2024-01-01"), expiresAt: d("2024-12-31") })],
+      [fcfpse],
+      "VALID 2027-12-31 FCFPSE",
+    ],
+    [
+      "both over: the FCFPSE is the one to renew",
+      [rec({ date: d("2023-01-01"), expiresAt: d("2023-12-31") })],
+      [rec({ date: d("2024-01-01"), expiresAt: d("2025-12-31") })],
+      "EXPIRED 2025-12-31 FCFPSE",
+    ],
+    ["failed", [fcpse], [rec({ result: "FAILED" })], "EXPIRING 2026-12-31 own"],
+    ["absent", [], [rec({ result: "ABSENT" })], "NONE - own"],
+    ["cancelled", [], [{ ...fcfpse, cancelledAt: day }], "NONE - own"],
+    ["planned: not held yet", [], [planned], "REGISTERED - FCFPSE"],
+    ["planned: the FCPSE keeps its date", [fcpse], [planned], "EXPIRING 2026-12-31 own"],
+    ["to confirm: not held yet", [], [rec({ result: "TO_CONFIRM" })], "TO_CONFIRM - FCFPSE"],
+    ["undated, nothing dated", [], [undated()], "VALID_UNDATED - FCFPSE"],
+    ["undated: the dated FCPSE wins", [fcpse], [undated()], "EXPIRING 2026-12-31 own"],
+    [
+      "undated: a dated FCPSE that is over wins too",
+      [rec({ expiresAt: d("2025-12-31") })],
+      [undated()],
+      "EXPIRED 2025-12-31 own",
+    ],
+  ])("%s", (_, own, other, expected) => {
+    expect(told(own, other)).toBe(expected);
+  });
+
+  it("an FCPSE never counts as an FCFPSE", () => {
+    expect(told([fcpse], [], "FCFPSE")).toBe("NONE - own");
+  });
+
+  it("lists the FCPSE held through the FCFPSE, not once it is over", () => {
+    const listed = (line: RecordFact) => [
+      ...heldStates(
+        new Map([
+          ["PSE", [rec({})]],
+          ["FCFPSE", [line]],
+        ]),
+        day,
+        60,
+      ).keys(),
+    ];
+    expect(listed(fcfpse)).toEqual(["PSE", "FCFPSE", "FCPSE"]);
+    expect(listed(rec({ expiresAt: d("2025-12-31") }))).toEqual(["PSE", "FCFPSE"]);
+  });
+});
+
+describe("an FCPSE keeps a PSE alive: no deadline without one", () => {
+  const soon = rec({ date: d("2026-03-01"), expiresAt: d("2026-12-31") });
+  const over = rec({ date: d("2024-03-01"), expiresAt: d("2024-12-31") });
+  const planned = rec({ result: "REGISTERED", date: d("2026-12-01") });
+  const state = (lines: Record<string, RecordFact[]>, code = "FCPSE") => {
+    const found = heldState(code, (c) => lines[c] ?? [], day, 60);
+    return `${found.status} ${found.expiresAt?.toISOString().slice(0, 10) ?? "-"}`;
+  };
+
+  it.each<[string, Record<string, RecordFact[]>, string]>([
+    ["no PSE", { FCPSE: [soon] }, "WITHOUT_PSE -"],
+    ["no PSE, the FCPSE is over", { FCPSE: [over] }, "WITHOUT_PSE -"],
+    ["no PSE, through the FCFPSE", { FCFPSE: [soon] }, "WITHOUT_PSE -"],
+    ["no PSE, FCPSE undated", { FCPSE: [rec({ date: null })] }, "WITHOUT_PSE -"],
+    ["PSE planned only", { FCPSE: [soon], PSE: [planned] }, "WITHOUT_PSE -"],
+    ["PSE to confirm", { FCPSE: [soon], PSE: [rec({ result: "TO_CONFIRM" })] }, "WITHOUT_PSE -"],
+    ["PSE failed", { FCPSE: [soon], PSE: [rec({ result: "FAILED" })] }, "WITHOUT_PSE -"],
+    ["PSE cancelled", { FCPSE: [soon], PSE: [rec({ cancelledAt: day })] }, "WITHOUT_PSE -"],
+    ["PSE dated", { FCPSE: [soon], PSE: [rec({})] }, "EXPIRING 2026-12-31"],
+    ["PSE undated", { FCPSE: [soon], PSE: [rec({ date: null })] }, "EXPIRING 2026-12-31"],
+    ["PSE1", { FCPSE: [soon], PSE1: [rec({})] }, "EXPIRING 2026-12-31"],
+    ["PSE2", { FCPSE: [over], PSE2: [rec({ date: null })] }, "EXPIRED 2024-12-31"],
+    [
+      "a PSE that has an end, and is over: the FCPSE is still to renew",
+      { FCPSE: [over], PSE: [rec({ expiresAt: d("2025-01-01") })] },
+      "EXPIRED 2024-12-31",
+    ],
+    ["FCPSE only planned, no PSE", { FCPSE: [planned] }, "REGISTERED -"],
+    ["FCPSE over, planned again, no PSE", { FCPSE: [over, planned] }, "REGISTERED -"],
+    ["nothing", {}, "NONE -"],
+  ])("%s", (_, lines, expected) => {
+    expect(state(lines)).toBe(expected);
+  });
+
+  it("the same for the FCFPSE, and for no other training", () => {
+    expect(state({ FCFPSE: [soon] }, "FCFPSE")).toBe("WITHOUT_PSE -");
+    expect(state({ FPSE: [soon] }, "FPSE")).toBe("EXPIRING 2026-12-31");
+  });
+
+  it("keeps the day it was done, and is listed once", () => {
+    const states = heldStates(new Map([["FCFPSE", [soon]]]), day, 60);
+    expect([...states.keys()]).toEqual(["FCFPSE"]);
+    expect(states.get("FCFPSE")).toMatchObject({ obtainedAt: d("2026-03-01"), via: null });
   });
 });
 

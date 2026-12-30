@@ -12,6 +12,9 @@ import {
 } from "../alerts/rules";
 import { indicatorSql, loadIndicators } from "../dashboard/indicators";
 import type { DbOrTx } from "../db";
+import { heldThrough, KEEPS_ALIVE, SKILL_HELD_BY } from "../qualification";
+import { keepsAliveSql } from "../skillSql";
+import { coverableReferences } from "../repositories/referenceRepository";
 import { authorize, can, canSome, personPageAccess } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
@@ -27,6 +30,7 @@ import { numericSettings } from "../settings";
 import { skillsSql } from "../skillSql";
 import {
   directorySummary,
+  isHeld,
   qualificationsOf,
   type DirectoryTrainingSummary,
   type QualificationState,
@@ -102,6 +106,9 @@ export interface DirectoryPage {
  * For each training passed, the expiry of **the pass that counts** (mirror of
  * `trainingState`: the most recent, dated before undated, then the one valid
  * the longest): « expired » = before `day`, « soon » = within `alertDays` days.
+ * Mirror of `heldState` too: a pass that another training makes up for
+ * (`SKILL_HELD_BY`) is not to renew, that other one is; nor is an FCPSE without
+ * a PSE (`KEEPS_ALIVE`).
  */
 export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: number): Prisma.Sql {
   const limit = new Date(day.getTime() + alertDays * 86_400_000);
@@ -109,13 +116,33 @@ export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: nu
     kind === "expiree"
       ? Prisma.sql`d.expiry < ${day}::date`
       : Prisma.sql`d.expiry >= ${day}::date AND d.expiry <= ${limit}::date`;
-  return Prisma.sql`EXISTS (
-    SELECT 1 FROM (
-      SELECT DISTINCT ON (tr.reference_id) tr.expires_at AS expiry FROM training_records tr
+  const countingPasses = Prisma.sql`
+      SELECT DISTINCT ON (tr.reference_id) ri.code, tr.date, tr.expires_at AS expiry
+      FROM training_records tr JOIN reference_items ri ON ri.id = tr.reference_id
       WHERE tr.person_id = p.id AND tr.result = 'PASSED'::"TrainingResult"
         AND tr.cancelled_at IS NULL
-      ORDER BY tr.reference_id, tr.date DESC NULLS LAST, tr.expires_at DESC NULLS FIRST
-    ) d WHERE ${range}
+      ORDER BY tr.reference_id, tr.date DESC NULLS LAST, tr.expires_at DESC NULLS FIRST`;
+  const coveredBy = Prisma.sql`(${Prisma.join(
+    Object.keys(SKILL_HELD_BY).map(
+      (code) => Prisma.sql`(d.code = ${code} AND o.code = ANY(${heldThrough(code)}::text[]))`,
+    ),
+    " OR ",
+  )})`;
+  const toKeep = Prisma.join(
+    Object.keys(KEEPS_ALIVE).map(
+      (code) => Prisma.sql`(d.code <> ${code} OR ${keepsAliveSql(code)})`,
+    ),
+    " AND ",
+  );
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM (
+      ${countingPasses}
+    ) d WHERE ${range} AND ${toKeep} AND NOT EXISTS (
+      SELECT 1 FROM (${countingPasses}) o
+      WHERE ${coveredBy}
+        AND ((o.date IS NOT NULL AND d.date IS NULL)
+          OR ((o.date IS NULL) = (d.date IS NULL)
+            AND (o.expiry IS NULL OR o.expiry > d.expiry))))
   )`;
 }
 
@@ -304,7 +331,8 @@ function settleItems(
   day: Date,
 ): SettleItem[] {
   const trainings = qualifications.flatMap((q): SettleItem[] =>
-    q.deadline === "expired" || q.deadline === "soon"
+    // Held through another training: that one is to renew.
+    !q.via && (q.deadline === "expired" || q.deadline === "soon")
       ? [
           {
             kind: q.deadline === "expired" ? "EXPIRED" : "EXPIRING",
@@ -391,9 +419,10 @@ export async function listDirectory(
   };
   if (ids.length === 0) return { ...page, rows: [], nextCursor: null };
 
-  const [facts, records, missions, sensitive] = await Promise.all([
+  const [facts, records, coverable, missions, sensitive] = await Promise.all([
     loadPersonFactsMany(db, ids, day, ctx.newVolunteerMonths),
     pageRecords(db, ids),
+    coverableReferences(db),
     missionSummaries(db, actor, ids, day),
     alertSensitiveFacts(db, ids, day),
   ]);
@@ -407,8 +436,8 @@ export async function listDirectory(
     if (!can(actor, "person.directory.read", resource).allowed) return [];
     const trainings = can(actor, "training.read", resource).allowed;
     const own = trainings ? (recordsBy.get(person.id) ?? []) : [];
-    const qualifications = qualificationsOf(own, day, alertDays);
-    const valid = qualifications.filter((q) => q.deadline !== "expired");
+    const qualifications = qualificationsOf(own, day, alertDays, coverable);
+    const valid = qualifications.filter(isHeld);
     const problems = can(actor, "person.full.read", resource).allowed
       ? recordProblems({
           ...person,

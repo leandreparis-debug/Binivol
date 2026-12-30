@@ -24,6 +24,8 @@ import {
 } from "../projections/person";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
+import { coverableReferences } from "../repositories/referenceRepository";
+import { heldThrough, lacksKept } from "../qualification";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
 import { NEED_STATUSES, returnsAfter, trainingNeeds } from "../trainingNeeds";
 
@@ -313,7 +315,7 @@ export async function personTrainings(
   day: Date = toParisDay(),
 ): Promise<PersonTrainings> {
   authorize(actor, "training.read", { person: facts });
-  const [records, wishes] = await Promise.all([
+  const [records, wishes, coverable] = await Promise.all([
     db.trainingRecord.findMany({
       where: { personId },
       orderBy: [{ date: { sort: "desc", nulls: "last" } }, { ref: "desc" }],
@@ -347,12 +349,22 @@ export async function personTrainings(
         reference: { select: { code: true, label: true } },
       },
     }),
+    coverableReferences(db),
   ]);
   const qualifications = qualificationsOf(
     records.map((r) => ({ ...r, ...r.reference })),
     day,
     alertDays,
+    coverable,
   );
+  /** Her lines of the trainings that `code` is held through. */
+  const coversOf = (code: string) =>
+    heldThrough(code).flatMap((other) => {
+      const own = records.filter((r) => r.reference.code === other);
+      return own[0] ? [{ code: other, active: own[0].reference.active, records: own }] : [];
+    });
+  const withoutPse = (code: string) =>
+    lacksKept(code, (c) => records.filter((r) => r.reference.code === c));
   // Without a day, the screen asks for it: a recent one is assumed here.
   const comesBackAfterMiss = (line: (typeof records)[number]) =>
     !facts.archived &&
@@ -363,6 +375,8 @@ export async function personTrainings(
         referenceActive: line.reference.active,
         records: records.filter((r) => r.referenceId === line.referenceId),
         wishes: wishes.filter((w) => w.referenceId === line.referenceId),
+        covers: coversOf(line.reference.code),
+        withoutPse: withoutPse(line.reference.code),
       },
       {
         id: line.id,
@@ -385,6 +399,8 @@ export async function personTrainings(
               referenceActive: true,
               records: records.filter((r) => r.referenceId === wish.referenceId),
               wishes: [wish],
+              covers: coversOf(wish.reference.code),
+              withoutPse: withoutPse(wish.reference.code),
             },
           ],
         },
@@ -414,7 +430,7 @@ export async function personTrainings(
           comesBackAfterMiss: pending && comesBackAfterMiss(r),
           expiresAt: r.expiresAt,
           deadline:
-            r.result === "PASSED" && r.cancelledAt === null
+            r.result === "PASSED" && r.cancelledAt === null && !withoutPse(r.reference.code)
               ? classifyDeadline(r.expiresAt, day, alertDays)
               : null,
           place: r.place,

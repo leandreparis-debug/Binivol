@@ -535,6 +535,7 @@ const ALERT_WORDS: Partial<Record<AlertCode, string>> = {
   TRAINING_EXPIRING: "Inscrire",
   PREREQUISITE_MISSING: "Inscrire",
   COMPANION_MISSING: "Inscrire",
+  FCPSE_WITHOUT_PSE: "Vérifier",
   CORE_INCOMPLETE: "Inscrire",
   MINOR_NO_PARENTAL_AUTH: "Compléter",
   PROFILE_INCOMPLETE: "Compléter",

@@ -14,14 +14,6 @@ import { isValidState, trainingState } from "./qualification";
  * side is `services/trainees.ts`. Days are calendar days at 00:00 UTC.
  */
 
-/** Core module asked of trainees only (« Gestes qui sauvent »). */
-const TRAINEE_ONLY_CODE = "GQS";
-
-/** Core codes expected of a person: without the GQS when she is not a trainee. */
-export function coreCodesFor(codes: readonly string[], trainee: boolean): string[] {
-  return codes.filter((code) => trainee || code !== TRAINEE_ONLY_CODE);
-}
-
 /** A line of a module or of the PSE. */
 export interface StepRecord {
   id: string;
