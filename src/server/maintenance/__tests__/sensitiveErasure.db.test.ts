@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/server/db";
 import { sensitiveErasureCommand } from "@/server/maintenance/sensitiveErasure";
+import { erasureOverdue } from "@/server/sensitive";
 import { memoryStorage } from "@/server/storage/memory";
 import {
   addContact,
@@ -54,6 +55,16 @@ const erase = (count: number, options: Parameters<typeof run>[1] = {}) =>
 
 const openApplication = (personId: string) =>
   db.candidacy.create({ data: { personId, stage: "FIRST_CONTACT" } });
+
+/** Only a birth on her page, as most people who came by the workbook. */
+async function onlyBirth(options: Parameters<typeof volunteer>[1] = {}) {
+  const personId = await volunteer(db, { contact: false, ...options });
+  await db.personSensitive.update({
+    where: { personId },
+    data: { street: null, addressComplement: null, postalCode: null, city: null, country: null },
+  });
+  return personId;
+}
 
 /** One person for each reason to leave somebody alone. */
 async function leftAlone() {
@@ -433,6 +444,159 @@ describe("--write", () => {
     });
     expect((await erase(1)).code).toBe(0);
     expect(await held(db, personId)).toEqual(ERASED);
+  });
+});
+
+describe("what is agreed is what goes", () => {
+  const lines = (text: string) => text.split("\n").map((l) => l.trimEnd());
+  const block = (text: string, first: string, length: number) => {
+    const all = lines(text);
+    const at = all.findIndex((l) => l.trim() === first);
+    return all.slice(at, at + length).map((l) => l.trim());
+  };
+
+  it("says apart what the pages and the online dossiers hold", async () => {
+    await onlyBirth();
+    await filedDossier(db, storage, await onlyBirth());
+    await addDossier(db, await onlyBirth(), "VOID", {
+      contact: { street: "14 allée des Essais", city: "Villefictive" },
+    });
+    const { text } = await run([]);
+    expect(block(text, "Adresses : 2", 9)).toEqual([
+      "Adresses : 2",
+      "Sur la fiche : 0",
+      "Dans un dossier en ligne : 2",
+      "Naissances : 3",
+      "Sur la fiche : 3",
+      "Dans un dossier en ligne : 1",
+      "Personnes à prévenir : 1",
+      "Sur la fiche : 0",
+      "Dans un dossier en ligne : 1",
+    ]);
+  });
+
+  /** A birth alone, everything with a filed dossier, and an adult whose birth is erased already. */
+  async function three() {
+    const alone = await onlyBirth();
+    const full = await volunteer(db);
+    const { submissionId } = await filedDossier(db, storage, full);
+    const already = await volunteer(db, { birth: null });
+    await db.personSensitive.update({
+      where: { personId: already },
+      data: { birthCity: null, birthDepartment: null, birthCountry: null, birthErasedAt: LONG_AGO },
+    });
+    return { alone, full, submissionId, already };
+  }
+
+  it("--births-only: counts the births, and nothing else goes", async () => {
+    const { alone, full, submissionId, already } = await three();
+    const minor = await volunteer(db, { birth: "2010-05-04" });
+    const before = await sensitiveRows(db);
+    const counted = await run(["--births-only"]);
+    expect(counted.code).toBe(0);
+    expect(await sensitiveRows(db)).toEqual(before);
+    for (const line of [
+      "Seulement les naissances : ni adresse, ni personne à prévenir.",
+      "Naissances : 2",
+      "2 fiches seraient modifiées.",
+    ])
+      expect(counted.text).toContain(line);
+    expect(counted.text).not.toMatch(/Adresses :|Personnes à prévenir :/);
+    // The number of the whole erasure is not hers.
+    expect((await run([])).text).toContain("3 fiches seraient modifiées.");
+    expect((await run(["--births-only", "--write", "--count=3"])).code).toBe(1);
+    expect(await sensitiveRows(db)).toEqual(before);
+
+    const { code, text } = await run(["--births-only", "--write", "--count=2"]);
+    expect(code).toBe(0);
+    expect(text).toContain("Fiches effacées : 2 sur 2.");
+    expect(await held(db, alone)).toEqual(ERASED);
+    expect(await held(db, full)).toEqual({ ...FULL, birth: false });
+    expect(await held(db, already)).toEqual({ ...FULL, birth: false });
+    expect(await held(db, minor)).toEqual(FULL);
+    const { data } = await db.dossierSubmission.findUniqueOrThrow({ where: { id: submissionId } });
+    const answers = dossierAnswers() as Record<string, unknown>;
+    expect(data).toEqual({ ...answers, identity: { lastName: "Fictif-Essai" } });
+    expect(await db.personSensitive.findUnique({ where: { personId: full } })).toMatchObject({
+      addressErasedAt: null,
+      contactsErasedAt: null,
+      birthErasedAt: expect.any(Date) as Date,
+    });
+    const audit = await db.auditLog.findMany({ where: { entity: "SensitiveErasure" } });
+    expect(audit.map((a) => a.newValue)).toEqual([["naissance"], ["naissance"]]);
+
+    // The rest can still go one day, with its own agreement.
+    expect((await run(["--births-only"])).text).toContain("0 fiches seraient modifiées.");
+    expect((await run([])).text).toContain("2 fiches seraient modifiées.");
+    expect((await erase(2)).code).toBe(0);
+    expect(await held(db, full)).toEqual(ERASED);
+    expect(await held(db, already)).toEqual(ERASED);
+  });
+
+  it("--births-only: a mark already there comes back as it was, the rest is still owed", async () => {
+    const whole = await volunteer(db, { mark: LONG_AGO });
+    const narrow = await volunteer(db, { mark: LONG_AGO });
+    await db.candidacy.create({
+      data: { personId: narrow, stage: "ABANDONED", abandonReason: "OTHER", closedAt: LONG_AGO },
+    });
+    expect((await run(["--births-only", "--write", "--count=2"])).code).toBe(0);
+    for (const personId of [whole, narrow]) {
+      expect(await held(db, personId)).toEqual({ ...FULL, birth: false, marked: true });
+      const page = await db.personSensitive.findUniqueOrThrow({ where: { personId } });
+      expect(page.erasureDueAt).toEqual(LONG_AGO);
+    }
+    expect(await erasureOverdue(db, whole)).toMatchObject({
+      reason: "READY",
+      address: true,
+      birth: false,
+      contacts: true,
+    });
+    expect((await erase(2)).code).toBe(0);
+    for (const personId of [whole, narrow]) expect(await held(db, personId)).toEqual(ERASED);
+  });
+
+  it.each([
+    [["--births-only", "--old-marks"]],
+    [["--births-only", "--births-only"]],
+    [["--births-only", "--write"]],
+  ])("refused: %s", async (args) => {
+    const personId = await volunteer(db);
+    const { code, text } = await run(args);
+    expect(code).toBe(1);
+    expect(text).toContain("Usage");
+    expect(await held(db, personId)).toEqual(FULL);
+  });
+
+  it("the same people, but one holds more than what was counted: refused", async () => {
+    const personId = await onlyBirth();
+    const { code, text } = await erase(1, { asked: () => addContact(db, personId) });
+    expect(code).toBe(1);
+    expect(text).toContain("ont changé depuis le comptage");
+    expect((await held(db, personId)).birth).toBe(true);
+    // Not a reason to refuse when only the births go.
+    const only = await run(["--births-only", "--write", "--count=1"], {
+      asked: () => addDossier(db, personId, "VOID", { contact: { city: "Villefictive" } }),
+    });
+    expect(only.code).toBe(0);
+    expect(await held(db, personId)).toMatchObject({ birth: false, contacts: true });
+  });
+
+  it("one holds more when her turn comes: left alone", async () => {
+    const [first = "", second = ""] = [await onlyBirth(), await onlyBirth()].sort();
+    await filedDossier(db, storage, first, { identity: { birthDate: "1990-05-04" } });
+    const { storageKey } = await filedDossier(db, storage, second, {
+      identity: { birthDate: "1990-05-04" },
+    });
+    const read = storage.get.bind(storage);
+    let reads = 0;
+    storage.get = async (key) => {
+      if (key === storageKey && ++reads === 2) await addContact(db, second);
+      return read(key);
+    };
+    const { text } = await erase(2);
+    expect(text).toContain("Fiches effacées : 1 sur 2.");
+    expect(text).toContain("Laissées, elles ont changé entre-temps : 1");
+    expect(await held(db, second)).toMatchObject({ birth: true, contacts: true, marked: false });
   });
 });
 

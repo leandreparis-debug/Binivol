@@ -193,7 +193,6 @@ export async function loadAlertPeople(
       age: facts?.age ?? null,
       b3CheckedAt: facts?.b3CheckedAt ?? null,
       parentalAuthorization: facts?.parentalAuthorization ?? false,
-      birthErased: facts?.birthErased ?? false,
       overdueErasure: overdue.get(p.id) ?? null,
       trainee: trainees.has(p.id),
       records: (recordsBy.get(p.id) ?? []).map((r) => ({

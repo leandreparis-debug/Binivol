@@ -337,16 +337,13 @@ describe("the rule switched off, while the setting hides it", () => {
 });
 
 describe("an erased birth on the other screens", () => {
-  it("is not asked again with a NIVOL, setting ON or already erased; OFF, as before", async () => {
+  it("is not asked with a NIVOL, setting ON or OFF, erased or never known", async () => {
     const never = await volunteer();
     const erased = await volunteer({ birthErasedAt: YESTERDAY });
     const asked = (id: string) => messages(id, "PROFILE_INCOMPLETE");
     expect([await asked(never.id), await asked(erased.id)]).toEqual([[], []]);
     await setting("SENSITIVE_ERASURE", "OFF");
-    expect([await asked(never.id), await asked(erased.id)]).toEqual([
-      ["Manque : date de naissance."],
-      [],
-    ]);
+    expect([await asked(never.id), await asked(erased.id)]).toEqual([[], []]);
   });
 
   it("directory: an erased adult is neither a minor nor to correct; a minor stays a minor", async () => {

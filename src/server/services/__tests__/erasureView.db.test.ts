@@ -187,6 +187,20 @@ describe("ON", () => {
     });
   });
 
+  it("erased, then written again by an older version: the date hides nobody (L2)", async () => {
+    const g = await signedAtGaia(db, storage, actor, { birthDate: ADULT });
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_BIRTH_AND_CONTACTS");
+    await completeAttestation(db, storage, actor, g.personId);
+    expect((await cardOf(g.personId))?.erased.contacts).toBeInstanceOf(Date);
+    await db.emergencyContact.create({
+      data: { personId: g.personId, firstName: "Anne", lastName: "Prochefictif" },
+    });
+    expect((await cardOf(g.personId))?.erased).toMatchObject({
+      address: expect.any(Date) as Date,
+      contacts: null,
+    });
+  });
+
   it("somebody integrated while OFF: nothing is promised, she belongs to the command", async () => {
     await setting("OFF");
     const g = await onPaper(MINOR);

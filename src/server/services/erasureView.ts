@@ -11,6 +11,7 @@ import {
   erasureAnnouncement,
   erasureDates,
   erasureOverdue,
+  hasContacts,
   knownMinor,
 } from "../sensitive";
 import type { StorageService } from "../storage";
@@ -55,9 +56,19 @@ export async function arrivalErasure(
   });
   return {
     ...(await planned(db, personId, now)),
-    erased: await erasureDates(db, personId),
+    erased: await shownDates(db, personId),
     birthRequired: nivol === null && (await attestationBirthErased(db, personId)),
   };
+}
+
+/**
+ * The dates to show. People to notify noted again since (a dossier reported by an older
+ * version, which does not know that date) are there: the card must not say they are erased.
+ */
+async function shownDates(db: DbOrTx, personId: string): Promise<ErasedDates> {
+  const dates = await erasureDates(db, personId);
+  if (!dates.contacts || !(await hasContacts(db, personId))) return dates;
+  return { ...dates, contacts: null };
 }
 
 export interface SensitiveErasure {
@@ -83,7 +94,7 @@ export async function sensitiveErasure(
   const plan = open ? await planned(db, personId, now) : null;
   const view: SensitiveErasure = {
     before: plan && (plan.announced !== "NONE" || plan.keepsBirth) ? plan : null,
-    erased: await erasureDates(db, personId),
+    erased: await shownDates(db, personId),
     birthWaits: !open && (await birthWaitsForMajority(db, personId, now)),
     waiting: open ? null : await erasureOverdue(db, personId, now, storage),
   };

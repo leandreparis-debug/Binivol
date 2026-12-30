@@ -417,17 +417,16 @@ export function minorSql(day: Date): Prisma.Sql {
 /**
  * SQL condition on `persons p`, for « Fiche à corriger » (mirror of
  * `recordProblems`): a minor without parental authorisation, or no birth date
- * for somebody without a valid NIVOL (`noNivol`, a condition on `p`). It says
- * who, never the values.
+ * for somebody without a NIVOL. It says who, never the values.
  */
-export function sensitiveProblemSql(day: Date, noNivol: Prisma.Sql): Prisma.Sql {
+export function sensitiveProblemSql(day: Date): Prisma.Sql {
   return Prisma.sql`(
     EXISTS (
       SELECT 1 FROM person_sensitive s
       WHERE s.person_id = p.id AND s.birth_date > ${adultBornOnOrBefore(day)}::date
         AND s.parental_authorization IS NOT TRUE
     )
-    OR (${noNivol} AND NOT EXISTS (
+    OR (p.nivol IS NULL AND NOT EXISTS (
       SELECT 1 FROM person_sensitive s WHERE s.person_id = p.id AND s.birth_date IS NOT NULL
     )))`;
 }
@@ -694,8 +693,6 @@ export interface AlertSensitiveFacts {
   age: number | null;
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
-  /** The birth was erased (ADR-084): an adult, whose birth is not asked again. */
-  birthErased: boolean;
 }
 
 /** Facts the alert rules need, for many people in one query. Missing ids → all unknown. */
@@ -705,10 +702,7 @@ export async function alertSensitiveFacts(
   day: Date,
 ): Promise<Map<string, AlertSensitiveFacts>> {
   const result = new Map<string, AlertSensitiveFacts>(
-    personIds.map((id) => [
-      id,
-      { age: null, b3CheckedAt: null, parentalAuthorization: false, birthErased: false },
-    ]),
+    personIds.map((id) => [id, { age: null, b3CheckedAt: null, parentalAuthorization: false }]),
   );
   if (personIds.length === 0) return result;
   const rows = await db.personSensitive.findMany({
@@ -718,7 +712,6 @@ export async function alertSensitiveFacts(
       birthDate: true,
       b3CheckedAt: true,
       parentalAuthorization: true,
-      birthErasedAt: true,
     },
   });
   for (const row of rows) {
@@ -726,7 +719,6 @@ export async function alertSensitiveFacts(
       age: row.birthDate ? ageOn(row.birthDate, day) : null,
       b3CheckedAt: row.b3CheckedAt,
       parentalAuthorization: row.parentalAuthorization === true,
-      birthErased: row.birthErasedAt !== null,
     });
   }
   return result;
@@ -838,8 +830,12 @@ const READY = {
  */
 async function held(db: DbOrTx, personId: string, ids: readonly string[] | null = null) {
   const page = await db.personSensitive.findUnique({ where: { personId } });
-  const contacts = await db.emergencyContact.count({ where: { personId } });
-  return holdingsWith(page, contacts > 0, await dossierHoldings(db, personId, ids), ids);
+  return holdingsWith(
+    page,
+    await hasContacts(db, personId),
+    await dossierHoldings(db, personId, ids),
+    ids,
+  );
 }
 
 /**
@@ -871,14 +867,23 @@ function holdingsWith(
 ) {
   const onPage = (fields: readonly (keyof NonNullable<typeof page>)[]) =>
     ids === null && fields.some((f) => (page?.[f] ?? null) !== null);
+  const places: HeldPlaces = {
+    page: {
+      address: onPage(ADDRESS_FIELDS),
+      birth: onPage(BIRTH_FIELDS),
+      contacts: ids === null && contactsOnPage,
+    },
+    dossiers: { address: dossiers.address, birth: dossiers.birth, contacts: dossiers.contacts },
+  };
   return {
     page,
+    places,
     births: [...dossiers.births, ...(page?.birthDate ? [page.birthDate] : [])],
     unreadable: dossiers.unreadable,
     unreadableDraft: dossiers.unreadableDraft,
-    address: dossiers.address || onPage(ADDRESS_FIELDS),
-    birth: dossiers.birth || onPage(BIRTH_FIELDS),
-    contacts: dossiers.contacts || (ids === null && contactsOnPage),
+    address: places.page.address || places.dossiers.address,
+    birth: places.page.birth || places.dossiers.birth,
+    contacts: places.page.contacts || places.dossiers.contacts,
   };
 }
 
@@ -1024,7 +1029,9 @@ export async function overdueErasures(
   return result;
 }
 
-type Erasable = Record<"address" | "birth" | "contacts", boolean>;
+export type Erasable = Record<"address" | "birth" | "contacts", boolean>;
+/** Where it is: on her page, in her online dossiers. */
+export type HeldPlaces = Record<"page" | "dossiers", Erasable>;
 
 /** What is owed today and could already go on the day of `then`. */
 const lateSince = (owed: Erasable, then: Erasable): Erasable => ({
@@ -1200,6 +1207,7 @@ export type ErasureForecast =
       address: boolean;
       birth: boolean;
       contacts: boolean;
+      places: HeldPlaces;
       /** No complete online dossier: no attestation to file. */
       onPaper: boolean;
     };
@@ -1220,7 +1228,7 @@ export async function erasureForecast(
     return { status: "EMPTY" };
   const plan = erasurePlan(facts, toParisDay(now));
   if (plan.keepUntil) return { status: "MINOR" };
-  if (known.births.length === 0 && !known.unreadable && !onlyContactsLeft(known, facts))
+  if (known.births.length === 0 && !known.unreadable && !erasedAsAdult(known, facts))
     return { status: "BIRTH_UNKNOWN" };
   if (plan.waits) return { status: "WAITING", reason: plan.waits };
   if (facts.attestation === "FILED" && !readBack)
@@ -1230,23 +1238,25 @@ export async function erasureForecast(
     address: known.address,
     birth: known.birth,
     contacts: known.contacts,
+    places: known.places,
     onPaper: facts.attestation === "NONE",
   };
 }
 
 /**
- * Was she erased as an adult by the version that left the people to notify
- * (ADR-093)? An erased birth was an adult's. Without one, an erasure that is
- * over (no mark left) and no trace of a parent say the same.
+ * Was she erased as an adult already? An erased birth was an adult's: what is left
+ * can go (`--births-only`, or the version that left the people to notify, ADR-093).
+ * Without one, an erasure that is over (no mark left), no address and no trace of
+ * a parent say the same.
  */
-function onlyContactsLeft(
+function erasedAsAdult(
   known: Awaited<ReturnType<typeof held>>,
   { parentInvolved }: ErasureFacts,
 ): boolean {
   const { page, address, birth } = known;
-  if (address || birth || !page) return false;
+  if (birth || !page) return false;
   if (page.birthErasedAt) return true;
-  return page.addressErasedAt !== null && page.erasureDueAt === null && !parentInvolved;
+  return !address && page.addressErasedAt !== null && page.erasureDueAt === null && !parentInvolved;
 }
 
 /** Name of the audit entry of an erasure that covers the whole person. */
@@ -1330,6 +1340,10 @@ function attestationStatusOf(
   if (noBirth) return "NO_BIRTH";
   return filed ? "FILED" : "PENDING";
 }
+
+/** Is somebody to notify noted on her page? Never who. */
+export const hasContacts = async (db: DbOrTx, personId: string): Promise<boolean> =>
+  (await db.emergencyContact.count({ where: { personId } })) > 0;
 
 /** When the address, the birth and the people to notify were erased (never the values). */
 export async function erasureDates(
@@ -1492,6 +1506,9 @@ export type ErasureOutcome =
  * what `attestationFiled` read back. The mark of an abandoned application covers
  * only the dossiers it brought (`markScope`).
  *
+ * `birthOnly`, for the command alone: under the same conditions, only the birth goes.
+ * What is still owed stays owed: `mark`, the one she had before the command, is put back.
+ *
  * Final: only a backup gives the values back.
  */
 export async function eraseIfReady(
@@ -1501,6 +1518,7 @@ export async function eraseIfReady(
   filed: FiledAttestation | null,
   now: Date,
   setting?: ErasureSwitch,
+  birthOnly?: { mark: Date | null },
 ): Promise<ErasureOutcome> {
   if (!(setting ?? (await erasureSwitch(tx))).on) return { status: "WAITING", reason: "OFF" };
   const { person, page } = await lockPerson(tx, personId);
@@ -1537,15 +1555,16 @@ export async function eraseIfReady(
   const inDossiers = async (what: Parameters<typeof eraseDossierAnswers>[2]) =>
     (await eraseDossierAnswers(tx, personId, what, scope)) > 0;
   const fromDossiers = {
-    address: await inDossiers({ address: true }),
+    address: !birthOnly && (await inDossiers({ address: true })),
     birth: plan.birth && (await inDossiers({ birth: true })),
-    contacts: plan.contacts && (await inDossiers({ contacts: true })),
+    contacts: !birthOnly && plan.contacts && (await inDossiers({ contacts: true })),
   };
   const onPage = (fields: readonly (keyof typeof page)[]) =>
     scope === null && fields.some((f) => page[f] !== null);
-  const address = fromDossiers.address || onPage(ADDRESS_FIELDS);
+  const address = !birthOnly && (fromDossiers.address || onPage(ADDRESS_FIELDS));
   const birth = plan.birth && (fromDossiers.birth || onPage(BIRTH_FIELDS));
-  const fromPage = plan.contacts && !scope && (await eraseContacts(tx, audit, personId));
+  const fromPage =
+    !birthOnly && plan.contacts && !scope && (await eraseContacts(tx, audit, personId));
   const contacts = fromDossiers.contacts || fromPage;
 
   const changes: Prisma.PersonSensitiveUncheckedUpdateInput = {};
@@ -1562,7 +1581,9 @@ export async function eraseIfReady(
   // A minor: her page holds the date, and never says that it was erased.
   const copied = plan.birth || scope || page.birthDate ? null : youngestBirth(births);
   if (plan.birth) {
-    changes.erasureDueAt = null;
+    changes.erasureDueAt = birthOnly?.mark ?? null;
+    if (birthOnly?.mark && birthOnly.mark.getTime() !== page.erasureDueAt.getTime())
+      audit.updated("PersonSensitive", page.id, page, { erasureDueAt: birthOnly.mark });
   } else if (!scope) {
     if (copied) {
       changes.birthDate = copied;

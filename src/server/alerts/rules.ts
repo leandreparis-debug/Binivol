@@ -222,8 +222,6 @@ export interface AlertPerson {
   /** Date of the last B3 check (never the outcome). */
   b3CheckedAt: Date | null;
   parentalAuthorization: boolean;
-  /** The birth was erased (ADR-084). */
-  birthErased?: boolean;
   /** What should be erased and is not; only loaded while the setting is ON. */
   overdueErasure?: OverdueErasure | null;
   /** Has an open trainee pathway (`../trainees.ts`). */
@@ -330,7 +328,7 @@ export type RecordProblem =
 
 /**
  * The problems of one record, whatever the status: a candidate has no NIVOL
- * yet, and the birth date is only asked without a valid NIVOL. Mirrored in SQL
+ * yet, and the birth date is only asked without a NIVOL, even malformed. Mirrored in SQL
  * by `recordProblemSql` (`services/directory.ts`): change both together.
  */
 export function recordProblems(
@@ -351,7 +349,7 @@ export function recordProblems(
   if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
     problems.push("UNDATED_PASS");
   }
-  if (person.age === null && !validNivol) problems.push("NO_BIRTH_DATE");
+  if (person.age === null && person.nivol === null) problems.push("NO_BIRTH_DATE");
   return problems;
 }
 
@@ -557,11 +555,8 @@ export function personAlerts(
   }
   const lacking: string[] = [];
   if (problems.has("NO_EMAIL")) lacking.push("e-mail");
-  // Asked here even with a NIVOL, unless it was erased or will be (ADR-084).
-  const hasNivol = person.nivol !== null && NIVOL_PATTERN.test(person.nivol);
-  const noBirthDate =
-    person.age === null &&
-    !(hasNivol && (config.erasureOn === true || person.birthErased === true));
+  // Never with a NIVOL: Gaia has it (ADR-084).
+  const noBirthDate = problems.has("NO_BIRTH_DATE");
   if (noBirthDate) lacking.push("date de naissance");
   if (problems.has("UNDATED_PASS")) lacking.push("dates d'obtention");
   if (lacking.length > 0) {

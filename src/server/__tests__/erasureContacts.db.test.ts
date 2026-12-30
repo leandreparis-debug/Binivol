@@ -237,6 +237,10 @@ describe("somebody erased before her contacts were", () => {
       address: false,
       birth: false,
       contacts: true,
+      places: {
+        page: { address: false, birth: false, contacts: true },
+        dossiers: expect.objectContaining({ address: false, birth: false }) as unknown,
+      },
       onPaper: true,
     });
   });

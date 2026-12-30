@@ -31,6 +31,12 @@ import type { StorageService } from "../storage/types";
  * erases one person per transaction, through `markForErasure` and `eraseIfReady`
  * only. It stops at the first error; run again, it does what is left.
  *
+ * `--births-only` narrows both the count and the erasure to the births (page and
+ * dossiers): addresses, people to notify and marks stay as they are.
+ *
+ * What goes is what was counted: somebody who holds something more by then is
+ * left alone, or everything is refused.
+ *
  * Minors are never touched, nor anybody without a birth date or with something
  * missing or unreadable.
  * Prints numbers and reasons: never a name, a reference, a date or a value.
@@ -46,28 +52,31 @@ export interface ErasureCommandIo {
 
 const CLI: Actor = { userId: null, label: "CLI" };
 const USAGE =
-  "Usage : pnpm sensitive:erase [--old-marks] [--write --count=NOMBRE]. Rien n'est écrit.";
+  "Usage : pnpm sensitive:erase [--old-marks | --births-only] [--write --count=NOMBRE]. Rien n'est écrit.";
 /** Counting a few hundred people takes seconds; a slow storage takes longer. */
 const COUNTING = { timeout: 600_000, maxWait: 10_000 };
 
 interface Options {
   oldMarks: boolean;
+  birthsOnly: boolean;
   /** Null: only count. */
   count: number | null;
 }
 
 function parseOptions(args: readonly string[]): Options | null {
   const counts = args.filter((a) => /^--count=\d{1,9}$/.test(a));
-  const flags = args.filter((a) => a === "--write" || a === "--old-marks");
+  const flags = args.filter((a) => ["--write", "--old-marks", "--births-only"].includes(a));
   const write = flags.includes("--write");
   if (
     counts.length + flags.length !== args.length ||
     new Set(flags).size !== flags.length ||
+    (flags.includes("--old-marks") && flags.includes("--births-only")) ||
     counts.length !== (write ? 1 : 0)
   )
     return null;
   return {
     oldMarks: flags.includes("--old-marks"),
+    birthsOnly: flags.includes("--births-only"),
     count: write ? Number(counts[0]?.slice("--count=".length)) : null,
   };
 }
@@ -173,17 +182,38 @@ async function forecasts(db: DbOrTx, ids: readonly string[], filed: Filed) {
   return all;
 }
 
-const readyIds = (all: Awaited<ReturnType<typeof forecasts>>) =>
-  all.filter((p) => p.forecast.status === "READY").map((p) => p.id);
+type Ready = Extract<ErasureForecast, { status: "READY" }>;
+/** What would go, one name per kind and place. Empty: nothing for this person. */
+const goes = ({ places }: Ready, birthsOnly: boolean): string[] =>
+  (["page", "dossiers"] as const).flatMap((place) =>
+    (birthsOnly ? (["birth"] as const) : (["address", "birth", "contacts"] as const)).flatMap(
+      (kind) => (places[place][kind] ? [`${place}.${kind}`] : []),
+    ),
+  );
+
+/** The people concerned and what each would lose: what is agreed. */
+type Agreed = { id: string; goes: string }[];
+const agreed = (all: Awaited<ReturnType<typeof forecasts>>, birthsOnly: boolean): Agreed =>
+  all.flatMap(({ id, forecast }) => {
+    const what = forecast.status === "READY" ? goes(forecast, birthsOnly).join() : "";
+    return what ? [{ id, goes: what }] : [];
+  });
+const asLines = (people: Agreed) => people.map((p) => `${p.id} ${p.goes}`);
 
 function printPeople(
   io: ErasureCommandIo,
   all: Awaited<ReturnType<typeof forecasts>>,
   reports: number,
+  birthsOnly: boolean,
 ) {
   const count = (keep: (f: ErasureForecast) => boolean) =>
     String(all.filter((p) => keep(p.forecast)).length);
-  const ready = readyIds(all).length;
+  const ready = agreed(all, birthsOnly).length;
+  const kind = (label: string, name: "address" | "birth" | "contacts") => [
+    `  ${label} : ${count((f) => f.status === "READY" && f[name])}`,
+    `    Sur la fiche : ${count((f) => f.status === "READY" && f.places.page[name])}`,
+    `    Dans un dossier en ligne : ${count((f) => f.status === "READY" && f.places.dossiers[name])}`,
+  ];
   for (const line of [
     `Fiches avec un NIVOL : ${String(all.length)}`,
     `  Déjà sans adresse, naissance ni personne à prévenir : ${count((f) => f.status === "EMPTY")}`,
@@ -195,31 +225,36 @@ function printPeople(
       ([reason, label]) =>
         `  ${label} : ${count((f) => f.status === "WAITING" && f.reason === reason)}`,
     ),
-    "À effacer :",
-    `  Adresses : ${count((f) => f.status === "READY" && f.address)}`,
-    `  Naissances : ${count((f) => f.status === "READY" && f.birth)}`,
-    `  Personnes à prévenir : ${count((f) => f.status === "READY" && f.contacts)}`,
-    `  Sans dossier en ligne, donc sans attestation à ranger : ${count((f) => f.status === "READY" && f.onPaper)}`,
+    ...(birthsOnly ? ["Seulement les naissances : ni adresse, ni personne à prévenir."] : []),
+    "À effacer (une personne peut compter sur la fiche et dans un dossier) :",
+    ...(birthsOnly ? [] : kind("Adresses", "address")),
+    ...kind("Naissances", "birth"),
+    ...(birthsOnly ? [] : kind("Personnes à prévenir", "contacts")),
+    `  Sans dossier en ligne, donc sans attestation à ranger : ${count((f) => f.status === "READY" && f.onPaper && goes(f, birthsOnly).length > 0)}`,
     `Rapports d'import qui citent une naissance : ${String(reports)}`,
     ready === 1 ? "1 fiche serait modifiée." : `${String(ready)} fiches seraient modifiées.`,
   ])
     io.print(line);
 }
 
-async function erasePeople(db: Db, { count }: Options, io: ErasureCommandIo): Promise<number> {
+async function erasePeople(
+  db: Db,
+  { count, birthsOnly }: Options,
+  io: ErasureCommandIo,
+): Promise<number> {
   const filed: Filed = new Map();
   const { all, reports } = await readOnly(db, async (tx) => {
     const ids = await peopleWithNivol(tx);
     for (const id of ids) filed.set(id, await attestationFiled(tx, io.storage(), id));
     return { all: await forecasts(tx, ids, filed), reports: await countQuotedBirths(tx) };
   });
-  printPeople(io, all, reports);
+  printPeople(io, all, reports, birthsOnly);
   if (count === null) {
     io.print("Rien n'est écrit.");
     return 0;
   }
 
-  const counted = readyIds(all);
+  const counted = agreed(all, birthsOnly);
   const on = await db.$transaction(async (tx) => (await erasureSwitch(tx)).on);
   if (!on)
     return refuse(
@@ -236,12 +271,13 @@ async function erasePeople(db: Db, { count }: Options, io: ErasureCommandIo): Pr
   io.print("Sans elle, rien ne pourra être récupéré.");
   if (!(await confirmed(io, count))) return refuse(io, WRONG_NUMBER);
 
-  const locked = await countUnderLock(db, filed);
+  const locked = await countUnderLock(db, filed, birthsOnly);
   if (typeof locked === "string") return refuse(io, locked);
-  if (!sameIds(locked, counted)) return refuse(io, CHANGED);
+  if (!sameIds(asLines(locked), asLines(counted))) return refuse(io, CHANGED);
 
-  const complete = await oneByOne(io, locked, "Fiches effacées", (id) =>
-    eraseOne(db, io.storage(), id),
+  const what = new Map(locked.map((p) => [p.id, p.goes]));
+  const complete = await oneByOne(io, [...what.keys()], "Fiches effacées", (id) =>
+    eraseOne(db, io.storage(), id, what.get(id) ?? "", birthsOnly),
   );
   if (!complete) return 1;
   const masked = await withAudit(db, CLI, async (tx, audit) => {
@@ -258,9 +294,9 @@ async function erasePeople(db: Db, { count }: Options, io: ErasureCommandIo): Pr
 
 /**
  * Counts again while nobody can change these people nor add them anything. Never
- * waits for somebody who is saving: refuses. Returns the ids, or why not.
+ * waits for somebody who is saving: refuses. Returns what would go, or why not.
  */
-function countUnderLock(db: Db, filed: Filed): Promise<string[] | string> {
+function countUnderLock(db: Db, filed: Filed, birthsOnly: boolean): Promise<Agreed | string> {
   return db.$transaction(async (tx) => {
     if (!(await erasureSwitch(tx)).on) return "le réglage n'est plus activé.";
     const expected = await peopleWithNivol(tx);
@@ -269,15 +305,23 @@ function countUnderLock(db: Db, filed: Filed): Promise<string[] | string> {
     if (rows.length < expected.length)
       return "Quelqu'un enregistre en ce moment sur une de ces fiches. Recommence.";
     // The ids in the order of the first count.
-    return readyIds(await forecasts(tx, await peopleWithNivol(tx), filed));
+    return agreed(await forecasts(tx, await peopleWithNivol(tx), filed), birthsOnly);
   }, COUNTING);
 }
 
 /** Marks then erases, or changes nothing at all: false. */
-async function eraseOne(db: Db, storage: StorageService, personId: string): Promise<boolean> {
+async function eraseOne(
+  db: Db,
+  storage: StorageService,
+  personId: string,
+  what: string,
+  birthsOnly: boolean,
+): Promise<boolean> {
   const filed = await attestationFiled(db, storage, personId);
   try {
-    await withAudit(db, CLI, (tx, audit) => eraseReady(tx, audit, personId, filed));
+    await withAudit(db, CLI, (tx, audit) =>
+      eraseReady(tx, audit, personId, filed, what, birthsOnly),
+    );
     return true;
   } catch (error) {
     if (error instanceof NotReady) return false;
@@ -290,15 +334,28 @@ async function eraseReady(
   audit: AuditRecorder,
   personId: string,
   filed: FiledAttestation | null,
+  what: string,
+  birthsOnly: boolean,
 ): Promise<void> {
   const setting = await erasureSwitch(tx);
   if (!setting.on) throw new SwitchedOff();
-  await lockPerson(tx, personId);
+  const { page } = await lockPerson(tx, personId);
   const now = new Date();
-  // Before the mark: a minor, or somebody who waits, must not even be marked.
-  if ((await erasureForecast(tx, personId, filed, now)).status !== "READY") throw new NotReady();
+  // Before the mark: a minor, or somebody who waits, must not even be marked. Nor
+  // somebody who holds something else than what was agreed.
+  const forecast = await erasureForecast(tx, personId, filed, now);
+  if (forecast.status !== "READY" || goes(forecast, birthsOnly).join() !== what)
+    throw new NotReady();
   await markForErasure(tx, audit, personId, now, setting);
-  const outcome = await eraseIfReady(tx, audit, personId, filed, now, setting);
+  const outcome = await eraseIfReady(
+    tx,
+    audit,
+    personId,
+    filed,
+    now,
+    setting,
+    birthsOnly ? { mark: page?.erasureDueAt ?? null } : undefined,
+  );
   if (
     outcome.status !== "DONE" ||
     outcome.keepUntil ||
