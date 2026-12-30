@@ -11,6 +11,16 @@ import {
   type Query,
 } from "./todayAddresses";
 
+const CANDIDATE_FILTERS = [
+  "responsable",
+  "retard",
+  "source",
+  "abandons",
+  "gaia",
+  "etape",
+  "relance",
+];
+
 /**
  * Every former address and where it leads now, kept for good: stored
  * notifications, e-mails and bookmarks lead there. Known parameters are kept,
@@ -45,17 +55,10 @@ export const OLD_ADDRESSES = {
     const raw = correctionsQuery({ ...filters, fiche: personne });
     return Object.keys(raw).length > 0 ? correctionsHref(parse(raw)) : "/";
   },
-  /** The former `relance=1` is read as `retard=1`. */
+  /** In the order they came; the former `relance=1` is read as `retard=1`. */
   "/candidats": (query: Query) => {
-    const { relance, ...known } = pick(query, [
-      "responsable",
-      "retard",
-      "source",
-      "abandons",
-      "gaia",
-      "etape",
-      "relance",
-    ]);
+    const names = Object.keys(query).filter((name) => CANDIDATE_FILTERS.includes(name));
+    const { relance, ...known } = pick(query, names);
     return address("/parcours/candidats", { ...known, ...(relance === "1" && { retard: "1" }) });
   },
   "/candidats/suivi": (query: Query) => {

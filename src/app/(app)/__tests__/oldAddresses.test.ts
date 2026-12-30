@@ -129,6 +129,8 @@ const LINES: [old: string, now: string][] = [
   ],
   ["/candidats?autre=a&etape=FILE&etape=GAIA", `${CANDIDATES}?etape=FILE`],
   // The former name of the late filter.
+  // In the order they came.
+  ["/candidats?gaia=1&responsable=moi", `${CANDIDATES}?gaia=1&responsable=moi`],
   ["/candidats?relance=1", `${CANDIDATES}?retard=1`],
   ["/candidats?relance=1&retard=1", `${CANDIDATES}?retard=1`],
   ["/candidats?relance=0", CANDIDATES],
