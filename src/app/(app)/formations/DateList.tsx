@@ -116,7 +116,7 @@ function DatePeople({ row, today }: { row: TrainingDateRow; today: Date }) {
           <span className="flex min-w-0 flex-col">
             <Link
               href={personHref(p.ref, "formations")}
-              className="w-fit rounded-inner text-ink underline-offset-4 focus-ring hover:underline"
+              className="relative w-fit rounded-inner text-ink underline-offset-4 focus-ring after:absolute after:inset-x-0 after:-inset-y-[11px] hover:underline"
             >
               {p.name}
             </Link>

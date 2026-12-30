@@ -42,7 +42,7 @@ function RecentEnrolments({ rows }: { rows: RecentEnrolment[] }) {
                     {e.person.ref ? (
                       <Link
                         href={personHref(e.person.ref)}
-                        className="rounded-inner font-medium text-ink underline-offset-4 focus-ring hover:underline"
+                        className="relative w-fit rounded-inner font-medium text-ink underline-offset-4 focus-ring after:absolute after:inset-x-0 after:-inset-y-[11px] hover:underline"
                       >
                         {e.person.name}
                       </Link>
