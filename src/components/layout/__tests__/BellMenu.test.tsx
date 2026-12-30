@@ -42,6 +42,15 @@ beforeEach(() => {
   );
 });
 
+/** Chooses a button of the menu once it can be used: not while the reminders are loading. */
+async function choose(menu: ReturnType<typeof within>, name: string) {
+  const button = menu.getByRole("menuitem", { name });
+  await waitFor(() => {
+    expect(button).not.toHaveAttribute("aria-disabled");
+  });
+  await userEvent.click(button);
+}
+
 it("shows the title, the text and the date of each reminder, and says which are not read", async () => {
   actions.notificationsAction.mockResolvedValue({
     ok: true,
@@ -61,7 +70,7 @@ it("loads the older ones on demand and goes on from the first of them", async ()
   const menu = await open();
   await menu.findByRole("menuitem", { name: /Rappel 8/ });
   expect(menu.queryByRole("menuitem", { name: /Rappel 9/ })).toBeNull();
-  await userEvent.click(menu.getByRole("menuitem", { name: "Voir les plus anciens" }));
+  await choose(menu, "Voir les plus anciens");
   const ninth = await menu.findByRole("menuitem", { name: /Rappel 9/ });
   expect(menu.getByRole("menuitem", { name: /Rappel 12/ })).toBeInTheDocument();
   expect(menu.queryByRole("menuitem", { name: "Voir les plus anciens" })).toBeNull();
@@ -87,7 +96,7 @@ it("a reminder without address is not a link: choosing it marks it as read, the 
 it("« Tout marquer comme lu »", async () => {
   const menu = await open();
   await menu.findByRole("menuitem", { name: /Rappel 1$|Rappel 1\D/ });
-  await userEvent.click(menu.getByRole("menuitem", { name: "Tout marquer comme lu" }));
+  await choose(menu, "Tout marquer comme lu");
   expect(actions.markAllReadAction).toHaveBeenCalled();
   await waitFor(() => {
     expect(menu.queryByText("Non lu")).toBeNull();
