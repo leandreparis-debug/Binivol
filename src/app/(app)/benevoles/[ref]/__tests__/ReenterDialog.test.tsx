@@ -53,7 +53,7 @@ beforeEach(() => {
 it("says that the answers are replaced for good, and that the signed PDF stays", async () => {
   const dialog = await open();
   expect(dialog).toHaveTextContent(
-    "Elles remplacent pour de bon celles de la fiche et du dossier.",
+    "L'adresse et la naissance saisies ici remplacent pour de bon celles de la fiche et du dossier.",
   );
   expect(dialog).toHaveTextContent("Le PDF signé ne change pas.");
 });

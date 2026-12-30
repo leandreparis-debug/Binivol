@@ -87,7 +87,7 @@ export function ReenterDialog({ personId, onSaved }: { personId: string; onSaved
       </DialogTrigger>
       <DialogContent
         title="Ressaisir l'adresse et la naissance"
-        description="Remplis tout, même ce qui n'a pas changé. Elles remplacent pour de bon celles de la fiche et du dossier. Le PDF signé ne change pas."
+        description="Remplis tout, même ce qui n'a pas changé. L'adresse et la naissance saisies ici remplacent pour de bon celles de la fiche et du dossier. Le PDF signé ne change pas."
       >
         <form
           ref={form}
@@ -110,7 +110,9 @@ export function ReenterDialog({ personId, onSaved }: { personId: string; onSaved
               htmlFor={`re-${name}`}
               error={errorOf(name)}
               required={!optional}
-              {...(name === "birthDepartment" && { hint: "Pour une naissance en France." })}
+              {...(name === "birthDepartment" && {
+                hint: "Obligatoire pour une naissance en France.",
+              })}
               {...(wide && { className: "sm:col-span-2" })}
             >
               <Input
