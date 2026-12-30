@@ -12,7 +12,7 @@ import { automationSettings } from "../automationSettings";
 import type { Db, DbOrTx } from "../db";
 import { DomainError } from "../errors";
 import { notifyUrgence, type UrgenceOutcome } from "./urgence";
-import { authorize, can, canSome } from "../policy/can";
+import { authorize, can } from "../policy/can";
 import {
   loadFunctionFacts,
   loadPersonFacts,
@@ -21,18 +21,11 @@ import {
 } from "../policy/facts";
 import type { Actor, PersonFacts } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
-import {
-  functionState,
-  isValidState,
-  trainingState,
-  type QualificationStatus,
-} from "../qualification";
+import { functionState, isValidState, trainingState } from "../qualification";
 import { computeExpiresAt } from "../reference";
 import { agesOf } from "../sensitive";
 import { numericSettings } from "../settings";
-import { heldSql } from "../skillSql";
 import { coreCodesFor } from "../trainees";
-import { directoryTerms, termSql } from "./directory";
 import type { Returns } from "../trainingNeeds";
 import { appointmentWarnings, trainingWarnings, warningsKey, type Warning } from "../warnings";
 import {
@@ -1089,142 +1082,6 @@ export async function cancelTrainingWish(
     });
     audit.updated("TrainingWish", before.id, before, after);
   });
-}
-
-// ---------------------------------------------------------------------------
-// Trouver: a team with up to 3 valid competences (AND)
-// ---------------------------------------------------------------------------
-
-export interface FoundPerson {
-  id: string;
-  ref: string;
-  firstName: string;
-  lastName: string;
-  phone: string | null;
-  email: string | null;
-  states: { code: string; status: QualificationStatus }[];
-}
-
-/**
- * Present people (ACTIVE, PAUSED: never SUSPENDED) holding every requested
- * competence, and not the `without` one, filtered by the directory visibility **in SQL** before
- * counting. A competence is held when its state is valid (see
- * `qualification.ts`): a pass not expired (dated or not), or an active
- * appointment for a function. The pure state is then computed for display.
- */
-export async function findTeam(
-  db: DbOrTx,
-  actor: Actor,
-  input: { codes: string[]; q: string; without?: string | null },
-  day: Date = toParisDay(),
-): Promise<{ total: number; people: FoundPerson[] }> {
-  // The list is filtered by the directory visibility (SQL); the page requires `training.read`.
-  if (!canSome(actor, "training.read")) authorize(actor, "training.read");
-  const codes = [...new Set(input.codes.map((c) => c.trim()).filter(Boolean))].slice(0, 3);
-  const ctx = { day, newVolunteerMonths: await newVolunteerMonths(db) };
-  const conditions: Prisma.Sql[] = [
-    visibleSql(actor, "person.directory.read", ctx),
-    Prisma.sql`p.status IN ('ACTIVE'::"PersonStatus", 'PAUSED'::"PersonStatus")`,
-    Prisma.sql`p.archived_at IS NULL`,
-  ];
-  const trimmed = input.without?.trim() ?? "";
-  const without = trimmed === "" ? null : trimmed;
-  if (codes.length > 0 || without) {
-    // Filtering on competences reveals them: only people whose trainings
-    // the actor may read (`training.read`), « with » as well as « without ».
-    conditions.push(visibleSql(actor, "training.read", ctx));
-  }
-  for (const code of codes) conditions.push(heldSql(code, day));
-  if (without) conditions.push(Prisma.sql`NOT ${heldSql(without, day)}`);
-  for (const term of directoryTerms(input.q)) conditions.push(termSql(term));
-  const where = Prisma.join(conditions, " AND ");
-  const [count] = await db.$queryRaw<
-    { n: bigint }[]
-  >`SELECT count(*) AS n FROM persons p WHERE ${where}`;
-  const rows = await db.$queryRaw<
-    {
-      id: string;
-      ref: string;
-      first_name: string;
-      last_name: string;
-      phone: string | null;
-      email: string | null;
-    }[]
-  >`SELECT p.id, p.ref, p.first_name, p.last_name, p.phone, p.email FROM persons p WHERE ${where}
-    ORDER BY p.last_name, p.first_name LIMIT 200`;
-  const { alertDays } = await numericSettings(db);
-  const states: Map<string, QualificationStatus> =
-    codes.length > 0
-      ? await statesOf(
-          db,
-          rows.map((r) => r.id),
-          codes,
-          day,
-          alertDays,
-        )
-      : new Map<string, QualificationStatus>();
-  return {
-    total: Number(count?.n ?? 0),
-    people: rows.map((r) => ({
-      id: r.id,
-      ref: r.ref,
-      firstName: r.first_name,
-      lastName: r.last_name,
-      phone: r.phone,
-      email: r.email,
-      states: codes.map((code) => ({ code, status: states.get(`${r.id}|${code}`) ?? "NONE" })),
-    })),
-  };
-}
-
-async function statesOf(
-  db: DbOrTx,
-  personIds: string[],
-  codes: string[],
-  day: Date,
-  alertDays: number,
-): Promise<Map<string, QualificationStatus>> {
-  const [records, appointments] = await Promise.all([
-    db.trainingRecord.findMany({
-      where: { personId: { in: personIds }, reference: { code: { in: codes } } },
-      select: {
-        personId: true,
-        result: true,
-        date: true,
-        expiresAt: true,
-        cancelledAt: true,
-        reference: { select: { code: true } },
-        session: { select: { startDate: true } },
-      },
-    }),
-    db.appointment.findMany({
-      where: { personId: { in: personIds }, reference: { code: { in: codes } } },
-      select: {
-        personId: true,
-        startDate: true,
-        endDate: true,
-        cancelledAt: true,
-        reference: { select: { code: true } },
-      },
-    }),
-  ]);
-  const out = new Map<string, QualificationStatus>();
-  for (const id of personIds) {
-    for (const code of codes) {
-      const rs = records.filter((r) => r.personId === id && r.reference.code === code);
-      const as = appointments.filter((a) => a.personId === id && a.reference.code === code);
-      const status =
-        as.length > 0
-          ? functionState(as, day).status
-          : trainingState(
-              rs.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
-              day,
-              alertDays,
-            ).status;
-      out.set(`${id}|${code}`, status);
-    }
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
