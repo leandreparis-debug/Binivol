@@ -3,7 +3,7 @@ import { Logo } from "@/components/ui/Logo";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-gutter py-12 text-center">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-gutter py-12 text-center">
       <Logo size={28} />
       <div className="rounded-card bg-surface px-6 py-10 card-edge sm:px-12">
         <p className="font-mono text-mono text-muted">Erreur 404</p>
@@ -13,6 +13,6 @@ export default function NotFound() {
         </p>
         <HomeLink className="mt-6" />
       </div>
-    </div>
+    </main>
   );
 }

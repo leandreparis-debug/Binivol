@@ -5,7 +5,7 @@ import { Logo } from "@/components/ui/Logo";
 /** 403: shown by `forbidden()` when the policy refuses a page. */
 export default function Forbidden() {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-gutter py-12 text-center">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-canvas px-gutter py-12 text-center">
       <Logo size={28} />
       <div className="flex flex-col items-center rounded-card bg-surface px-6 py-10 card-edge sm:px-12">
         <span
@@ -21,6 +21,6 @@ export default function Forbidden() {
         </p>
         <HomeLink className="mt-6" />
       </div>
-    </div>
+    </main>
   );
 }
