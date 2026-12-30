@@ -11,6 +11,7 @@ import { toVolunteerStatus } from "@/lib/status";
 import type { PersonHeader as Header, ReducedHeader } from "@/server/services/personProfile";
 import { ArchivedBanner } from "./ArchivedBanner";
 import { Mono } from "./parts";
+import { PersonNote } from "./PersonNote";
 
 /** The neutral chip has the colour of the panel: white there. */
 const ON_PANEL = "lg:bg-white";
@@ -82,6 +83,7 @@ export function PersonHeader({
           {person.nivol ? <Mono>{`NIVOL ${person.nivol}`}</Mono> : "sans NIVOL"}
         </p>
       </div>
+      <PersonNote personId={person.id} note={person.notes} change={header.noteChange} />
       <div className="flex flex-wrap items-center gap-2">
         <StatusDot status={toVolunteerStatus(person.status)} className="font-semibold" />
         {header.age !== null && <Chip className={ON_PANEL}>{formatAge(header.age)}</Chip>}

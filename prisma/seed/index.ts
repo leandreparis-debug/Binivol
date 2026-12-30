@@ -735,7 +735,7 @@ export async function seedDemo(
                 "Fonction publique",
               ]),
           company: !p.dossierSubmitted && p.index % 2 === 0 ? faker.company.name() : null,
-          notes: SEED_MARK,
+          notes: p.index % 5 === 0 ? `Préfère un appel le soir. ${SEED_MARK}` : SEED_MARK,
           legacyImport: p.legacyImport,
           archivedAt: null,
           purgeEligibleAt: leftAt ? addYears(leftAt, 5) : null,

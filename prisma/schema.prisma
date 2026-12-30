@@ -398,7 +398,11 @@ model Person {
   profession             String?
   sector                 String?
   company                String?
+  /// The note on top of her page: one text, changed in place (ADR-079).
   notes                  String?
+  /// Last change made on the page. Empty: imported, or never changed since.
+  notesUpdatedAt         DateTime?    @map("notes_updated_at") @db.Timestamptz(3)
+  notesUpdatedById       String?      @map("notes_updated_by_id")
   /// Imported from the legacy workbook: relaxes the NIVOL requirement.
   legacyImport           Boolean      @default(false) @map("legacy_import")
   archivedAt             DateTime?    @map("archived_at") @db.Timestamptz(3)

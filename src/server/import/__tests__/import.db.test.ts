@@ -9,6 +9,7 @@ import { perimetersOf } from "@/server/perimeter";
 import { runImport, SIMULATION_VALIDITY_MS, type ImportActor } from "@/server/import/service";
 import type { ImportReport } from "@/server/import/report";
 import { loadActor } from "@/server/auth/loadActor";
+import { saveNote } from "@/server/services/personNote";
 import { importReportExport } from "@/server/services/exports";
 import { makePerson, makeTrack } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
@@ -405,6 +406,24 @@ describe("real import", () => {
     });
     expect((await db.person.findUniqueOrThrow({ where: { id: person.id } })).phone).toBe(
       "01 99 00 00 01",
+    );
+  });
+
+  it("keeps the note a responsible wrote on the page, and says it", async () => {
+    await simulateAndImport();
+    const { id: personId, notes } = await db.person.findUniqueOrThrow({
+      where: { nivol: nivol(3) },
+    });
+    const actor = await loadActor(db, topaze.userId ?? "");
+    if (!actor) throw new Error("no actor");
+    await saveNote(db, actor, { personId, note: "Écrite sur la fiche", seen: notes });
+    const outcome = await simulateAndImport();
+    expect(issues(outcome.report, "conflict")[0]).toMatchObject({
+      key: nivol(3),
+      message: expect.stringContaining("notes") as string,
+    });
+    expect((await db.person.findUniqueOrThrow({ where: { id: personId } })).notes).toBe(
+      "Écrite sur la fiche",
     );
   });
 

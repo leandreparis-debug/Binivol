@@ -22,6 +22,7 @@ import {
   type ReducedView,
 } from "../projections/person";
 import { agesOf } from "../sensitive";
+import { accountName } from "./personNote";
 import { numericSettings } from "../settings";
 import { deadlineCounts, qualificationsOf, type QualificationState } from "../trainingSummary";
 import { NEED_STATUSES, returnsAfter, trainingNeeds } from "../trainingNeeds";
@@ -110,6 +111,8 @@ export interface PersonHeader {
   minor: boolean;
   permissions: PersonPermissions;
   alertDays: number;
+  /** Last change of her note on the page; null: imported, or none. */
+  noteChange: { at: Date; by: string | null } | null;
 }
 
 /** Header of the person page: full view, age, permissions. */
@@ -124,7 +127,13 @@ export async function personHeader(
   const [row, ages, settings] = await Promise.all([
     db.person.findUniqueOrThrow({
       where: { id: personId },
-      select: { ...personFullSelect, legacyImport: true, pauseUntil: true },
+      select: {
+        ...personFullSelect,
+        legacyImport: true,
+        pauseUntil: true,
+        notesUpdatedAt: true,
+        notesUpdatedById: true,
+      },
     }),
     agesOf(db, [personId], day),
     numericSettings(db),
@@ -134,6 +143,10 @@ export async function personHeader(
     person: toFullView(row),
     legacyImport: row.legacyImport,
     pauseUntil: row.pauseUntil,
+    noteChange: row.notesUpdatedAt && {
+      at: row.notesUpdatedAt,
+      by: await accountName(db, row.notesUpdatedById),
+    },
     age,
     minor: age !== null && age < 18,
     permissions: permissionsOn(actor, facts),

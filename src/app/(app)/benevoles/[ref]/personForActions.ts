@@ -28,7 +28,6 @@ export function personForActions({
       profession: person.profession,
       sector: person.sector,
       company: person.company,
-      notes: person.notes,
       greetingOptOut: person.greetingOptOut,
     },
   };

@@ -1,0 +1,199 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { FormMessage, useFormAction } from "@/components/person/useFormAction";
+import { useRefusalFocus } from "@/components/person/useRefusalFocus";
+import { Button } from "@/components/ui/Button";
+import { Field, Textarea } from "@/components/ui/Field";
+import { formatLongDate } from "@/lib/dates";
+import type { NoteOutcome } from "@/server/services/personNote";
+import { saveNoteAction } from "./journalActions";
+
+const TITLE = "Note de la fiche";
+
+interface Other {
+  note: string | null;
+  by: string | null;
+}
+
+function whatHappened({ note, by }: Other): string {
+  if (note === null) {
+    return by
+      ? `${by} a retiré la note pendant que tu écrivais.`
+      : "La note a été retirée pendant que tu écrivais.";
+  }
+  return by
+    ? `${by} a changé la note pendant que tu écrivais. Voici la sienne :`
+    : "La note a changé pendant que tu écrivais. La voici :";
+}
+
+function NoteForm({
+  personId,
+  note,
+  onClose,
+}: {
+  personId: string;
+  note: string | null;
+  onClose: () => void;
+}) {
+  const { pending, feedback, errorOf, run } = useFormAction<NoteOutcome>();
+  const form = useRefusalFocus(feedback, !pending);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState(note ?? "");
+  /** The note this text replaces: the one on screen at the start, then the one she was told of. */
+  const [seen, setSeen] = useState(note);
+  /** What somebody else wrote while this one was being typed. */
+  const [other, setOther] = useState<Other | null>(null);
+  useEffect(() => {
+    const end = field.current?.value.length ?? 0;
+    field.current?.focus();
+    field.current?.setSelectionRange(end, end);
+  }, []);
+  return (
+    <form
+      ref={form}
+      noValidate
+      className="flex flex-col gap-3 rounded-inner bg-band p-4 lg:bg-white"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        if (text === (seen ?? "")) {
+          onClose();
+          return;
+        }
+        run(() => saveNoteAction({ personId, note: text, seen }), {
+          onSuccess: (outcome) => {
+            if (outcome.status === "saved") {
+              onClose();
+              return;
+            }
+            setOther(outcome);
+            setSeen(outcome.note);
+          },
+        });
+      }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || pending) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          event.currentTarget.requestSubmit();
+        }
+      }}
+    >
+      {other && (
+        <div role="alert" className="flex flex-col gap-1 rounded-inner bg-warn-soft p-3 text-small">
+          <p className="font-semibold">{whatHappened(other)}</p>
+          {other.note !== null && <p className="wrap-anywhere whitespace-pre-line">{other.note}</p>}
+          <p>Ton texte est toujours dans le champ. « Enregistrer » le met à la place.</p>
+        </div>
+      )}
+      <Field
+        label={TITLE}
+        hint="Une seule note, en haut de la fiche. Pour garder la date de chaque remarque, écris dans le journal. Pas d'information de santé ni de casier judiciaire. N'écris pas le nom d'une autre personne."
+        error={errorOf("note")}
+      >
+        <Textarea
+          ref={field}
+          rows={4}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
+        />
+      </Field>
+      <FormMessage feedback={feedback} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" loading={pending}>
+          Enregistrer
+        </Button>
+        <Button variant="ghost" size="sm" disabled={pending} onClick={onClose}>
+          Annuler
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The note of a person page, in its header, so on every tab: read without a
+ * click, changed in place. One text without history, unlike the journal.
+ */
+export function PersonNote({
+  personId,
+  note,
+  change,
+}: {
+  personId: string;
+  note: string | null;
+  /** Last change made here; null for an imported note. */
+  change: { by: string | null; at: Date } | null;
+}) {
+  const [editing, setEditing] = useState(false);
+  const titleId = useId();
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) opener.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  const open = () => {
+    setEditing(true);
+  };
+  if (editing) {
+    return (
+      <NoteForm
+        personId={personId}
+        note={note}
+        onClose={() => {
+          setEditing(false);
+        }}
+      />
+    );
+  }
+  if (!note) {
+    return (
+      <Button ref={opener} variant="ghost" size="sm" className="-ml-4 self-start" onClick={open}>
+        Ajouter une note
+      </Button>
+    );
+  }
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="flex flex-col rounded-inner bg-band px-4 pt-1 pb-3 lg:bg-white"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 id={titleId} className="text-small font-semibold">
+          {TITLE}
+        </h2>
+        <Button
+          ref={opener}
+          variant="ghost"
+          size="sm"
+          aria-label="Modifier la note"
+          className="-mr-3 px-3 underline underline-offset-4"
+          onClick={open}
+        >
+          Modifier
+        </Button>
+      </div>
+      {/* A shortcut for the mouse, the button is the control. Selecting text to copy it opens nothing. */}
+      <p
+        className="cursor-text wrap-anywhere whitespace-pre-line"
+        onClick={() => {
+          if (window.getSelection()?.isCollapsed ?? true) open();
+        }}
+      >
+        {note}
+      </p>
+      {change && (
+        <p className="mt-1.5 text-small">
+          Modifiée {change.by && `par ${change.by} `}le {formatLongDate(change.at)}
+        </p>
+      )}
+    </section>
+  );
+}

@@ -258,7 +258,6 @@ export async function DossierTab({
     <JournalCard
       key="journal"
       personId={person.id}
-      note={person.notes}
       entries={journal.entries}
       total={journal.total}
       moreHref={wholeJournal ? undefined : personHref(person.ref, "journalEntier", { voir })}

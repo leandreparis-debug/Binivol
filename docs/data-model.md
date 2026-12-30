@@ -303,7 +303,10 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
   avec la purge.
 - `body` est masqué dans le journal d'audit. L'auteur garde son nom même si son compte est
   désactivé (`ON DELETE RESTRICT`).
-- `persons.notes` est autre chose : une seule note, sans auteur ni date.
+- `persons.notes` est autre chose : la note de la fiche, un seul texte qu'on change sur place, en haut de
+  tous les onglets (`src/server/services/personNote.ts`). `notes_updated_at` et `notes_updated_by_id`
+  disent qui l'a changée en dernier ; ils sont vides pour une note importée. 500 caractères au plus à
+  l'écriture ; une note importée plus longue reste entière. Masquée elle aussi dans le journal d'audit.
 
 ### Missions et présences
 

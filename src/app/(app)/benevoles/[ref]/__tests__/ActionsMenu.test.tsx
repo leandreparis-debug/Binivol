@@ -72,7 +72,6 @@ const props = (patch: Partial<ActionsMenuProps> = {}): ActionsMenuProps => ({
       profession: null,
       sector: null,
       company: null,
-      notes: null,
       greetingOptOut: false,
     },
   },
@@ -286,7 +285,7 @@ describe("rows that lead elsewhere", () => {
     render(
       <>
         <ActionsMenu {...props()} />
-        <JournalCard personId="p1" note={null} entries={[]} total={0} />
+        <JournalCard personId="p1" entries={[]} total={0} />
       </>,
     );
     await userEvent.click((await menu()).getByRole("button", { name: "Écrire dans le journal" }));

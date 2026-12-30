@@ -65,6 +65,8 @@ Avant, l'inscription est refusée et le message dit ce qui manque.
 
 - [Suivi](/benevoles/suivi) : les points en retard, ceux du mois, et les personnes à relancer. **Faire**
   note le point. **Planifier** fixe une date.
+- La **note de la fiche** est en haut, sur tous les onglets : **Ajouter une note**, puis **Modifier**.
+  Une seule note, à changer quand elle ne sert plus.
 - Écrire une nouvelle : sur la fiche, **Toutes les actions**, **Écrire dans le journal**. Ton nom et la date
   s'ajoutent seuls. Tout le monde le lit : ni santé, ni adresse, ni naissance, ni nom d'une autre
   personne.

@@ -1369,6 +1369,13 @@ et signée.
 - **Les anciennes adresses redirigent**, après la vérification des droits. Toutes les adresses de la
   fiche sont construites par `src/lib/personTabs.ts`.
 
+- **Complément (lot 13) : la note de la fiche monte dans l'en-tête**, sur tous les onglets et sur la page
+  d'un stagiaire. On la change sur place. C'est son seul endroit : elle quitte « Modifier la fiche » et le
+  journal. Elle garde qui l'a changée en dernier et quand, mais pas son ancien texte. Si quelqu'un d'autre
+  l'a changée entre-temps, rien n'est écrasé : l'écran montre sa version et garde le texte tapé. Un import
+  ne remplace jamais une note changée dans Binivole ; il le signale. Les lignes d'audit écrites avant ce
+  lot gardent l'ancien texte en clair, car ce journal est en ajout seul.
+
 **Conséquences.** Une migration, qui ajoute une table seulement. Attribuer ou terminer un parrainage n'a
 plus d'écran. Le retour en arrière est décrit dans `docs/deploy.md`.
 

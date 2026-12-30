@@ -26,32 +26,29 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-it("shows the note apart, then who wrote what and when, as plain text", () => {
-  render(<JournalCard personId="p1" note="Note fictive" entries={[entry]} total={1} />);
-  expect(screen.getByRole("heading", { name: "Note de la fiche" })).toBeInTheDocument();
-  expect(screen.getByText("Note fictive")).toBeInTheDocument();
+it("shows who wrote what and when, as plain text", () => {
+  render(<JournalCard personId="p1" entries={[entry]} total={1} />);
   const line = within(screen.getByRole("listitem"));
   expect(line.getByText("Sofia Lambert, 14 janvier 2026")).toBeInTheDocument();
   expect(line.getByText(/<b>Deuxième<\/b>/)).toHaveClass("whitespace-pre-line");
 });
 
 it("nothing yet, and what must not be written", () => {
-  render(<JournalCard personId="p1" note={null} entries={[]} total={0} />);
+  render(<JournalCard personId="p1" entries={[]} total={0} />);
   expect(screen.getByText("Aucun commentaire pour l'instant.")).toBeInTheDocument();
-  expect(screen.queryByText("Note de la fiche")).toBeNull();
   expect(field()).toHaveAccessibleDescription(
     /Pas d'information de santé ni de casier judiciaire\. N'écris pas le nom d'une autre personne\./,
   );
 });
 
 it("says when older comments are not shown", () => {
-  render(<JournalCard personId="p1" note={null} entries={[entry]} total={3} />);
+  render(<JournalCard personId="p1" entries={[entry]} total={3} />);
   expect(screen.getByText("Le dernier sur 3 commentaires.")).toBeInTheDocument();
 });
 
 it("« Voir plus » only when some are missing; the focus goes to the first one added", () => {
   const card = (entries: (typeof entry)[]) => (
-    <JournalCard personId="p1" note={null} entries={entries} total={2} moreHref="/tout" />
+    <JournalCard personId="p1" entries={entries} total={2} moreHref="/tout" />
   );
   const { rerender } = render(card([entry]));
   const more = screen.getByRole("link", { name: "Voir plus" });
@@ -66,7 +63,7 @@ it("« Voir plus » only when some are missing; the focus goes to the first one 
 });
 
 it("the line between two comments is straight: the rounded focus target is inside", () => {
-  render(<JournalCard personId="p1" note={null} entries={[entry]} total={1} />);
+  render(<JournalCard personId="p1" entries={[entry]} total={1} />);
   const line = screen.getByRole("listitem");
   expect(line).not.toHaveClass("rounded-inner");
   expect(line).not.toHaveAttribute("tabindex");
@@ -75,7 +72,7 @@ it("the line between two comments is straight: the rounded focus target is insid
 });
 
 it("the reports of the follow-up points are elsewhere", () => {
-  render(<JournalCard personId="p1" note={null} entries={[]} total={0} followUpHref="/suivi" />);
+  render(<JournalCard personId="p1" entries={[]} total={0} followUpHref="/suivi" />);
   expect(screen.getByRole("link", { name: "Voir les points de suivi" })).toHaveAttribute(
     "href",
     "/suivi",
@@ -89,7 +86,7 @@ it("a double click sends the comment once", async () => {
       answer = resolve;
     }),
   );
-  render(<JournalCard personId="p1" note={null} entries={[]} total={0} />);
+  render(<JournalCard personId="p1" entries={[]} total={0} />);
   await userEvent.type(field(), "Une fois");
   await userEvent.dblClick(add());
   expect(addCommentAction).toHaveBeenCalledOnce();
@@ -101,7 +98,7 @@ it("a double click sends the comment once", async () => {
 
 it("adds a comment, then empties the field", async () => {
   addCommentAction.mockResolvedValue({ ok: true, data: { id: "c2" } });
-  render(<JournalCard personId="p1" note={null} entries={[]} total={0} />);
+  render(<JournalCard personId="p1" entries={[]} total={0} />);
   await userEvent.type(field(), "Très motivée");
   await userEvent.click(add());
   expect(addCommentAction).toHaveBeenCalledWith({ personId: "p1", body: "Très motivée" });
@@ -116,7 +113,7 @@ it("after a refusal, the text stays and the field has the focus", async () => {
     error: "Certaines valeurs sont invalides.",
     fieldErrors: { body: ["2 000 caractères au plus."] },
   });
-  render(<JournalCard personId="p1" note={null} entries={[]} total={0} />);
+  render(<JournalCard personId="p1" entries={[]} total={0} />);
   await userEvent.type(field(), "Trop long");
   await userEvent.click(add());
   expect(await screen.findByText("2 000 caractères au plus.")).toBeInTheDocument();
@@ -128,7 +125,7 @@ it("after a refusal, the text stays and the field has the focus", async () => {
 
 it("asks before taking a comment off", async () => {
   archiveCommentAction.mockResolvedValue({ ok: true, data: null });
-  render(<JournalCard personId="p1" note={null} entries={[entry]} total={1} />);
+  render(<JournalCard personId="p1" entries={[entry]} total={1} />);
   await userEvent.click(
     screen.getByRole("button", { name: "Retirer le commentaire du 14 janvier 2026" }),
   );

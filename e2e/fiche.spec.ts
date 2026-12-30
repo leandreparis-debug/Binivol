@@ -120,6 +120,49 @@ test("le journal : écrire, relire, retirer", async ({ page }) => {
   await expect(page.getByText(text)).toHaveCount(0);
 });
 
+test("la note de la fiche : sur tous les onglets, changée sur place, puis vidée", async ({
+  page,
+}) => {
+  await loginAs(page, "action");
+  await page.goto("/benevoles?statut=ACTIVE");
+  const hrefs = await page
+    .locator('a[href^="/benevoles/P-"]')
+    .evaluateAll((all) => all.map((a) => (a.getAttribute("href") ?? "").split("?")[0] ?? ""));
+  const person = hrefs[0] ?? "";
+  const note = page.getByRole("region", { name: "Note de la fiche" });
+  const field = page.getByLabel("Note de la fiche");
+  const first = `Note fictive ${String(Date.now())}`;
+  await page.goto(person);
+  await page.getByRole("button", { name: /^(Ajouter une note|Modifier la note)$/ }).click();
+  await expect(field).toBeFocused();
+  await field.fill(`${first}\nDeuxième ligne`);
+  await expectNoSeriousViolation(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(note).toContainText(first);
+  await expect(page.getByRole("button", { name: "Modifier la note" })).toBeFocused();
+
+  for (const tab of ["", "?onglet=formations", "?onglet=dossier", "?onglet=activite"]) {
+    await page.goto(`${person}${tab}`);
+    await expect(note).toContainText(first);
+    await expect(note.getByText(/^Modifiée par .+ le /)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  }
+  await expectNoSeriousViolation(page);
+
+  // Escape changes nothing; the shortcut of the keyboard saves.
+  await page.getByRole("button", { name: "Modifier la note" }).click();
+  await field.fill("Autre texte");
+  await page.keyboard.press("Escape");
+  await expect(note).toContainText(first);
+  await page.getByRole("button", { name: "Modifier la note" }).click();
+  await field.fill("");
+  await page.keyboard.press("Control+Enter");
+  await expect(note).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Ajouter une note" })).toBeVisible();
+});
+
 test("la personne à prévenir : rien avant le bouton, puis « Masquer »", async ({ page }) => {
   await loginAs(page, "topaze");
   const db = new pg.Client({ connectionString: E2E_DATABASE_URL });

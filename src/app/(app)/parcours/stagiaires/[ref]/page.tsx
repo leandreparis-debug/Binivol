@@ -97,7 +97,6 @@ export default async function TraineeDetailPage({
           ) : (
             <JournalCard
               personId={personId}
-              note={person.notes}
               entries={comments.entries}
               total={comments.total}
               moreHref={whole ? undefined : traineeHref(person.ref, "wholeJournal")}

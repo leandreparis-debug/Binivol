@@ -35,7 +35,6 @@ export interface IdentityValues {
   profession: string | null;
   sector: string | null;
   company: string | null;
-  notes: string | null;
   greetingOptOut: boolean;
 }
 
@@ -318,7 +317,7 @@ export function ReturnDialog({ person, control }: FormProps) {
   );
 }
 
-/** « Modifier la fiche »: identity, contacts and note. */
+/** « Modifier la fiche »: identity and contacts. */
 export function IdentityDialog({ person, control }: FormProps) {
   const { id: personId, identity } = person;
   const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
@@ -367,7 +366,6 @@ export function IdentityDialog({ person, control }: FormProps) {
                   profession: value("profession"),
                   sector: value("sector"),
                   company: value("company"),
-                  notes: value("notes"),
                   greetingOptOut: form.get("greetingOptOut") === "on",
                 }),
               {
@@ -395,19 +393,6 @@ export function IdentityDialog({ person, control }: FormProps) {
           {field("profession", "Profession")}
           {field("sector", "Secteur")}
           {field("company", "Entreprise")}
-          <Field
-            label="Notes"
-            htmlFor="identity-notes"
-            error={errorOf("notes")}
-            className="sm:col-span-2"
-          >
-            <Textarea
-              id="identity-notes"
-              name="notes"
-              rows={4}
-              defaultValue={identity.notes ?? ""}
-            />
-          </Field>
           <Checkbox
             name="greetingOptOut"
             defaultChecked={identity.greetingOptOut}

@@ -389,7 +389,7 @@ describe("old addresses", () => {
     expect(currentTab()).toBe("Dossier");
     expect(screen.getByText("Bloc candidature")).toBeInTheDocument();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles[0]).toBe("Arrivée");
+    expect(titles.slice(0, 2)).toEqual(["Note de la fiche", "Arrivée"]);
     expect(screen.getByText("Candidature en cours")).toBeInTheDocument();
     expect(screen.queryByText("Date d'entrée non renseignée")).toBeNull();
   });
@@ -398,6 +398,8 @@ describe("old addresses", () => {
 describe("header, on every tab", () => {
   it.each(["apercu", "formations", "activite", "dossier"])("%s", async (onglet) => {
     await show({ onglet });
+    // Once: neither the journal nor « Modifier la fiche » shows the note again.
+    expect(screen.getAllByText("Note fictive")).toHaveLength(1);
     const header = within(screen.getByRole("banner"));
     expect(header.getByRole("heading", { level: 1, name: "Anne Exemple" })).toBeInTheDocument();
     for (const text of [
@@ -573,6 +575,7 @@ describe("nothing of the seven tabs is lost", () => {
   it("Formations: its order, only its alerts, and the valid ones with their deadline", async () => {
     await show({ onglet: "formations" });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Note de la fiche",
       "À traiter",
       "Formations valides",
       "Fonctions",
@@ -655,6 +658,7 @@ describe("nothing of the seven tabs is lost", () => {
     await show({ onglet: "dossier" });
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent.trim());
     expect(titles).toEqual([
+      "Note de la fiche",
       "Journal",
       "Coordonnées",
       "Personne à prévenir",
