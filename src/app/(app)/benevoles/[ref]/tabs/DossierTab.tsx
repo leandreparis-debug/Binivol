@@ -13,6 +13,7 @@ import type { Actor, PersonFacts } from "@/server/policy/types";
 import { listPersonDocuments } from "@/server/sensitive";
 import { integrationTab } from "@/server/services/candidacies";
 import { dossierBlock } from "@/server/services/dossiers";
+import { arrivalErasure, sensitiveErasure } from "@/server/services/erasureView";
 import { gaiaBlock } from "@/server/services/gaia";
 import { personJournal } from "@/server/services/journal";
 import { personOverview, type PersonHeader } from "@/server/services/personProfile";
@@ -164,10 +165,11 @@ async function Arrival({ actor, header, facts, day, href }: BlockProps & { href:
   const { person } = header;
   const db = getDb();
   const canDossier = can(actor, "dossier.manage", { person: facts }).allowed;
-  const [tab, dossier, gaia] = await Promise.all([
+  const [tab, dossier, gaia, erasure] = await Promise.all([
     integrationTab(db, actor, person.id, facts, day),
     canDossier ? dossierBlock(db, actor, person.id, facts) : Promise.resolve(null),
     gaiaBlock(db, actor, person.id, facts),
+    arrivalErasure(db, actor, person.id, facts),
   ]);
   return (
     <section
@@ -180,13 +182,29 @@ async function Arrival({ actor, header, facts, day, href }: BlockProps & { href:
       </h2>
       <IntegrationPanel
         personId={person.id}
+        firstName={person.firstName}
         href={href}
         tab={tab}
+        erasure={erasure}
         today={day.toISOString().slice(0, 10)}
         defaultFollowUpAt={defaultFollowUp(day, tab.followUpDays).toISOString().slice(0, 10)}
       />
-      {gaia && <GaiaBlock personId={person.id} block={gaia} canCompleteAttestation={canDossier} />}
-      {dossier && <DossierBlock personId={person.id} personRef={person.ref} block={dossier} />}
+      {gaia && (
+        <GaiaBlock
+          personId={person.id}
+          block={gaia}
+          erased={erasure.erased}
+          canCompleteAttestation={canDossier}
+        />
+      )}
+      {dossier && (
+        <DossierBlock
+          personId={person.id}
+          personRef={person.ref}
+          block={dossier}
+          holdsErasure={gaia?.erasure?.reason === "DOSSIER_IN_PROGRESS"}
+        />
+      )}
     </section>
   );
 }
@@ -215,9 +233,10 @@ export async function DossierTab({
   const { actor, header, facts, day } = props;
   const { person, permissions } = header;
   const candidate = person.status === "CANDIDATE";
-  const [journal, overview] = await Promise.all([
+  const [journal, overview, erasure] = await Promise.all([
     personJournal(getDb(), actor, person.id, facts, wholeJournal ? WHOLE_JOURNAL : undefined),
     personOverview(getDb(), actor, person.id, facts, header.alertDays, day),
+    permissions.readSensitive ? sensitiveErasure(getDb(), actor, person.id, facts) : null,
   ]);
   const arrivalHref = personHref(person.ref, "arrivee", { wholeJournal });
   // Keyed and always a child of the same list: the message of the end of the
@@ -248,7 +267,14 @@ export async function DossierTab({
     />,
     <Contacts key="contacts" header={header} />,
     permissions.readSensitive && <EmergencyContacts key="emergency" personId={person.id} />,
-    permissions.readSensitive && <SensitivePanel key="sensitive" personId={person.id} />,
+    permissions.readSensitive && (
+      <SensitivePanel
+        key="sensitive"
+        personId={person.id}
+        erasure={erasure}
+        arrivalHref={arrivalHref}
+      />
+    ),
     <Commitment key="commitment" person={person} wishedActivities={overview.wishedActivities} />,
     permissions.readDocuments && <Documents key="documents" {...props} />,
   ];

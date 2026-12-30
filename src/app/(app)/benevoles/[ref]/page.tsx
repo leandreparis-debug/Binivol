@@ -98,7 +98,9 @@ async function Actions({
         returnFormer:
           !permissions.changeStatus && permissions.returnFormer && person.status === "LEFT",
         recordB3: canRecordB3(actor, person, facts),
-        correctNivol: permissions.correctNivol,
+        // A candidate gets her first NIVOL at the end of her arrival, never here.
+        correctNivol:
+          permissions.correctNivol && (person.nivol !== null || person.status !== "CANDIDATE"),
         gdprExport: permissions.gdprExport,
       }}
     />

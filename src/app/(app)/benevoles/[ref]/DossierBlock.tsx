@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Copy, FileText, Link2, Mail, PenLine, Smartphone, X } from "lucide-react";
+import { Archive, Copy, FileText, Link2, Mail, PenLine, Smartphone, X } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -21,6 +21,7 @@ import {
   resendFinalMailAction,
   revokeDossierLinkAction,
   sendDossierLinkAction,
+  setDossierAsideAction,
 } from "./dossierActions";
 
 type MailDriver = DossierBlockData["mailDriver"];
@@ -238,6 +239,50 @@ function RevokeButton({ linkId }: { linkId: string }) {
   );
 }
 
+/** Sent and signed by nobody, it holds an erasure back (ADR-084): set aside for good. */
+function SetAsideDialog({ personId, submissionId }: { personId: string; submissionId: string }) {
+  const [open, setOpen] = useState(false);
+  const { pending, feedback, run, reset } = useFormAction<null>();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) reset();
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" leftIcon={<Archive aria-hidden="true" />}>
+          Classer ce dossier
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="Classer ce dossier ?"
+        description="Personne ne l'a signé. Il ne pourra plus être signé, et l'adresse et la naissance qu'il contient pourront être effacées. Ses autres réponses sont gardées. Tu ne pourras pas revenir en arrière."
+      >
+        <FormMessage feedback={feedback} />
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="ghost">Annuler</Button>
+          </DialogClose>
+          <Button
+            loading={pending}
+            onClick={() => {
+              run(() => setDossierAsideAction({ personId, submissionId, confirmed: true }), {
+                onSuccess: () => {
+                  setOpen(false);
+                },
+              });
+            }}
+          >
+            Classer le dossier
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Step({ done, label, date }: { done: boolean; label: string; date: Date | null }) {
   return (
     <li className="flex items-center gap-2 text-small">
@@ -356,16 +401,20 @@ export function DossierBlock({
   personId,
   personRef,
   block,
+  holdsErasure,
 }: {
   personId: string;
   personRef: string;
   block: DossierBlockData;
+  /** An erasure waits only for a dossier in progress. */
+  holdsErasure: boolean;
 }) {
   const router = useRouter();
   const [opening, startOpening] = useTransition();
   const [onSiteError, setOnSiteError] = useState<string | null>(null);
   const submitted = block.status.state === "submitted";
   const sig = block.signature;
+  const unsigned = sig?.status === "SUBMITTED" && !sig.volunteerSignedAt && !sig.parentSignedAt;
   const hasActive = block.links.some((l) => l.state === "active" && l.mode === "REMOTE");
   return (
     <Card>
@@ -414,6 +463,9 @@ export function DossierBlock({
                     replaces={hasActive}
                   />
                 </>
+              )}
+              {holdsErasure && unsigned && (
+                <SetAsideDialog personId={personId} submissionId={sig.submissionId} />
               )}
               {sig?.status === "COMPLETE" && block.mailDriver === "smtp" && (
                 <ResendMail personId={personId} />

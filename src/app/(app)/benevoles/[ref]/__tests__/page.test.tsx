@@ -28,6 +28,9 @@ const m = vi.hoisted(() => {
     traineePage: vi.fn(),
     canFollowToPse: vi.fn(),
     listPersonDocuments: vi.fn(),
+    gaiaBlock: vi.fn(),
+    sensitiveErasure: vi.fn(),
+    DossierBlock: vi.fn(),
   };
 });
 
@@ -116,13 +119,17 @@ vi.mock("@/server/services/todos", () => ({ personTodos: m.personTodos }));
 vi.mock("@/server/services/journal", () => ({ personJournal: m.personJournal }));
 vi.mock("@/server/services/candidacies", () => ({ integrationTab: m.integrationTab }));
 vi.mock("@/server/services/dossiers", () => ({ dossierBlock: () => Promise.resolve({}) }));
-vi.mock("@/server/services/gaia", () => ({ gaiaBlock: () => Promise.resolve({}) }));
+vi.mock("@/server/services/gaia", () => ({ gaiaBlock: m.gaiaBlock }));
+vi.mock("@/server/services/erasureView", () => ({
+  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null } }),
+  sensitiveErasure: m.sensitiveErasure,
+}));
 vi.mock("@/server/sensitive", () => ({ listPersonDocuments: m.listPersonDocuments }));
 vi.mock("@/server/timeline", () => ({ timelineOf: m.timelineOf }));
 // Unchanged blocks, tested on their own.
 vi.mock("../IntegrationPanel", () => ({ IntegrationPanel: () => <p>Bloc candidature</p> }));
 vi.mock("../GaiaBlock", () => ({ GaiaBlock: () => <p>Bloc Gaia</p> }));
-vi.mock("../DossierBlock", () => ({ DossierBlock: () => <p>Bloc dossier en ligne</p> }));
+vi.mock("../DossierBlock", () => ({ DossierBlock: m.DossierBlock }));
 
 /** Runs the async server components, which the test renderer does not know. */
 async function resolved(node: ReactNode): Promise<ReactNode> {
@@ -230,6 +237,9 @@ beforeEach(() => {
   m.traineePage.mockResolvedValue(null);
   m.canFollowToPse.mockResolvedValue(false);
   m.listPersonDocuments.mockResolvedValue([]);
+  m.gaiaBlock.mockResolvedValue({ erasure: null });
+  m.sensitiveErasure.mockResolvedValue(null);
+  m.DossierBlock.mockReturnValue(<p>Bloc dossier en ligne</p>);
   m.personFollowUp.mockResolvedValue({
     followUps: [
       {
@@ -426,6 +436,56 @@ describe("header, on every tab", () => {
     expect(screen.queryByText(/Bénévole depuis/)).toBeNull();
     expect(screen.getByText(/Départ le 10\/03\/2025 \(Déménagement\)/)).toBeInTheDocument();
     expect(screen.getByTestId("archived-banner")).toBeInTheDocument();
+  });
+});
+
+describe("the erasure of the address and birth", () => {
+  const day = new Date("2027-01-02T10:00:00.000Z");
+
+  it("an adult whose birth is erased: no age, no « Mineur », no empty label", async () => {
+    Object.assign(m.header, { age: null, minor: false });
+    await show();
+    const header = within(screen.getByRole("banner"));
+    expect(header.queryByText(/\bans\b(?! et)|Mineur|naissance/)).toBeNull();
+  });
+
+  it("the card says it, only for who may read the sensitive data", async () => {
+    m.sensitiveErasure.mockResolvedValue({
+      before: null,
+      erased: { address: day, birth: day },
+      birthWaits: false,
+      waiting: null,
+    });
+    await show({ onglet: "dossier" });
+    expect(screen.getByText("Adresse et naissance effacées le 2 janvier 2027.")).toBeVisible();
+    cleanup();
+    m.sensitiveErasure.mockClear();
+    m.header.permissions = { ...permissions, readSensitive: false };
+    await show({ onglet: "dossier" });
+    expect(m.sensitiveErasure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, false],
+    [{ reason: "ATTESTATION" }, false],
+    [{ reason: "DOSSIER_IN_PROGRESS" }, true],
+  ])("the dossier block knows whether it holds an erasure back: %o", async (erasure, holds) => {
+    m.gaiaBlock.mockResolvedValue({ erasure });
+    await show({ onglet: "dossier", voir: "arrivee" });
+    expect(m.DossierBlock.mock.calls[0]?.[0]).toMatchObject({ holdsErasure: holds });
+  });
+
+  it.each([
+    ["CANDIDATE", null, false],
+    ["CANDIDATE", "00001234567A", true],
+    ["ACTIVE", null, true],
+  ])("« Corriger le NIVOL »: %s, NIVOL %s", async (status, nivol, offered) => {
+    Object.assign(m.person, { status, nivol });
+    await show();
+    await userEvent.click(screen.getByRole("button", { name: "Toutes les actions" }));
+    expect(screen.queryAllByRole("button", { name: "Corriger le NIVOL" })).toHaveLength(
+      offered ? 1 : 0,
+    );
   });
 });
 
