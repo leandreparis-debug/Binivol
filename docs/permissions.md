@@ -53,7 +53,6 @@ Une fonction ne donne aucun droit. Elle sert à répartir les alertes et les rap
 | Créer un candidat ou réengager une personne (`candidacy.create`) | — | Tout compte actif : oui |
 | Annuler une intégration finalisée par erreur (7 jours) (`candidacy.finalize.undo`) | une personne | Tout compte actif : oui |
 | Gérer les dossiers en ligne (`dossier.manage`) | une personne | Tout compte actif : oui |
-| Gérer les parrainages (`mentorship.manage`) | une personne | Tout compte actif : oui |
 | Gérer les points de suivi (`followUp.manage`) | une personne | Tout compte actif : oui |
 | Écrire dans le journal (`journal.write`) | une personne | Tout compte actif : oui |
 | Suivre un stagiaire jusqu'au PSE (`trainee.manage`) | une personne | Tout compte actif : oui |

@@ -81,9 +81,7 @@ export interface PersonPermissions {
   readFollowUp: boolean;
   readDocuments: boolean;
   uploadDocuments: boolean;
-  readArchivedDocuments: boolean;
   readCandidacy: boolean;
-  readMentorships: boolean;
 }
 
 export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissions {
@@ -100,9 +98,7 @@ export function permissionsOn(actor: Actor, facts: PersonFacts): PersonPermissio
     readFollowUp: on("followUp.manage"),
     readDocuments: on("document.read"),
     uploadDocuments: on("document.upload"),
-    readArchivedDocuments: on("document.archived.read"),
     readCandidacy: on("candidacy.manage"),
-    readMentorships: on("mentorship.manage"),
   };
 }
 

@@ -14,6 +14,7 @@ import {
 } from "@/server/policy/can";
 import { ALL_PROFILES, ANY, MATRIX, type ActionRule } from "@/server/policy/matrix";
 import type { FunctionFacts, PersonFacts, TodoFacts } from "@/server/policy/types";
+import { sourceFiles } from "@/test/architecture/sourceFiles";
 
 /*
  * One rule: every active responsible may do everything, whatever her
@@ -104,7 +105,6 @@ describe("a missing resource still refuses", () => {
     "candidacy.manage",
     "candidacy.finalize.undo",
     "dossier.manage",
-    "mentorship.manage",
     "followUp.manage",
     "journal.write",
     "trainee.manage",
@@ -228,4 +228,13 @@ describe("relevesOf (scope of a function)", () => {
     const person = { ...pse, inDiamantScope: true, archived: true };
     expect(ALL_PROFILES.filter((p) => relevesOf(person, p))).toEqual([]);
   });
+});
+
+it("every action of the matrix is asked for somewhere", () => {
+  const DEFINITIONS = /^src\/(lib\/(actions|labels)|server\/policy\/(matrix|permissionsDoc))\.ts$/;
+  const code = sourceFiles()
+    .filter(({ file }) => !file.includes("__tests__") && !DEFINITIONS.test(file))
+    .map(({ content }) => content)
+    .join("\n");
+  expect(POLICY_ACTIONS.filter((action) => !code.includes(`"${action}"`))).toEqual([]);
 });

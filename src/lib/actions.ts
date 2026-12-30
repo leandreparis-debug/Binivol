@@ -23,7 +23,6 @@ export const POLICY_ACTIONS = [
   "candidacy.create",
   "candidacy.finalize.undo",
   "dossier.manage",
-  "mentorship.manage",
   "followUp.manage",
   "journal.write",
   "trainee.manage",

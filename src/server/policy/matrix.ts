@@ -88,7 +88,6 @@ export const MATRIX = {
   "candidacy.create": everyone("none"),
   "candidacy.finalize.undo": everyone("person"),
   "dossier.manage": everyone("person"),
-  "mentorship.manage": everyone("person"),
   "followUp.manage": everyone("person"),
   "journal.write": everyone("person"),
   "trainee.manage": everyone("person"),

@@ -40,7 +40,6 @@ const PERSON_ACTIONS: PolicyAction[] = [
   "candidacy.manage",
   "candidacy.finalize.undo",
   "dossier.manage",
-  "mentorship.manage",
   "followUp.manage",
   "journal.write",
   "trainee.manage",

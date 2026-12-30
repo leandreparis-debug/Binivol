@@ -390,7 +390,6 @@ export const POLICY_ACTION_LABELS: Record<PolicyAction, string> = {
   "person.gdprExport": "Exporter toutes les données d'une personne (droit d'accès, RGPD)",
   "candidacy.finalize.undo": "Annuler une intégration finalisée par erreur (7 jours)",
   "dossier.manage": "Gérer les dossiers en ligne",
-  "mentorship.manage": "Gérer les parrainages",
   "followUp.manage": "Gérer les points de suivi",
   "journal.write": "Écrire dans le journal",
   "trainee.manage": "Suivre un stagiaire jusqu'au PSE",
