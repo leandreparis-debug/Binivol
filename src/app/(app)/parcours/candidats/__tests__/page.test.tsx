@@ -1,12 +1,23 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CandidateCard } from "@/server/services/candidacies";
+import type { CandidateStep } from "@/server/today";
 import { toParisDay } from "@/lib/dates";
 import Page from "../page";
 
-const { candidacyBoard } = vi.hoisted(() => ({ candidacyBoard: vi.fn() }));
+const { candidacyBoard, candidateSteps, plan } = vi.hoisted(() => ({
+  candidacyBoard: vi.fn(),
+  candidateSteps: vi.fn(),
+  plan: vi.fn(),
+}));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  unstable_rethrow: vi.fn(),
+}));
+vi.mock("@/server/services/today", () => ({ candidateSteps }));
+vi.mock("../../../(aujourdhui)/arrivalActions", () => ({ planCandidacyReminderAction: plan }));
 vi.mock("@/server/auth/page", () => ({
   requirePageAccess: () => Promise.resolve({ userId: "u1", profiles: new Set(["DIAMANT"]) }),
 }));
@@ -56,6 +67,7 @@ beforeEach(() => {
   n = 0;
   vi.clearAllMocks();
   show([]);
+  candidateSteps.mockResolvedValue(new Map());
 });
 
 describe("what the address asks", () => {
@@ -138,6 +150,151 @@ describe("the list", () => {
     expect(first).not.toHaveTextContent("Créer le compte");
     expect(second).toHaveTextContent("NIVOL à ajouter");
     expect(second).toHaveTextContent("Rappeler le siège");
+  });
+});
+
+describe("the button of the next step", () => {
+  const link = (label: string, href: string, rest: Partial<CandidateStep> = {}) => ({
+    action: { type: "link" as const, label, href },
+    reason: "",
+    due: false,
+    signed: false,
+    ...rest,
+  });
+  const call = (c: CandidateCard, rest: Partial<CandidateStep> = {}): CandidateStep => ({
+    action: {
+      type: "arrival",
+      label: "Appeler",
+      candidacyId: c.candidacyId,
+      ref: c.ref,
+      name: `${c.firstName} ${c.lastName}`,
+      stage: c.stage,
+      phone: "0600000000",
+      email: null,
+      nextAction: c.nextAction,
+      followUpAt: null,
+    },
+    reason: "Proposer une rencontre",
+    due: true,
+    signed: false,
+    ...rest,
+  });
+  const steps = (...all: [CandidateCard, CandidateStep][]) => {
+    show(all.map(([c]) => c));
+    candidateSteps.mockResolvedValue(new Map(all.map(([c, step]) => [c.candidacyId, step])));
+  };
+
+  it("a page to open is a link, beside the row, which still opens the arrival", async () => {
+    steps(
+      [card("Adalbaude", { stage: "CONFIRMED" }), link("Envoyer le dossier", "/envoyer")],
+      [
+        card("Fleur", { stage: "FILE" }),
+        link("Contresigner", "/contresigner", { signed: true, due: true }),
+      ],
+    );
+    await open();
+    const [first, second] = list().getAllByRole("listitem");
+    if (!first || !second) throw new Error("rows");
+    expect(
+      within(first).getByRole("link", { name: "Envoyer le dossier : Adalbaude Fictif" }),
+    ).toHaveAttribute("href", "/envoyer");
+    expect(within(first).getAllByRole("link")[0]).toHaveAttribute(
+      "href",
+      "/benevoles/P-00001?onglet=dossier&voir=arrivee#arrivee",
+    );
+    expect(second).toHaveTextContent("Dossier signé, à contresigner");
+    expect(within(second).getByRole("link", { name: /^Contresigner/ })).toHaveAttribute(
+      "href",
+      "/contresigner",
+    );
+  });
+
+  it("« Appeler » opens the window of « Aujourd'hui », and sends what the row showed", async () => {
+    const ascelin = card("Ascelin", { nextAction: "Proposer une rencontre", stage: "MEETING" });
+    steps([ascelin, call(ascelin)]);
+    plan.mockResolvedValue({ ok: true, data: null });
+    await open();
+    const button = list().getByRole("button", { name: "Appeler : Ascelin Fictif" });
+    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    await userEvent.click(button);
+    const dialog = within(screen.getByRole("dialog", { name: "Ascelin Fictif" }));
+    expect(dialog.getByLabelText(/Prochaine relance/)).toHaveAccessibleDescription(
+      "À rappeler ce jour-là.",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Enregistrer" }));
+    expect(plan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidacyId: "c1",
+        seenStage: "MEETING",
+        seenNextAction: "Proposer une rencontre",
+        seenFollowUpAt: "",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.getByText(/^Prochaine relance le .*, Ascelin Fictif\.$/)).toBeInTheDocument();
+    // The candidate is still in the list: back to the same row.
+    expect(button).toHaveFocus();
+  });
+
+  it("changed meanwhile: refused, and what is typed stays", async () => {
+    const ascelin = card("Ascelin");
+    steps([ascelin, call(ascelin)]);
+    plan.mockResolvedValue({
+      ok: false,
+      error: "La candidature a changé entre-temps : recharge la page.",
+    });
+    await open();
+    await userEvent.click(list().getByRole("button", { name: /^Appeler/ }));
+    await userEvent.type(screen.getByLabelText("Prochaine étape"), "Écrire jeudi");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByRole("button", { name: "Recharger" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Prochaine étape")).toHaveValue("Écrire jeudi");
+    // Closed by mistake, then opened again.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(list().getByRole("button", { name: /^Appeler/ }));
+    expect(screen.getByLabelText("Prochaine étape")).toHaveValue("Écrire jeudi");
+  });
+
+  it("left the list while the window was open: nothing can be saved, then the next row", async () => {
+    const ascelin = card("Ascelin");
+    const maud = card("Maud");
+    steps([ascelin, call(ascelin)], [maud, call(maud)]);
+    const view = await open();
+    await userEvent.click(list().getByRole("button", { name: /^Appeler : Ascelin/ }));
+    steps([maud, call(maud)]);
+    view.rerender(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("alert")).toHaveTextContent("n'est plus dans ta liste");
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(list().getByRole("button", { name: /^Appeler : Maud/ })).toHaveFocus();
+  });
+
+  it("the last one of a filter leaves: the message stays, the focus is on the list", async () => {
+    const ascelin = card("Ascelin", { followUp: "overdue", followUpAt: inDays(-2) });
+    steps([ascelin, call(ascelin)]);
+    const view = await open({ retard: "1" });
+    plan.mockImplementation(async () => {
+      show([]);
+      view.rerender(await Page({ searchParams: Promise.resolve({ retard: "1" }) }));
+      return { ok: true, data: null };
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^Appeler/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByText(/^Prochaine relance le/)).toBeInTheDocument();
+    expect(screen.getByText("Personne avec ces filtres.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Candidats" })).toHaveFocus();
+    });
+  });
+
+  it("an abandoned candidacy has no next step: only its page", async () => {
+    show([card("Arrêt", { stage: "ABANDONED" })]);
+    await open({ abandons: "1" });
+    const row = list("Candidats filtrés").getByRole("listitem");
+    expect(within(row).getAllByRole("link")).toHaveLength(1);
+    expect(within(row).queryByRole("button")).toBeNull();
   });
 });
 

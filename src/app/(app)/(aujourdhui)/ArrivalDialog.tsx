@@ -52,6 +52,8 @@ interface ArrivalFormProps {
   onDraft: (draft: ArrivalDraft) => void;
   /** What was saved, to say on the page: the line may be gone. */
   onSaved: (message: string) => void;
+  /** What happens on the day chosen; by default, what it does in « Ma liste ». */
+  hint?: string;
 }
 
 /**
@@ -90,7 +92,15 @@ export function ArrivalDialog({
   );
 }
 
-function ArrivalForm({ arrival, gone, today, draft, onDraft, onSaved }: ArrivalFormProps) {
+function ArrivalForm({
+  arrival,
+  gone,
+  today,
+  draft,
+  onDraft,
+  onSaved,
+  hint = "Elle revient dans ta liste ce jour-là.",
+}: ArrivalFormProps) {
   const { pending, feedback, errorOf, corrected, run, reset } = useFieldsAction<null>();
   const [note, setNote] = useState<FormFeedback | null>(null);
   const values: ArrivalDraft = draft ?? {
@@ -162,12 +172,7 @@ function ArrivalForm({ arrival, gone, today, draft, onDraft, onSaved }: ArrivalF
           }}
         />
       </Field>
-      <Field
-        label="Prochaine relance"
-        hint="Elle revient dans ta liste ce jour-là."
-        error={errorOf("followUpAt")}
-        required
-      >
+      <Field label="Prochaine relance" hint={hint} error={errorOf("followUpAt")} required>
         <Input
           type="date"
           min={tomorrow}
