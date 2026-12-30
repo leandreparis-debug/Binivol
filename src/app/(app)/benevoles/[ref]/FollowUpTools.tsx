@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarPlus, ClipboardCheck, ShieldCheck } from "lucide-react";
+import { CalendarPlus, ClipboardCheck } from "lucide-react";
 import { FormMessage, useFormAction } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/Dialog";
-import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { Field, Input, Textarea } from "@/components/ui/Field";
 import { formatDate } from "@/lib/dates";
 import { useFocusAfter } from "../../formations/formTools";
 import { useDialogState, type DialogControl } from "./dialogControl";
-import { completeFollowUpAction, planFollowUpAction, recordB3Action } from "./followUpActions";
+import { completeFollowUpAction, planFollowUpAction } from "./followUpActions";
 
 const get = (form: FormData, key: string) => {
   const v = form.get(key);
@@ -212,103 +212,6 @@ export function PlanFollowUpDialog({
             <Close />
             <Button type="submit" loading={pending}>
               Planifier
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** B3: date and outcome of the check only, never a copy of the record. */
-export function B3Dialog({
-  personId,
-  name,
-  today,
-  short = false,
-  control,
-}: {
-  personId: string;
-  /** Whose B3, when the page around does not say it. */
-  name?: string;
-  today: string;
-  /** On a line of « Aperçu »: a small green button, « Vérifier ». */
-  short?: boolean;
-  control?: DialogControl;
-}) {
-  const [open, setOpen] = useDialogState(control);
-  const { trigger, markSaved, onCloseAutoFocus } = useFocusAfter();
-  const { pending, feedback, errorOf, run, reset } = useFormAction<null>();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) reset();
-      }}
-    >
-      {!control && (
-        <DialogTrigger asChild>
-          {short ? (
-            <Button ref={trigger} size="sm" aria-label="Vérifier le B3">
-              Vérifier
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              className="self-start"
-              leftIcon={<ShieldCheck aria-hidden="true" />}
-            >
-              Enregistrer la vérification du B3
-            </Button>
-          )}
-        </DialogTrigger>
-      )}
-      <DialogContent
-        onCloseAutoFocus={control?.onCloseAutoFocus ?? onCloseAutoFocus}
-        title="Vérification du B3"
-        description={`${name ? `${name}. ` : ""}Binivole ne conserve jamais de copie du casier : seulement la date, l'issue et qui a vérifié. Une vérification par année civile.`}
-      >
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const f = new FormData(event.currentTarget);
-            run(
-              () =>
-                recordB3Action({
-                  personId,
-                  checkedAt: get(f, "checkedAt"),
-                  status: get(f, "status"),
-                }),
-              {
-                onSuccess: () => {
-                  if (control?.onSaved) {
-                    control.onSaved();
-                    return;
-                  }
-                  markSaved();
-                  setOpen(false);
-                },
-              },
-            );
-          }}
-        >
-          <Field label="Date de vérification" htmlFor="b3-at" error={errorOf("checkedAt")} required>
-            <Input id="b3-at" name="checkedAt" type="date" defaultValue={today} />
-          </Field>
-          <Field label="Issue" htmlFor="b3-status" error={errorOf("status")} required>
-            <Select id="b3-status" name="status" defaultValue="CLEAR">
-              <option value="CLEAR">Aucune mention</option>
-              <option value="FLAGGED">Mention signalée</option>
-            </Select>
-          </Field>
-          <FormMessage feedback={feedback} />
-          <div className="flex flex-wrap justify-end gap-2">
-            <Close />
-            <Button type="submit" loading={pending}>
-              Enregistrer
             </Button>
           </div>
         </form>

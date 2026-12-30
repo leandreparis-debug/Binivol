@@ -21,10 +21,6 @@ export const addMissionHref = (actor: Actor, person: Person, day: Date) =>
     ? `/benevoles/missions/nouvelle?personne=${person.ref}`
     : null;
 
-/** The B3 is only checked for a regular supervisor of minors. */
-export const canRecordB3 = (actor: Actor, person: Person, facts: PersonFacts) =>
-  person.regularMinorSupervisor === true && can(actor, "b3.manage", { person: facts }).allowed;
-
 /** The open point as the form shows it. */
 export const openPoint = (open: { scheduledAt: Date | null } | null) =>
   open && { date: open.scheduledAt && isoDay(open.scheduledAt) };

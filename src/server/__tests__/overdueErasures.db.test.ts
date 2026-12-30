@@ -296,6 +296,7 @@ const CASES: Record<string, { make: () => Promise<string>; reason: string | null
     make: async () => {
       const id = await marked();
       await db.personSensitive.deleteMany({ where: { personId: id } });
+      await db.emergencyContact.deleteMany({ where: { personId: id } });
       await db.personSensitive.create({ data: { personId: id, erasureDueAt: LONG_AGO } });
       return id;
     },
@@ -348,7 +349,7 @@ describe("everybody at once", () => {
     };
     try {
       const one = await count(people.slice(0, 1));
-      expect(one).toBeLessThanOrEqual(12);
+      expect(one).toBeLessThanOrEqual(13);
       expect(await count(people.slice(0, 10))).toBe(one);
       expect(await count(people.slice(0, 30))).toBe(one);
       await setErasure(db, "OFF");

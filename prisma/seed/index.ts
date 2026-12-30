@@ -623,6 +623,7 @@ export async function seedDemo(
       const persons: WithId<Prisma.PersonUncheckedCreateInput>[] = [];
       const sensitive: WithId<Prisma.PersonSensitiveUncheckedCreateInput>[] = [];
       const contacts: WithId<Prisma.EmergencyContactUncheckedCreateInput>[] = [];
+      const yearlyChecks: WithId<Prisma.YearlyCheckUncheckedCreateInput>[] = [];
       const skills: WithId<Prisma.PersonSkillUncheckedCreateInput>[] = [];
       const languages: WithId<Prisma.PersonLanguageUncheckedCreateInput>[] = [];
       const licenses: WithId<Prisma.PersonLicenseUncheckedCreateInput>[] = [];
@@ -754,7 +755,24 @@ export async function seedDemo(
           continue;
         }
 
-        const b3Status = isCandidate ? "NOT_REQUESTED" : p.index % 10 === 0 ? "REQUESTED" : "CLEAR";
+        const b3CheckedAt =
+          isCandidate || p.index % 10 === 0 ? null : addDays(today, -(30 + p.index * 9));
+        if (b3CheckedAt)
+          yearlyChecks.push({
+            id: `seed_check_${pad(p.index)}_b3`,
+            personId: p.id,
+            kind: "B3",
+            year: b3CheckedAt.getUTCFullYear(),
+            checkedOn: b3CheckedAt,
+          });
+        if (!isCandidate && !p.minor && p.index % 6 === 1)
+          yearlyChecks.push({
+            id: `seed_check_${pad(p.index)}_driving`,
+            personId: p.id,
+            kind: "DRIVING",
+            year,
+            checkedOn: utc(year, 0, 5),
+          });
         sensitive.push({
           id: `seed_ps_${pad(p.index)}`,
           personId: p.id,
@@ -770,8 +788,7 @@ export async function seedDemo(
           postalCode,
           city,
           country: "France",
-          b3CheckedAt: b3Status === "CLEAR" ? addDays(today, -(30 + p.index * 9)) : null,
-          b3Status,
+          b3CheckedAt,
           parentalAuthorization: p.minor,
           parentalAuthorizationDate: p.minor ? addDays(today, -(20 + p.index)) : null,
           ...audit,
@@ -899,7 +916,6 @@ export async function seedDemo(
           }
         }
         if (p.minor) doc(p, "PARENTAL_AUTH", "UL");
-        if (!isCandidate && p.index % 12 === 0) doc(p, "B3_ATTESTATION", "UL");
         if (p.stage === "GAIA") {
           // The complete dossier (step 8): the UL copy of the 3 PDF and the proof.
           const name = (suffix: string) => documentFileName(p.lastName, p.firstName, suffix);
@@ -918,6 +934,7 @@ export async function seedDemo(
       await save(tx.person, persons);
       await save(tx.personSensitive, sensitive);
       await save(tx.emergencyContact, contacts);
+      await save(tx.yearlyCheck, yearlyChecks);
       await save(tx.personSkill, skills);
       await save(tx.personLanguage, languages);
       await save(tx.personLicense, licenses);
@@ -1314,12 +1331,15 @@ export async function seedDemo(
           where: { id: supervisor.id },
           data: { regularMinorSupervisor: true },
         });
+        const lastYear = today.getUTCFullYear() - 1;
+        const checkedOn = new Date(Date.UTC(lastYear, 5, 15));
         await tx.personSensitive.update({
           where: { personId: supervisor.id },
-          data: {
-            b3CheckedAt: new Date(Date.UTC(today.getUTCFullYear() - 1, 5, 15)),
-            b3Status: "CLEAR",
-          },
+          data: { b3CheckedAt: checkedOn },
+        });
+        await tx.yearlyCheck.updateMany({
+          where: { personId: supervisor.id, kind: "B3" },
+          data: { year: lastYear, checkedOn },
         });
       }
       // The return of a former volunteer, traced (LEFT → ACTIVE with its reason).

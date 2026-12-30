@@ -174,9 +174,10 @@ personne. Stockage indisponible : message clair, le brouillon est conservé.
 - « Reporter dans la fiche » écrit, **en une transaction auditée** : `Person`,
   `PersonSensitive`, la première `EmergencyContact`, et les listes (compétences, langues,
   permis, diplômes déclarés, activités souhaitées : ajouts seulement, rien n'est retiré).
-- **L'adresse et la naissance n'ont plus de case** quand la personne a un NIVOL et que
-  `SENSITIVE_ERASURE` est sur ON, ou que sa fiche a déjà été effacée (ADR-084). La ligne dit
-  « Non reporté » et une phrase dit pourquoi. La naissance d'une personne mineure reste proposée.
+- **L'adresse, la naissance et la personne à prévenir n'ont plus de case** quand la personne a un NIVOL et que
+  `SENSITIVE_ERASURE` est sur ON, ou que sa fiche a déjà été effacée (ADR-084, ADR-093). La ligne dit
+  « Non reporté » et une phrase dit pourquoi. La naissance et la personne à prévenir d'une
+  personne mineure restent proposées.
   Le serveur revérifie au moment d'écrire.
 - Une compétence ou une langue **sans niveau** est ajoutée avec `level_declared` à faux : la fiche
   montre le libellé seul et l'export RGPD donne `niveau: null`. Dans l'audit, un `level` avec

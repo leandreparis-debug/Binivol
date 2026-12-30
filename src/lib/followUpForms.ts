@@ -35,8 +35,15 @@ export const planFollowUpSchema = z.object({
   seenDate: optionalDay,
 });
 
-export const b3CheckSchema = z.object({
+/** « Encadre des mineurs », ticked or unticked on the page: the B3 is asked only when it is. */
+export const minorSupervisorSchema = z.object({ personId: id, supervises: z.boolean() });
+
+/** One box ticked or unticked on the page: « B3 vu », « Autorisation de conduite ». */
+export const yearlyCheckSchema = z.object({
   personId: id,
-  checkedAt: isoDay,
-  status: z.enum(["CLEAR", "FLAGGED"], { error: "Choisis l'issue." }),
+  kind: z.enum(["B3", "DRIVING"]),
+  /** The year the page showed: refused once it is over. */
+  year: z.number().int(),
+  checked: z.boolean(),
 });
+export type YearlyCheckInput = z.infer<typeof yearlyCheckSchema>;

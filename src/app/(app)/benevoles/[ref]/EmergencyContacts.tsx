@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { ContactValue } from "@/components/person/ContactButtons";
 import { guarded } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
+import { formatLongDate } from "@/lib/dates";
 import { CIVILITY_LABELS } from "@/lib/labels";
 import type { EmergencyContactView } from "@/server/sensitive";
 import { revealEmergencyContactsAction } from "./actions";
@@ -46,9 +47,16 @@ function Contact({ contact }: { contact: EmergencyContactView }) {
  * « Personne à prévenir »: only the emergency contacts, to call in one tap.
  * Nothing is in the page as rendered by the server. « Afficher » reads them
  * (`person.sensitive.read`, one line in the access log); « Masquer » forgets
- * them, so showing them again is another consultation.
+ * them, so showing them again is another consultation. `erasedAt`: erased once
+ * the NIVOL was added (ADR-093), nothing is left to read.
  */
-export function EmergencyContacts({ personId }: { personId: string }) {
+export function EmergencyContacts({
+  personId,
+  erasedAt,
+}: {
+  personId: string;
+  erasedAt: Date | null;
+}) {
   const [contacts, setContacts] = useState<EmergencyContactView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -63,6 +71,13 @@ export function EmergencyContacts({ personId }: { personId: string }) {
       setError(result.ok ? null : result.error);
     });
   };
+
+  if (erasedAt)
+    return (
+      <Section title="Personne à prévenir">
+        <p>Personnes à prévenir effacées le {formatLongDate(erasedAt)}. Regarde dans Gaia.</p>
+      </Section>
+    );
 
   return (
     <Section title="Personne à prévenir">

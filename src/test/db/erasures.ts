@@ -5,7 +5,10 @@ import { sha256Hex } from "@/server/documentFile";
 import type { StorageService } from "@/server/storage";
 import { makePerson, testNivol } from "./factories";
 
-/** People already integrated, with an address and a birth to erase (ADR-084). Fictional data only. */
+/**
+ * People already integrated, with an address, a birth and somebody to notify to
+ * erase (ADR-084, ADR-093). Fictional data only.
+ */
 
 export const ADULT = "1990-05-04";
 export const LONG_AGO = new Date("2026-01-01T10:00:00.000Z");
@@ -21,6 +24,13 @@ const PLACE = {
   birthDepartment: "Départementfictif",
   birthCountry: "Paysfictif",
 };
+/** The person to notify, on the page and in the dossiers. */
+export const CONTACT = {
+  lastName: "Prochefictif",
+  firstName: "Dominique",
+  relationship: "Parenté fictive",
+  phone1: "+33639985678",
+};
 export const FIRST_NAME = "Lina";
 export const LAST_NAME = "Fictif-Essai";
 
@@ -28,6 +38,7 @@ export const LAST_NAME = "Fictif-Essai";
 export const SECRETS = [
   ...Object.values(ADDRESS),
   ...Object.values(PLACE),
+  ...Object.values(CONTACT),
   FIRST_NAME,
   LAST_NAME,
   "1990",
@@ -36,6 +47,7 @@ export const SECRETS = [
 export const dossierAnswers = (birthDate: string | null = ADULT) => ({
   identity: { lastName: LAST_NAME, ...(birthDate ? { birthDate } : {}), ...PLACE },
   contact: { ...ADDRESS, phone: "+33639981234" },
+  emergency: { ...CONTACT, address: "9 rue du Prochefictif" },
 });
 
 export async function setErasure(db: Db, value: Prisma.InputJsonValue): Promise<void> {
@@ -53,10 +65,12 @@ export async function volunteer(
     birth?: string | null;
     mark?: Date;
     nivol?: string | null;
+    /** False: nobody to notify on her page. */
+    contact?: boolean;
     person?: Partial<Prisma.PersonUncheckedCreateInput>;
   } = {},
 ): Promise<string> {
-  const { birth = ADULT, mark, nivol = testNivol(), person } = options;
+  const { birth = ADULT, mark, nivol = testNivol(), contact = true, person } = options;
   const { id } = await makePerson(db, {
     status: "ACTIVE",
     firstName: FIRST_NAME,
@@ -74,8 +88,12 @@ export async function volunteer(
       erasureDueAt: mark ?? null,
     },
   });
+  if (contact) await addContact(db, id);
   return id;
 }
+
+export const addContact = (db: Db, personId: string) =>
+  db.emergencyContact.create({ data: { personId, ...CONTACT } });
 
 export const addDossier = (
   db: Db,
@@ -137,6 +155,7 @@ export async function filedDossier(
 export async function sensitiveRows(db: Db): Promise<string[]> {
   const rows = await db.$queryRaw<{ row: string }[]>`
     SELECT t::text AS row FROM person_sensitive t
+    UNION ALL SELECT t::text FROM emergency_contacts t
     UNION ALL SELECT t::text FROM dossier_submissions t
     UNION ALL SELECT t::text FROM import_runs t
     UNION ALL SELECT t::text FROM audit_logs t ORDER BY 1`;
@@ -149,11 +168,12 @@ export async function held(db: Db, personId: string) {
   return {
     address: page.street !== null || page.city !== null,
     birth: page.birthDate !== null || page.birthCity !== null,
+    contacts: (await db.emergencyContact.count({ where: { personId } })) > 0,
     marked: page.erasureDueAt !== null,
   };
 }
-export const FULL = { address: true, birth: true, marked: false };
-export const ERASED = { address: false, birth: false, marked: false };
+export const FULL = { address: true, birth: true, contacts: true, marked: false };
+export const ERASED = { address: false, birth: false, contacts: false, marked: false };
 
 /**
  * The database refuses to change the page of this person, with an error that

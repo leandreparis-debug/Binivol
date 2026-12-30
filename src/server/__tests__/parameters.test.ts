@@ -53,7 +53,7 @@ describe("UL parameters", () => {
     expect(erasure).toMatchObject({
       theme: "delais",
       kind: "enum",
-      label: "Effacer l'adresse et la naissance à l'ajout du NIVOL",
+      label: "Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL",
       help: "Ne l'active qu'après l'avis du délégué à la protection des données. L'effacement est définitif.",
       defaultLabel: "Désactivé",
     });

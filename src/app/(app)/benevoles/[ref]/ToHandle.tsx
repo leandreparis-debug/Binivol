@@ -14,8 +14,9 @@ import { nextAnniversary } from "@/server/statusRules";
 import { isoDay, knownDates, needReasonText, pseMissingText } from "../../formations/dateText";
 import { RegisterPersonDialog } from "../../formations/RegisterPersonDialog";
 import { ValidateTraining } from "../../formations/ValidateTraining";
-import { B3Dialog, CompleteFollowUpDialog } from "./FollowUpTools";
+import { CompleteFollowUpDialog } from "./FollowUpTools";
 import { Section } from "./parts";
+import { B3SeenButton } from "./YearlyChecks";
 
 /** Alerts corrected by a form of « Toutes les actions »: its name. */
 const IN_MENU: Partial<Record<AlertCode, string>> = {
@@ -139,7 +140,7 @@ export async function ToHandle({
       );
     }
     if (item.code === "B3_DUE") {
-      return can.recordB3 && <B3Dialog short personId={person.id} today={today} />;
+      return can.recordB3 && <B3SeenButton personId={person.id} year={day.getUTCFullYear()} />;
     }
     if (onTrainings && ALERT_RULES[item.code].place === "formations") return null;
     return (

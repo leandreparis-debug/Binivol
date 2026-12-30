@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ErasedDates } from "@/lib/erasureTexts";
 import type { OverdueErasure } from "@/server/erasure";
 import type { GaiaBlockView } from "@/server/services/gaia";
 import { GaiaBlock } from "../GaiaBlock";
@@ -18,7 +19,7 @@ vi.mock("../gaiaActions", () => ({
 }));
 
 const day = new Date("2027-01-02T10:00:00.000Z");
-const never = { address: null, birth: null };
+const never = { address: null, birth: null, contacts: null };
 const view = (patch: Partial<GaiaBlockView>): GaiaBlockView => ({
   candidacyId: "c1",
   stage: "DONE",
@@ -31,11 +32,7 @@ const view = (patch: Partial<GaiaBlockView>): GaiaBlockView => ({
   canReenter: false,
   ...patch,
 });
-const show = (
-  patch: Partial<GaiaBlockView>,
-  erased: { address: Date | null; birth: Date | null } = never,
-  birthRequired = false,
-) =>
+const show = (patch: Partial<GaiaBlockView>, erased: ErasedDates = never, birthRequired = false) =>
   render(
     <GaiaBlock
       personId="p1"
@@ -47,6 +44,7 @@ const show = (
   );
 const owed = (reason: OverdueErasure["reason"], unreadableDraft = false): OverdueErasure => ({
   reason,
+  contacts: false,
   unreadableDraft,
   address: true,
   birth: true,
@@ -121,7 +119,7 @@ it.each([
 );
 
 it("the undo says what does not come back", async () => {
-  show({ canUndo: true }, { address: day, birth: day });
+  show({ canUndo: true }, { address: day, birth: day, contacts: null });
   await userEvent.click(screen.getByRole("button", { name: "Annuler la clôture" }));
   expect(screen.getByRole("dialog")).toHaveTextContent(
     "Son adresse et sa naissance sont effacées. Tu devras les ressaisir avant de recommencer.",
@@ -137,7 +135,10 @@ describe("after an undo", () => {
   });
 
   it("erased: with the date, and before what", () => {
-    const { container } = show({ ...undone, canReenter: true }, { address: day, birth: day });
+    const { container } = show(
+      { ...undone, canReenter: true },
+      { address: day, birth: day, contacts: null },
+    );
     expect(reenter()).toBeVisible();
     expect(container).toHaveTextContent(
       "Adresse et naissance effacées le 2 janvier 2027. Ressaisis-les avant de finaliser l'intégration.",
@@ -145,7 +146,7 @@ describe("after an undo", () => {
   });
 
   it.each([true, false])("the NIVOL refused until the birth is typed again: %s", (required) => {
-    show({ ...undone, canReenter: true }, { address: day, birth: day }, required);
+    show({ ...undone, canReenter: true }, { address: day, birth: day, contacts: null }, required);
     const said = screen.queryByText(/Sans sa naissance, le NIVOL ne peut pas être ajouté\./);
     expect(said !== null).toBe(required);
   });
@@ -164,15 +165,17 @@ describe("after an undo", () => {
         { key: "birthDate", label: "Date de naissance", value: "" },
         { key: "street", label: "Adresse", value: "" },
         { key: "usageName", label: "Nom d'usage", value: "" },
+        { key: "emergencyPhone", label: "Téléphone du contact", value: "" },
       ],
     });
-    show({ ...undone, canReenter: true }, { address: null, birth: day });
+    show({ ...undone, canReenter: true }, { address: null, birth: day, contacts: day });
     await userEvent.click(screen.getByRole("button", { name: "Afficher la fiche Gaia" }));
     const rows = (await screen.findAllByRole("listitem")).map((r) => r.textContent);
     expect(rows).toEqual([
       "Date de naissanceDonnée effacée le 2 janvier 2027",
       "AdresseNon renseigné",
       "Nom d'usageNon renseigné",
+      "Téléphone du contactDonnée effacée le 2 janvier 2027",
     ]);
   });
 });

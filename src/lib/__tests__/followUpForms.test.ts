@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b3CheckSchema, completeFollowUpSchema, planFollowUpSchema } from "../followUpForms";
+import { completeFollowUpSchema, planFollowUpSchema, yearlyCheckSchema } from "../followUpForms";
 
 describe("follow-up forms", () => {
   it("parses a point: empty report and next date become null", () => {
@@ -29,7 +29,7 @@ describe("follow-up forms", () => {
     );
   });
 
-  it("refuses a report over 2 000 characters and an unknown B3 outcome", () => {
+  it("refuses a report over 2 000 characters and an outcome in place of a box", () => {
     expect(
       completeFollowUpSchema.safeParse({
         followUpId: "f1",
@@ -38,7 +38,8 @@ describe("follow-up forms", () => {
       }).success,
     ).toBe(false);
     expect(
-      b3CheckSchema.safeParse({ personId: "p", checkedAt: "2026-11-06", status: "OK" }).success,
+      yearlyCheckSchema.safeParse({ personId: "p", kind: "B3", year: 2026, status: "FLAGGED" })
+        .success,
     ).toBe(false);
   });
 

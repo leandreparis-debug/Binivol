@@ -270,6 +270,7 @@ describe("alert rules", () => {
         overdueErasure: {
           reason: "ATTESTATION",
           unreadableDraft: false,
+          contacts: false,
           address: true,
           birth: true,
         },
@@ -434,6 +435,7 @@ describe("alert rules", () => {
   it("every rule leads to a place of the person page", () => {
     const places: Record<PersonPlace, true> = {
       apercu: true,
+      b3: true,
       formations: true,
       activite: true,
       dossier: true,
@@ -531,19 +533,18 @@ describe("erasure of the address and birth (ADR-084)", () => {
       (a) => a.code === "PROFILE_INCOMPLETE",
     );
 
-  it("no birth asked with a NIVOL once the setting is ON, or the birth erased", () => {
-    expect(incomplete({}, { erasureOn: true })).toBeUndefined();
-    expect(incomplete({ birthErased: true })).toBeUndefined();
-    // Setting OFF and nothing erased: as before.
-    expect(incomplete({})?.message).toBe("Manque : date de naissance.");
+  it.each([true, false])("no birth asked with a NIVOL, even malformed (setting ON: %s)", (on) => {
+    expect(incomplete({}, { erasureOn: on })).toBeUndefined();
+    expect(incomplete({ nivol: "123" }, { erasureOn: on })).toBeUndefined();
+    // What else is missing is still said.
+    expect(incomplete({ nivol: "123", email: null }, { erasureOn: on })?.message).toBe(
+      "Manque : e-mail.",
+    );
   });
 
-  it("without a NIVOL the birth is still asked, erased or not", () => {
+  it.each([true, false])("without a NIVOL the birth is still asked (setting ON: %s)", (on) => {
     const candidate = { status: "CANDIDATE", nivol: null, records: [] } as const;
-    for (const birthErased of [true, false])
-      expect(incomplete({ ...candidate, birthErased }, { erasureOn: true })?.message).toBe(
-        "Manque : date de naissance.",
-      );
+    expect(incomplete(candidate, { erasureOn: on })?.message).toBe("Manque : date de naissance.");
   });
 
   it("a file that lacks dates of trainings only leads to « Formations », birth erased or not", () => {
@@ -554,7 +555,7 @@ describe("erasure of the address and birth (ADR-084)", () => {
     });
   });
 
-  const owed = { address: true, birth: true, unreadableDraft: false };
+  const owed = { address: true, birth: true, contacts: false, unreadableDraft: false };
   it.each([
     [
       "ATTESTATION",
@@ -653,13 +654,14 @@ describe("recordProblems (« Fiche à corriger »)", () => {
     expect(recordProblems(clean({ age: 16, parentalAuthorization: true }))).toEqual([]);
   });
 
-  it("asks for the birth date only without a valid NIVOL, unlike the alert", () => {
+  it("asks for the birth date only without a NIVOL, like the alert", () => {
     expect(recordProblems(clean({ age: null }))).toEqual([]);
+    expect(recordProblems(clean({ age: null, nivol: "123" }))).toEqual(["NIVOL_INVALID"]);
     expect(recordProblems(clean({ age: null, nivol: null }))).toEqual([
       "NIVOL_MISSING",
       "NO_BIRTH_DATE",
     ]);
-    expect(codes(clean({ age: null }))).toContain("PROFILE_INCOMPLETE");
+    expect(codes(clean({ age: null }))).not.toContain("PROFILE_INCOMPLETE");
   });
 
   it("does not ask a candidate for a NIVOL", () => {

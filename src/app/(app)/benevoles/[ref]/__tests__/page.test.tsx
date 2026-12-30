@@ -120,10 +120,19 @@ vi.mock("@/server/services/candidacies", () => ({ integrationTab: m.integrationT
 vi.mock("@/server/services/dossiers", () => ({ dossierBlock: () => Promise.resolve({}) }));
 vi.mock("@/server/services/gaia", () => ({ gaiaBlock: m.gaiaBlock }));
 vi.mock("@/server/services/erasureView", () => ({
-  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null } }),
+  arrivalErasure: () => Promise.resolve({ erased: { address: null, birth: null, contacts: null } }),
   sensitiveErasure: m.sensitiveErasure,
 }));
 vi.mock("@/server/sensitive", () => ({ listPersonDocuments: m.listPersonDocuments }));
+vi.mock("@/server/services/yearlyChecks", () => ({
+  yearlyChecks: () =>
+    Promise.resolve({
+      year: 2026,
+      minors: true,
+      B3: { on: new Date("2026-03-02T00:00:00.000Z"), by: "Camille Essai" },
+      DRIVING: null,
+    }),
+}));
 vi.mock("@/server/timeline", () => ({ timelineOf: m.timelineOf }));
 // Unchanged blocks, tested on their own.
 vi.mock("../IntegrationPanel", () => ({ IntegrationPanel: () => <p>Bloc candidature</p> }));
@@ -481,12 +490,14 @@ describe("the erasure of the address and birth", () => {
   it("the card says it, only for who may read the sensitive data", async () => {
     m.sensitiveErasure.mockResolvedValue({
       before: null,
-      erased: { address: day, birth: day },
+      erased: { address: day, birth: day, contacts: day },
       birthWaits: false,
       waiting: null,
     });
     await show({ onglet: "dossier" });
-    expect(screen.getByText("Adresse et naissance effacées le 2 janvier 2027.")).toBeVisible();
+    expect(
+      screen.getByText("Adresse, naissance et personnes à prévenir effacées le 2 janvier 2027."),
+    ).toBeVisible();
     cleanup();
     m.sensitiveErasure.mockClear();
     m.header.permissions = { ...permissions, readSensitive: false };
@@ -719,24 +730,24 @@ describe("nothing of the seven tabs is lost", () => {
     expect(m.personActivity.mock.lastCall?.[3]).toEqual({ limit: 50 });
   });
 
-  it("Activité: follow-up points and the B3", async () => {
+  it("Activité: follow-up points", async () => {
     await show({ onglet: "activite" });
     const followUp = within(block("suivi"));
     expect(followUp.getByText("En retard")).toBeInTheDocument();
-    for (const name of [
-      "Compléter le point",
-      "Planifier un suivi",
-      "Enregistrer la vérification du B3",
-    ]) {
+    for (const name of ["Compléter le point", "Planifier un suivi"]) {
       expect(followUp.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.queryByText(/Parrain/)).toBeNull();
   });
 
-  it("Activité: no B3 for somebody who does not supervise minors", async () => {
-    m.person.regularMinorSupervisor = false;
-    await show({ onglet: "activite" });
-    expect(screen.queryByRole("button", { name: /B3/ })).toBeNull();
+  it("Aperçu: the boxes of the year, without any outcome", async () => {
+    await show({ onglet: "apercu" });
+    expect(screen.getByRole("checkbox", { name: /^B3 vu en 2026/ })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /^Autorisation de conduite 2026/ }),
+    ).not.toBeChecked();
+    // Seen or not, when, by whom: nothing else about it.
+    expect(document.body.textContent).not.toMatch(/mention|vierge|issue/i);
   });
 
   it("Dossier: contacts, commitment, note, journal, sensitive data, documents", async () => {
@@ -751,7 +762,7 @@ describe("nothing of the seven tabs is lost", () => {
       "Adhérent",
       "Aptitude",
       "Autre AASC",
-      "Encadrant régulier de mineurs",
+      "Encadre des mineurs",
       "Formateur",
       "Profession",
       "Comptable",

@@ -18,28 +18,28 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 (parti dont la date de purge est passée). Chacune se désactive dans `/admin/reglages`
 (`ALERT_RULES_DISABLED`).
 
-| Priorité | Code                       | Règle                                                                      | Sujet       |
-| -------- | -------------------------- | -------------------------------------------------------------------------- | ----------- |
-| Haute    | `TRAINING_EXPIRED`         | Formation expirée (dernière réussite échue)                                | formations  |
-| Haute    | `MINOR_FORBIDDEN_FUNCTION` | Mineur nommé à une fonction interdite aux mineurs                          | formations  |
-| Haute    | `NIVOL_INVALID`            | Bénévole sans NIVOL ou NIVOL invalide                                      | TOPAZE      |
-| Haute    | `INACTIVE_REFERENCE`       | Nomination en cours ou inscription à venir sur une entrée inactive         | formations  |
-| Haute    | `ERASURE_PENDING`          | Adresse ou naissance à effacer, seulement si `SENSITIVE_ERASURE` est ON    | intégration |
-| Moyenne  | `TRAINING_EXPIRING`        | Formation qui expire dans `ALERT_DAYS_BEFORE_EXPIRY` (60 j)                | formations  |
-| Moyenne  | `PREREQUISITE_MISSING`     | Compétence valide sans prérequis à jour                                    | formations  |
-| Moyenne  | `MINOR_NO_PARENTAL_AUTH`   | Mineur sans autorisation parentale enregistrée                             | intégration |
-| Moyenne  | `B3_DUE`                   | B3 non vérifié cette année (encadrant régulier de mineurs)                 | TOPAZE      |
-| Moyenne  | `CORE_INCOMPLETE`          | Tronc commun incomplet (`CORE_TRAINING_CODES`), avec la date d'inscription | formations  |
-| Moyenne  | `COMPANION_MISSING`        | Tronc commun PSE incomplet (`REQUIRED_COMPANIONS`, PSE → OPR, ECG)         | formations  |
-| Moyenne  | `COURSE_WITHOUT_BASE`      | FCPSE ou FCFPSE sans PSE, FCCI sans Formation chef d'intervention          | formations  |
-| Moyenne  | `COURSE_DUE`               | FCCI à faire cette année (Formation chef d'intervention)                   | formations  |
-| Moyenne  | `PURGE_DUE`                | Fiche à purger (`purgeEligibleAt` passé)                                   | TOPAZE      |
-| Moyenne  | `CANDIDACY_FOLLOW_UP_LATE` | Relance de candidat échue                                                  | intégration |
-| Moyenne  | `FOLLOW_UP_OVERDUE`        | Point de suivi en retard                                                   | intégration |
-| Moyenne  | `PAUSE_RETURN_PASSED`      | Reprise de pause dépassée                                                  | intégration |
-| Basse    | `RESULT_PENDING`           | Date passée, encore « Inscrit(e) »                                         | formations  |
-| Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance, dates d'obtention)            | intégration |
-| Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                         | référentiel |
+| Priorité | Code                       | Règle                                                                                         | Sujet       |
+| -------- | -------------------------- | --------------------------------------------------------------------------------------------- | ----------- |
+| Haute    | `TRAINING_EXPIRED`         | Formation expirée (dernière réussite échue)                                                   | formations  |
+| Haute    | `MINOR_FORBIDDEN_FUNCTION` | Mineur nommé à une fonction interdite aux mineurs                                             | formations  |
+| Haute    | `NIVOL_INVALID`            | Bénévole sans NIVOL ou NIVOL invalide                                                         | TOPAZE      |
+| Haute    | `INACTIVE_REFERENCE`       | Nomination en cours ou inscription à venir sur une entrée inactive                            | formations  |
+| Haute    | `ERASURE_PENDING`          | Adresse, naissance ou personnes à prévenir à effacer, seulement si `SENSITIVE_ERASURE` est ON | intégration |
+| Moyenne  | `TRAINING_EXPIRING`        | Formation qui expire dans `ALERT_DAYS_BEFORE_EXPIRY` (60 j)                                   | formations  |
+| Moyenne  | `PREREQUISITE_MISSING`     | Compétence valide sans prérequis à jour                                                       | formations  |
+| Moyenne  | `MINOR_NO_PARENTAL_AUTH`   | Mineur sans autorisation parentale enregistrée                                                | intégration |
+| Moyenne  | `B3_DUE`                   | B3 non vérifié cette année (encadrant régulier de mineurs)                                    | TOPAZE      |
+| Moyenne  | `CORE_INCOMPLETE`          | Tronc commun incomplet (`CORE_TRAINING_CODES`), avec la date d'inscription                    | formations  |
+| Moyenne  | `COMPANION_MISSING`        | Tronc commun PSE incomplet (`REQUIRED_COMPANIONS`, PSE → OPR, ECG)                            | formations  |
+| Moyenne  | `COURSE_WITHOUT_BASE`      | FCPSE ou FCFPSE sans PSE, FCCI sans Formation chef d'intervention                             | formations  |
+| Moyenne  | `COURSE_DUE`               | FCCI à faire cette année (Formation chef d'intervention)                                      | formations  |
+| Moyenne  | `PURGE_DUE`                | Fiche à purger (`purgeEligibleAt` passé)                                                      | TOPAZE      |
+| Moyenne  | `CANDIDACY_FOLLOW_UP_LATE` | Relance de candidat échue                                                                     | intégration |
+| Moyenne  | `FOLLOW_UP_OVERDUE`        | Point de suivi en retard                                                                      | intégration |
+| Moyenne  | `PAUSE_RETURN_PASSED`      | Reprise de pause dépassée                                                                     | intégration |
+| Basse    | `RESULT_PENDING`           | Date passée, encore « Inscrit(e) »                                                            | formations  |
+| Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance sans NIVOL seulement, dates d'obtention)          | intégration |
+| Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                                            | référentiel |
 
 **Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Les quatre sont demandés à
 tous les bénévoles actifs ou en pause (ADR-095). « À inscrire » ajoute les modules qui manquent aux stagiaires seulement ; pour
@@ -101,7 +101,7 @@ lesquelles sont **pour lui**. La correspondance est dans `src/server/policy/conc
 - Calcul à la demande en sept requêtes groupées, sans N+1 ; testé à 500 personnes sous une
   seconde (`automation.db.test.ts`).
 - Les faits sensibles nécessaires (âge, date du dernier B3, autorisation parentale) sortent
-  de `sensitive.ts` sous forme dérivée, jamais l'issue du B3 ni la date de naissance (ADR-058).
+  de `sensitive.ts` sous forme dérivée, jamais la date de naissance (ADR-058).
 
 ## Règles de rappel
 

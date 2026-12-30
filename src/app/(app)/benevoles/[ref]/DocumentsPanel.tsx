@@ -85,7 +85,7 @@ function UploadForm({ personId }: { personId: string }) {
       <Field
         label="Fichier"
         htmlFor="doc-file"
-        hint="PDF, JPEG ou PNG, 10 Mo au maximum"
+        hint="PDF, JPEG ou PNG, 10 Mo au maximum. Jamais de B3."
         error={localError ?? errorOf("file")}
         required
       >

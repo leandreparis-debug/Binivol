@@ -22,7 +22,7 @@ import { appointableFunctions, referenceOptions } from "@/server/services/traini
 import { ActionsMenu } from "./ActionsMenu";
 import { PersonHeader, ReducedPersonHeader } from "./PersonHeader";
 import { personForActions } from "./personForActions";
-import { addMissionHref, canPlanFollowUp, canRecordB3, openPoint } from "./personRights";
+import { addMissionHref, canPlanFollowUp, openPoint } from "./personRights";
 import { ActivityTab } from "./tabs/ActivityTab";
 import { DossierTab } from "./tabs/DossierTab";
 import { OverviewTab } from "./tabs/OverviewTab";
@@ -95,7 +95,8 @@ async function Actions({
         changeStatus: permissions.changeStatus && person.status !== "CANDIDATE",
         returnFormer:
           !permissions.changeStatus && permissions.returnFormer && person.status === "LEFT",
-        recordB3: canRecordB3(actor, person, facts),
+        // Asked only of somebody who supervises minors (ADR-092).
+        seeB3: person.regularMinorSupervisor === true && allowed("b3.manage"),
         // A candidate gets her first NIVOL at the end of her arrival, never here.
         correctNivol:
           permissions.correctNivol && (person.nivol !== null || person.status !== "CANDIDATE"),

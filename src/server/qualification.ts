@@ -116,20 +116,6 @@ export type QualificationStatus =
   | "FUNCTION_ENDED"
   | "NONE";
 
-export const QUALIFICATION_LABELS: Record<QualificationStatus, string> = {
-  VALID: "Valide",
-  VALID_UNDATED: "Valide (date inconnue)",
-  EXPIRING: "Expire bientôt",
-  EXPIRED: "Expirée",
-  WITHOUT_BASE: "Formation de base à vérifier",
-  DUE: "À faire",
-  REGISTERED: "Inscrit(e)",
-  TO_CONFIRM: "À confirmer",
-  FUNCTION_ACTIVE: "Fonction en cours",
-  FUNCTION_ENDED: "Fonction terminée",
-  NONE: "Aucune",
-};
-
 /** States that count as « holds this competence » (Trouver, prerequisites). */
 export const VALID_STATES: readonly QualificationStatus[] = [
   "VALID",

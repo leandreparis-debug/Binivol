@@ -47,7 +47,9 @@ const HELD = {
   birthDate: new Date(`${ADULT}T00:00:00.000Z`),
   birthCity: "Naissanceville",
 };
-const RULE = "Adresse et naissance à effacer";
+const RULE = "Données à effacer après le NIVOL";
+const WAITS =
+  "Adresse, naissance et personnes à prévenir à effacer : l'attestation n'est pas rangée.";
 let actor: Actor;
 
 async function setting(key: string, value: Prisma.InputJsonValue) {
@@ -74,7 +76,13 @@ const erasureGroup = async (query: Record<string, string> = {}) =>
 async function waiting() {
   const arrival = await signedAtGaia(db, storage, actor, { birthDate: ADULT });
   await page(arrival.personId);
-  await finalizeArrival(db, actor, arrival.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+  await finalizeArrival(
+    db,
+    actor,
+    arrival.candidacyId,
+    arrivalNivol(),
+    "ADDRESS_BIRTH_AND_CONTACTS",
+  );
   return db.person.findUniqueOrThrow({ where: { id: arrival.personId } });
 }
 /** On paper: erased in the transaction that adds the NIVOL. */
@@ -108,7 +116,7 @@ describe("ERASURE_PENDING in « À corriger »", () => {
     expect(group?.rows).toEqual([
       expect.objectContaining({
         personId: person.id,
-        message: `${RULE} : l'attestation n'est pas rangée.`,
+        message: WAITS,
         action: { type: "link", label: "Voir l'arrivée", href },
       }),
     ]);
@@ -164,7 +172,7 @@ it("the digest says it like any other alert, without a value; nothing of it whil
   await runDigest(db, first(1));
   expect(mail.sent).toHaveLength(1);
   const text = JSON.stringify(mail.sent);
-  expect(text).toContain(`${RULE} : l'attestation n'est pas rangée.`);
+  expect(text).toContain(WAITS);
   expect(text).not.toMatch(/allée|Villefictive|Naissanceville|1990/);
 
   await erasure("OFF");

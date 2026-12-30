@@ -15,6 +15,8 @@ import {
   PERSON_STATUS_LABELS,
   TRAINEE_END_REASON_LABELS,
   TRAINING_RESULT_LABELS,
+  YEARLY_CHECK_LABELS,
+  yearlyCheckLabel,
 } from "@/lib/labels";
 import { missionRoleLabel, roleReferenceSelect } from "../missionRoles";
 import { organizerText } from "@/lib/missions";
@@ -139,6 +141,8 @@ export async function gdprExport(
       },
       // Ended tracks included.
       traineeTracks: { orderBy: [{ startedOn: "asc" }, { createdAt: "asc" }] },
+      // Unticked ones included.
+      yearlyChecks: { orderBy: [{ year: "asc" }, { kind: "asc" }, { createdAt: "asc" }] },
       menteeships: {
         include: { mentor: { select: { firstName: true, lastName: true } } },
       },
@@ -149,7 +153,7 @@ export async function gdprExport(
   });
   const sensitive = await readPersonSensitive(db, actor, personId, "export RGPD");
   // Erased (ADR-084) is not « never given »: said only when there is nothing left.
-  const { addressErasedAt, birthErasedAt, ...sensitiveValues } = sensitive;
+  const { addressErasedAt, birthErasedAt, contactsErasedAt, ...sensitiveValues } = sensitive;
   const address = [sensitive.street, sensitive.postalCode, sensitive.city]
     .filter(Boolean)
     .join(" ");
@@ -160,6 +164,10 @@ export async function gdprExport(
   const birthGone =
     birthErasedAt && BIRTH_FIELDS.every((f) => sensitive[f] === null)
       ? `effacée le ${formatLongDate(birthErasedAt)}`
+      : null;
+  const contactsGone =
+    contactsErasedAt && sensitive.emergencyContacts.length === 0
+      ? `effacées le ${formatLongDate(contactsErasedAt)}`
       : null;
   const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   const dossiers = await dossiersForGdprExport(db, actor, personId);
@@ -225,10 +233,21 @@ export async function gdprExport(
     },
     donnees_sensibles: {
       _commentaire:
-        "Données sensibles : naissance, adresse, vérification du B3 (jamais de copie du casier), autorisation parentale, personnes à prévenir.",
+        "Données sensibles : naissance, adresse, dernier B3 vu (jamais de copie du casier, ni de résultat), autorisation parentale, personnes à prévenir.",
       ...sensitiveValues,
       ...(addressGone && { adresse: capitalised(addressGone) }),
       ...(birthGone && { naissance: capitalised(birthGone) }),
+      ...(contactsGone && { personnes_a_prevenir: capitalised(contactsGone) }),
+    },
+    verifications_annuelles: {
+      _commentaire:
+        "Ce qu'un responsable coche une fois par an : B3 vu (ni copie, ni résultat), autorisation de conduite.",
+      cases: person.yearlyChecks.map((c) => ({
+        verification: YEARLY_CHECK_LABELS[c.kind],
+        annee: c.year,
+        coche_le: iso(c.checkedOn),
+        decoche_le: c.cancelledAt ? iso(toParisDay(c.cancelledAt)) : null,
+      })),
     },
     competences_declarees: {
       competences: person.skills.map((s) => ({ libelle: s.label, niveau: declaredLevel(s) })),
@@ -402,9 +421,16 @@ export async function gdprExport(
       lines: [
         `Naissance : ${sensitive.birthDate ? formatDate(sensitive.birthDate) : (birthGone ?? "non renseignée")}${sensitive.birthCity ? ` à ${sensitive.birthCity}` : ""}`,
         `Adresse : ${address || (addressGone ?? "non renseignée")}`,
-        `B3 : ${sensitive.b3CheckedAt ? `vérifié le ${formatDate(sensitive.b3CheckedAt)}` : "aucune vérification"}`,
-        `Personnes à prévenir : ${String(sensitive.emergencyContacts.length)}`,
+        `B3 : ${sensitive.b3CheckedAt ? `vu le ${formatDate(sensitive.b3CheckedAt)}` : "jamais noté comme vu"}`,
+        `Personnes à prévenir : ${contactsGone ?? String(sensitive.emergencyContacts.length)}`,
       ],
+    },
+    {
+      heading: "Vérifications annuelles",
+      lines: person.yearlyChecks.map(
+        (c) =>
+          `${yearlyCheckLabel(c.kind, c.year)} : coché le ${formatDate(c.checkedOn)}${c.cancelledAt ? `, décoché le ${formatDate(c.cancelledAt)}` : ""}`,
+      ),
     },
     {
       heading: "Formations",

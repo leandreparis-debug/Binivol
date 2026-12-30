@@ -31,6 +31,7 @@ describe("erasurePlan: what goes", () => {
     expect(erasurePlan(ready(), day)).toEqual({
       address: true,
       birth: true,
+      contacts: true,
       keepUntil: null,
       waits: null,
     });
@@ -40,6 +41,7 @@ describe("erasurePlan: what goes", () => {
     expect(erasurePlan(ready({ births: [MINOR] }), day)).toEqual({
       address: true,
       birth: false,
+      contacts: false,
       keepUntil: d("2028-05-04"),
       waits: null,
     });
@@ -56,9 +58,14 @@ describe("erasurePlan: what goes", () => {
     const facts = ready({ births: [d("2012-02-29")] });
     expect(erasurePlan(facts, d("2030-02-28"))).toMatchObject({
       birth: false,
+      contacts: false,
       keepUntil: d("2030-03-01"),
     });
-    expect(erasurePlan(facts, d("2030-03-01"))).toMatchObject({ birth: true, keepUntil: null });
+    expect(erasurePlan(facts, d("2030-03-01"))).toMatchObject({
+      birth: true,
+      contacts: true,
+      keepUntil: null,
+    });
   });
 
   it("Paris midnight, not UTC", () => {
@@ -81,6 +88,7 @@ describe("erasurePlan: what goes", () => {
       expect(erasurePlan(ready({ births }), day)).toMatchObject({
         address: true,
         birth: false,
+        contacts: false,
         keepUntil: d("2028-05-04"),
       });
     }
@@ -90,6 +98,7 @@ describe("erasurePlan: what goes", () => {
     expect(erasurePlan(ready({ births: [] }), day)).toEqual({
       address: true,
       birth: true,
+      contacts: true,
       keepUntil: null,
       waits: null,
     });
@@ -118,6 +127,7 @@ describe("erasurePlan: each reason to wait", () => {
     expect(erasurePlan(ready({ parentInvolved: true }), day)).toMatchObject({
       address: true,
       birth: true,
+      contacts: true,
       waits: null,
     });
   });
@@ -126,6 +136,7 @@ describe("erasurePlan: each reason to wait", () => {
     expect(erasurePlan(ready({ attestation: "NONE" }), day)).toMatchObject({
       address: true,
       birth: true,
+      contacts: true,
       waits: null,
     });
   });
@@ -141,6 +152,7 @@ describe("erasurePlan: each reason to wait", () => {
     expect(erasurePlan(all, day)).toEqual({
       address: false,
       birth: false,
+      contacts: false,
       keepUntil: d("2028-05-04"),
       waits: "OFF",
     });
@@ -167,7 +179,8 @@ describe("readDossierBirth: a birth present but unreadable is never Â« no date Â
       "",
       { identity: null, contact: null },
       { identity: {}, contact: [] },
-      { identity: "", contact: " " },
+      { identity: "", contact: " ", emergency: "" },
+      { emergency: { lastName: "Prochefictif" } },
       { identity: { birthDate: null } },
       { identity: { birthDate: "" } },
       { identity: { birthDate: "  " } },
@@ -183,6 +196,7 @@ describe("readDossierBirth: a birth present but unreadable is never Â« no date Â
       ["texte"],
       12,
       { identity: "?" },
+      { emergency: "Prochefictif" },
       { identity: ["2010-05-04"] },
       { identity: { birthDate: "04/05/2010" } },
       { identity: { birthDate: "2010-05" } },

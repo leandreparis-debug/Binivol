@@ -16,8 +16,13 @@ Tu suis toute l'unité : toutes les alertes et tous les candidats arrivent chez 
 - Changer un statut : ouvre la fiche, **Toutes les actions**, **Changer le statut**. Au départ d'une
   personne, ses nominations se terminent, sauf si tu décoches la case.
 - Une personne revient : sur sa fiche, **Toutes les actions**, **Retour d'un ancien**.
-- Vérifier un B3 : dans **À corriger**, groupe **B3 à vérifier cette année**, bouton **Vérifier**. Note la
-  date et l'issue. Ne garde jamais de copie du casier.
+- Une personne encadre des mineurs : sur sa fiche, **Aperçu**, coche **Encadre des mineurs**. Son B3 est
+  alors demandé une fois par an.
+- Tu as vu son B3 : coche **B3 vu** sous la case, ou touche **B3 vu** dans **À corriger**, groupe
+  **B3 à vérifier cette année**. Binivole ne garde ni le B3, ni son résultat : ne le dépose jamais.
+- Une autorisation de conduite est donnée pour l'année : sur la fiche, **Aperçu**, coche
+  **Autorisation de conduite**. C'est possible pour tout le monde, et à refaire chaque 1er janvier.
+- Tu t'es trompé de case : décoche-la. Ton nom et la date restent dans l'historique des modifications.
 - Répondre à une demande d'accès : sur la fiche, **Toutes les actions**, **Exporter les données (RGPD)**.
 
 ## Chiffres
@@ -41,7 +46,8 @@ Menu du compte, **Administration**, puis [Comptes](/admin/comptes).
 ## Administration
 
 - [Paramètres de l'unité locale](/admin/parametres) : les délais, les textes, Gaia et les définitions des
-  chiffres. **Effacer l'adresse et la naissance à l'ajout du NIVOL** est désactivé au départ. Attends
+  chiffres. **Effacer l'adresse, la naissance et les personnes à prévenir à l'ajout du NIVOL** est désactivé au
+  départ. Attends
   l'avis du délégué à la protection des données avant de l'activer : l'effacement est définitif.
 - [Alertes, rappels et e-mails](/admin/reglages) : ce qui part tout seul, et vers qui.
 - [Importer le classeur](/admin/import) : dépose le fichier, puis **Lancer la simulation**. Lis d'abord

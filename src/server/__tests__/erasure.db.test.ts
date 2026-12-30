@@ -45,7 +45,7 @@ const PLACE = {
   birthCountry: "Paysfictif",
 };
 const PHONE = "+33639981234";
-/** The address of the parent to notify: hers, never erased. */
+/** The address of the parent to notify: goes with that person (ADR-093). */
 const PARENT = { street: "9 rue du Parent", postalCode: "78000", city: "V", country: "France" };
 /** Everything that must never be read outside the two tables. */
 const VALUES = [...Object.values(ADDRESS), ...Object.values(PLACE), ADULT, MINOR];
@@ -80,7 +80,7 @@ function answers(birthDate: string | null = ADULT) {
   };
 }
 
-/** The same answers once the nine keys are gone. */
+/** The same answers once the nine keys are gone, and the contacts with an adult's birth. */
 function without(what: { address?: boolean; birth?: boolean }, data = answers()) {
   const copy = structuredClone(data) as {
     contact: Record<string, unknown>;
@@ -90,6 +90,7 @@ function without(what: { address?: boolean; birth?: boolean }, data = answers())
     Reflect.deleteProperty(copy.contact, key);
   for (const key of what.birth ? ["birthDate", ...Object.keys(PLACE)] : [])
     Reflect.deleteProperty(copy.identity, key);
+  if (what.birth) Reflect.deleteProperty(copy, "emergency");
   return copy;
 }
 
@@ -119,7 +120,6 @@ async function volunteer(
       ...PLACE,
       birthDate: birth ? day(birth) : null,
       b3CheckedAt: day("2026-02-03"),
-      b3Status: "CLEAR",
       parentalAuthorization: true,
       parentalAuthorizationDate: day("2026-02-01"),
       erasureDueAt: options.marked === false ? null : MARK,
@@ -211,6 +211,7 @@ describe("eraseIfReady: what goes", () => {
       status: "DONE",
       address: true,
       birth: true,
+      contacts: false,
       keepUntil: null,
     });
     expect(await page(personId)).toMatchObject({
@@ -227,7 +228,6 @@ describe("eraseIfReady: what goes", () => {
     await erase(personId);
     expect(await page(personId)).toMatchObject({
       b3CheckedAt: day("2026-02-03"),
-      b3Status: "CLEAR",
       parentalAuthorization: true,
       parentalAuthorizationDate: day("2026-02-01"),
     });
@@ -438,7 +438,7 @@ describe("eraseIfReady: exactly these fields, for her alone", () => {
 
   /** Something in every table: two dossiers, the parental authorisation, a parent to notify. */
   async function fullPerson(birth: string) {
-    const { personId, nivol } = await volunteer({ birth, page: { b3Status: "FLAGGED" } });
+    const { personId, nivol } = await volunteer({ birth });
     const { filed } = await filedDossier(personId, nivol, answers(birth));
     await submit(personId, "VOID", answers(birth));
     await db.emergencyContact.create({
@@ -467,7 +467,14 @@ describe("eraseIfReady: exactly these fields, for her alone", () => {
     [
       "an adult",
       ADULT,
-      { ...NO_ADDRESS, ...NO_BIRTH, addressErasedAt: now, birthErasedAt: now, erasureDueAt: null },
+      {
+        ...NO_ADDRESS,
+        ...NO_BIRTH,
+        addressErasedAt: now,
+        birthErasedAt: now,
+        contactsErasedAt: now,
+        erasureDueAt: null,
+      },
       { address: true, birth: true },
     ],
     ["a minor", MINOR, { ...NO_ADDRESS, addressErasedAt: now }, { address: true }],
@@ -487,6 +494,7 @@ describe("eraseIfReady: exactly these fields, for her alone", () => {
       ...before,
       page: { ...before.page, ...page, updatedAt: after.page.updatedAt },
       dossiers: before.dossiers.map((d) => ({ ...d, data: without(keys, answers(birth)) })),
+      contacts: birth === ADULT ? [] : before.contacts,
     });
     expect(await rowsOf(other.personId)).toEqual(beforeOther);
   });
@@ -500,6 +508,7 @@ describe("eraseIfReady: a minor", () => {
       status: "DONE",
       address: true,
       birth: false,
+      contacts: false,
       keepUntil: day("2028-05-04"),
     });
     expect(await page(personId)).toMatchObject({
@@ -917,7 +926,7 @@ describe("the audit holds no value", () => {
     expect(rows[0]).toMatchObject({
       entityId: personId,
       action: "UPDATE",
-      newValue: ["adresse", "naissance"],
+      newValue: ["adresse", "naissance", "personnes à prévenir"],
       oldValue: null,
     });
     await withAudit(db, ACTOR, (tx, audit) =>
@@ -999,7 +1008,7 @@ describe("eraseDossierAnswers", () => {
     const { personId } = await volunteer();
     await submit(personId, "VOID");
     await submit(personId, "VOID", { identity: { firstName: "Lina" }, contact: { phone: "06" } });
-    const run = (what: { address: boolean; birth: boolean }) =>
+    const run = (what: Parameters<typeof eraseDossierAnswers>[2]) =>
       db.$transaction((tx) => eraseDossierAnswers(tx, personId, what));
     const data = async () =>
       (await db.dossierSubmission.findFirstOrThrow({ where: { personId }, orderBy: { id: "asc" } }))
@@ -1008,6 +1017,8 @@ describe("eraseDossierAnswers", () => {
     expect(await run({ address: false, birth: true })).toBe(1);
     expect(await run({ address: true, birth: true })).toBe(1);
     expect(await run({ address: true, birth: true })).toBe(0);
+    expect(await run({ contacts: true })).toBe(1);
+    expect(await run({ address: true, birth: true, contacts: true })).toBe(0);
     expect(await data()).toBeDefined();
     const kept = await db.dossierSubmission.findMany({ where: { personId } });
     expect(kept.map((r) => r.data)).toEqual(
@@ -1047,7 +1058,7 @@ describe("enterAgain", () => {
       ...typed,
       addressErasedAt: null,
       birthErasedAt: null,
-      b3Status: "CLEAR",
+      b3CheckedAt: day("2026-02-03"),
     });
     const row = await db.dossierSubmission.findUniqueOrThrow({ where: { id: submission.id } });
     const base = without({ address: true, birth: true });

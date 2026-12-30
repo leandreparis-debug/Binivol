@@ -128,10 +128,10 @@ describe("the scope of « À corriger »", () => {
         .map((o) => o.textContent);
     const { unmount } = show();
     expect(rules()).toContain("Formation qui expire bientôt");
-    expect(rules()).not.toContain("Adresse et naissance à effacer");
+    expect(rules()).not.toContain("Données à effacer après le NIVOL");
     unmount();
     show({ regle: "ERASURE_PENDING" }, { ...found([]), rules: shownAlertCodes("ON") });
-    expect(rules()).toContain("Adresse et naissance à effacer");
+    expect(rules()).toContain("Données à effacer après le NIVOL");
     expect(screen.getByLabelText("Règle")).toHaveValue("ERASURE_PENDING");
   });
 

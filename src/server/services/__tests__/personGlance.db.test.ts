@@ -90,13 +90,12 @@ describe("personGlance", () => {
     await record(p.id, "F_CI");
 
     const seen = await glance(p.id);
-    // The seed holds CH_RESEAUX as inactive; this person has no phone nor birth date.
+    // The seed holds CH_RESEAUX as inactive; this person has no phone nor birth date, never asked with a NIVOL.
     expect(names(seen.items)).toEqual([
       "ALERT INACTIVE_REFERENCE",
       "REGISTER PSE",
       "REGISTER GQS",
       "REGISTER TCAS",
-      "ALERT PROFILE_INCOMPLETE",
       "VALIDATE TCAU",
     ]);
     // Not the courses: neither the F_CI, nor the PSC, nor a core module.

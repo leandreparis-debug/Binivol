@@ -8,6 +8,7 @@ export type PersonTab = "apercu" | "formations" | "activite" | "dossier";
 /** A tab, or a block inside a tab. */
 export type PersonPlace =
   | PersonTab
+  | "b3"
   | "fonctions"
   | "missions"
   | "suivi"
@@ -20,11 +21,15 @@ export type PersonPlace =
 /** Id of the field of the journal: « Écrire dans le journal » leads to it. */
 export const JOURNAL_FIELD_ID = "commentaire";
 
+/** Id of the box « B3 vu » of « Aperçu »: « Toutes les actions » leads to it. */
+export const B3_BOX_ID = "b3-vu";
+
 const PLACES: Record<PersonPlace, string> = {
   apercu: "?onglet=apercu",
   formations: "?onglet=formations",
   activite: "?onglet=activite",
   dossier: "?onglet=dossier",
+  b3: `?onglet=apercu#${B3_BOX_ID}`,
   fonctions: "?onglet=formations#fonctions",
   missions: "?onglet=activite&missions=50#missions",
   suivi: "?onglet=activite#suivi",

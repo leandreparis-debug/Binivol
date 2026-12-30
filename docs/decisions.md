@@ -764,6 +764,8 @@ date. Le dépôt d'un document `B3_ATTESTATION` est refusé, comme la copie de d
 par la personne. Rétention : ces champs suivent la fiche, purgée `RETENTION_YEARS_AFTER_LEAVE`
 ans (5 par défaut, paramètre) après le départ (`purgeEligibleAt`, étape 14).
 
+**Remplacé en partie (ADR-092).** L'issue n'est plus demandée, ni gardée : une case « B3 vu » par année.
+
 ## ADR-055 — Le compte rendu d'un point de suivi n'est pas une donnée sensible
 
 **Contexte.** Le compte rendu d'un point de suivi (2 000 caractères au plus) décrit l'intégration
@@ -1650,6 +1652,72 @@ journal d'audit. Le seed n'ajoute que ce qui manque, il ne pouvait pas le faire.
 nominations fictives : la recréer. Un retour en arrière ne défait pas le changement et n'en souffre pas.
 Sans durée de validité, elle donne une ligne d'information de plus sur le référentiel, comme « Initiateur GQS ».
 
+## ADR-092 — « B3 vu » et « Autorisation de conduite » : une case par année, sans fichier ni résultat
+
+**Contexte.** Le responsable voit le B3 et ne veut noter que cela. L'issue (ADR-054) disait qu'une personne a
+un casier : une donnée d'infraction que rien n'oblige à garder. L'autorisation de conduite se donne aussi
+pour l'année.
+
+**Décision.**
+
+- **Une table, `yearly_checks`**, pour les deux : même geste, même durée, même correction. Des colonnes sur la
+  fiche n'auraient gardé que la dernière année. Une ligne par personne, sorte et année civile, avec le
+  jour et l'auteur ; un index unique partiel n'en laisse qu'une valable. Décocher l'annule, sans la supprimer.
+- **Le B3 n'est demandé qu'à qui encadre des mineurs.** La case « Encadre des mineurs » est sur la fiche, et
+  « B3 vu » dessous seulement quand elle est cochée. Le serveur relit cette case sous verrou avant
+  d'accepter un B3. La décocher cache le B3 et retire l'alerte, sans rien effacer.
+- **L'autorisation de conduite est pour tout le monde**, sans alerte et sans effet sur les nominations.
+- **Plus aucune issue.** La migration vide `b3_status` et un déclencheur la garde vide, même si une ancienne
+  version écrit encore. La colonne et son type restent : cette version les lit.
+- **Aucun fichier de B3.** `B3_ATTESTATION` reste refusé. Sous un autre type, un fichier dont le nom dit
+  « B3 », « bulletin n° 3 » ou « casier judiciaire » est refusé aussi, sur la fiche et dans le dossier.
+- **La carte est dans le premier affichage de la fiche**, sans journal de consultation : elle dit si, quand et
+  par qui, jamais ce qui a été lu. L'alerte « B3 à vérifier » le disait déjà.
+- `b3_checked_at` reste, comme dernier B3 connu : l'import, les alertes et l'ancienne version s'en servent.
+
+**Conséquences.** Un fichier de B3 au nom neutre passe encore : Binivole ne lit pas le contenu. Les anciens
+documents « Attestation B3 », s'il y en a, restent visibles et se retirent à la main. Un B3 vu par une
+personne qui n'encadre pas de mineurs ne peut pas être noté.
+
+## ADR-093 — Les personnes à prévenir sont effacées avec l'adresse et la naissance
+
+**Contexte.** Le responsable demande de les retirer « une fois le NIVOL ajouté », comme l'adresse et la
+naissance. Ce sont des données de quelqu'un d'autre, et Gaia les a. L'ADR-084 les gardait.
+
+**Décision.**
+
+- **Le même chemin, le même réglage.** `SENSITIVE_ERASURE` reste sur OFF par défaut. `eraseIfReady` reste la
+  seule fonction qui efface, avec les mêmes conditions, dans une seule transaction : tout part, ou rien.
+- **Où.** Les lignes `emergency_contacts` de la fiche sont supprimées, et toute la partie `emergency` est
+  retirée des réponses de tous les dossiers. `contacts_erased_at` garde le jour.
+- **Une personne mineure les garde avec sa naissance, jusqu'à ses 18 ans.** La tâche quotidienne efface
+  alors les deux. Même condition : une seule source qui la dit mineure suffit, et le doute garde tout. Une
+  partie `emergency` illisible est un doute.
+- **Rien ne les ramène.** L'import ne les écrit pas. « Reporter dans la fiche » ne les propose plus et le
+  serveur les refuse, sauf si une naissance encore connue dit mineure. Un report qui corrige cette date en
+  celle d'une personne majeure ne les écrit pas non plus. Aucun écran ne permet de les saisir à la main.
+- **Les personnes effacées avant cette version** ont gardé leurs personnes à prévenir et n'ont plus de marque.
+  `pnpm sensitive:erase` les compte et les efface : une naissance effacée veut dire « majeure ». Sans date
+  d'effacement de la naissance, il faut un effacement terminé et aucune trace d'un parent. Une personne
+  mineure encore marquée les perd à ses 18 ans, par la tâche.
+- **La commande efface ce qui a été compté, rien de plus.** Elle dit à part ce qui est sur la fiche et dans les
+  dossiers en ligne. `--births-only` limite le compte et l'effacement aux naissances ; une marque déjà
+  posée est remise telle quelle, le reste est toujours dû. Si une fiche contient autre chose que ce qui a été
+  compté, la commande refuse, ou laisse cette personne.
+- **Avec un NIVOL, aucune alerte ni liste ne réclame la naissance**, sur ON comme sur OFF : Gaia l'a. Restent
+  les alertes qui protègent l'effacement : trace d'un parent sans date connue, dossier signé sans date.
+- **Une ligne d'audit par personne effacée**, sans valeur, avec la fiche concernée : la purge doit retrouver
+  et rendre anonymes les anciennes lignes d'audit qui parlent d'elle.
+- **Clôture annulée** : elles ne reviennent pas, et rien ne les demande pour recommencer. L'aperçu du dossier
+  et de la charte est alors refusé, il ne ressemblerait plus à ce qui a été signé.
+
+**Ce qui reste.** Les PDF signés, et le parent ou tuteur d'une personne mineure dans son dossier (il a signé).
+
+**Conséquences.** Sur une mission, le numéro de la personne à prévenir n'est plus dans Binivole : il faut Gaia,
+ou le PDF signé. C'est à accepter avant de passer sur ON. L'avis du délégué doit porter aussi sur elles. Pendant
+un retour en arrière sur ON, l'ancienne version effacerait l'adresse et la naissance seulement : la
+commande reprend le reste.
+
 ## ADR-094 — Une FCFPSE vaut une FCPSE
 
 **Contexte.** Un formateur PSE se recycle avec la FCFPSE, « Formation continue formateur PSE ». Ce recyclage
@@ -1814,3 +1882,5 @@ CI, chauffeur.
 - L'écran est une liste du téléphone, sous « Heures ou rôle » : certaines personnes ont dix rôles.
 
 **Conséquence.** Aucun chiffre par rôle : ce n'était pas demandé.
+
+**Complété par l'ADR-093** : les personnes à prévenir partent aussi.

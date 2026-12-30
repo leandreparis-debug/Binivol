@@ -105,7 +105,7 @@ function Commitment({
           ) : null}
         </Info>
         <Info label="Autre AASC">{yesNo(person.otherAasc)}</Info>
-        <Info label="Encadrant régulier de mineurs">{yesNo(person.regularMinorSupervisor)}</Info>
+        <Info label="Encadre des mineurs">{yesNo(person.regularMinorSupervisor)}</Info>
         <Info label="Formateur">{yesNo(person.isTrainer)}</Info>
         <Info label="Profession">
           {[person.profession, person.sector, person.company].filter(Boolean).join(", ") || null}
@@ -264,7 +264,13 @@ export async function DossierTab({
       followUpHref={permissions.readFollowUp ? personHref(person.ref, "suivi") : undefined}
     />,
     <Contacts key="contacts" header={header} />,
-    permissions.readSensitive && <EmergencyContacts key="emergency" personId={person.id} />,
+    permissions.readSensitive && (
+      <EmergencyContacts
+        key="emergency"
+        personId={person.id}
+        erasedAt={erasure?.erased.contacts ?? null}
+      />
+    ),
     permissions.readSensitive && (
       <SensitivePanel
         key="sensitive"

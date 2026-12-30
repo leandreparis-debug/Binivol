@@ -210,6 +210,15 @@ est en retard.
 **Pendant un retour en arrière** : la version précédente garde le GQS pour les stagiaires seulement et ne compte
 plus une FCFPSE comme une FCPSE. Aucune donnée n'est perdue.
 
+## Lot 13 : fiche et dossier
+
+Deux migrations, qui fonctionnent avec la version précédente. `20270103100000_assistant_formation` fait
+d'« Assistant de formation » une formation, sauf si une personne y a déjà été nommée (ADR-091) : vérifie-le
+ensuite dans le référentiel. `20270103110000_person_note_change` ajoute la date et l'auteur du dernier
+changement de la note de la fiche.
+
+La migration des vérifications annuelles est dans `docs/mise-en-service.md`, « Passage au lot 13 ».
+
 ## Lot 13 : missions
 
 Deux migrations. `20270106110000_mission_precise_role` ajoute une colonne vide pour le rôle précis.

@@ -479,7 +479,7 @@ export type CorrectionAction =
   | { type: "link"; label: string; href: string }
   /** `NivolDialog`. */
   | { type: "nivol"; label: string; nivol: string | null }
-  /** `B3Dialog`. */
+  /** `B3SeenButton`. */
   | { type: "b3"; label: string };
 
 export interface CorrectionRow {
@@ -547,7 +547,7 @@ function alertAction(alert: LoadedAlert): CorrectionAction {
   if (alert.code === "NIVOL_INVALID") {
     return { type: "nivol", label: "Corriger", nivol: alert.nivol };
   }
-  if (alert.code === "B3_DUE") return { type: "b3", label: "Vérifier" };
+  if (alert.code === "B3_DUE") return { type: "b3", label: "B3 vu" };
   const href = alert.code === "PURGE_DUE" ? "/admin/purge" : alert.href;
   return { type: "link", label: ALERT_WORDS[alert.code] ?? "Voir", href };
 }

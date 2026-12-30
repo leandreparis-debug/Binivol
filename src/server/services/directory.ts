@@ -162,7 +162,7 @@ function recordProblemSql(day: Date): Prisma.Sql {
       SELECT 1 FROM training_records tr
       WHERE tr.person_id = p.id AND tr.result = 'PASSED'::"TrainingResult"
         AND tr.cancelled_at IS NULL AND tr.date IS NULL)
-    OR ${sensitiveProblemSql(day, noNivol)})`;
+    OR ${sensitiveProblemSql(day)})`;
 }
 
 /** A name, usage name, birth name or NIVOL containing `term` (accents and case ignored). */

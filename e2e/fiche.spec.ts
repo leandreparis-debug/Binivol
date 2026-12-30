@@ -384,12 +384,29 @@ test("l'aperçu : chaque état à l'écran, puis chaque bouton le règle", async
     await obtained(page);
     await expect(todo.getByRole("button", { name: /^Valider PSC, / })).toHaveCount(0);
 
-    await todo.getByRole("button", { name: "Vérifier le B3" }).click();
-    const b3 = page.getByRole("dialog", { name: "Vérification du B3" });
+    await todo.getByRole("button", { name: "B3 vu" }).click();
+    await expect(todo.getByRole("button", { name: "B3 vu" })).toHaveCount(0);
+    // The same tick, on the card; the driving authorisation beside it, for everybody.
+    const year = region("Vérifications de l'année");
+    const box = (name: string | RegExp) => year.getByRole("checkbox", { name });
+    // A person touches the words or the drawn box: the real one is under it.
+    const touch = async (name: string | RegExp) => {
+      const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
+      await year.locator("label").filter({ hasText: name }).click();
+      await saved;
+    };
+    await expect(box(/^B3 vu en \d{4}/)).toBeChecked();
+    await touch(/^Autorisation de conduite \d{4}/);
+    await expect(year.getByText(/^Coché par .* le /)).toHaveCount(2);
+    // She no longer supervises minors: the B3 leaves the page, and comes back as it was.
+    await touch("Encadre des mineurs");
+    await expect(box(/^B3 vu/)).toHaveCount(0);
+    await page.reload();
+    await expect(box(/^Autorisation de conduite/)).toBeChecked();
+    await expect(box(/^B3 vu/)).toHaveCount(0);
+    await touch("Encadre des mineurs");
+    await expect(box(/^B3 vu/)).toBeChecked();
     await expectNoSeriousViolation(page);
-    await b3.getByRole("button", { name: "Enregistrer" }).click();
-    await expect(b3).toBeHidden();
-    await expect(todo.getByRole("button", { name: "Vérifier le B3" })).toHaveCount(0);
 
     await todo.getByRole("button", { name: "Faire le point" }).click();
     const point = page.getByRole("dialog", { name: "Compléter : Point de suivi" });

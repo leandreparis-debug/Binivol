@@ -31,6 +31,22 @@ export const DOSSIER_ATTACHMENT_KINDS = ["PARENTAL_AUTH"] as const;
 
 /** Document kinds refused for any new file (the value stays in the enum for old rows). */
 export const RETIRED_DOCUMENT_KINDS = ["DIPLOMA_COPY", "B3_ATTESTATION", "ADHESION"] as const;
+
+/**
+ * A file whose name says that it is a B3: refused under any kind (ADR-092). Its content is not
+ * read. « Bulletin (3) » or « Permis B (3) » is only a third download.
+ */
+export function looksLikeB3(fileName: string): boolean {
+  const name = fileName
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ");
+  return /\bb3\b|\bbulletin n(o|umero)? ?3\b|casier ?judiciaire/.test(name);
+}
+export const B3_FILE_REFUSED =
+  "Le B3 ne se dépose pas dans Binivole. Coche seulement « B3 vu » sur la fiche, onglet « Aperçu ». Si ce fichier n'est pas un B3, renomme-le.";
+
 /** With the kind an older draft may still hold: shown, to be removed. */
 export type DossierAttachmentKind = (typeof DOSSIER_ATTACHMENT_KINDS)[number] | "ADHESION";
 

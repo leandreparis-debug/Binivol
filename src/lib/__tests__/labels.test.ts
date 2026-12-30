@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import * as enums from "@/generated/prisma/enums";
 import { ENUM_LABELS, FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 
+/** No screen may show it: the outcome of a B3 is not kept any more, the type stays in the database (ADR-092). */
+const WITHOUT_LABEL = ["B3Status"];
 const enumObjects: [string, Record<string, string>][] = Object.entries(
   enums as Record<string, unknown>,
 ).flatMap(([name, value]) =>
-  typeof value === "object" && value !== null ? [[name, value as Record<string, string>]] : [],
+  typeof value === "object" && value !== null && !WITHOUT_LABEL.includes(name)
+    ? [[name, value as Record<string, string>]]
+    : [],
 );
 
 describe("labels", () => {

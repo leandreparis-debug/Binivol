@@ -18,6 +18,7 @@ import { personGlance, type PersonGlance } from "@/server/services/personGlance"
 import type { PersonHeader } from "@/server/services/personProfile";
 import { traineePage } from "@/server/services/trainees";
 import { trainingDates } from "@/server/services/trainingDates";
+import { yearlyChecks } from "@/server/services/yearlyChecks";
 import { nextAnniversary } from "@/server/statusRules";
 import { knownDates, needReasonText } from "../../../formations/dateText";
 import { RegisterPersonDialog } from "../../../formations/RegisterPersonDialog";
@@ -26,9 +27,10 @@ import { pseToCheck } from "../../../parcours/traineeText";
 import { ActivitySummary } from "../ActivityFigures";
 import { CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
 import { DetailLink, Section } from "../parts";
-import { addMissionHref, canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
+import { addMissionHref, canPlanFollowUp, openPoint } from "../personRights";
 import { PersonTodos } from "../PersonTodos";
 import { ToHandle } from "../ToHandle";
+import { YearlyChecksCard } from "../YearlyChecks";
 
 const CORE_STATES: Record<
   CoreModule["state"],
@@ -199,7 +201,7 @@ function FollowUpCard({
   );
 }
 
-/** « Aperçu »: what to handle, what she can do, her modules, missions, next point and tasks. */
+/** « Aperçu »: what to handle, what she can do, her modules, missions, next point, boxes of the year and tasks. */
 export async function OverviewTab({
   actor,
   header,
@@ -213,12 +215,14 @@ export async function OverviewTab({
 }) {
   const { person } = header;
   const db = getDb();
-  const [glance, activity, track] = await Promise.all([
+  const tickYear = can(actor, "b3.manage", { person: facts }).allowed && header.permissions.update;
+  const [glance, activity, track, checks] = await Promise.all([
     personGlance(db, actor, person.id, facts, day),
     personActivity(db, actor, person.id, { limit: 1 }, day),
     can(actor, "trainee.manage", { person: facts }).allowed
       ? traineePage(db, actor, person.id, facts, day)
       : null,
+    tickYear ? yearlyChecks(db, actor, person.id, facts, day) : null,
   ]);
   const complete = can(actor, "followUp.manage", { person: facts }).allowed;
   const train = can(actor, "training.write", { person: facts }).allowed;
@@ -239,7 +243,7 @@ export async function OverviewTab({
             can={{
               train,
               completeFollowUp: complete,
-              recordB3: canRecordB3(actor, person, facts),
+              recordB3: tickYear,
             }}
           />
           <Section
@@ -293,6 +297,7 @@ export async function OverviewTab({
             day={day}
             nextIso={isoDay(nextAnniversary(person.entryDate, day))}
           />
+          {checks && <YearlyChecksCard personId={person.id} checks={checks} />}
         </div>
       </div>
       <PersonTodos actor={actor} personId={person.id} personRef={person.ref} />
