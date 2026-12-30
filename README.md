@@ -117,7 +117,6 @@ une invitation par lien (ADR-070) ; le guide complet est dans `docs/auth.md`, le
 | `pnpm db:seed`            | Alias de `db:seed:demo`                                                                                 |
 | `pnpm import:classeur`    | Import de l'ancien classeur (`<fichier.xlsx> [--dry-run]`), voir `docs/import.md`                       |
 | `pnpm purge:dates`        | Complète les dates de purge manquantes (`[--write]`), voir `docs/rgpd.md`                               |
-| `pnpm sensitive:erase`    | Efface adresses et naissances en attente : **définitif**, voir `docs/rgpd.md`                           |
 | `pnpm dossier:mail-dates` | Compte (`--write` : vide) les dates d'envoi des e-mails seulement consignés (`docs/mise-en-service.md`) |
 | `pnpm fixtures:classeur`  | Régénère les classeurs fictifs de `tests/fixtures/`                                                     |
 | `pnpm db:studio`          | Prisma Studio, pour parcourir les tables                                                                |

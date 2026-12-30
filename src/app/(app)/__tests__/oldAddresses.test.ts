@@ -323,7 +323,7 @@ describe("each address stored by a reminder, a to-do or an e-mail opens a page t
 
   it("finds them in the code", () => {
     expect(storedAddresses().length).toBeGreaterThan(12);
-    expect(mailedAddresses()).toEqual(["/alertes"]);
+    expect(mailedAddresses()).toEqual(["/"]);
   });
 
   it.each([...new Set([...storedAddresses(), ...mailedAddresses(), ...WRITTEN_BEFORE])])(
