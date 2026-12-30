@@ -126,6 +126,7 @@ export function LastMissions({
   more,
   all,
   moreHref,
+  today,
 }: {
   missions: PersonMission[];
   /** There are older ones. */
@@ -133,6 +134,7 @@ export function LastMissions({
   /** The longest list is shown already. */
   all: boolean;
   moreHref: string;
+  today: Date;
 }) {
   if (missions.length === 0) return null;
   return (
@@ -155,7 +157,10 @@ export function LastMissions({
               <p className="text-small">Rôle : {MISSION_ROLE_LABELS[m.role].toLowerCase()}</p>
               {m.state !== "PRESENT" && (
                 <p className="text-small font-semibold">
-                  {MISSION_ATTENDANCE_STATE_LABELS[m.state]}
+                  {/* Same rule as the « À confirmer » missions. */}
+                  {m.state === "REGISTERED" && m.date <= today
+                    ? "Présence à confirmer"
+                    : MISSION_ATTENDANCE_STATE_LABELS[m.state]}
                 </p>
               )}
             </div>
