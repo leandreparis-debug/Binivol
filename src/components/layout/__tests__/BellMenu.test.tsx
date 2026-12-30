@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 /** Chooses a button of the menu once it can be used: not while the reminders are loading. */
-async function choose(menu: ReturnType<typeof within>, name: string) {
+async function choose(menu: Awaited<ReturnType<typeof open>>, name: string) {
   const button = menu.getByRole("menuitem", { name });
   await waitFor(() => {
     expect(button).not.toHaveAttribute("aria-disabled");
