@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Exporter vers Excel" };
 export const dynamic = "force-dynamic";
 
 const DOWNLOAD =
-  "inline-flex min-h-11 items-center gap-2 self-start rounded-control press bg-action px-5 text-body font-semibold text-ink focus-ring hover:bg-action-hover";
+  "inline-flex min-h-11 items-center gap-2 self-start rounded-control press bg-action px-5 text-body font-semibold text-ink focus-ring hover:bg-action-hover [&>svg]:shrink-0";
 
 /**
  * Exports (step 13, docs/exports.md). Every download is written to

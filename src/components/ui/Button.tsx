@@ -36,7 +36,7 @@ export const buttonSizeClasses: Record<ButtonSize, string> = {
 };
 
 export const buttonBaseClasses =
-  "focus-ring inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-control font-semibold text-center whitespace-nowrap max-sm:max-w-full max-sm:py-1 max-sm:whitespace-normal transition-[color,background-color,border-color,transform] duration-150 press disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none";
+  "focus-ring inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-control font-semibold text-center whitespace-nowrap max-sm:max-w-full max-sm:py-1 max-sm:whitespace-normal transition-[color,background-color,border-color,transform] duration-150 press disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none [&>svg]:shrink-0";
 
 /**
  * A pill: `primary` black on the action green, `soft` on the pale green band,

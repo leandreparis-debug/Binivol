@@ -443,7 +443,7 @@ export function Strength({ data }: { data: DlusDashboard }) {
         className={cn(linkClasses, "gap-2 self-start text-body font-medium")}
       >
         Voir les dernières inscriptions en formation
-        <ArrowRight aria-hidden="true" className="size-4" />
+        <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
       </Link>
     </div>
   );
