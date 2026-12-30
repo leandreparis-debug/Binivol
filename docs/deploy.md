@@ -195,8 +195,10 @@ version précédente. Aucun script n'y met personne.
 
 Deux migrations. `20270106110000_mission_precise_role` ajoute une colonne vide pour le rôle précis.
 `20270106100000_mission_hours` calcule la fin des missions dont le début est connu et qui durent moins de
-24 h, et ne change aucune durée. Les deux fonctionnent avec la version précédente : des déclencheurs font
-suivre la fin quand elle n'écrit qu'une durée, et retirent le rôle précis quand elle note quelqu'un stagiaire.
+24 h, et ne change aucune durée. Elle n'invente pas les heures d'une personne notée par une durée. Les deux
+fonctionnent avec la version précédente : quand elle n'écrit qu'une durée, des déclencheurs font suivre la fin
+de la mission et vident les heures de la personne. Quand elle note quelqu'un stagiaire, ils retirent le rôle
+précis.
 
 **Après la mise en ligne**, ouvre une ancienne mission : sa durée est la même. « Pour » n'y est pas, c'est
 normal. **Modifier** permet de le choisir.

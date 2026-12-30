@@ -39,12 +39,9 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   END
 $$;
 
--- What is there already. No length changes: only the end is derived, and only when it is certain.
+-- What is there already. No length changes: only the end of a mission is derived, when it is certain.
+-- A length noted for a person does not say when she came: her hours stay unknown.
 UPDATE "missions" SET "end_time" = "binivol_end_time"("start_time", "duration_minutes");
-UPDATE "mission_attendances" ma
-  SET "start_time" = m."start_time", "end_time" = "binivol_end_time"(m."start_time", ma."minutes")
-  FROM "missions" m
-  WHERE m."id" = ma."mission_id" AND "binivol_end_time"(m."start_time", ma."minutes") IS NOT NULL;
 
 ALTER TABLE "missions"
   ADD CONSTRAINT "missions_end_time_format" CHECK (end_time IS NULL OR end_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
@@ -84,22 +81,16 @@ CREATE TRIGGER "missions_end_follows" BEFORE INSERT OR UPDATE ON "missions"
   FOR EACH ROW EXECUTE FUNCTION "binivol_mission_end"();
 
 CREATE FUNCTION "binivol_attendance_hours"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  begins text;
 BEGIN
-  IF NEW.minutes IS NOT DISTINCT FROM (CASE WHEN TG_OP = 'UPDATE' THEN OLD.minutes END) THEN
-    RETURN NEW;
+  IF NEW.minutes IS DISTINCT FROM OLD.minutes
+    AND NEW.start_time IS NOT DISTINCT FROM OLD.start_time
+    AND NEW.end_time IS NOT DISTINCT FROM OLD.end_time
+  THEN
+    NEW.start_time := NULL;
+    NEW.end_time := NULL;
   END IF;
-  IF TG_OP = 'INSERT' THEN
-    IF NEW.start_time IS NOT NULL OR NEW.end_time IS NOT NULL THEN RETURN NEW; END IF;
-  ELSIF NEW.start_time IS DISTINCT FROM OLD.start_time OR NEW.end_time IS DISTINCT FROM OLD.end_time THEN
-    RETURN NEW;
-  END IF;
-  begins := COALESCE(NEW.start_time, (SELECT m.start_time FROM public.missions m WHERE m.id = NEW.mission_id));
-  NEW.end_time := public.binivol_end_time(begins, NEW.minutes);
-  NEW.start_time := CASE WHEN NEW.end_time IS NOT NULL THEN begins END;
   RETURN NEW;
 END $$;
 
-CREATE TRIGGER "mission_attendances_hours_follow" BEFORE INSERT OR UPDATE ON "mission_attendances"
+CREATE TRIGGER "mission_attendances_hours_follow" BEFORE UPDATE ON "mission_attendances"
   FOR EACH ROW EXECUTE FUNCTION "binivol_attendance_hours"();

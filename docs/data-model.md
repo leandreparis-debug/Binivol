@@ -218,7 +218,7 @@ migrations futures.
 | `mission_attendances_engagement`                                     | mission_attendances          | avec ses heures, `minutes` est exactement leur écart                    |
 | `mission_attendances_precise_role`                                   | mission_attendances          | pas de rôle précis avec `TRAINEE`                                       |
 | `mission_attendances_role_follows`                                   | (déclencheur)                | devenir stagiaire ou revenir sur la liste retire le rôle précis         |
-| `missions_end_follows`, `mission_attendances_hours_follow`           | (déclencheurs)               | une écriture qui ne donne que la durée fait suivre la fin (ADR-096)     |
+| `missions_end_follows`, `mission_attendances_hours_follow`           | (déclencheurs)               | durée écrite seule : fin de la mission déduite, heures propres vidées   |
 | `mission_attendances_removed_complete`                               | mission_attendances          | `removed_at` et `removed_by_id` nuls ou remplis ensemble                |
 | `person_comments_body_length`                                        | person_comments              | commentaire 1 à 2 000 caractères, non vide après `btrim`                |
 | `person_comments_archived_complete`                                  | person_comments              | `archived_at` et `archived_by_id` nuls ou remplis ensemble              |
@@ -333,7 +333,7 @@ sont calculés à la lecture (`src/server/trainees.ts`). `settleTrack`
   faire ce jour-là (`preciseRolesOn()`, `src/server/missionRoles.ts`). L'ECG s'y lit « PSE en réseau ». `role`
   garde son sens : lui seul compte pour les chiffres et pour le parcours des stagiaires.
 - **Ancienne mission** : `end_time` et `organizer` peuvent être nuls. Sa durée notée reste comptée tant que
-  personne ne donne ses heures. De même, `minutes` sans heures est une ancienne durée.
+  personne ne donne ses heures. De même, `minutes` sans heures est une ancienne durée : on ne sait pas quand la personne est venue (ADR-096).
 - Retirer une personne remplit `removed_at` ; la remettre réutilise la même ligne.
 - La purge d'une personne supprime ses lignes ; la mission et les autres lignes restent.
 

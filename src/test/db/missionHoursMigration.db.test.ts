@@ -43,7 +43,7 @@ beforeEach(async () => {
 });
 
 describe("migration mission_hours", () => {
-  it("derives the end only when it is certain, and changes no length", async () => {
+  it("derives the end of a mission only when it is certain, never the hours of a person, and changes no length", async () => {
     const { id: personId } = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
     await undone(async (tx) => {
       await tx.$executeRawUnsafe(`
@@ -77,8 +77,8 @@ describe("migration mission_hours", () => {
       expect(await missionHours(tx, "unknown")).toEqual({ start: null, end: null, minutes: 300 });
       expect(await missionHours(tx, "full")).toEqual({ start: "08:00", end: null, minutes: 1440 });
       expect(await missionHours(tx, "days")).toEqual({ start: "08:00", end: null, minutes: 2880 });
-      expect(await ownHours(tx, "a_day")).toEqual({ start: "08:30", end: "10:00", minutes: 90 });
-      expect(await ownHours(tx, "a_night")).toEqual({ start: "19:00", end: "02:00", minutes: 420 });
+      expect(await ownHours(tx, "a_day")).toEqual({ start: null, end: null, minutes: 90 });
+      expect(await ownHours(tx, "a_night")).toEqual({ start: null, end: null, minutes: 420 });
       expect(await ownHours(tx, "a_unknown")).toEqual({ start: null, end: null, minutes: 60 });
       expect(await ownHours(tx, "a_days")).toEqual({ start: null, end: null, minutes: 1500 });
       expect(await tx.$queryRaw`SELECT DISTINCT organizer FROM missions`).toEqual([
@@ -106,17 +106,22 @@ describe("the previous version, while it is still online", () => {
     });
   });
 
-  it("changes the length of a person: her hours follow", async () => {
+  it("changes the length of a person: when she came is not known, or no longer", async () => {
     const { id: personId } = await makePerson(db, { status: "ACTIVE", nivol: testNivol() });
     await undone(async (tx) => {
       await mission(tx, "m", "08:00", 480);
       await attendance(tx, "a", "m", personId, 120);
-      expect(await ownHours(tx, "a")).toEqual({ start: "08:00", end: "10:00", minutes: 120 });
+      expect(await ownHours(tx, "a")).toEqual({ start: null, end: null, minutes: 120 });
       // Hers since the new version, then a length from the previous one.
       await tx.$executeRaw`UPDATE mission_attendances
         SET start_time = '09:00', end_time = '12:00', minutes = 180 WHERE id = 'a'`;
       await tx.$executeRaw`UPDATE mission_attendances SET minutes = 60 WHERE id = 'a'`;
-      expect(await ownHours(tx, "a")).toEqual({ start: "09:00", end: "10:00", minutes: 60 });
+      expect(await ownHours(tx, "a")).toEqual({ start: null, end: null, minutes: 60 });
+      // Another field alone leaves her hours.
+      await tx.$executeRaw`UPDATE mission_attendances
+        SET start_time = '09:00', end_time = '12:00', minutes = 180 WHERE id = 'a'`;
+      await tx.$executeRaw`UPDATE mission_attendances SET role = 'TRAINEE' WHERE id = 'a'`;
+      expect(await ownHours(tx, "a")).toEqual({ start: "09:00", end: "12:00", minutes: 180 });
       await tx.$executeRaw`UPDATE mission_attendances
         SET minutes = NULL, state = 'ABSENT' WHERE id = 'a'`;
       expect(await ownHours(tx, "a")).toEqual({ start: null, end: null, minutes: null });
