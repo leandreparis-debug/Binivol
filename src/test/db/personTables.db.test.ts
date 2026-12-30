@@ -569,6 +569,10 @@ describe("one person with something in every table", () => {
       rows.filter((row) => about(row) || KEYS.some((key) => row.includes(key))).map(() => table),
     );
     expect(left).toEqual([]);
+    // The parent's address is in no dossier here: nobody can say that it is hers alone.
+    expect(
+      await db.outboundMail.findMany({ where: { to: { contains: "parent.fictif" } } }),
+    ).toEqual([expect.objectContaining({ to: "effacé, parent.fictif@exemple.test" })]);
     // The others, row by row: the same, but for the task that stays and the trace that is added.
     for (const [table, rows] of before) {
       const others = rows.filter((row) => !about(row));

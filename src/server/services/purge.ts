@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { detachTodosFromPerson } from "./todos";
 import { toParisDay } from "@/lib/dates";
+import { documentFileName } from "@/lib/fileNames";
 import { automationSettings } from "../automationSettings";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
@@ -150,28 +151,65 @@ async function footprint(tx: Tx, personId: string) {
   };
 }
 
+/** Those of her addresses that no account and nobody else uses, however they are written down. */
+async function addressesOfHersAlone(tx: Tx, personId: string, emails: string[]): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ mine: string }[]>`
+    SELECT DISTINCT mine FROM unnest(${emails}::text[]) AS mine
+    WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = mine)
+      AND NOT EXISTS (
+        SELECT 1 FROM persons WHERE id <> ${personId}
+          AND mine IN (lower(email), lower(pro_email), lower(crf_email)))
+      AND NOT EXISTS (
+        SELECT 1 FROM emergency_contacts
+        WHERE person_id <> ${personId} AND lower(btrim(email)) = mine)
+      AND NOT EXISTS (
+        SELECT 1 FROM dossier_submissions d WHERE d.person_id <> ${personId} AND (
+          EXISTS (SELECT 1 FROM signatures s
+                  WHERE s.submission_id = d.id AND lower(s.verified_email) = mine)
+          OR EXISTS (SELECT 1 FROM otp_challenges o
+                     WHERE o.submission_id = d.id AND lower(o.email) = mine)
+          -- Not signed yet: a parent of two is only in the answers of the second.
+          OR EXISTS (SELECT 1 FROM jsonb_path_query(d.data, 'strict $.**') AS answer
+                     WHERE lower(btrim(answer #>> '{}')) = mine)))`;
+  return rows.map((r) => r.mine);
+}
+
 /**
  * What names her outside her own rows: the e-mails kept by the `log` driver, and her NIVOL in the
- * reports of the imports. An address that an account or somebody else uses too is left alone.
+ * reports of the imports. An e-mail goes when every recipient is hers alone; one that somebody
+ * else received too stays, without her addresses nor her name on the attached files.
  */
 async function eraseMentions(tx: Tx, personId: string, dossierEmails: (string | null)[]) {
   const person = await tx.person.findUniqueOrThrow({
     where: { id: personId },
-    select: { nivol: true, email: true, proEmail: true, crfEmail: true },
+    select: {
+      firstName: true,
+      lastName: true,
+      nivol: true,
+      email: true,
+      proEmail: true,
+      crfEmail: true,
+    },
   });
   const emails = [person.email, person.proEmail, person.crfEmail, ...dossierEmails].flatMap((e) =>
     e?.trim() ? [e.trim().toLowerCase()] : [],
   );
+  const alone = await addressesOfHersAlone(tx, personId, emails);
   await tx.$executeRaw`
-    DELETE FROM outbound_mails WHERE string_to_array(lower("to"), ', ') && ARRAY(
-      SELECT mine FROM unnest(${emails}::text[]) AS mine
-      WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = mine)
-        AND NOT EXISTS (
-          SELECT 1 FROM persons WHERE id <> ${personId}
-            AND mine IN (lower(email), lower(pro_email), lower(crf_email)))
-        AND NOT EXISTS (
-          SELECT 1 FROM signatures s JOIN dossier_submissions d ON d.id = s.submission_id
-          WHERE d.person_id <> ${personId} AND lower(s.verified_email) = mine))`;
+    DELETE FROM outbound_mails
+    WHERE string_to_array(lower("to"), ', ') && ${alone}::text[]
+      AND string_to_array(lower("to"), ', ') <@ ${alone}::text[]`;
+  // « NOM_Prénom_ », the start of the name of her files.
+  const fileStart = documentFileName(person.lastName, person.firstName, "").replace(/\.pdf$/, "");
+  await tx.$executeRaw`
+    UPDATE outbound_mails SET
+      "to" = (
+        SELECT string_agg(
+          CASE WHEN lower(address) = ANY(${alone}::text[]) THEN 'effacé' ELSE address END,
+          ', ' ORDER BY place)
+        FROM unnest(string_to_array("to", ', ')) WITH ORDINALITY AS r(address, place)),
+      attachments = replace(attachments::text, ${fileStart}, 'effacé_')::jsonb
+    WHERE string_to_array(lower("to"), ', ') && ${alone}::text[]`;
   if (person.nivol)
     await tx.$executeRaw`
       UPDATE import_runs SET report = replace(report::text, ${person.nivol}, 'effacé')::jsonb
