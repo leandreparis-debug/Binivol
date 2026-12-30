@@ -6,7 +6,14 @@ import { personHref, type PersonPlace } from "@/lib/personTabs";
 import { skillLabel } from "@/lib/skillLabel";
 import type { OverdueErasure } from "../erasure";
 import type { AlertTopic } from "../policy/alerts";
-import { heldStates, isValidState, type HeldState, type RecordFact } from "../qualification";
+import {
+  ASKED_COURSES,
+  heldStates,
+  isValidState,
+  KEEPS_ALIVE,
+  type HeldState,
+  type RecordFact,
+} from "../qualification";
 import { b3Due } from "../statusRules";
 
 /**
@@ -101,10 +108,16 @@ export const ALERT_RULES = {
     label: "Tronc commun PSE incomplet",
     place: "formations",
   },
-  FCPSE_WITHOUT_PSE: {
+  COURSE_WITHOUT_BASE: {
     priority: "MEDIUM",
     topic: "training",
-    label: "FCPSE sans PSE",
+    label: "Formation continue sans sa formation",
+    place: "formations",
+  },
+  COURSE_DUE: {
+    priority: "MEDIUM",
+    topic: "training",
+    label: "Formation continue à faire",
     place: "formations",
   },
   PURGE_DUE: {
@@ -521,18 +534,33 @@ export function personAlerts(
     );
   }
   if (!candidate) {
-    // Instead of a deadline, once for both: the PSE is what is to check.
-    const done = [...states].flatMap(([id, state]) =>
-      state.status === "WITHOUT_PSE" ? [references.get(id)?.code ?? ""] : [],
-    );
-    if (done.length > 0)
+    // Instead of a deadline, once for all the courses of one training: it is what is to check.
+    const done = [...states].flatMap(([id, state]) => {
+      const code = references.get(id)?.code ?? "";
+      const kept = KEEPS_ALIVE[code];
+      return kept && state.status === "WITHOUT_BASE" ? [{ code, base: kept.base }] : [];
+    });
+    for (const [base, courses] of Map.groupBy(done, (c) => c.base)) {
+      const item = byCode.get(base);
       push(
-        "FCPSE_WITHOUT_PSE",
-        `${done.join(" et ")} sans PSE : ajoute le PSE, ou corrige la ligne.`,
-        byCode.get("PSE")?.id ?? null,
+        "COURSE_WITHOUT_BASE",
+        `${courses.map((c) => c.code).join(" et ")} sans ${item ? label(item.id) : base} : ajoute cette formation, ou corrige la ligne.`,
+        item?.id ?? null,
       );
+    }
   }
   if (CORE_STATUSES.includes(person.status)) {
+    // One line, never late: an old course that is over is not told as well.
+    for (const { code, base } of ASKED_COURSES) {
+      const course = byCode.get(code);
+      const kept = byCode.get(base);
+      if (course?.active && states.get(course.id)?.status === "DUE")
+        push(
+          "COURSE_DUE",
+          `${label(course.id)} à faire : ${kept ? label(kept.id) : base} se recycle chaque année.`,
+          course.id,
+        );
+    }
     const missing = (codes: readonly string[]) => codes.filter((c) => !valid(byCode.get(c)?.id));
     const named = (codes: readonly string[]) => {
       const names = codes.map((code) => {

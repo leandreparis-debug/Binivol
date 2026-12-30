@@ -11,7 +11,8 @@ export type MatrixState =
   | "VALID_UNDATED"
   | "EXPIRING"
   | "EXPIRED"
-  | "WITHOUT_PSE"
+  | "WITHOUT_BASE"
+  | "DUE"
   | "REGISTERED"
   | "TO_CONFIRM"
   | "FUNCTION_ACTIVE"
@@ -31,6 +32,13 @@ export const MATRIX_TONE: Record<MatrixCell["tone"], string> = {
   danger: "bg-danger-soft text-danger-ink",
   accent: "text-accent-ink",
   none: "text-muted",
+};
+
+/** What each yearly course keeps alive, in words (`KEEPS_ALIVE`). */
+const BASE_OF: Readonly<Record<string, string>> = {
+  FCPSE: "PSE",
+  FCFPSE: "PSE",
+  FCCI: "formation chef d'intervention",
 };
 
 const short = (d: Date) => formatDate(d).slice(0, 5);
@@ -74,8 +82,14 @@ function ownCell(state: Parameters<typeof matrixCell>[0], code: string): MatrixC
         label: `${code} : expirée${state.expiresAt ? ` depuis le ${formatDate(state.expiresAt)}` : ""}`,
         tone: "danger",
       };
-    case "WITHOUT_PSE":
-      return { symbol: "PSE ?", label: `${code} : faite, PSE à vérifier`, tone: "none" };
+    case "WITHOUT_BASE":
+      return {
+        symbol: "À vérifier",
+        label: `${code} : faite, ${BASE_OF[code] ?? "formation de base"} à vérifier`,
+        tone: "none",
+      };
+    case "DUE":
+      return { symbol: "À faire", label: `${code} : à faire cette année`, tone: "warn" };
     case "REGISTERED":
       return state.registeredAt
         ? {

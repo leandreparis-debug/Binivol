@@ -78,6 +78,9 @@ function trainingSkill(
   }
   switch (training.status) {
     case "EXPIRED":
+    case "DUE":
+      // Never done, a yearly course to do is not one that is over: nothing to show here.
+      if (training.status === "DUE" && !training.expiresAt) return null;
       return { state: "EXPIRED", date: training.expiresAt };
     case "TO_CONFIRM":
       return { state: "PENDING", date: pendingDate(person, referenceId, day) };

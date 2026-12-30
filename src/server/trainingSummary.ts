@@ -38,8 +38,10 @@ export interface QualificationState extends SummaryReference {
   deadline: DeadlineClass;
   /** Code of the training it is held through (« par la FCFPSE »); null for its own pass. */
   via: string | null;
-  /** Done, with no PSE to keep alive: no deadline, not held (`KEEPS_ALIVE`). */
-  withoutPse: boolean;
+  /** Done, without the training it keeps alive: no deadline, not held (`KEEPS_ALIVE`). */
+  withoutBase: boolean;
+  /** A yearly course to do: neither held nor over. */
+  due: boolean;
 }
 
 /**
@@ -59,9 +61,11 @@ export function qualificationsOf(
   const states = [...heldStates(lines, day, alertDays)].flatMap(
     ([code, state]): QualificationState[] => {
       const item = items.get(code);
-      if (!item) return [];
+      // « NONE » with a pass: an old yearly course, made up for this year.
+      if (!item || state.status === "NONE") return [];
       const { obtainedAt, expiresAt, via } = state;
-      const withoutPse = state.status === "WITHOUT_PSE";
+      const withoutBase = state.status === "WITHOUT_BASE";
+      const due = state.status === "DUE";
       return [
         {
           referenceId: item.referenceId,
@@ -70,14 +74,17 @@ export function qualificationsOf(
           category: item.category,
           sortOrder: item.sortOrder,
           obtainedAt,
-          expiresAt,
+          expiresAt: due ? null : expiresAt,
           via,
-          withoutPse,
+          withoutBase,
+          due,
           // Known date and no expiry: a permanent qualification, up to date.
           deadline:
-            expiresAt === null && obtainedAt !== null && !withoutPse
-              ? "ok"
-              : classifyDeadline(expiresAt, day, alertDays),
+            due || withoutBase
+              ? "none"
+              : expiresAt === null && obtainedAt !== null
+                ? "ok"
+                : classifyDeadline(expiresAt, day, alertDays),
         },
       ];
     },
@@ -85,8 +92,9 @@ export function qualificationsOf(
   return states.sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code));
 }
 
-/** « Formations valides »: neither over nor without the PSE it keeps alive. */
-export const isHeld = (s: QualificationState) => s.deadline !== "expired" && !s.withoutPse;
+/** Held: neither over, nor to do, nor without the training it keeps alive. */
+export const isHeld = (s: QualificationState) =>
+  s.deadline !== "expired" && !s.withoutBase && !s.due;
 
 export interface DirectoryTrainingSummary {
   /** Codes of the first three valid qualifications (reference order). */
@@ -120,6 +128,7 @@ export function deadlineCounts(
   states: readonly QualificationState[],
 ): Record<DeadlineClass, number> {
   const counts: Record<DeadlineClass, number> = { ok: 0, soon: 0, expired: 0, none: 0 };
-  for (const state of states) if (!state.via && !state.withoutPse) counts[state.deadline] += 1;
+  for (const state of states)
+    if (!state.via && !state.withoutBase && !state.due) counts[state.deadline] += 1;
   return counts;
 }

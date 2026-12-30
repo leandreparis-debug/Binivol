@@ -99,12 +99,8 @@ describe("personGlance", () => {
       "ALERT PROFILE_INCOMPLETE",
       "VALIDATE TCAU",
     ]);
-    expect(seen.canDo).toEqual([
-      "Formation chef d'intervention",
-      "CRB",
-      "PSC",
-      "Chauffeur réseaux",
-    ]);
+    // Not the courses: neither the F_CI, nor the PSC, nor a core module.
+    expect(seen.canDo).toEqual(["Chauffeur réseaux"]);
     expect(seen.core.map((m) => `${m.code} ${m.state}`)).toEqual([
       "CRB HELD",
       "GQS MISSING",

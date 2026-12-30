@@ -1,6 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { SkillFilter } from "@/lib/directoryFilters";
-import { keptAliveCodes, SKILL_HELD_BY } from "./qualification";
+import { ASKED_COURSES, firstOfYear, keptAliveCodes, SKILL_HELD_BY } from "./qualification";
 
 /**
  * « Holds a skill » in SQL, on `persons p`: the only definition behind
@@ -63,7 +63,8 @@ function currentAppointmentSql(codes: readonly string[], day: Date): Prisma.Sql 
 /**
  * The person holds `code` on `day`: her most recent pass is not expired (a
  * dated pass wins over an undated one), or she has the function on that day.
- * An unknown code matches nobody. An FCPSE counts only for who passed the PSE. `obtainedBy`: with only the passes already
+ * An unknown code matches nobody. A yearly course counts only for who passed
+ * the training it keeps alive. `obtainedBy`: with only the passes already
  * obtained on that day, to look at the past.
  *
  * The holders are read once per skill (`IN`, not a subquery per person): ten
@@ -77,6 +78,24 @@ export function heldSql(code: string, day: Date, obtainedBy?: Date): Prisma.Sql 
       WHERE pass.expires_at IS NULL OR pass.expires_at >= ${day}::date)
       AND ${keepsAliveSql(code, obtainedBy)})
     OR p.id IN (SELECT job.person_id FROM (${currentAppointmentSql(codes, day)}) job))`;
+}
+
+/** What `code` keeps alive was passed in the year of `day`: no course before next year. */
+const baseOfThisYearSql = (code: string, day: Date) => Prisma.sql`p.id IN (
+    SELECT k.person_id FROM training_records k JOIN reference_items kr ON kr.id = k.reference_id
+    WHERE kr.code = ANY(${[...keptAliveCodes(code)]}::text[])
+      AND k.result = 'PASSED'::"TrainingResult" AND k.cancelled_at IS NULL
+      AND k.date >= ${firstOfYear(day)}::date)`;
+
+/** A yearly course is due, a date taken or not. Mirror of `yearlyCourse`. */
+export function courseDueSql(day: Date): Prisma.Sql {
+  return Prisma.sql`(${Prisma.join(
+    ASKED_COURSES.map(
+      ({ code }) => Prisma.sql`(${keepsAliveSql(code)} AND NOT ${baseOfThisYearSql(code, day)}
+        AND NOT ${heldSql(code, day)})`,
+    ),
+    " OR ",
+  )})`;
 }
 
 /** Scalar: the last day on which she holds one of `codes`, when it is known. */

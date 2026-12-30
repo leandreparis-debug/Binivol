@@ -909,12 +909,12 @@ describe("an FCPSE made up for by an FCFPSE", () => {
 
   it("without a PSE, there is nothing to renew; a request and a failure stay", () => {
     const told = (training: Partial<NeedTraining>) =>
-      reasons(person({ withoutPse: true, ...training }));
+      reasons(person({ withoutBase: true, ...training }));
     expect(told({ records: [ending] })).toEqual([]);
     expect(told({ records: [passed("2024-01-01", "2024-12-31")] })).toEqual([]);
     expect(told({ records: [failed("2026-06-01")] })).toEqual(["FAILED 2026-06-01"]);
     const [need] = trainingNeeds(
-      [person({ withoutPse: true, records: [renewed], wishes: [wish()] })],
+      [person({ withoutBase: true, records: [renewed], wishes: [wish()] })],
       config,
     );
     expect(need?.reasons).toEqual([
@@ -925,5 +925,39 @@ describe("an FCPSE made up for by an FCFPSE", () => {
   it("a request stays, and says that she has it already", () => {
     const [need] = trainingNeeds([person({ wishes: [wish()], ...cover(true, renewed) })], config);
     expect(need?.reasons).toMatchObject([{ kind: "WISH", stillValid: true }]);
+  });
+});
+
+describe("a yearly course that is due (FCCI for the F_CI)", () => {
+  const needs = (extra: Partial<NeedTraining>, status: PersonStatus = "ACTIVE") =>
+    trainingNeeds(
+      [
+        {
+          id: "p1",
+          status,
+          trainings: [
+            { referenceId: "fcci", referenceActive: true, records: [], wishes: [], ...extra },
+          ],
+        },
+      ],
+      config,
+    ).map((n) => n.reasons);
+  const YEARLY = { kind: "YEARLY", of: "F_CI" };
+  const old = passed("2025-03-01", "2025-12-31");
+
+  it("one reason, instead of the old expiry", () => {
+    expect(needs({ dueFor: "F_CI" })).toEqual([[YEARLY]]);
+    expect(needs({ dueFor: "F_CI", records: [old] })).toEqual([[YEARLY]]);
+    expect(needs({ dueFor: "F_CI", wishes: [wish()] })).toMatchObject([[{ kind: "WISH" }, YEARLY]]);
+  });
+
+  it("nothing when the F_CI of this year makes up for the old FCCI", () => {
+    expect(needs({ notDue: true, records: [old] })).toEqual([]);
+  });
+
+  it("not for a candidate, nor once a date is taken, nor on an inactive item", () => {
+    expect(needs({ dueFor: "F_CI" }, "CANDIDATE")).toEqual([]);
+    expect(needs({ dueFor: "F_CI", records: [registered("2026-12-01")] })).toEqual([]);
+    expect(needs({ dueFor: "F_CI", referenceActive: false })).toEqual([]);
   });
 });

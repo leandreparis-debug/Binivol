@@ -54,7 +54,7 @@ describe("alerts", () => {
     // The erasure is OFF in the seed (ADR-084): its alert never shows.
     // Nobody of the demo has an FCPSE without a PSE: pseRenewals.db.test.ts has them.
     const expected = ALERT_CODES.filter(
-      (code) => code !== "ERASURE_PENDING" && code !== "FCPSE_WITHOUT_PSE",
+      (code) => code !== "ERASURE_PENDING" && code !== "COURSE_WITHOUT_BASE",
     );
     expect([...new Set(all.map((a) => a.code))].sort()).toEqual(expected.sort());
   });

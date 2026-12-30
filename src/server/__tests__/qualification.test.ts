@@ -180,14 +180,14 @@ describe("an FCPSE keeps a PSE alive: no deadline without one", () => {
   };
 
   it.each<[string, Record<string, RecordFact[]>, string]>([
-    ["no PSE", { FCPSE: [soon] }, "WITHOUT_PSE -"],
-    ["no PSE, the FCPSE is over", { FCPSE: [over] }, "WITHOUT_PSE -"],
-    ["no PSE, through the FCFPSE", { FCFPSE: [soon] }, "WITHOUT_PSE -"],
-    ["no PSE, FCPSE undated", { FCPSE: [rec({ date: null })] }, "WITHOUT_PSE -"],
-    ["PSE planned only", { FCPSE: [soon], PSE: [planned] }, "WITHOUT_PSE -"],
-    ["PSE to confirm", { FCPSE: [soon], PSE: [rec({ result: "TO_CONFIRM" })] }, "WITHOUT_PSE -"],
-    ["PSE failed", { FCPSE: [soon], PSE: [rec({ result: "FAILED" })] }, "WITHOUT_PSE -"],
-    ["PSE cancelled", { FCPSE: [soon], PSE: [rec({ cancelledAt: day })] }, "WITHOUT_PSE -"],
+    ["no PSE", { FCPSE: [soon] }, "WITHOUT_BASE -"],
+    ["no PSE, the FCPSE is over", { FCPSE: [over] }, "WITHOUT_BASE -"],
+    ["no PSE, through the FCFPSE", { FCFPSE: [soon] }, "WITHOUT_BASE -"],
+    ["no PSE, FCPSE undated", { FCPSE: [rec({ date: null })] }, "WITHOUT_BASE -"],
+    ["PSE planned only", { FCPSE: [soon], PSE: [planned] }, "WITHOUT_BASE -"],
+    ["PSE to confirm", { FCPSE: [soon], PSE: [rec({ result: "TO_CONFIRM" })] }, "WITHOUT_BASE -"],
+    ["PSE failed", { FCPSE: [soon], PSE: [rec({ result: "FAILED" })] }, "WITHOUT_BASE -"],
+    ["PSE cancelled", { FCPSE: [soon], PSE: [rec({ cancelledAt: day })] }, "WITHOUT_BASE -"],
     ["PSE dated", { FCPSE: [soon], PSE: [rec({})] }, "EXPIRING 2026-12-31"],
     ["PSE undated", { FCPSE: [soon], PSE: [rec({ date: null })] }, "EXPIRING 2026-12-31"],
     ["PSE1", { FCPSE: [soon], PSE1: [rec({})] }, "EXPIRING 2026-12-31"],
@@ -205,7 +205,7 @@ describe("an FCPSE keeps a PSE alive: no deadline without one", () => {
   });
 
   it("the same for the FCFPSE, and for no other training", () => {
-    expect(state({ FCFPSE: [soon] }, "FCFPSE")).toBe("WITHOUT_PSE -");
+    expect(state({ FCFPSE: [soon] }, "FCFPSE")).toBe("WITHOUT_BASE -");
     expect(state({ FPSE: [soon] }, "FPSE")).toBe("EXPIRING 2026-12-31");
   });
 
@@ -237,5 +237,61 @@ describe("function state", () => {
     expect(
       functionState([{ startDate: d("2027-01-01"), endDate: null, cancelledAt: null }], day).status,
     ).toBe("NONE");
+  });
+});
+
+describe("the F_CI asks for an FCCI every year", () => {
+  const due = (lines: Record<string, RecordFact[]>, on = day) =>
+    heldState("FCCI", (code) => lines[code] ?? [], on, 60);
+  const F_CI = [rec({ date: d("2023-05-04") })];
+  const undated = [rec({ date: null })];
+  const fcci = (year: number, over: Partial<RecordFact> = {}) =>
+    rec({
+      date: d(`${String(year)}-03-01`),
+      expiresAt: d(`${String(year)}-12-31`),
+      ...over,
+    });
+
+  it.each<[string, Record<string, RecordFact[]>, string]>([
+    ["an F_CI of another year", { F_CI }, "DUE"],
+    ["an F_CI without a date", { F_CI: undated }, "DUE"],
+    ["an F_CI that is over", { F_CI: [rec({ expiresAt: d("2024-12-31") })] }, "DUE"],
+    ["an F_CI of this year", { F_CI: [rec({ date: d("2026-01-01") })] }, "NONE"],
+    ["the FCCI of this year", { F_CI, FCCI: [fcci(2026)] }, "EXPIRING"],
+    ["the FCCI of last year", { F_CI, FCCI: [fcci(2025)] }, "DUE"],
+    [
+      "an old FCCI, the F_CI done again this year",
+      { F_CI: [...F_CI, rec({ date: d("2026-02-01") })], FCCI: [fcci(2025)] },
+      "NONE",
+    ],
+    ["an FCCI she failed", { F_CI, FCCI: [fcci(2026, { result: "FAILED" })] }, "DUE"],
+    ["an FCCI cancelled", { F_CI, FCCI: [fcci(2026, { cancelledAt: day })] }, "DUE"],
+    [
+      "a date taken",
+      { F_CI, FCCI: [rec({ result: "REGISTERED", date: d("2026-12-01") })] },
+      "REGISTERED",
+    ],
+    ["no F_CI", { FCCI: [fcci(2026)] }, "WITHOUT_BASE"],
+    ["an F_CI only planned", { F_CI: [rec({ result: "REGISTERED" })] }, "NONE"],
+    ["nothing", {}, "NONE"],
+  ])("%s: %s", (_, lines, expected) => {
+    expect(due(lines).status).toBe(expected);
+  });
+
+  it("starts on 1 January of the next year", () => {
+    const lines = { F_CI: [rec({ date: d("2026-12-31") })] };
+    expect(due(lines, d("2026-12-31")).status).toBe("NONE");
+    expect(due(lines, d("2027-01-01")).status).toBe("DUE");
+  });
+
+  it("is listed without any line of the FCCI; the F_CI stays held", () => {
+    const states = heldStates(new Map([["F_CI", F_CI]]), day, 60);
+    expect(states.get("FCCI")).toMatchObject({ status: "DUE", expiresAt: null });
+    expect(states.get("F_CI")?.status).toBe("VALID");
+  });
+
+  it("nothing of the kind for the PSE: nobody is asked for a first FCPSE", () => {
+    const states = heldStates(new Map([["PSE", F_CI]]), day, 60);
+    expect(states.has("FCPSE")).toBe(false);
   });
 });

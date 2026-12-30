@@ -363,7 +363,7 @@ export async function personTrainings(
       const own = records.filter((r) => r.reference.code === other);
       return own[0] ? [{ code: other, active: own[0].reference.active, records: own }] : [];
     });
-  const withoutPse = (code: string) =>
+  const withoutBase = (code: string) =>
     lacksKept(code, (c) => records.filter((r) => r.reference.code === c));
   // Without a day, the screen asks for it: a recent one is assumed here.
   const comesBackAfterMiss = (line: (typeof records)[number]) =>
@@ -376,7 +376,7 @@ export async function personTrainings(
         records: records.filter((r) => r.referenceId === line.referenceId),
         wishes: wishes.filter((w) => w.referenceId === line.referenceId),
         covers: coversOf(line.reference.code),
-        withoutPse: withoutPse(line.reference.code),
+        withoutBase: withoutBase(line.reference.code),
       },
       {
         id: line.id,
@@ -400,7 +400,7 @@ export async function personTrainings(
               records: records.filter((r) => r.referenceId === wish.referenceId),
               wishes: [wish],
               covers: coversOf(wish.reference.code),
-              withoutPse: withoutPse(wish.reference.code),
+              withoutBase: withoutBase(wish.reference.code),
             },
           ],
         },
@@ -430,7 +430,7 @@ export async function personTrainings(
           comesBackAfterMiss: pending && comesBackAfterMiss(r),
           expiresAt: r.expiresAt,
           deadline:
-            r.result === "PASSED" && r.cancelledAt === null && !withoutPse(r.reference.code)
+            r.result === "PASSED" && r.cancelledAt === null && !withoutBase(r.reference.code)
               ? classifyDeadline(r.expiresAt, day, alertDays)
               : null,
           place: r.place,

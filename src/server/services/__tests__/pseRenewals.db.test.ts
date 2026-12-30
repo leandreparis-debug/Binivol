@@ -74,9 +74,9 @@ async function told({ id, ref: personRef }: { id: string; ref: string }) {
   return {
     page: (await personTrainings(db, actor, id, facts, 60, day)).qualifications
       .filter((q) => codes.includes(q.code))
-      .map((q) => `${q.code} ${q.deadline}${q.via ? ` ${q.via}` : ""}${q.withoutPse ? " ?" : ""}`),
+      .map((q) => `${q.code} ${q.deadline}${q.via ? ` ${q.via}` : ""}${q.withoutBase ? " ?" : ""}`),
     alerts: alerts
-      .filter((a) => a.code === "FCPSE_WITHOUT_PSE" || a.code.startsWith("TRAINING_EXPIR"))
+      .filter((a) => a.code === "COURSE_WITHOUT_BASE" || a.code.startsWith("TRAINING_EXPIR"))
       .map((a) => a.code),
     needs: needs.map((n) => n.code).filter((c) => codes.includes(c)),
     reminders: await db.notification.count({ where: { title: { contains: "échéance" } } }),
@@ -144,7 +144,7 @@ describe("the renewals of the PSE, the same on every screen", () => {
     expect(await told(await person(lines))).toEqual({
       ...NOT_HELD,
       page: ["FCPSE none ?"],
-      alerts: ["FCPSE_WITHOUT_PSE"],
+      alerts: ["COURSE_WITHOUT_BASE"],
     });
     await db.trainingRecord.deleteMany();
   });
@@ -155,7 +155,7 @@ describe("the renewals of the PSE, the same on every screen", () => {
   ])("a PSE that is %s is a PSE: the FCPSE keeps its deadline", async (_, pse) => {
     const said = await told(await person([pse, FCPSE]));
     expect(said.page).toEqual(["FCPSE soon"]);
-    expect(said.alerts).not.toContain("FCPSE_WITHOUT_PSE");
+    expect(said.alerts).not.toContain("COURSE_WITHOUT_BASE");
     expect(said.recycle).toBe(true);
     await db.trainingRecord.deleteMany();
   });
@@ -221,6 +221,126 @@ describe("the renewals of the PSE, the same on every screen", () => {
     // The rule, not the reference: nothing was written there.
     expect(await db.referenceItemPrerequisite.count({ where: { itemId: ref("FCPSE") } })).toBe(0);
     await db.trainingRecord.deleteMany();
+  });
+});
+
+describe("the F_CI asks for an FCCI every year (ADR-099)", () => {
+  const F_CI: Line = { code: "F_CI", date: d("2023-05-04") };
+  const NOW: Line = { code: "FCCI", date: d("2026-03-10"), expiresAt: d("2026-12-31") };
+  const OLD: Line = { code: "FCCI", date: d("2025-03-10"), expiresAt: d("2025-12-31") };
+
+  /** What each screen says of her FCCI. */
+  async function said(lines: Line[], status: "ACTIVE" | "PAUSED" | "SUSPENDED" = "ACTIVE") {
+    const { id, ref: personRef } = await person(lines, status);
+    const facts = await loadPersonFacts(db, id, day);
+    if (!facts) throw new Error("facts");
+    const page = async (params: Record<string, string>) =>
+      (
+        await listDirectory(db, actor, parseDirectoryQuery({ statut: status, ...params }), {
+          day,
+          pageSize: 500,
+        })
+      ).rows.find((r) => r.ref === personRef);
+    const alerts = await alertsFor(db, actor, { day, personIds: [id], scope: "all" });
+    const glance = await personGlance(db, actor, id, facts, day);
+    const row = await page({});
+    return {
+      alerts: alerts.map((a) => a.code).filter((c) => /^COURSE_|^TRAINING_EXP/.test(c)),
+      needs: (await loadTrainingNeeds(db, actor, day, [id]))
+        .filter((n) => n.code === "FCCI")
+        .flatMap((n) => n.people.flatMap((p) => p.reasons.map((r) => r.kind))),
+      page: glance.items.filter((i) => i.kind === "REGISTER" && i.code === "FCCI").length,
+      settle: row?.toSettle.filter((i) => i.code !== null).map((i) => `${i.kind} ${i.code ?? ""}`),
+      recycle: (await page({ raccourci: "recycler" })) !== undefined,
+      late: (await page({ echeance: "expiree" })) !== undefined,
+      with: (await page({ avec: "FCCI" })) !== undefined,
+      without: (await page({ sans: "FCCI" })) !== undefined,
+      base: (await page({ avec: "F_CI" })) !== undefined,
+    };
+  }
+  const DUE = {
+    alerts: ["COURSE_DUE"],
+    needs: ["YEARLY"],
+    page: 1,
+    settle: ["DUE FCCI"],
+    recycle: true,
+    late: false,
+    with: false,
+    without: true,
+    base: true,
+  };
+  const NOTHING = { ...DUE, alerts: [], needs: [], page: 0, settle: [], recycle: false };
+
+  it.each<[string, Line[]]>([
+    ["never done", [F_CI]],
+    ["the F_CI undated", [{ code: "F_CI", date: null }]],
+    ["the FCCI of last year", [F_CI, OLD]],
+  ])("%s: to do, told once on each screen", async (_, lines) => {
+    expect(await said(lines)).toEqual(DUE);
+    expect(await said(lines, "PAUSED")).toEqual(DUE);
+    // As the common cores: a suspended person is asked for nothing.
+    expect(await said(lines, "SUSPENDED")).toMatchObject({ alerts: [], needs: [] });
+  });
+
+  it("an FCCI she failed is still to do, in the same single line", async () => {
+    const failed: Line = { ...NOW, result: "FAILED", expiresAt: null };
+    expect(await said([F_CI, failed])).toEqual({ ...DUE, needs: ["FAILED", "YEARLY"] });
+  });
+
+  it("nothing in the year of the F_CI, an old FCCI included", async () => {
+    const thisYear: Line = { code: "F_CI", date: d("2026-01-01") };
+    expect(await said([thisYear])).toEqual(NOTHING);
+    expect(await said([F_CI, thisYear, OLD])).toEqual(NOTHING);
+  });
+
+  it("the FCCI of this year: held, then to renew like any other", async () => {
+    expect(await said([F_CI, NOW])).toMatchObject({
+      alerts: ["TRAINING_EXPIRING"],
+      needs: ["EXPIRING"],
+      with: true,
+      without: false,
+    });
+  });
+
+  it("a date taken: nothing to register any more, still on her row with its date", async () => {
+    const planned: Line = { code: "FCCI", result: "REGISTERED", date: d("2026-12-05") };
+    for (const lines of [
+      [F_CI, planned],
+      [F_CI, OLD, planned],
+    ])
+      expect(await said(lines)).toEqual({ ...DUE, alerts: [], needs: [], page: 0 });
+  });
+
+  it("without the F_CI: no deadline, one line to correct", async () => {
+    expect(await said([NOW])).toEqual({ ...NOTHING, alerts: ["COURSE_WITHOUT_BASE"], base: false });
+  });
+
+  it("nobody is asked for a first FCPSE", async () => {
+    const pse = await person([PSE]);
+    const needs = await loadTrainingNeeds(db, actor, day, [pse.id]);
+    expect(needs.map((n) => n.code).sort()).toEqual(["ECG", "OPR"]);
+  });
+
+  it("« Peut faire » is the same on her page and in the directory", async () => {
+    const lines = ["PSE", "ECG", "OPR", "F_CI", "FCPSE", "CRB", "TCAS", "PSC", "FPSC"].map(
+      (code): Line => ({ code, date: d("2026-02-01") }),
+    );
+    const p = await person(lines);
+    await db.appointment.create({
+      data: { personId: p.id, referenceId: ref("CI"), startDate: d("2026-03-01") },
+    });
+    const facts = await loadPersonFacts(db, p.id, day);
+    if (!facts) throw new Error("facts");
+    const { canDo } = await personGlance(db, actor, p.id, facts, day);
+    expect(canDo).toEqual(["PSE", "PSE en réseau", "OPR", "FPSC", "CI"]);
+    const { rows } = await listDirectory(db, actor, parseDirectoryQuery({}), {
+      day,
+      pageSize: 500,
+    });
+    const row = rows.find((r) => r.ref === p.ref);
+    expect(row?.canDo).toEqual(["PSE", "PSE_RESEAU", "OPR", "FPSC", "CI"]);
+    // The filters and the exports keep every code.
+    expect(row?.skills).toEqual(expect.arrayContaining(["ECG", "F_CI", "FCPSE", "CRB", "TCAS"]));
   });
 });
 

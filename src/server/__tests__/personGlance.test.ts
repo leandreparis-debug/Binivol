@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 import type { Alert, AlertCode } from "@/server/alerts/rules";
 import { ALERT_RULES } from "@/server/alerts/rules";
-import { companionCores, coreModules, handleItems, type CoreModule } from "@/server/personGlance";
+import {
+  canDo,
+  companionCores,
+  coreModules,
+  handleItems,
+  type CoreModule,
+} from "@/server/personGlance";
 import type { TrainingLine } from "@/server/services/personProfile";
 import type { ReferenceOption } from "@/server/services/trainings";
 import type { NeedReason, TrainingNeed } from "@/server/trainingNeeds";
@@ -475,5 +481,41 @@ describe("coreModules", () => {
     ],
   ])("%s", (_, lines, expected) => {
     expect(coreModules(["CRB"], lines, TODAY, 60)).toEqual([expected]);
+  });
+});
+
+describe("« Peut faire »: what she does on the ground, not the courses she followed", () => {
+  const skill = (code: string, label = code) => ({ code, label });
+  const codes = (trainings: string[], functions: string[] = []) =>
+    canDo(
+      trainings.map((c) => skill(c)),
+      functions.map((c) => skill(c)),
+    ).map((s) => s.code);
+
+  it("keeps the PSE, the OPR, the right to teach and every function", () => {
+    expect(codes(["PSE", "OPR"], ["CI", "CHEF_PAPS", "NOUVELLE"])).toEqual([
+      "PSE",
+      "OPR",
+      "CI",
+      "CHEF_PAPS",
+      "NOUVELLE",
+    ]);
+    const teach = ["FPSE", "FPSC", "I_GQS", "I_IPS", "I_IPSEN", "ASSIST_FORM"];
+    expect(codes(teach)).toEqual(teach);
+  });
+
+  it("leaves out the courses, the common core, and a training added later", () => {
+    const left = ["FCPSE", "FCFPSE", "FCCI", "F_CI", "F_CH", "TCEO", "PSC"];
+    expect(codes([...left, "CRB", "GQS", "TCAU", "TCAS", "NOUVELLE"])).toEqual([]);
+  });
+
+  it("the ECG reads « PSE en réseau », beside the PSE, and only with one", () => {
+    const seen = canDo(
+      ["PSE", "OPR", "ECG"].map((c) => skill(c)),
+      [],
+    );
+    expect(seen.map((s) => s.label)).toEqual(["PSE", "PSE en réseau", "OPR"]);
+    expect(codes(["ECG", "PSE1", "PSE2"])).toEqual(["PSE1", "PSE2", "PSE_RESEAU"]);
+    expect(codes(["ECG", "OPR"])).toEqual(["OPR"]);
   });
 });

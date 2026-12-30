@@ -41,17 +41,31 @@ export const heldThrough = (code: string): string[] =>
   (SKILL_HELD_BY[code] ?? []).filter((other) => other !== code);
 
 /**
- * Yearly courses that only keep another training alive (ADR-095). Without it
- * (a pass of PSE, PSE1 or PSE2, dated or not, even over), they are done but
- * have no deadline and are not held: `WITHOUT_PSE`.
+ * Yearly courses, and the training each one keeps alive (ADR-095, ADR-099).
+ * Without a pass of `base` (dated or not, even over), a course is done but has
+ * no deadline and is not held: `WITHOUT_BASE`. `asked`: who passed `base` needs
+ * the course every year, except the year of `base` itself: `DUE`. Nobody is
+ * asked for a first FCPSE.
  */
-export const KEEPS_ALIVE: Readonly<Record<string, string>> = { FCPSE: "PSE", FCFPSE: "PSE" };
+export const KEEPS_ALIVE: Readonly<Record<string, { base: string; asked: boolean }>> = {
+  FCPSE: { base: "PSE", asked: false },
+  FCFPSE: { base: "PSE", asked: false },
+  FCCI: { base: "F_CI", asked: true },
+};
+
+/** The courses asked every year, with what they keep alive. */
+export const ASKED_COURSES = Object.entries(KEEPS_ALIVE).flatMap(([code, { base, asked }]) =>
+  asked ? [{ code, base }] : [],
+);
 
 /** The codes one of which must be passed for `code` to count; none for most. */
 export const keptAliveCodes = (code: string): readonly string[] => {
-  const kept = KEEPS_ALIVE[code];
-  return kept ? (SKILL_HELD_BY[kept] ?? [kept]) : [];
+  const base = KEEPS_ALIVE[code]?.base;
+  return base ? (SKILL_HELD_BY[base] ?? [base]) : [];
 };
+
+/** The first day of the year of `day`: a `base` passed since then needs no course yet. */
+export const firstOfYear = (day: Date) => new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
 
 /** Every code whose lines decide on the state of `code`. */
 export const decidingCodes = (code: string): string[] => [
@@ -71,13 +85,31 @@ export const lacksKept = (
   return kept.length > 0 && !kept.some((c) => linesOf(c).some(isPass));
 };
 
+/** `code` is asked every year of who passed its base: due, or not before next year; null otherwise. */
+export function yearlyCourse(
+  code: string,
+  linesOf: (code: string) => readonly RecordFact[],
+  day: Date,
+): "DUE" | "NOT_YET" | null {
+  if (!KEEPS_ALIVE[code]?.asked || lacksKept(code, linesOf)) return null;
+  const held = isValidState(trainingState(linesOf(code).filter(isPass), day, 0).status);
+  if (held) return null;
+  const since = firstOfYear(day).getTime();
+  const thisYear = keptAliveCodes(code).some((c) =>
+    linesOf(c).some((r) => isPass(r) && r.date !== null && r.date.getTime() >= since),
+  );
+  return thisYear ? "NOT_YET" : "DUE";
+}
+
 export type QualificationStatus =
   | "VALID"
   | "VALID_UNDATED"
   | "EXPIRING"
   | "EXPIRED"
-  /** Passed, but there is no PSE for it to keep alive (`KEEPS_ALIVE`). */
-  | "WITHOUT_PSE"
+  /** Passed, but without the training it keeps alive (`KEEPS_ALIVE`). */
+  | "WITHOUT_BASE"
+  /** A yearly course to do, never done or over (`ASKED_COURSES`). */
+  | "DUE"
   | "REGISTERED"
   | "TO_CONFIRM"
   | "FUNCTION_ACTIVE"
@@ -89,7 +121,8 @@ export const QUALIFICATION_LABELS: Record<QualificationStatus, string> = {
   VALID_UNDATED: "Valide (date inconnue)",
   EXPIRING: "Expire bientôt",
   EXPIRED: "Expirée",
-  WITHOUT_PSE: "PSE à vérifier",
+  WITHOUT_BASE: "Formation de base à vérifier",
+  DUE: "À faire",
   REGISTERED: "Inscrit(e)",
   TO_CONFIRM: "À confirmer",
   FUNCTION_ACTIVE: "Fonction en cours",
@@ -226,7 +259,7 @@ export function heldFrom(
   return best ? from(best, "EXPIRED") : from(own, "NONE");
 }
 
-/** `heldFrom` for one code, `linesOf` giving the lines of any; without the PSE, no deadline. */
+/** `heldFrom` for one code, `linesOf` giving the lines of any, then the rules of `KEEPS_ALIVE`. */
 export function heldState(
   code: string,
   linesOf: (code: string) => readonly RecordFact[],
@@ -235,14 +268,25 @@ export function heldState(
 ): HeldState {
   const others = heldThrough(code).map((other) => ({ code: other, records: linesOf(other) }));
   const state = heldFrom(linesOf(code), others, day, alertDays);
-  if (!lacksKept(code, linesOf)) return state;
+  if (!lacksKept(code, linesOf)) {
+    if (state.status !== "NONE" && state.status !== "EXPIRED") return state;
+    const yearly = yearlyCourse(code, linesOf, day);
+    if (yearly === "DUE") return { ...state, status: "DUE" };
+    return yearly === "NOT_YET" ? { ...state, expiresAt: null, status: "NONE" } : state;
+  }
   const done = isValidState(state.status) || state.status === "EXPIRED";
-  return { ...state, expiresAt: null, status: done ? "WITHOUT_PSE" : state.status };
+  return { ...state, expiresAt: null, status: done ? "WITHOUT_BASE" : state.status };
 }
 
+/** The codes that may have a state without any line of theirs. */
+export const DERIVED_CODES: ReadonlySet<string> = new Set([
+  ...Object.keys(SKILL_HELD_BY),
+  ...ASKED_COURSES.map((c) => c.code),
+]);
+
 /**
- * One state per code the person has lines for, and per code held through one of
- * them. The latter is left out once it is over: the other training says it.
+ * One state per code the person has lines for, per yearly course she has to do,
+ * and per code held through one of her lines. The latter is left out once it is over: the other training says it.
  */
 export function heldStates(
   lines: ReadonlyMap<string, readonly RecordFact[]>,
@@ -250,9 +294,9 @@ export function heldStates(
   alertDays: number,
 ): Map<string, HeldState> {
   const states = new Map<string, HeldState>();
-  for (const code of new Set([...lines.keys(), ...Object.keys(SKILL_HELD_BY)])) {
+  for (const code of new Set([...lines.keys(), ...DERIVED_CODES])) {
     const state = heldState(code, (c) => lines.get(c) ?? [], day, alertDays);
-    if (lines.has(code) || !["NONE", "EXPIRED", "WITHOUT_PSE"].includes(state.status))
+    if (lines.has(code) || !["NONE", "EXPIRED", "WITHOUT_BASE"].includes(state.status))
       states.set(code, state);
   }
   return states;

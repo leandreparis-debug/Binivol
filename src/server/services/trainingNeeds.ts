@@ -7,7 +7,15 @@ import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
 import { CORE_STATUSES } from "../alerts/rules";
 import { automationSettings } from "../automationSettings";
-import { decidingCodes, heldThrough, keptAliveCodes, lacksKept } from "../qualification";
+import {
+  ASKED_COURSES,
+  decidingCodes,
+  heldThrough,
+  keptAliveCodes,
+  KEEPS_ALIVE,
+  lacksKept,
+  yearlyCourse,
+} from "../qualification";
 import { numericSettings } from "../settings";
 import { heldSql } from "../skillSql";
 import {
@@ -183,6 +191,12 @@ async function loadTrainings(
         const training = bucket({ personId, referenceId: id });
         training.companionOf = [...(training.companionOf ?? []), code];
       }
+  // A yearly course may be to do without any line of it.
+  for (const { code, base } of ASKED_COURSES)
+    for (const { id } of references.filter((r) => r.code === code))
+      for (const [personId, trainings] of byPerson)
+        if ([...trainings.values()].some((t) => t.records[0]?.reference.code === base))
+          bucket({ personId, referenceId: id });
   const covered = references.filter(
     (r) => heldThrough(r.code).length + keptAliveCodes(r.code).length > 0,
   );
@@ -191,7 +205,11 @@ async function loadTrainings(
       const training = trainings.get(id);
       if (!training) continue;
       const lines = [...trainings.values()].flatMap((t) => t.records);
-      training.withoutPse = lacksKept(code, (c) => lines.filter((r) => r.reference.code === c));
+      const linesOf = (c: string) => lines.filter((r) => r.reference.code === c);
+      training.withoutBase = lacksKept(code, linesOf);
+      const yearly = yearlyCourse(code, linesOf, day);
+      training.notDue = yearly === "NOT_YET";
+      if (yearly === "DUE") training.dueFor = KEEPS_ALIVE[code]?.base ?? code;
       training.covers = heldThrough(code).flatMap((other) => {
         const own = lines.filter((r) => r.reference.code === other);
         return own[0] ? [{ code: other, active: own[0].reference.active, records: own }] : [];

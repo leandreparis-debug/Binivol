@@ -202,7 +202,8 @@ const held = (code: string, patch: object) => ({
   expiresAt: new Date("2027-12-31T00:00:00.000Z"),
   deadline: "ok",
   via: null,
-  withoutPse: false,
+  withoutBase: false,
+  due: false,
   ...patch,
 });
 
@@ -217,7 +218,7 @@ it("says why an FCPSE is valid: by the FCFPSE, with its day", async () => {
 
 it("an FCPSE without a PSE has no deadline: « PSE à vérifier » adds the PSE", async () => {
   const user = userEvent.setup();
-  m.qualifications = [held("FCPSE", { expiresAt: null, deadline: "none", withoutPse: true })];
+  m.qualifications = [held("FCPSE", { expiresAt: null, deadline: "none", withoutBase: true })];
   await show();
   const line = within(screen.getByText("FCPSE").closest("li") as HTMLElement);
   expect(line.getByText("Faite en mai 2026")).toBeInTheDocument();
@@ -231,4 +232,15 @@ it("an FCPSE without a PSE has no deadline: « PSE à vérifier » adds the PSE"
   m.canWrite = false;
   await show();
   expect(screen.getByText("PSE à vérifier").closest("button")).toBeNull();
+});
+
+it("an FCCI to do is not a valid training", async () => {
+  m.qualifications = [
+    held("F_CI", { expiresAt: null }),
+    held("FCCI", { obtainedAt: null, expiresAt: null, deadline: "none", due: true }),
+  ];
+  await show();
+  const valid = within(screen.getByRole("region", { name: "Formations valides" }));
+  expect(valid.getAllByRole("listitem")).toHaveLength(1);
+  expect(valid.queryByText("FCCI")).toBeNull();
 });

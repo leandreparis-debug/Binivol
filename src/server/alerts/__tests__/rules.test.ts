@@ -40,6 +40,8 @@ const REFS = new Map(
     ref("ECG"),
     ref("FCPSE"),
     ref("FCFPSE"),
+    ref("F_CI", { label: "Formation chef d'intervention" }),
+    ref("FCCI"),
     ref("CRB"),
     ref("GQS"),
     ref("TCAU"),
@@ -145,6 +147,11 @@ describe("alert rules", () => {
         appointments: [{ referenceId: "r_CHEF", startDate: d("2026-01-01"), endDate: null }],
       },
     ],
+    [
+      "COURSE_DUE",
+      { records: [...CORE_OK, passed("F_CI", "2023-05-04", null)] },
+      { records: [...CORE_OK, passed("F_CI", "2026-05-04", null)] },
+    ],
     ["NIVOL_INVALID", { nivol: null }, { status: "CANDIDATE", nivol: null, records: [] }],
     [
       "INACTIVE_REFERENCE",
@@ -210,7 +217,7 @@ describe("alert rules", () => {
       { records: [...CORE_OK, passed("OPR", "2026-01-01", "2027-12-31")] },
     ],
     [
-      "FCPSE_WITHOUT_PSE",
+      "COURSE_WITHOUT_BASE",
       { records: [...CORE_OK, passed("FCPSE", "2026-03-01", "2026-12-31")] },
       {
         records: [
@@ -349,10 +356,10 @@ describe("alert rules", () => {
     const over = passed("FCFPSE", "2023-03-01", "2024-12-31");
     expect(told(soon, over)).toMatchObject([
       {
-        code: "FCPSE_WITHOUT_PSE",
+        code: "COURSE_WITHOUT_BASE",
         priority: "MEDIUM",
         referenceId: "r_PSE",
-        message: "FCPSE et FCFPSE sans PSE : ajoute le PSE, ou corrige la ligne.",
+        message: "FCPSE et FCFPSE sans PSE : ajoute cette formation, ou corrige la ligne.",
       },
     ]);
     // A PSE without a date is held: nothing to correct, the FCPSE has its deadline.
@@ -364,6 +371,33 @@ describe("alert rules", () => {
     // Only planned: nothing is done yet.
     const planned = { ...passed("FCPSE", "2026-12-01", null), result: "REGISTERED" as const };
     expect(told(planned)).toEqual([]);
+  });
+
+  it("the F_CI asks for an FCCI every year: one line, never of high priority", () => {
+    const told = (status: AlertPerson["status"], ...lines: AlertRecord[]) =>
+      personAlerts(clean({ status, records: [...CORE_OK, ...lines] }), REFS, config());
+    const base = passed("F_CI", "2023-05-04", null);
+    const due = {
+      code: "COURSE_DUE",
+      priority: "MEDIUM",
+      referenceId: "r_FCCI",
+      message: "FCCI à faire : Formation chef d'intervention se recycle chaque année.",
+    };
+    const last = passed("FCCI", "2025-03-01", "2025-12-31");
+    for (const lines of [[base], [base, last]])
+      for (const status of ["ACTIVE", "PAUSED"] as const)
+        expect(told(status, ...lines)).toMatchObject([due]);
+    // As the common cores: not asked of somebody suspended.
+    expect(told("SUSPENDED", base, last)).toEqual([]);
+    expect(told("ACTIVE", base, passed("FCCI", "2026-03-01", "2027-12-31"))).toEqual([]);
+    expect(told("ACTIVE", passed("FCCI", "2026-03-01", "2026-12-31"))).toMatchObject([
+      {
+        code: "COURSE_WITHOUT_BASE",
+        referenceId: "r_F_CI",
+        message:
+          "FCCI sans Formation chef d'intervention : ajoute cette formation, ou corrige la ligne.",
+      },
+    ]);
   });
 
   it("the common core names every module missing, in the order of the setting", () => {

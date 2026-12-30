@@ -54,6 +54,8 @@ export type NeedReason =
   | { kind: "CORE_MODULE" }
   /** « Tronc commun PSE »: `of`, which she holds, asks for this training (`REQUIRED_COMPANIONS`). */
   | { kind: "COMPANION"; of: string }
+  /** A yearly course to do, for `of` that she passed (`ASKED_COURSES`). */
+  | { kind: "YEARLY"; of: string }
   /** A trainee whose steps are all done, not registered for the PSE. */
   | { kind: "PSE_READY" };
 
@@ -86,8 +88,12 @@ export interface NeedTraining {
   companionOf?: readonly string[];
   /** The trainings it may be held through (`SKILL_HELD_BY`), with her lines. */
   covers?: readonly { code: string; active: boolean; records: readonly NeedRecord[] }[];
-  /** An FCPSE without the PSE it keeps alive (`lacksKept`): nothing to renew. */
-  withoutPse?: boolean;
+  /** A yearly course without the training it keeps alive (`lacksKept`): nothing to renew. */
+  withoutBase?: boolean;
+  /** A yearly course to do (`yearlyCourse`), for this code; it replaces an old expiry. */
+  dueFor?: string;
+  /** A yearly course that what she passed this year makes up for. */
+  notDue?: boolean;
   /** She is a trainee, may be registered for the PSE and is not. */
   pseReady?: boolean;
 }
@@ -281,7 +287,7 @@ function needOf(
       comment: wish.comment,
       ...(isValidState(status) &&
         status !== "EXPIRING" &&
-        !training.withoutPse && { stillValid: true }),
+        !training.withoutBase && { stillValid: true }),
     });
   }
 
@@ -316,7 +322,15 @@ function needOf(
     const cancelled = cancelledDate(training.records, outcomesOfBoth, config.day);
     if (cancelled && !coverWaits) reasons.push({ kind: "DATE_CANCELLED", at: cancelled });
 
-    if (person.status !== "CANDIDATE" && !coverWaits && !training.withoutPse) {
+    if (training.dueFor && person.status !== "CANDIDATE") {
+      const awaited = waits || outcomes.some((r) => r.result === "TO_CONFIRM");
+      if (!awaited) reasons.push({ kind: "YEARLY", of: training.dueFor });
+    } else if (
+      person.status !== "CANDIDATE" &&
+      !coverWaits &&
+      !training.withoutBase &&
+      !training.notDue
+    ) {
       // Without the registrations: an undated one must not hide the expiry.
       const state = stateOf(expiryRecords(outcomes));
       // Told on the training that decides, unless nobody can be registered for it any more.

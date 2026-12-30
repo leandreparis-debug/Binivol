@@ -693,7 +693,7 @@ export async function recordTrainingGroup(
         return at ? [at.toISOString().slice(0, 10)] : [];
       });
     // Always asked, whatever the reference list says: an FCPSE keeps a PSE alive.
-    const kept = KEEPS_ALIVE[reference.code];
+    const kept = KEEPS_ALIVE[reference.code]?.base;
     const listed = reference.prerequisites.map((p) => p.prerequisite);
     const prerequisites =
       kept && !listed.some((p) => p.code === kept)

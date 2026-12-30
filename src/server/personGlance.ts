@@ -1,5 +1,5 @@
 import { ALERT_RULES, type Alert, type AlertCode } from "./alerts/rules";
-import { heldState, isValidState } from "./qualification";
+import { heldState, isValidState, SKILL_HELD_BY } from "./qualification";
 import type { TrainingLine } from "./services/personProfile";
 import type { ReferenceOption } from "./services/trainings";
 import { awaitsConfirmation, type NeedReason, type TrainingNeed } from "./trainingNeeds";
@@ -39,6 +39,43 @@ export interface CoreModule {
 export interface CompanionCore {
   of: string;
   modules: CoreModule[];
+}
+
+interface Skill {
+  code: string;
+  label: string;
+}
+
+/** The trainings that say what she does on the ground, or teaches. A function always does. */
+const ON_THE_GROUND: ReadonlySet<string> = new Set([
+  ...(SKILL_HELD_BY.PSE ?? []),
+  "OPR",
+  "FPSE",
+  "FPSC",
+  "I_GQS",
+  "I_IPS",
+  "I_IPSEN",
+  "ASSIST_FORM",
+]);
+
+/** What the ECG adds to a PSE. Not an item of the reference list. */
+export const PSE_ON_NETWORK: Skill = { code: "PSE_RESEAU", label: "PSE en réseau" };
+
+/**
+ * « Peut faire », on her page and in the directory: what she can do, not the
+ * courses she followed (ADR-099). `trainings` are those she holds. A training
+ * added later is a course: it does not show. A function added later does.
+ */
+export function canDo(trainings: readonly Skill[], functions: readonly Skill[]): Skill[] {
+  const isPse = ({ code }: Skill) => SKILL_HELD_BY.PSE?.includes(code) === true;
+  const pse = trainings.filter(isPse);
+  const network = pse.length > 0 && trainings.some((t) => t.code === "ECG");
+  return [
+    ...pse,
+    ...(network ? [PSE_ON_NETWORK] : []),
+    ...trainings.filter((t) => ON_THE_GROUND.has(t.code) && !isPse(t)),
+    ...functions,
+  ].map(({ code, label }) => ({ code, label }));
 }
 
 const time = (day: Date | null) => day?.getTime() ?? Number.POSITIVE_INFINITY;

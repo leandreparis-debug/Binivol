@@ -16,6 +16,7 @@ import { ALERT_RULES } from "@/server/alerts/rules";
 import { getDb } from "@/server/db";
 import { can } from "@/server/policy/can";
 import type { Actor, PersonFacts } from "@/server/policy/types";
+import { KEEPS_ALIVE } from "@/server/qualification";
 import type { QualificationState } from "@/server/trainingSummary";
 import { diplomaProposals } from "@/server/services/declaredDiplomas";
 import { personGlance } from "@/server/services/personGlance";
@@ -191,12 +192,13 @@ function Summary({ children }: { children: React.ReactNode }) {
 function obtainedText(q: QualificationState): string {
   if (q.via) return `Par la ${q.via}${q.obtainedAt ? ` du ${formatDate(q.obtainedAt)}` : ""}`;
   if (!q.obtainedAt) return "Date d'obtention inconnue";
-  return `${q.withoutPse ? "Faite" : "Obtenue"} en ${formatMonthYear(q.obtainedAt)}`;
+  return `${q.withoutBase ? "Faite" : "Obtenue"} en ${formatMonthYear(q.obtainedAt)}`;
 }
 
 /**
  * « Formations valides », with their deadline, under the summary of everything
- * held. An FCPSE without a PSE is there too, without a deadline.
+ * held. A yearly course without the training it keeps alive is there too,
+ * without a deadline (`KEEPS_ALIVE`).
  */
 function ValidTrainings({
   data,
@@ -206,13 +208,14 @@ function ValidTrainings({
   /** For « Ajouter une formation », with the right to write. */
   add: { personId: string; trainings: TrainingOption[]; today: string } | null;
 }) {
-  const valid = data.qualifications.filter((q) => q.deadline !== "expired");
-  const pse = add?.trainings.find((t) => t.code === "PSE");
+  const valid = data.qualifications.filter((q) => q.deadline !== "expired" && !q.due);
   const deadline = (q: QualificationState) => {
-    if (q.withoutPse) {
-      const text = "PSE à vérifier";
-      return add && pse ? (
-        <AddTrainingDialog {...add} missing={{ referenceId: pse.id, text }} />
+    if (q.withoutBase) {
+      const code = KEEPS_ALIVE[q.code]?.base ?? "";
+      const base = add?.trainings.find((t) => t.code === code);
+      const text = `${base ? skillLabel(base.code, base.label) : code} à vérifier`;
+      return add && base ? (
+        <AddTrainingDialog {...add} missing={{ referenceId: base.id, text }} />
       ) : (
         <span className="text-small">{text}</span>
       );

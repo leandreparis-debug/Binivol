@@ -4,6 +4,7 @@ import { skillLabel } from "@/lib/skillLabel";
 import { automationSettings } from "../automationSettings";
 import type { DbOrTx } from "../db";
 import {
+  canDo,
   companionCores,
   coreModules,
   handleItems,
@@ -28,7 +29,7 @@ import { referenceOptions } from "./trainings";
 export interface PersonGlance {
   /** « À traiter », in order. */
   items: HandleItem[];
-  /** « Peut faire »: names of the valid trainings, then of the functions active today. */
+  /** « Peut faire » (`canDo`), as it reads. */
   canDo: string[];
   core: CoreModule[];
   /** « Tronc commun PSE », once she holds the PSE. */
@@ -86,9 +87,10 @@ export async function personGlance(
     ),
     canDo: [
       ...new Set(
-        [...trainings.qualifications.filter(isHeld), ...appointments.active].map(
-          ({ code, label }) => skillLabel(code, label),
-        ),
+        canDo(
+          trainings.qualifications.filter((q) => isHeld(q) && !q.via),
+          appointments.active,
+        ).map(({ code, label }) => skillLabel(code, label)),
       ),
     ],
     core,

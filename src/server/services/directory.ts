@@ -12,8 +12,7 @@ import {
 } from "../alerts/rules";
 import { indicatorSql, loadIndicators } from "../dashboard/indicators";
 import type { DbOrTx } from "../db";
-import { heldThrough, KEEPS_ALIVE, SKILL_HELD_BY } from "../qualification";
-import { keepsAliveSql } from "../skillSql";
+import { ASKED_COURSES, heldThrough, KEEPS_ALIVE, SKILL_HELD_BY } from "../qualification";
 import { coverableReferences } from "../repositories/referenceRepository";
 import { authorize, can, canSome, personPageAccess } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
@@ -27,7 +26,8 @@ import {
 import { escapeLike, searchTerms } from "../repositories/personRepository";
 import { alertSensitiveFacts, minorSql, sensitiveProblemSql } from "../sensitive";
 import { numericSettings } from "../settings";
-import { skillsSql } from "../skillSql";
+import { courseDueSql, keepsAliveSql, skillsSql } from "../skillSql";
+import { canDo } from "../personGlance";
 import {
   directorySummary,
   isHeld,
@@ -74,6 +74,8 @@ export interface DirectoryRow {
   training: DirectoryTrainingSummary | null;
   /** Every skill held on the day: valid trainings, then functions in progress. */
   skills: string[];
+  /** « Peut faire »: codes, as on her page (`canDo`). */
+  canDo: string[];
   /** Day of the last confirmed presence; null = no mission. */
   lastMission: Date | null;
   /** Missions done over the last 12 months. */
@@ -84,7 +86,7 @@ export interface DirectoryRow {
 
 /** A training to renew, or a problem of the record (`recordProblems`). */
 export interface SettleItem {
-  kind: "EXPIRED" | "EXPIRING" | RecordProblem;
+  kind: "EXPIRED" | "EXPIRING" | "DUE" | RecordProblem;
   /** The training; null for a problem of the record. */
   code: string | null;
   expiresAt: Date | null;
@@ -107,8 +109,8 @@ export interface DirectoryPage {
  * `trainingState`: the most recent, dated before undated, then the one valid
  * the longest): « expired » = before `day`, « soon » = within `alertDays` days.
  * Mirror of `heldState` too: a pass that another training makes up for
- * (`SKILL_HELD_BY`) is not to renew, that other one is; nor is an FCPSE without
- * a PSE (`KEEPS_ALIVE`).
+ * (`SKILL_HELD_BY`) is not to renew, that other one is; nor is a yearly
+ * course without the training it keeps alive (`KEEPS_ALIVE`).
  */
 export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: number): Prisma.Sql {
   const limit = new Date(day.getTime() + alertDays * 86_400_000);
@@ -129,9 +131,13 @@ export function deadlineSql(kind: "proche" | "expiree", day: Date, alertDays: nu
     " OR ",
   )})`;
   const toKeep = Prisma.join(
-    Object.keys(KEEPS_ALIVE).map(
-      (code) => Prisma.sql`(d.code <> ${code} OR ${keepsAliveSql(code)})`,
-    ),
+    [
+      ...Object.keys(KEEPS_ALIVE).map(
+        (code) => Prisma.sql`(d.code <> ${code} OR ${keepsAliveSql(code)})`,
+      ),
+      // Asked every year: to do (`courseDueSql`), never over.
+      ...(kind === "expiree" ? ASKED_COURSES : []).map(({ code }) => Prisma.sql`d.code <> ${code}`),
+    ],
     " AND ",
   );
   return Prisma.sql`EXISTS (
@@ -196,7 +202,8 @@ function shortcutSql(
     case "recycler":
       return Prisma.sql`(${trainings} AND (
         ${deadlineSql("proche", ctx.day, ctx.alertDays)}
-        OR ${deadlineSql("expiree", ctx.day, ctx.alertDays)}))`;
+        OR ${deadlineSql("expiree", ctx.day, ctx.alertDays)}
+        OR ${courseDueSql(ctx.day)}))`;
     case "secouristes": {
       // The definition of Chiffres: the same total.
       const def = [...(ctx.indicators ?? []), ...DEFAULT_INDICATORS].find(
@@ -318,6 +325,7 @@ const URGENCY: readonly SettleItem["kind"][] = [
   "NIVOL_MISSING",
   "NIVOL_INVALID",
   "EXPIRING",
+  "DUE",
   "NO_PARENTAL_AUTH",
   "NO_EMAIL",
   "UNDATED_PASS",
@@ -332,10 +340,10 @@ function settleItems(
 ): SettleItem[] {
   const trainings = qualifications.flatMap((q): SettleItem[] =>
     // Held through another training: that one is to renew.
-    !q.via && (q.deadline === "expired" || q.deadline === "soon")
+    !q.via && (q.due || q.deadline === "expired" || q.deadline === "soon")
       ? [
           {
-            kind: q.deadline === "expired" ? "EXPIRED" : "EXPIRING",
+            kind: q.due ? "DUE" : q.deadline === "expired" ? "EXPIRED" : "EXPIRING",
             code: q.code,
             expiresAt: q.expiresAt,
             plannedOn: registrationDate({ records }, q.referenceId, day),
@@ -453,6 +461,12 @@ export async function listDirectory(
         canOpen: personPageAccess(actor, personFacts) !== null,
         training: trainings ? directorySummary(qualifications) : null,
         skills: [...valid.map((q) => q.code), ...(trainings ? functions : [])],
+        canDo: trainings
+          ? canDo(
+              valid.filter((q) => !q.via),
+              functions.map((code) => ({ code, label: code })),
+            ).map((s) => s.code)
+          : [],
         lastMission: mission?.last ?? null,
         missions12: mission?.year.missions ?? 0,
         toSettle: settleItems(qualifications, own, problems, day),
