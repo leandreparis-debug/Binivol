@@ -18,6 +18,7 @@ export function AddTodoButton() {
   return (
     <Button
       ref={opener}
+      aria-haspopup="dialog"
       leftIcon={<Plus aria-hidden="true" className="size-5" />}
       onClick={() => {
         setOpen(true);
