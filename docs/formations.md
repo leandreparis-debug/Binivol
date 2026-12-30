@@ -76,6 +76,7 @@ suffit pas.
 - Une date prise retire la personne de « À inscrire » et de « À corriger ». Candidats, suspendus et partis ne
   sont pas relancés.
 - Rien n'est perdu ni bloqué : la Formation chef d'intervention et la fonction CI restent.
+- Si la FCCI est désactivée dans le référentiel, elle n'est réclamée nulle part.
 - Une FCCI sans Formation chef d'intervention n'a pas d'échéance, comme une FCPSE sans PSE.
 
 ## Tronc commun et tronc commun PSE (ADR-095)

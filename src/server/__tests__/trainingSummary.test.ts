@@ -40,6 +40,8 @@ it("a yearly course that is due is neither held nor over, and an old one made up
     expect(deadlineCounts(due)).toEqual({ ok: 1, soon: 0, expired: 0, none: 0 });
   }
   expect(states({ ...F_CI, date: d("2026-02-01") }, fcci).map((q) => q.code)).toEqual(["F_CI"]);
+  // The FCCI made inactive: not among the items asked for, so nothing to do.
+  expect(qualificationsOf([F_CI, fcci], day, 60).map((q) => q.code)).toEqual(["F_CI"]);
 });
 
 describe("qualificationsOf", () => {

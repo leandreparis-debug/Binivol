@@ -66,6 +66,8 @@ export function qualificationsOf(
       const { obtainedAt, expiresAt, via } = state;
       const withoutBase = state.status === "WITHOUT_BASE";
       const due = state.status === "DUE";
+      // An inactive course is asked of nobody: it is not in `coverable`.
+      if (due && !coverable.some((r) => r.code === code)) return [];
       return [
         {
           referenceId: item.referenceId,

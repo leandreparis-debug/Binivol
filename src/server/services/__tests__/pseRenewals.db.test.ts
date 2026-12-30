@@ -315,6 +315,18 @@ describe("the F_CI asks for an FCCI every year (ADR-099)", () => {
     expect(await said([NOW])).toEqual({ ...NOTHING, alerts: ["COURSE_WITHOUT_BASE"], base: false });
   });
 
+  it("the FCCI made inactive: asked nowhere", async () => {
+    const active = (value: boolean) =>
+      db.referenceItem.update({ where: { code: "FCCI" }, data: { active: value } });
+    await active(false);
+    try {
+      expect(await said([F_CI])).toEqual(NOTHING);
+      expect(await said([F_CI, OLD])).toEqual(NOTHING);
+    } finally {
+      await active(true);
+    }
+  });
+
   it("nobody is asked for a first FCPSE", async () => {
     const pse = await person([PSE]);
     const needs = await loadTrainingNeeds(db, actor, day, [pse.id]);

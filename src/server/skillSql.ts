@@ -87,12 +87,13 @@ const baseOfThisYearSql = (code: string, day: Date) => Prisma.sql`p.id IN (
       AND k.result = 'PASSED'::"TrainingResult" AND k.cancelled_at IS NULL
       AND k.date >= ${firstOfYear(day)}::date)`;
 
-/** A yearly course is due, a date taken or not. Mirror of `yearlyCourse`. */
+/** A yearly course, still active, is due, a date taken or not. Mirror of `yearlyCourse`. */
 export function courseDueSql(day: Date): Prisma.Sql {
   return Prisma.sql`(${Prisma.join(
     ASKED_COURSES.map(
       ({ code }) => Prisma.sql`(${keepsAliveSql(code)} AND NOT ${baseOfThisYearSql(code, day)}
-        AND NOT ${heldSql(code, day)})`,
+        AND NOT ${heldSql(code, day)}
+        AND EXISTS (SELECT 1 FROM reference_items ri WHERE ri.code = ${code} AND ri.active))`,
     ),
     " OR ",
   )})`;
