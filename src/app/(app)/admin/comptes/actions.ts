@@ -6,6 +6,7 @@ import { Profile } from "@/generated/prisma/enums";
 import { defineAction } from "@/server/actions/defineAction";
 import { appBaseUrl } from "@/server/baseUrl";
 import { getDb } from "@/server/db";
+import { refreshToday } from "@/server/refreshToday";
 import { inviteAccount, issueAccessLink, type IssuedLink } from "@/server/services/accountAccess";
 import { setActive, setProfiles } from "@/server/services/accounts";
 
@@ -41,7 +42,7 @@ export const inviteAccountAction = defineAction({
     const { account, link } = await inviteAccount(getDb(), auditActor(actor), input, {
       baseUrl: await appBaseUrl(),
     });
-    revalidatePath("/admin/comptes");
+    refreshToday();
     return { id: account.id, email: account.email, link: linkView(link) };
   },
 });
@@ -68,7 +69,7 @@ export const updateProfilesAction = defineAction({
   input: z.object({ userId: z.string().min(1), profiles }),
   handler: async ({ input, actor }) => {
     await setProfiles(getDb(), auditActor(actor), input);
-    revalidatePath("/admin/comptes");
+    refreshToday();
     return null;
   },
 });
@@ -79,7 +80,7 @@ export const setAccountActiveAction = defineAction({
   input: z.object({ userId: z.string().min(1), active: z.boolean() }),
   handler: async ({ input, actor }) => {
     await setActive(getDb(), auditActor(actor), input);
-    revalidatePath("/admin/comptes");
+    refreshToday();
     return null;
   },
 });

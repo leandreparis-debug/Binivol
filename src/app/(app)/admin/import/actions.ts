@@ -9,6 +9,7 @@ import { IMPORT_DISABLED_MESSAGE } from "@/server/messages";
 import { getDb } from "@/server/db";
 import { MAX_IMPORT_BYTES } from "@/server/import/file";
 import { runImport, type ImportOutcome } from "@/server/import/service";
+import { refreshToday } from "@/server/refreshToday";
 
 /** The workbook, read in memory and never stored. */
 const workbookInput = z.object({
@@ -46,5 +47,9 @@ export const simulateImportAction = defineAction({
 export const runImportAction = defineAction({
   action: "import.run",
   input: workbookInput,
-  handler: ({ input, actor }) => run(input.file, actor, false),
+  handler: async ({ input, actor }) => {
+    const outcome = await run(input.file, actor, false);
+    refreshToday();
+    return outcome;
+  },
 });

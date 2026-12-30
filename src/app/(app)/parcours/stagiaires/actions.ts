@@ -1,21 +1,16 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { toParisDay } from "@/lib/dates";
 import { gearSchema, placeSchema, trackSchema } from "@/lib/traineeForms";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
+import { refreshToday } from "@/server/refreshToday";
 import { placeTrainee } from "@/server/services/missions";
 import { setGear, startTrack, stopTrack } from "@/server/services/trainees";
 
 /* The track of a trainee. Her trainings go through `formations/actions.ts`. */
-
-const refresh = () => {
-  revalidatePath("/parcours", "layout");
-  revalidatePath("/benevoles/[ref]", "page");
-};
 
 async function personResource({ personId }: { personId: string }) {
   const facts = await loadPersonFacts(getDb(), personId, toParisDay());
@@ -29,7 +24,7 @@ export const setGearAction = defineAction({
   resource: personResource,
   handler: async ({ input, actor }) => {
     await setGear(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -41,7 +36,7 @@ export const startTrackAction = defineAction({
   resource: personResource,
   handler: async ({ input, actor }) => {
     await startTrack(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -53,7 +48,7 @@ export const stopTrackAction = defineAction({
   resource: personResource,
   handler: async ({ input, actor }) => {
     await stopTrack(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -63,8 +58,7 @@ export const placeTraineeAction = defineAction({
   input: placeSchema,
   handler: async ({ input, actor }) => {
     await placeTrainee(getDb(), actor, input);
-    refresh();
-    revalidatePath("/benevoles/missions", "layout");
+    refreshToday();
     return null;
   },
 });

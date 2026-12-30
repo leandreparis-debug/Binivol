@@ -30,6 +30,9 @@ vi.mock("@/server/auth/page", () => ({
   requirePageAccess: () =>
     Promise.resolve({ userId: "u1", name: "Alex Démo", profiles: m.profiles }),
 }));
+vi.mock("@/server/auth/actor", () => ({
+  requireActor: () => Promise.resolve({ userId: "u1", name: "Alex Démo", profiles: m.profiles }),
+}));
 vi.mock("@/server/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/server/alerts/load", () => ({ canSeeAlerts: m.canSeeAlerts }));
 vi.mock("@/server/services/todos", () => ({ myTodoLists: m.myTodoLists }));

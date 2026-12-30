@@ -14,7 +14,7 @@ export interface ShellProps {
   /** The sections the policy allows, each with its first allowed page. */
   sections: AllowedSection[];
   unreadNotifications: number;
-  /** Counts shown on the menu: urgent tasks (Aujourd'hui), late follow-ups (Parcours). */
+  /** Counts shown on the menu: late follow-ups (Parcours). « Aujourd'hui » has its own, `TodayBadge`. */
   badges?: SectionBadges;
   /** The directory is allowed: the header offers the search. */
   canSearch: boolean;

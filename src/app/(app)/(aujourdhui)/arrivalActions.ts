@@ -1,12 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { candidacyReminderSchema } from "@/lib/candidacyForms";
 import { toParisDay } from "@/lib/dates";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
+import { refreshToday } from "@/server/refreshToday";
 import { candidacyPerson, planCandidacyReminder } from "@/server/services/candidacies";
 
 /** « Appeler », « Relancer »: the next step of a candidate and the day to do it. */
@@ -21,7 +21,7 @@ export const planCandidacyReminderAction = defineAction({
   },
   handler: async ({ input, actor }) => {
     await planCandidacyReminder(getDb(), actor, input);
-    revalidatePath("/", "layout");
+    refreshToday();
     return null;
   },
 });

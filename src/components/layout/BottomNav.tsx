@@ -6,6 +6,7 @@ import { chosenMark } from "@/components/ui/Chosen";
 import { cn } from "@/lib/cn";
 import { SectionIcon } from "./SectionIcon";
 import { badgeLabel, sectionOf, type AllowedSection } from "./sections";
+import { useBadges } from "./TodayBadge";
 import type { SectionBadges } from "./types";
 
 /**
@@ -15,12 +16,13 @@ import type { SectionBadges } from "./types";
  */
 export function BottomNav({
   sections,
-  badges,
+  badges: given,
 }: {
   sections: AllowedSection[];
   badges?: SectionBadges;
 }) {
   const open = sectionOf(usePathname());
+  const badges = useBadges(given);
   return (
     <nav
       aria-label="Navigation principale (mobile)"
@@ -31,7 +33,7 @@ export function BottomNav({
       <ul className="flex p-[5px]">
         {sections.map(({ key, label, href }) => {
           const active = key === open;
-          const count = badges?.[key] ?? 0;
+          const count = badges[key] ?? 0;
           return (
             <li key={key}>
               <Link

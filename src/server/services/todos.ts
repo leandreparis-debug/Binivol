@@ -449,18 +449,6 @@ export async function urgentTodos(
   return { count, items: await toViews(db, actor, rows) };
 }
 
-/** Navigation badge: open tasks due today or late, in the user's list. */
-export function countUrgentTodos(db: DbOrTx, userId: string, now?: Date): Promise<number> {
-  return db.todo.count({
-    where: {
-      archivedAt: null,
-      completedAt: null,
-      dueDate: { lte: toParisDay(now) },
-      assignees: { some: { userId, removedAt: null } },
-    },
-  });
-}
-
 /**
  * Person page: every task linked to the person, except the private tasks of
  * somebody else. Open ones first, by due day.

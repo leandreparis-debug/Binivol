@@ -11,6 +11,7 @@ import {
   setDossierCookie,
 } from "@/server/dossier/current";
 import { refuseOtherDossier } from "@/server/dossier/sameDossier";
+import { refreshToday } from "@/server/refreshToday";
 import {
   addDossierFormAttachment,
   formActor,
@@ -82,7 +83,9 @@ export const submitDossierAction = definePublicAction({
     await enforceRateLimit(getDb(), "dossierWrite");
     await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireCandidate(getDb());
-    return submitDossierForm(getDb(), context, input.data, formActor(context));
+    const result = await submitDossierForm(getDb(), context, input.data, formActor(context));
+    refreshToday();
+    return result;
   },
 });
 
@@ -96,6 +99,8 @@ export const signDossierAction = definePublicAction({
     await enforceRateLimit(getDb(), "dossierWrite");
     await refuseOtherDossier(getDb(), input.submissionId);
     const context = await requireSigningCandidate(getDb());
-    return submitSignature(getDb(), context.submissionId, input);
+    const state = await submitSignature(getDb(), context.submissionId, input);
+    refreshToday();
+    return state;
   },
 });

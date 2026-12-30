@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   cancelSchema,
@@ -21,6 +20,7 @@ import { toParisDay } from "@/lib/dates";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
+import { refreshToday } from "@/server/refreshToday";
 import { matrixCellDetail } from "@/server/services/matrix";
 import {
   addTrainingDate,
@@ -48,19 +48,13 @@ import {
  * the service (`training.write` on her), whatever the action's own rule.
  */
 
-const refresh = () => {
-  revalidatePath("/formations", "layout");
-  revalidatePath("/benevoles/[ref]", "page");
-  revalidatePath("/benevoles/competences");
-};
-
 /** « Ajouter une date »: `existed` when the day was already known. */
 export const addTrainingDateAction = defineAction({
   action: "trainingSession.manage",
   input: sessionSchema,
   handler: async ({ input, actor }) => {
     const date = await addTrainingDate(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return date;
   },
 });
@@ -70,7 +64,7 @@ export const editTrainingDateAction = defineAction({
   input: editDateSchema,
   handler: async ({ input: { id, ...details }, actor }) => {
     await editTrainingDate(getDb(), actor, { sessionId: id, ...details });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -84,7 +78,7 @@ export const cancelTrainingDateAction = defineAction({
       sessionId: input.id,
       reason: input.reason,
     });
-    refresh();
+    refreshToday();
     return cancelled;
   },
 });
@@ -95,7 +89,7 @@ export const recordGroupAction = defineAction({
   input: groupEntrySchema,
   handler: async ({ input, actor }) => {
     const result = await recordTrainingGroup(getDb(), actor, input);
-    if (result.saved) refresh();
+    if (result.saved) refreshToday();
     return result;
   },
 });
@@ -114,7 +108,7 @@ export const recordForPersonAction = defineAction({
   },
   handler: async ({ input, actor }) => {
     const result = await recordTrainingGroup(getDb(), actor, input);
-    if (result.saved) refresh();
+    if (result.saved) refreshToday();
     return result;
   },
 });
@@ -133,7 +127,7 @@ export const validateTrainingAction = defineAction({
   resource: recordPerson,
   handler: async ({ input: { id, ...outcome }, actor }) => {
     await validateTraining(getDb(), actor, { recordId: id, ...outcome });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -149,7 +143,7 @@ export const moveRegistrationAction = defineAction({
       day: input.day,
       seenDate: input.seenDate,
     });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -177,7 +171,7 @@ export const updateRecordForPersonAction = defineAction({
       result: input.result,
       date: input.date,
     });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -189,7 +183,7 @@ export const cancelRecordForPersonAction = defineAction({
   resource: recordPerson,
   handler: async ({ input, actor }) => {
     await cancelTrainingRecord(getDb(), actor, { recordId: input.id, reason: input.reason });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -199,7 +193,7 @@ export const setResultsAction = defineAction({
   input: resultsSchema,
   handler: async ({ input, actor }) => {
     const n = await setTrainingResults(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { updated: n };
   },
 });
@@ -209,7 +203,7 @@ export const cancelRecordAction = defineAction({
   input: cancelSchema,
   handler: async ({ input, actor }) => {
     await cancelTrainingRecord(getDb(), actor, { recordId: input.id, reason: input.reason });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -224,7 +218,7 @@ export const addWishAction = defineAction({
   },
   handler: async ({ input, actor }) => {
     const id = await addTrainingWish(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { id };
   },
 });
@@ -240,7 +234,7 @@ export const removeWishAction = defineAction({
   },
   handler: async ({ input, actor }) => {
     await cancelTrainingWish(getDb(), actor, { wishId: input.id });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -250,7 +244,7 @@ export const createReferenceAction = defineAction({
   input: newReferenceSchema,
   handler: async ({ input, actor }) => {
     const id = await createReferenceItem(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { id };
   },
 });
@@ -260,7 +254,7 @@ export const updateReferenceAction = defineAction({
   input: referenceSchema,
   handler: async ({ input, actor }) => {
     await updateReferenceItem(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });

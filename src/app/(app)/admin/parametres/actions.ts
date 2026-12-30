@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { linesToIndicators } from "@/lib/indicators";
 import { DomainError } from "@/server/errors";
+import { refreshToday } from "@/server/refreshToday";
 import { previewIndicators } from "@/server/services/dlusDashboard";
 import { saveParameter } from "@/server/services/parameters";
 
@@ -18,7 +18,7 @@ export const saveParameterAction = defineAction({
   }),
   handler: async ({ input, actor }) => {
     await saveParameter(getDb(), actor, input.key, input.value);
-    revalidatePath("/admin/parametres");
+    refreshToday();
     return null;
   },
 });

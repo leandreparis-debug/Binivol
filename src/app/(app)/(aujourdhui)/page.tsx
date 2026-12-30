@@ -2,18 +2,20 @@ import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { formatDayWithWeekday, toParisDay } from "@/lib/dates";
+import { TodayBadge } from "@/components/layout/TodayBadge";
+import { formatDayWithWeekday } from "@/lib/dates";
 import { correctionsQuery, listView, periodRedirect, type Query } from "@/lib/todayAddresses";
 import { isoDay } from "@/lib/todos";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { canSeeAlerts, parseAlertFilters } from "@/server/services/alerts";
-import { comingUp, todayCorrections, todayLines } from "@/server/services/today";
+import { comingUp, todayCorrections } from "@/server/services/today";
 import { myTodoLists } from "@/server/services/todos";
 import { AddTodoButton } from "./AddTodo";
 import { ComingUp } from "./ComingUp";
 import { RestoreList } from "./RestoreList";
 import { CorrectionsView, ToCorrect } from "./ToCorrect";
+import { todayForRequest } from "./today";
 import { TodayCards } from "./TodayCards";
 import { TodayList } from "./TodayList";
 import { TodoList } from "./TodoList";
@@ -38,13 +40,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (view === "corrections" && !withAlerts) forbidden();
 
   const db = getDb();
-  const day = toParisDay();
-  const today = isoDay(day);
   const filters = parseAlertFilters(view === "corrections" ? correctionsQuery(query) : {});
-  const [{ lines, counts, context }, todos] = await Promise.all([
-    todayLines(db, actor, day),
+  const [{ lines, counts, context, day, at }, todos] = await Promise.all([
+    todayForRequest(),
     myTodoLists(db, actor),
   ]);
+  const today = isoDay(day);
   // Once for the card and for the list: they say the same number.
   const [corrections, coming] = await Promise.all([
     withAlerts ? todayCorrections(db, actor, lines, filters, day, context) : null,
@@ -60,6 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <>
+      <TodayBadge count={counts.overdue} at={at} />
       <PageHeader
         title="Aujourd'hui"
         overline={formatDayWithWeekday(new Date())}

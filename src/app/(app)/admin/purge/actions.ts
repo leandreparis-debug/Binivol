@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
+import { refreshToday } from "@/server/refreshToday";
 import { earlyPurge, purgePeople, retryStorageOrphans } from "@/server/services/purge";
 import { getStorage } from "@/server/storage";
 
@@ -19,7 +20,7 @@ export const purgeAction = defineAction({
   }),
   handler: async ({ input, actor }) => {
     const outcome = await purgePeople(getDb(), getStorage(), actor, { personIds: input.personIds });
-    revalidatePath("/admin/purge");
+    refreshToday();
     return outcome;
   },
 });
@@ -36,7 +37,7 @@ export const earlyPurgeAction = defineAction({
   }),
   handler: async ({ input, actor }) => {
     const outcome = await earlyPurge(getDb(), getStorage(), actor, input);
-    revalidatePath("/admin/purge");
+    refreshToday();
     return outcome;
   },
 });

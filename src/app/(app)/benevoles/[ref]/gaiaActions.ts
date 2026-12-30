@@ -9,6 +9,7 @@ import { completeAttestation } from "@/server/dossier/signing";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { PersonFacts } from "@/server/policy/types";
+import { refreshToday } from "@/server/refreshToday";
 import { readGaiaSheet, setGaiaChecklistItem, undoFinalize } from "@/server/services/gaia";
 import { getStorage } from "@/server/storage";
 
@@ -27,6 +28,7 @@ async function facts(personId: string): Promise<PersonFacts> {
 }
 
 const refresh = () => {
+  refreshToday();
   revalidatePath("/benevoles/[ref]", "page");
   revalidatePath("/parcours", "layout");
 };

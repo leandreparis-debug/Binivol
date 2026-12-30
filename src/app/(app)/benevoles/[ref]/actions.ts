@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { toParisDay } from "@/lib/dates";
 import {
@@ -15,6 +14,7 @@ import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadPersonFacts } from "@/server/policy/facts";
 import type { PolicyResource } from "@/server/policy/types";
+import { refreshToday } from "@/server/refreshToday";
 import { documentOwner, readEmergencyContacts, readPersonSensitive } from "@/server/sensitive";
 import { openDeclaredQualification } from "@/server/services/declaredDiplomas";
 import { archiveDocument, uploadDocument } from "@/server/services/documents";
@@ -34,10 +34,6 @@ async function personResource(personId: string): Promise<PolicyResource> {
   if (!facts) throw new DomainError("INVALID_DATA", "Personne introuvable.");
   return { person: facts };
 }
-
-const refresh = () => {
-  revalidatePath("/benevoles/[ref]", "page");
-};
 
 /**
  * Shows the sensitive block. `readPersonSensitive` checks
@@ -75,7 +71,7 @@ export const changeStatusAction = defineAction({
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
     await changePersonStatus(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -108,7 +104,7 @@ export const returnFormerAction = defineAction({
       undefined,
       { onlyReturn: true },
     );
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -119,7 +115,7 @@ export const updateIdentityAction = defineAction({
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
     await updatePersonIdentity(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -130,7 +126,7 @@ export const correctNivolAction = defineAction({
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
     await correctPersonNivol(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -141,7 +137,7 @@ export const saveListItemAction = defineAction({
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
     await savePersonListItem(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -152,7 +148,7 @@ export const archiveListItemAction = defineAction({
   resource: (input) => personResource(input.personId),
   handler: async ({ input, actor }) => {
     await archivePersonListItem(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -170,7 +166,7 @@ export const uploadDocumentAction = defineAction({
       fileName: input.file.name,
       bytes: new Uint8Array(await input.file.arrayBuffer()),
     });
-    refresh();
+    refreshToday();
     return { id };
   },
 });
@@ -186,7 +182,7 @@ export const archiveDocumentAction = defineAction({
   },
   handler: async ({ input, actor }) => {
     await archiveDocument(getDb(), actor, input.documentId);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -200,7 +196,7 @@ export const openDeclaredQualificationAction = defineAction({
   input: z.object({ diplomaId: z.string().min(1).max(40) }),
   handler: async ({ input, actor }) => {
     const result = await openDeclaredQualification(getDb(), actor, input);
-    revalidatePath("/benevoles/[ref]", "page");
+    refreshToday();
     return result;
   },
 });

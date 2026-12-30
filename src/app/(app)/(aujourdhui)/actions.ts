@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   PROJECT_COLORS,
@@ -16,6 +15,7 @@ import { DomainError } from "@/server/errors";
 import { can } from "@/server/policy/can";
 import { loadProjectFacts, loadTodoFacts } from "@/server/policy/todoFacts";
 import type { Actor } from "@/server/policy/types";
+import { refreshToday } from "@/server/refreshToday";
 import {
   addProjectMember,
   archiveProject,
@@ -53,10 +53,6 @@ const projectName = z.string().trim().min(1, "Nom obligatoire.").max(PROJECT_NAM
 const color = z.enum(PROJECT_COLORS);
 const role = z.enum(["OWNER", "MEMBER"]);
 
-function refresh(): void {
-  revalidatePath("/", "layout");
-}
-
 /** The private task of somebody else answers like a task that does not exist. */
 const todoResource = async ({ todoId }: { todoId: string }, actor: Actor) => {
   const todo = await loadTodoFacts(getDb(), todoId);
@@ -83,7 +79,7 @@ export const createTodoAction = defineAction({
   }),
   handler: async ({ input, actor }) => {
     const result = await createTodo(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -102,7 +98,7 @@ export const updateTodoAction = defineAction({
   resource: todoResource,
   handler: async ({ input, actor }) => {
     const result = await updateTodo(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -113,7 +109,7 @@ export const setTodoCompletedAction = defineAction({
   resource: todoResource,
   handler: async ({ input, actor }) => {
     const result = await setTodoCompleted(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -123,7 +119,7 @@ export const reorderTodosAction = defineAction({
   input: z.object({ todoIds: z.array(id).min(1).max(500) }),
   handler: async ({ input, actor }) => {
     const result = await reorderMyTodos(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -134,7 +130,7 @@ export const withdrawFromTodoAction = defineAction({
   resource: todoResource,
   handler: async ({ input, actor }) => {
     const result = await withdrawFromTodo(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -148,7 +144,7 @@ export const commentTodoAction = defineAction({
   resource: todoResource,
   handler: async ({ input, actor }) => {
     const result = await commentTodo(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -159,7 +155,7 @@ export const archiveTodoAction = defineAction({
   resource: todoResource,
   handler: async ({ input, actor }) => {
     const result = await archiveTodo(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -170,7 +166,7 @@ export const restoreTodoAction = defineAction({
   resource: todoResource,
   handler: async ({ input, actor }) => {
     const result = await restoreTodo(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -200,7 +196,7 @@ export const createProjectAction = defineAction({
   }),
   handler: async ({ input, actor }) => {
     const result = await createProject(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -216,7 +212,7 @@ export const updateProjectAction = defineAction({
   resource: projectResource,
   handler: async ({ input, actor }) => {
     const result = await updateProject(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -227,7 +223,7 @@ export const addProjectMemberAction = defineAction({
   resource: projectResource,
   handler: async ({ input, actor }) => {
     const result = await addProjectMember(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -238,7 +234,7 @@ export const removeProjectMemberAction = defineAction({
   resource: projectResource,
   handler: async ({ input, actor }) => {
     const result = await removeProjectMember(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -249,7 +245,7 @@ export const setProjectMemberRoleAction = defineAction({
   resource: projectResource,
   handler: async ({ input, actor }) => {
     const result = await setProjectMemberRole(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -260,7 +256,7 @@ export const archiveProjectAction = defineAction({
   resource: projectResource,
   handler: async ({ input, actor }) => {
     const result = await archiveProject(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -271,7 +267,7 @@ export const restoreProjectAction = defineAction({
   resource: projectResource,
   handler: async ({ input, actor }) => {
     const result = await restoreProject(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });

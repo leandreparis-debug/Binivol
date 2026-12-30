@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import {
   assignMentorSchema,
   candidacyUpdateSchema,
@@ -18,6 +17,7 @@ import { loadPersonFacts } from "@/server/policy/facts";
 import { can } from "@/server/policy/can";
 import type { PolicyResource } from "@/server/policy/types";
 import { attestationState, completeAttestation } from "@/server/dossier/signing";
+import { refreshToday } from "@/server/refreshToday";
 import { getStorage } from "@/server/storage";
 import {
   assignMentor,
@@ -37,18 +37,13 @@ async function personResource(personId: string | null): Promise<PolicyResource> 
   return { person: facts };
 }
 
-const refresh = () => {
-  revalidatePath("/parcours", "layout");
-  revalidatePath("/benevoles/[ref]", "page");
-};
-
 /** New candidate. Returns the duplicates when people match (nothing written then). */
 export const createCandidateAction = defineAction({
   action: "candidacy.create",
   input: newCandidateSchema,
   handler: async ({ input, actor }) => {
     const outcome = await createCandidate(getDb(), actor, input);
-    if (outcome.status === "created") refresh();
+    if (outcome.status === "created") refreshToday();
     return outcome;
   },
 });
@@ -59,7 +54,7 @@ export const reengageAction = defineAction({
   input: reengageSchema,
   handler: async ({ input, actor }) => {
     const result = await reengagePerson(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return result;
   },
 });
@@ -70,7 +65,7 @@ export const changeStageAction = defineAction({
   resource: async (input) => personResource(await candidacyPerson(getDb(), input.candidacyId)),
   handler: async ({ input, actor }) => {
     await changeStage(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -81,7 +76,7 @@ export const updateCandidacyAction = defineAction({
   resource: async (input) => personResource(await candidacyPerson(getDb(), input.candidacyId)),
   handler: async ({ input, actor }) => {
     await updateCandidacy(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -117,7 +112,7 @@ export const finalizeAction = defineAction({
         };
       }
     }
-    refresh();
+    refreshToday();
     return { ...result, attestation };
   },
 });
@@ -128,7 +123,7 @@ export const assignMentorAction = defineAction({
   resource: (input) => personResource(input.menteeId),
   handler: async ({ input, actor }) => {
     const id = await assignMentor(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { id };
   },
 });
@@ -139,7 +134,7 @@ export const endMentorshipAction = defineAction({
   resource: async (input) => personResource(await mentorshipMentee(getDb(), input.mentorshipId)),
   handler: async ({ input, actor }) => {
     await endMentorship(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });

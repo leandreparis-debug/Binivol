@@ -16,6 +16,7 @@ import {
   submissionToSign,
 } from "@/server/dossier/store";
 import { getMail } from "@/server/mail";
+import { refreshToday } from "@/server/refreshToday";
 import { submitSignature } from "@/server/services/signatureForm";
 import { dossierLinkUrl } from "@/server/dossier/token";
 import { getDb } from "@/server/db";
@@ -61,6 +62,7 @@ async function linkResource(linkId: string): Promise<PolicyResource> {
 }
 
 const refresh = () => {
+  refreshToday();
   revalidatePath("/benevoles/[ref]", "page");
 };
 

@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { appointmentSchema, cancelSchema, endAppointmentSchema } from "@/lib/trainingForms";
 import { toParisDay } from "@/lib/dates";
 import { defineAction } from "@/server/actions/defineAction";
@@ -8,6 +7,7 @@ import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { loadFunctionFacts, loadPersonFacts } from "@/server/policy/facts";
 import type { PolicyResource } from "@/server/policy/types";
+import { refreshToday } from "@/server/refreshToday";
 import {
   appointmentResourceOf,
   cancelAppointment,
@@ -16,10 +16,6 @@ import {
 } from "@/server/services/trainings";
 
 /* Appointments (step 10): `appointment.write`, on the person and the function. */
-
-const refresh = () => {
-  revalidatePath("/benevoles/[ref]", "page");
-};
 
 async function resource(personId: string, referenceId: string): Promise<PolicyResource> {
   const [person, fn] = await Promise.all([
@@ -36,7 +32,7 @@ export const createAppointmentAction = defineAction({
   resource: (input) => resource(input.personId, input.referenceId),
   handler: async ({ input, actor }) => {
     const result = await createAppointment(getDb(), actor, input);
-    if (result.saved) refresh();
+    if (result.saved) refreshToday();
     return result;
   },
 });
@@ -47,7 +43,7 @@ export const endAppointmentAction = defineAction({
   resource: (input) => appointmentResourceOf(getDb(), input.id),
   handler: async ({ input, actor }) => {
     await endAppointment(getDb(), actor, { appointmentId: input.id, endDate: input.endDate });
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -58,7 +54,7 @@ export const cancelAppointmentAction = defineAction({
   resource: (input) => appointmentResourceOf(getDb(), input.id),
   handler: async ({ input, actor }) => {
     await cancelAppointment(getDb(), actor, { appointmentId: input.id, reason: input.reason });
-    refresh();
+    refreshToday();
     return null;
   },
 });

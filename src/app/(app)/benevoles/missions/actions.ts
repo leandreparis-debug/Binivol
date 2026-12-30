@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import {
   attendanceSchema,
   cancelMissionSchema,
@@ -11,6 +10,7 @@ import {
 } from "@/lib/missions";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
+import { refreshToday } from "@/server/refreshToday";
 import {
   cancelMission,
   createMission,
@@ -25,16 +25,12 @@ import {
  * somebody is added, and checks every rule on the locked mission.
  */
 
-const refresh = () => {
-  revalidatePath("/benevoles/missions", "layout");
-};
-
 export const createMissionAction = defineAction({
   action: "mission.manage",
   input: createMissionSchema,
   handler: async ({ input, actor }) => {
     const id = await createMission(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { id };
   },
 });
@@ -44,7 +40,7 @@ export const updateMissionAction = defineAction({
   input: updateMissionSchema,
   handler: async ({ input, actor }) => {
     await updateMission(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -54,7 +50,7 @@ export const cancelMissionAction = defineAction({
   input: cancelMissionSchema,
   handler: async ({ input, actor }) => {
     await cancelMission(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
@@ -64,7 +60,7 @@ export const registerPeopleAction = defineAction({
   input: registerSchema,
   handler: async ({ input, actor }) => {
     const added = await registerPeople(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { added };
   },
 });
@@ -74,7 +70,7 @@ export const saveAttendanceAction = defineAction({
   input: attendanceSchema,
   handler: async ({ input, actor }) => {
     const saved = await saveAttendance(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return { saved };
   },
 });
@@ -84,7 +80,7 @@ export const removeFromMissionAction = defineAction({
   input: removeSchema,
   handler: async ({ input, actor }) => {
     await removeFromMission(getDb(), actor, input);
-    refresh();
+    refreshToday();
     return null;
   },
 });
