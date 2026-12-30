@@ -498,7 +498,7 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
 
 **Réglage encore sur OFF : rien n'est effacé**
 
-1. **La version est en ligne** (Léandre). La migration du lot 13 est passée (« Passage au lot 13 », point 2) et
+1. **La version est en ligne** (Léandre). La migration du lot 13 est passée (« Passage au lot 13 », point 3) et
    le réglage est sur « Désactivé » (OFF).
 2. **Les marques anciennes** (Léandre). Il doit y en avoir **0** :
 
@@ -595,8 +595,8 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
    ```
 
    Elle redit la base et les nombres, puis demande de **taper le nombre**. Relis-les avant. Elle refuse sans
-   rien écrire si le réglage est sur OFF, si le nombre est faux, si les fiches ou ce qu'elles contiennent
-   ont changé depuis, ou si quelqu'un enregistre à ce moment-là.
+   rien écrire si le réglage est sur OFF, si le nombre est faux, si les fiches, ce qu'elles contiennent
+   ou le nombre de rapports d'import à masquer ont changé depuis, ou si quelqu'un enregistre à ce moment-là.
 
 10. **Vérifier** (Léandre). « Fiches effacées : x sur y. » Relance la commande du point 3 : il doit rester
     0 fiche à modifier. Ouvre deux ou trois fiches, puis leur attestation.
@@ -629,9 +629,13 @@ revient que d'une sauvegarde.** Les commandes se lancent dans `/opt/apps/binivol
 La mise en ligne n'efface ni adresse, ni naissance, ni personne à prévenir : `SENSITIVE_ERASURE` n'est pas changé.
 Elle vide une seule chose, **l'issue des B3** (« vierge » ou « à signaler »), qui n'est plus gardée (ADR-092).
 
-1. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
+1. **Avant de déployer, regarde le réglage** `SENSITIVE_ERASURE` (Léandre). S'il est sur « Désactivé », laisse-le
+   ainsi et lis « Le jour de l'accord », plus haut. S'il est sur « Activé », les prochaines arrivées perdront aussi
+   leurs personnes à prévenir dès la mise en ligne : il faut l'avis du délégué sur ce point **avant** de
+   déployer, ou passer d'abord sur OFF.
+2. **Sauvegarde et image gardée** (Léandre). Suis `docs/deploy.md` et `docs/sauvegarde.md`, avec le nom
    `binivol-app:avant-lot13`.
-2. **Les 8 migrations passées** (Léandre). Résultat attendu : **8**. `docs/deploy.md`, « Lot 13 », dit ce que font
+3. **Les 8 migrations passées** (Léandre). Résultat attendu : **8**. `docs/deploy.md`, « Lot 13 », dit ce que font
    les autres.
 
    ```sql
@@ -646,7 +650,7 @@ Elle vide une seule chose, **l'issue des B3** (« vierge » ou « à signaler »
    SELECT count(*) AS issues_de_b3 FROM person_sensitive WHERE b3_status IS NOT NULL;
    ```
 
-3. **Anciens fichiers de B3** (Léandre). Binivole n'en accepte plus. Ce nombre doit être **0** ; sinon, retire ces
+4. **Anciens fichiers de B3** (Léandre). Binivole n'en accepte plus. Ce nombre doit être **0** ; sinon, retire ces
    documents depuis les fiches.
 
    ```sql
@@ -654,15 +658,14 @@ Elle vide une seule chose, **l'issue des B3** (« vierge » ou « à signaler »
    WHERE kind = 'B3_ATTESTATION' AND archived_at IS NULL;
    ```
 
-4. **Qui encadre des mineurs** (DLUS). Le B3 n'est demandé que si « Encadre des mineurs » est coché sur la fiche,
+5. **Qui encadre des mineurs** (DLUS). Le B3 n'est demandé que si « Encadre des mineurs » est coché sur la fiche,
    onglet **Aperçu**. Coche-le pour chaque personne concernée.
-5. **Le réglage est toujours comme avant** (Léandre). S'il est sur « Désactivé », laisse-le ainsi et lis « Le jour
-   de l'accord », plus haut. S'il est sur « Activé », les prochaines arrivées perdent aussi leurs personnes à
-   prévenir : il faut l'avis du délégué sur ce point **avant** de déployer, ou passer d'abord sur OFF.
 
 À savoir :
 
 - **Retour en arrière** : mets d'abord le réglage sur **OFF**, puis remets l'image `binivol-app:avant-lot13`. Tant
   qu'il dure, ne fais **aucune purge et aucun export RGPD** : l'ancienne version ne connaît pas les cases de
   l'année. Un B3 vérifié avec l'ancienne version garde sa date, jamais son issue.
-- **Binitenue** ne change pas : les vues de `binivol_share` restent les mêmes.
+- **Binitenue** peut montrer une FCPSE de plus, ou une autre échéance : une FCFPSE réussie y compte maintenant
+  comme une FCPSE, pour qui a un PSE. Une ligne de `binivol_share.qualifications` est ajoutée ou remplacée. Les
+  colonnes ne changent pas (`docs/binivol-share.md`).

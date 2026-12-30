@@ -1614,7 +1614,7 @@ plus difficile à comprendre avec les seuls journaux. Le retour en arrière dema
 
 ## ADR-090 — Téléphone et e-mail professionnels : plus demandés, plus montrés
 
-**Contexte.** Le responsable du projet n'en veut plus. Aucune fiche en ligne n'en a.
+**Contexte.** Le responsable du projet n'en veut plus.
 
 **Décision.**
 

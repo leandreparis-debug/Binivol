@@ -35,6 +35,8 @@ Binitenue lit la même base (`docs/binivol-share.md`).
   journal. `docker compose config` les affiche : ajoute toujours `--quiet`.
 - **Une migration doit fonctionner avec l'ancienne version**, qui sert encore pendant qu'elle passe.
   Pour retirer une colonne, retire d'abord son usage, puis la colonne au déploiement suivant.
+- **Une migration passe en entier ou pas du tout** (depuis le lot 13) : une seule instruction, un bloc `DO` s'il
+  y en a plusieurs. Elle attend un verrou 5 secondes au plus. Un test le vérifie.
 
 ## Avant
 
@@ -90,6 +92,53 @@ Le script fait, dans l'ordre :
      ```bash
      docker tag binivol-app:avant-lot3 binivol-app:latest
      ```
+
+### Si une migration échoue
+
+Le journal dit `P3018` et le nom de la migration. Relancer le script donne alors `P3009` : Prisma refuse tout tant
+que l'échec n'est pas réglé. **L'ancienne version sert toujours et ne risque rien.** Aucun volume à toucher,
+aucune donnée à changer, aucune sauvegarde à restaurer.
+
+1. **Lis la cause** : `grep -A 12 P3018 /tmp/deploy-binivol.log`.
+
+   - `canceling statement due to lock timeout` : quelque chose occupait la base, par exemple une sauvegarde en
+     cours. La migration a renoncé au bout de 5 secondes. Attends la fin, il n'y a rien à corriger.
+   - Autre chose : corrige d'abord la migration sur `main`. Elle n'est passée nulle part, elle peut donc changer.
+
+2. **Vérifie que rien n'est passé.** Ouvre `psql` en lecture seule (`docs/mise-en-service.md`, lot 2) :
+
+   ```sql
+   SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL;
+
+   SELECT table_name, column_name FROM information_schema.columns
+   WHERE table_schema = 'public' AND (table_name, column_name) IN (
+     ('persons', 'notes_updated_at'), ('yearly_checks', 'id'),
+     ('missions', 'end_time'), ('mission_attendances', 'role_reference_id'));
+   ```
+
+   La première requête nomme la migration en échec. `prisma migrate status` ne la montre pas. Dans la seconde,
+   cherche ce qu'elle ajoute :
+
+   | Migration                                           | Ajoute                                  |
+   | --------------------------------------------------- | --------------------------------------- |
+   | `20270103110000_person_note_change`                 | `persons.notes_updated_at`              |
+   | `20270104100000_yearly_checks_and_contacts_erasure` | `yearly_checks.id`                      |
+   | `20270106100000_mission_hours`                      | `missions.end_time`                     |
+   | `20270106110000_mission_precise_role`               | `mission_attendances.role_reference_id` |
+
+   **Absent : rien n'est passé**, puisque chacune passe en entier ou pas du tout. Les quatre autres du lot 13
+   n'ajoutent pas de colonne et peuvent repasser sans effet : pour elles, continue. **Présent** : la migration est
+   passée en entier et seule sa note manque, par exemple après une coupure. Au point 3, remplace alors
+   `--rolled-back` par `--applied`. Une migration d'avant le lot 13 : arrête-toi et demande.
+
+3. **Dis-le à Prisma**, avec le nom trouvé. Cette commande n'écrit que dans la liste des migrations :
+
+   ```bash
+   cd /opt/apps/binivol
+   docker compose run --rm migrate pnpm exec prisma migrate resolve --rolled-back NOM_DE_LA_MIGRATION
+   ```
+
+4. Relance `deploy.sh`. Il reprend à cette migration.
 
 **À l'étape 4**, la nouvelle version a déjà pris la place de l'ancienne. Si elle ne devient pas
 « healthy », lis `docker compose logs --tail 100 app`, puis suis « Revenir en arrière ».
