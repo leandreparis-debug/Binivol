@@ -320,6 +320,7 @@ beforeEach(() => {
       },
     ],
     canDo: ["OPR", "Chef d'intervention"],
+    companions: [],
     core: [
       { code: "CRB", state: "HELD", date: null },
       { code: "GQS", state: "EXPIRED", date: new Date("2026-01-31T00:00:00.000Z") },
@@ -532,6 +533,82 @@ describe("nothing of the seven tabs is lost", () => {
     expect(next.getByText("1er décembre 2026")).toBeInTheDocument();
     expect(next.getByText("En retard")).toBeInTheDocument();
     expect(next.getByRole("button", { name: "Faire le point" })).toBeInTheDocument();
+  });
+
+  it("Aperçu: « Tronc commun PSE », with « Inscrire » under what is to do, told once", async () => {
+    const glance = (await m.personGlance()) as object;
+    const companion = (code: string, reasons: object[] = [{ kind: "COMPANION", of: "PSE" }]) => ({
+      kind: "REGISTER",
+      referenceId: `ref-${code}`,
+      code,
+      label: `Formation ${code}`,
+      reasons,
+    });
+    const modules = [
+      { code: "OPR", state: "MISSING", date: null },
+      { code: "ECG", state: "PLANNED", date: new Date("2027-01-12T00:00:00.000Z") },
+    ];
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [companion("OPR")],
+      companions: [{ of: "PSE", modules }],
+    });
+    await show({ onglet: "apercu" });
+    const card = within(screen.getByRole("region", { name: "Tronc commun PSE" }));
+    expect(card.getByText("0 sur 2")).toBeInTheDocument();
+    expect(card.getAllByRole("listitem").map((i) => i.textContent)).toEqual([
+      "OPR à passerInscrire",
+      "ECG prévu le 12/01/2027",
+    ]);
+    expect(screen.getAllByRole("button", { name: "Inscrire en OPR" })).toHaveLength(1);
+    const todo = within(screen.getByRole("region", { name: "À traiter" }));
+    expect(todo.getByText("Il reste seulement le tronc commun PSE.")).toBeInTheDocument();
+    cleanup();
+    // Asked for too: its line stays, with the only button.
+    const wish = { kind: "WISH", at: new Date("2026-05-01"), priority: 0, comment: null };
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [companion("OPR", [wish, { kind: "COMPANION", of: "PSE" }])],
+      companions: [{ of: "PSE", modules }],
+    });
+    await show({ onglet: "apercu" });
+    expect(
+      within(screen.getByRole("region", { name: "À traiter" })).getAllByRole("button", {
+        name: "Inscrire en OPR",
+      }),
+    ).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Inscrire en OPR" })).toHaveLength(1);
+    cleanup();
+    // « Formations » has no such card: the line is there.
+    m.personGlance.mockResolvedValue({
+      ...glance,
+      items: [companion("OPR")],
+      companions: [{ of: "PSE", modules }],
+    });
+    await show({ onglet: "formations" });
+    expect(
+      within(screen.getByRole("region", { name: "À traiter" })).getByText("Tronc commun PSE"),
+    ).toBeInTheDocument();
+  });
+
+  it("no « Tronc commun PSE » without the PSE", async () => {
+    await show({ onglet: "apercu" });
+    expect(screen.queryByRole("region", { name: "Tronc commun PSE" })).toBeNull();
+  });
+
+  it("an empty « Activité » leads to a new mission, as « Toutes les actions » does", async () => {
+    const href = "/benevoles/missions/nouvelle?personne=P-00001";
+    for (const [onglet, card] of [
+      ["apercu", "Activité"],
+      ["activite", "Missions"],
+    ] as const) {
+      await show({ onglet });
+      const link = within(screen.getByRole("region", { name: card })).getByRole("link", {
+        name: "Ajouter une mission",
+      });
+      expect(link).toHaveAttribute("href", href);
+      cleanup();
+    }
   });
 
   it("Aperçu: no point is planned, and planning one only for somebody active or paused", async () => {

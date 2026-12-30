@@ -33,6 +33,8 @@ export interface ToHandleProps {
   can: { train: boolean; completeFollowUp: boolean; recordB3: boolean };
   /** Registered for the PSE while a step is missing: said on the line of the PSE. */
   pseToCheck?: string | null;
+  /** The common core of the PSE has things to do, told in its own card. */
+  pseCoreLeft?: boolean;
   /** In « Formations »: an alert that leads to this very tab has no link. */
   onTrainings?: boolean;
 }
@@ -59,6 +61,7 @@ export async function ToHandle({
   day,
   can,
   pseToCheck = null,
+  pseCoreLeft = false,
   onTrainings = false,
 }: ToHandleProps) {
   const today = isoDay(day);
@@ -153,7 +156,7 @@ export async function ToHandle({
   return (
     <Section title="À traiter" tabIndex={-1} data-focus-after="" className="focus-ring">
       {items.length === 0 ? (
-        <p>Rien à traiter.</p>
+        <p>{pseCoreLeft ? "Il reste seulement le tronc commun PSE." : "Rien à traiter."}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line">
           {items.map((item) => {

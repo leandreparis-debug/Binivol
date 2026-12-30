@@ -3,7 +3,6 @@ import { forbidden, notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/layout/BackLink";
 import { TabNav } from "@/components/person/TabNav";
 import { toParisDay } from "@/lib/dates";
-import { canJoinMission } from "@/lib/missions";
 import { OLD_ADDRESSES } from "@/lib/oldAddresses";
 import { personHref, type PersonTab } from "@/lib/personTabs";
 import { isoDay } from "@/lib/todos";
@@ -23,7 +22,7 @@ import { appointableFunctions, referenceOptions } from "@/server/services/traini
 import { ActionsMenu } from "./ActionsMenu";
 import { PersonHeader, ReducedPersonHeader } from "./PersonHeader";
 import { personForActions } from "./personForActions";
-import { canPlanFollowUp, canRecordB3, openPoint } from "./personRights";
+import { addMissionHref, canPlanFollowUp, canRecordB3, openPoint } from "./personRights";
 import { ActivityTab } from "./tabs/ActivityTab";
 import { DossierTab } from "./tabs/DossierTab";
 import { OverviewTab } from "./tabs/OverviewTab";
@@ -88,9 +87,7 @@ async function Actions({
       can={{
         addTraining: allowed("training.write"),
         addWish: allowed("trainingWish.manage"),
-        joinMission:
-          can(actor, "mission.manage").allowed &&
-          canJoinMission({ ...person, archived: person.archivedAt !== null }, day),
+        joinMission: addMissionHref(actor, person, day) !== null,
         followToPse,
         planFollowUp,
         writeJournal: allowed("journal.write"),

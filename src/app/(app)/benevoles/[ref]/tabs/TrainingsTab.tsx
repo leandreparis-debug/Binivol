@@ -16,6 +16,7 @@ import { ALERT_RULES } from "@/server/alerts/rules";
 import { getDb } from "@/server/db";
 import { can } from "@/server/policy/can";
 import type { Actor, PersonFacts } from "@/server/policy/types";
+import type { QualificationState } from "@/server/trainingSummary";
 import { diplomaProposals } from "@/server/services/declaredDiplomas";
 import { personGlance } from "@/server/services/personGlance";
 import {
@@ -31,6 +32,7 @@ import { appointableFunctions, referenceOptions } from "@/server/services/traini
 import { isoDay } from "../../../formations/dateText";
 import { CancelDialog } from "../../../formations/TrainingForms";
 import { RegisterBoard } from "../../../formations/RegisterBoard";
+import type { TrainingOption } from "../../../formations/TrainingForms";
 import { RemoveWishDialog } from "../../../formations/RegisterForm";
 import { ValidateTraining } from "../../../formations/ValidateTraining";
 import { pseToCheck } from "../../../parcours/traineeText";
@@ -84,14 +86,6 @@ export async function TrainingsTab({
   const name = personDisplayName(person);
   return (
     <div className="flex flex-col gap-3">
-      {(canWrite || canWish) && (
-        <div className="mb-1 flex flex-wrap gap-2">
-          {canWrite && (
-            <AddTrainingDialog personId={person.id} trainings={trainings} today={today} />
-          )}
-          {canWish && <AddWishDialog personId={person.id} trainings={trainings} />}
-        </div>
-      )}
       {full && glance && (
         <ToHandle
           actor={actor}
@@ -107,11 +101,17 @@ export async function TrainingsTab({
         />
       )}
       {proposals.length > 0 && <DeclaredDiplomas proposals={proposals} canWrite={canWrite} />}
-      <ValidTrainings data={data} />
+      <ValidTrainings
+        data={data}
+        add={canWrite ? { personId: person.id, trainings, today } : null}
+      />
       {full?.permissions.readAppointments && (
         <Appointments actor={actor} personId={person.id} facts={facts} day={day} />
       )}
-      <Section title="Demandes de formation">
+      <Section
+        title="Demandes de formation"
+        aside={canWish && <AddWishDialog personId={person.id} trainings={trainings} />}
+      >
         {data.wishes.length === 0 ? (
           <p>Aucune demande.</p>
         ) : (
@@ -187,11 +187,43 @@ function Summary({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** « Formations valides », with their deadline, under the summary of everything held. */
-function ValidTrainings({ data }: { data: PersonTrainings }) {
+/** What decides of a line: its own day, or the other training it is held through. */
+function obtainedText(q: QualificationState): string {
+  if (q.via) return `Par la ${q.via}${q.obtainedAt ? ` du ${formatDate(q.obtainedAt)}` : ""}`;
+  if (!q.obtainedAt) return "Date d'obtention inconnue";
+  return `${q.withoutPse ? "Faite" : "Obtenue"} en ${formatMonthYear(q.obtainedAt)}`;
+}
+
+/**
+ * « Formations valides », with their deadline, under the summary of everything
+ * held. An FCPSE without a PSE is there too, without a deadline.
+ */
+function ValidTrainings({
+  data,
+  add,
+}: {
+  data: PersonTrainings;
+  /** For « Ajouter une formation », with the right to write. */
+  add: { personId: string; trainings: TrainingOption[]; today: string } | null;
+}) {
   const valid = data.qualifications.filter((q) => q.deadline !== "expired");
+  const pse = add?.trainings.find((t) => t.code === "PSE");
+  const deadline = (q: QualificationState) => {
+    if (q.withoutPse) {
+      const text = "PSE à vérifier";
+      return add && pse ? (
+        <AddTrainingDialog {...add} missing={{ referenceId: pse.id, text }} />
+      ) : (
+        <span className="text-small">{text}</span>
+      );
+    }
+    if (q.expiresAt) return <DeadlineDot deadline={q.deadline} date={q.expiresAt} />;
+    return (
+      <span className="text-small">{q.obtainedAt ? "Sans échéance" : "Échéance inconnue"}</span>
+    );
+  };
   return (
-    <Section title="Formations valides">
+    <Section title="Formations valides" aside={add && <AddTrainingDialog {...add} />}>
       {data.qualifications.length > 0 && <DeadlineBar counts={data.counts} className="mb-4" />}
       {valid.length === 0 ? (
         <p>Aucune formation valide.</p>
@@ -204,19 +236,9 @@ function ValidTrainings({ data }: { data: PersonTrainings }) {
             >
               <span className="flex min-w-0 flex-col gap-0.5">
                 <Named code={q.code} label={q.label} />
-                <span className="text-small">
-                  {q.obtainedAt
-                    ? `Obtenue en ${formatMonthYear(q.obtainedAt)}`
-                    : "Date d'obtention inconnue"}
-                </span>
+                <span className="text-small">{obtainedText(q)}</span>
               </span>
-              {q.expiresAt ? (
-                <DeadlineDot deadline={q.deadline} date={q.expiresAt} />
-              ) : (
-                <span className="text-small">
-                  {q.obtainedAt ? "Sans échéance" : "Échéance inconnue"}
-                </span>
-              )}
+              {deadline(q)}
             </li>
           ))}
         </ul>

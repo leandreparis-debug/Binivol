@@ -1,5 +1,5 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type * as Dates from "@/lib/dates";
@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   canWrite: true,
   lines: [] as object[],
   wishes: [] as object[],
+  qualifications: [] as object[],
   removeWishAction: vi.fn(),
   validateTrainingAction: vi.fn(),
 }));
@@ -41,13 +42,17 @@ vi.mock("@/server/services/personProfile", () => ({
   personTrainings: () =>
     Promise.resolve({
       groups: [{ category: "SECOURS", lines: m.lines }],
-      qualifications: [],
-      counts: {},
+      qualifications: m.qualifications,
+      counts: { ok: 0, soon: 0, expired: 0, none: 0 },
       wishes: m.wishes,
     }),
 }));
 vi.mock("@/server/services/trainings", () => ({
-  referenceOptions: () => Promise.resolve([]),
+  referenceOptions: () =>
+    Promise.resolve([
+      { id: "ref-CRB", code: "CRB", label: "Croix-Rouge Bienvenue" },
+      { id: "ref-PSE", code: "PSE", label: "Premiers secours en équipe" },
+    ]),
   appointableFunctions: vi.fn(),
 }));
 vi.mock("@/server/services/declaredDiplomas", () => ({
@@ -107,6 +112,8 @@ async function show() {
 
 beforeEach(() => {
   m.canWrite = true;
+  m.wishes = [];
+  m.qualifications = [];
   m.validateTrainingAction.mockResolvedValue({ ok: true, data: null });
   m.lines = [
     line("r1", "PSE", {}),
@@ -152,4 +159,76 @@ it("a request for a training she has already can be withdrawn here", async () =>
   expect(screen.getByText("Anne Exemple a déjà cette formation.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Retirer la demande" }));
   expect(m.removeWishAction).toHaveBeenCalledWith({ id: "w1" });
+});
+
+it("a request can be added from its card, empty or not, and gives the focus back", async () => {
+  const user = userEvent.setup();
+  const wish = { id: "w1", status: "OPEN", comment: null, code: "PSE", label: "Secours" };
+  for (const wishes of [[], [wish]]) {
+    m.wishes = wishes;
+    await show();
+    const card = within(screen.getByRole("region", { name: "Demandes de formation" }));
+    if (wishes.length === 0) expect(card.getByText("Aucune demande.")).toBeInTheDocument();
+    const button = card.getByRole("button", { name: "Ajouter une demande" });
+    expect(screen.getAllByRole("button", { name: "Ajouter une demande" })).toEqual([button]);
+    await user.click(button);
+    expect(
+      screen.getByRole("dialog", { name: "Ajouter une demande de formation" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+    cleanup();
+  }
+});
+
+it("a training is added from « Formations valides »; nothing to add without the right", async () => {
+  await show();
+  const valid = within(screen.getByRole("region", { name: "Formations valides" }));
+  expect(valid.getByText("Aucune formation valide.")).toBeInTheDocument();
+  expect(valid.getByRole("button", { name: "Ajouter une formation" })).toBeInTheDocument();
+  cleanup();
+  m.canWrite = false;
+  await show();
+  expect(screen.queryByRole("button", { name: /^Ajouter/ })).toBeNull();
+});
+
+const held = (code: string, patch: object) => ({
+  referenceId: `ref-${code}`,
+  code,
+  label: `Formation ${code}`,
+  obtainedAt: new Date("2026-05-12T00:00:00.000Z"),
+  expiresAt: new Date("2027-12-31T00:00:00.000Z"),
+  deadline: "ok",
+  via: null,
+  withoutPse: false,
+  ...patch,
+});
+
+it("says why an FCPSE is valid: by the FCFPSE, with its day", async () => {
+  m.qualifications = [held("FCPSE", { via: "FCFPSE" }), held("FCFPSE", {})];
+  await show();
+  const line = (code: string) => screen.getByText(code).closest("li");
+  expect(line("FCPSE")).toHaveTextContent("Par la FCFPSE du 12/05/2026");
+  expect(line("FCPSE")).toHaveTextContent("31/12/2027");
+  expect(line("FCFPSE")).toHaveTextContent("Obtenue en mai 2026");
+});
+
+it("an FCPSE without a PSE has no deadline: « PSE à vérifier » adds the PSE", async () => {
+  const user = userEvent.setup();
+  m.qualifications = [held("FCPSE", { expiresAt: null, deadline: "none", withoutPse: true })];
+  await show();
+  const line = within(screen.getByText("FCPSE").closest("li") as HTMLElement);
+  expect(line.getByText("Faite en mai 2026")).toBeInTheDocument();
+  expect(line.queryByText(/échéance/i)).toBeNull();
+  await user.click(line.getByRole("button", { name: "PSE à vérifier" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Ajouter une formation" }));
+  expect(dialog.getByRole("combobox", { name: /Formation/ })).toHaveValue("ref-PSE");
+  // The day of an old PSE is not today.
+  expect(dialog.getByLabelText(/Date/)).toHaveValue("");
+  cleanup();
+  m.canWrite = false;
+  await show();
+  expect(screen.getByText("PSE à vérifier").closest("button")).toBeNull();
 });

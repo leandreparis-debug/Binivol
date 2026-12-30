@@ -40,14 +40,39 @@ function TypeMark({ type }: { type: MissionType }) {
   );
 }
 
+/** No mission yet; `addHref`: « Ajouter une mission » of « Toutes les actions », when allowed. */
+function NoMission({ addHref }: { addHref: string | null }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p>{NONE}</p>
+      {addHref && (
+        <Link
+          href={addHref}
+          className="inline-flex min-h-11 press items-center rounded-control border border-ink bg-surface px-5 font-medium focus-ring hover:bg-veil"
+        >
+          Ajouter une mission
+        </Link>
+      )}
+    </div>
+  );
+}
+
 /** « Activité » in « Aperçu »: two figures and the last mission. */
-export function ActivitySummary({ activity, href }: { activity: PersonActivity; href: string }) {
+export function ActivitySummary({
+  activity,
+  href,
+  addHref = null,
+}: {
+  activity: PersonActivity;
+  href: string;
+  addHref?: string | null;
+}) {
   const { year, last } = activity;
   const hours = year.minutes / 60;
   return (
     <Section title="Activité" aside={<DetailLink href={href} label="Détail de l'activité" />}>
       {!last ? (
-        <p>{NONE}</p>
+        <NoMission addHref={addHref} />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
@@ -69,9 +94,11 @@ export function ActivitySummary({ activity, href }: { activity: PersonActivity; 
 export function ActivityFigures({
   activity,
   since,
+  addHref = null,
 }: {
   activity: PersonActivity;
   since: Date | null;
+  addHref?: string | null;
 }) {
   const { year, months, last, range } = activity;
   const title = last ? `${missionsText(year.missions)}, ${hoursText(year.minutes)}` : "Missions";
@@ -79,7 +106,7 @@ export function ActivityFigures({
     <Section title={title}>
       <div className="flex flex-col gap-5">
         <div className="-mt-3 flex flex-col gap-1">
-          <p>{last ? "Sur 12 mois." : NONE}</p>
+          {last ? <p>Sur 12 mois.</p> : <NoMission addHref={addHref} />}
           {last && year.missions === 0 && <p className="text-small">{lastText(activity)}</p>}
           {since && since > range.from && (
             <p className="text-small">Missions notées depuis le {formatDate(since)}.</p>

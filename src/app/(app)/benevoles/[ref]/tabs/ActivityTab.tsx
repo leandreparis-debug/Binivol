@@ -12,7 +12,7 @@ import { nextAnniversary } from "@/server/statusRules";
 import { ActivityFigures, LastMissions } from "../ActivityFigures";
 import { B3Dialog, CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
 import { Mono } from "../parts";
-import { canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
+import { addMissionHref, canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
 
 /** Last missions shown at first; `?missions=50` shows more. */
 const FEW = 10;
@@ -53,7 +53,11 @@ export async function ActivityTab({
     <div className="flex flex-col gap-3">
       {activity && (
         <>
-          <ActivityFigures activity={activity} since={since} />
+          <ActivityFigures
+            activity={activity}
+            since={since}
+            addHref={addMissionHref(actor, person, day)}
+          />
           <LastMissions
             missions={activity.missions}
             more={activity.more}
@@ -64,17 +68,17 @@ export async function ActivityTab({
         </>
       )}
       <section id="suivi" aria-label="Suivi" className="flex scroll-mt-4 flex-col gap-3">
-        {(plan || b3) && (
+        {b3 && (
           <div className="flex flex-wrap gap-2">
-            {plan && (
-              <PlanFollowUpDialog personId={person.id} today={todayIso} open={openPoint(planned)} />
-            )}
-            {b3 && <B3Dialog personId={person.id} today={todayIso} />}
+            <B3Dialog personId={person.id} today={todayIso} />
           </div>
         )}
         <Card>
           <CardHeader>
             <CardTitle as="h2">Points de suivi</CardTitle>
+            {plan && (
+              <PlanFollowUpDialog personId={person.id} today={todayIso} open={openPoint(planned)} />
+            )}
           </CardHeader>
           <CardContent>
             {data.followUps.length === 0 ? (

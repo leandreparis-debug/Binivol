@@ -6,22 +6,26 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatLongDate } from "@/lib/dates";
 import { FOLLOW_UP_KIND_LABELS } from "@/lib/labels";
 import { personHref } from "@/lib/personTabs";
+import { skillLabel } from "@/lib/skillLabel";
 import { isoDay } from "@/lib/todos";
 import { getDb } from "@/server/db";
-import type { CoreModule } from "@/server/personGlance";
+import type { CoreModule, HandleItem } from "@/server/personGlance";
 import { can } from "@/server/policy/can";
 import type { Actor, PersonFacts } from "@/server/policy/types";
 import { personActivity } from "@/server/services/missionActivity";
 import { personGlance, type PersonGlance } from "@/server/services/personGlance";
 import type { PersonHeader } from "@/server/services/personProfile";
 import { traineePage } from "@/server/services/trainees";
+import { trainingDates } from "@/server/services/trainingDates";
 import { nextAnniversary } from "@/server/statusRules";
+import { knownDates } from "../../../formations/dateText";
+import { RegisterPersonDialog } from "../../../formations/RegisterPersonDialog";
 import { traineeHref } from "../../../parcours/stagiaires/query";
 import { pseToCheck } from "../../../parcours/traineeText";
 import { ActivitySummary } from "../ActivityFigures";
 import { CompleteFollowUpDialog, PlanFollowUpDialog } from "../FollowUpTools";
 import { DetailLink, Section } from "../parts";
-import { canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
+import { addMissionHref, canPlanFollowUp, canRecordB3, openPoint } from "../personRights";
 import { PersonTodos } from "../PersonTodos";
 import { ToHandle } from "../ToHandle";
 
@@ -39,13 +43,26 @@ const CORE_STATES: Record<
   MISSING: { text: () => "à passer", bar: "bg-hatch-track" },
 };
 
-/** `trackHref`: her page among the trainees, when she is one. */
-function CoreCard({ core, trackHref }: { core: CoreModule[]; trackHref: string | null }) {
+/**
+ * A common core: « Tronc commun », then « Tronc commun PSE ». `trackHref`: her
+ * page among the trainees, when she is one. `tools`: a button, by code.
+ */
+function CoreCard({
+  title,
+  core,
+  trackHref = null,
+  tools,
+}: {
+  title: string;
+  core: CoreModule[];
+  trackHref?: string | null;
+  tools?: ReadonlyMap<string, React.ReactNode>;
+}) {
   if (core.length === 0) return null;
   const held = core.filter((m) => m.state === "HELD").length;
   return (
     <Section
-      title="Tronc commun"
+      title={title}
       aside={
         <span className="text-small leading-[26px]">
           {held} sur {core.length}
@@ -61,6 +78,7 @@ function CoreCard({ core, trackHref }: { core: CoreModule[]; trackHref: string |
             />
             <span className="font-semibold wrap-anywhere">{code}</span>{" "}
             <span>{CORE_STATES[state].text(date && formatDate(date))}</span>
+            {tools?.has(code) && <span className="mt-2">{tools.get(code)}</span>}
           </li>
         ))}
       </ul>
@@ -74,6 +92,47 @@ function CoreCard({ core, trackHref }: { core: CoreModule[]; trackHref: string |
       )}
     </Section>
   );
+}
+
+type ToRegister = Extract<HandleItem, { kind: "REGISTER" }>;
+
+/** Only asked for by the PSE: told by the card of its common core. */
+const byPseOnly = (i: HandleItem): i is ToRegister =>
+  i.kind === "REGISTER" && i.reasons.length > 0 && i.reasons.every((r) => r.kind === "COMPANION");
+
+/** « Tronc commun PSE »: with « Inscrire » under each module to do. */
+async function CompanionCards({
+  actor,
+  person,
+  companions,
+  items,
+  day,
+  train,
+}: {
+  actor: Actor;
+  person: { id: string; name: string };
+  companions: PersonGlance["companions"];
+  items: ToRegister[];
+  day: Date;
+  train: boolean;
+}) {
+  const upcoming =
+    train && items.length > 0 ? (await trainingDates(getDb(), actor, day)).upcoming : [];
+  const tools = new Map(
+    (train ? items : []).map(({ code, label, referenceId }) => [
+      code,
+      <RegisterPersonDialog
+        key={code}
+        personId={person.id}
+        name={person.name}
+        training={{ referenceId, code: skillLabel(code, label), label }}
+        dates={knownDates(upcoming, referenceId, day)}
+      />,
+    ]),
+  );
+  return companions.map(({ of, modules }) => (
+    <CoreCard key={of} title={`Tronc commun ${of}`} core={modules} tools={tools} />
+  ));
 }
 
 function FollowUpCard({
@@ -149,19 +208,23 @@ export async function OverviewTab({
       : null,
   ]);
   const complete = can(actor, "followUp.manage", { person: facts }).allowed;
+  const train = can(actor, "training.write", { person: facts }).allowed;
+  const pseOnly = glance.items.filter(byPseOnly);
+  const named = { ...person, name: personDisplayName(person) };
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
         <div className="flex min-w-0 flex-col gap-3">
           <ToHandle
             actor={actor}
-            person={{ ...person, name: personDisplayName(person) }}
-            items={glance.items}
+            person={named}
+            items={glance.items.filter((i) => !byPseOnly(i))}
+            pseCoreLeft={pseOnly.length > 0}
             followUp={glance.followUp}
             day={day}
             pseToCheck={track && pseToCheck(track.steps)}
             can={{
-              train: can(actor, "training.write", { person: facts }).allowed,
+              train,
               completeFollowUp: complete,
               recordB3: canRecordB3(actor, person, facts),
             }}
@@ -189,9 +252,25 @@ export async function OverviewTab({
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
-          <CoreCard core={glance.core} trackHref={track && traineeHref(person.ref)} />
+          <CoreCard
+            title="Tronc commun"
+            core={glance.core}
+            trackHref={track && traineeHref(person.ref)}
+          />
+          <CompanionCards
+            actor={actor}
+            person={named}
+            companions={glance.companions}
+            items={pseOnly}
+            day={day}
+            train={train}
+          />
           {activity && (
-            <ActivitySummary activity={activity} href={personHref(person.ref, "activite")} />
+            <ActivitySummary
+              activity={activity}
+              href={personHref(person.ref, "activite")}
+              addHref={addMissionHref(actor, person, day)}
+            />
           )}
           <FollowUpCard
             followUp={glance.followUp}

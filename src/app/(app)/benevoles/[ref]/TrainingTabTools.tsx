@@ -33,23 +33,28 @@ function Close() {
   );
 }
 
-/** « Ajouter une formation » for this person (warnings shown before saving). */
+/**
+ * « Ajouter une formation » for this person (warnings shown before saving).
+ * `missing`: opened by a line that lacks this training, whose day is not known.
+ */
 export function AddTrainingDialog({
   personId,
   trainings,
   today,
   control,
+  missing,
 }: {
   personId: string;
   trainings: TrainingOption[];
   today: string;
   control?: DialogControl;
+  missing?: { referenceId: string; text: string };
 }) {
   const [open, setOpen] = useDialogState(control);
   const entry = useGroupEntry(recordForPersonAction);
   const [values, setValues] = useState({
-    referenceId: trainings[0]?.id ?? "",
-    date: today,
+    referenceId: missing?.referenceId ?? trainings[0]?.id ?? "",
+    date: missing ? "" : today,
     result: "PASSED",
   });
   const input = () => ({ ...values, personIds: [personId] });
@@ -63,9 +68,18 @@ export function AddTrainingDialog({
     >
       {!control && (
         <DialogTrigger asChild>
-          <Button className="self-start" leftIcon={<GraduationCap aria-hidden="true" />}>
-            Ajouter une formation
-          </Button>
+          {missing ? (
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center rounded-inner text-small font-semibold underline underline-offset-4 focus-ring"
+            >
+              {missing.text}
+            </button>
+          ) : (
+            <Button className="self-start" leftIcon={<GraduationCap aria-hidden="true" />}>
+              Ajouter une formation
+            </Button>
+          )}
         </DialogTrigger>
       )}
       <DialogContent onCloseAutoFocus={control?.onCloseAutoFocus} title="Ajouter une formation">
