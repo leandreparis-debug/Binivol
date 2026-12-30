@@ -1321,3 +1321,18 @@ async function possibleSince(db: DbOrTx, personId: string, mark: Date): Promise<
     ) AS since`;
   return row?.since ?? mark;
 }
+
+/** ON, marked for everything she has, and still a minor: her birth goes at 18, by itself. */
+export async function birthWaitsForMajority(
+  db: DbOrTx,
+  personId: string,
+  now: Date,
+): Promise<boolean> {
+  if ((await automationSettings(db)).sensitiveErasure !== "ON") return false;
+  const page = await db.personSensitive.findUnique({
+    where: { personId },
+    select: { erasureDueAt: true },
+  });
+  if (!page?.erasureDueAt || (await markScope(db, personId, page.erasureDueAt))) return false;
+  return (await knownMinor(db, personId, toParisDay(now))) === true;
+}

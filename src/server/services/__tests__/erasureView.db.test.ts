@@ -1,0 +1,147 @@
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { seedDemo, seedUserEmail } from "../../../../prisma/seed/index";
+import { toParisDay } from "@/lib/dates";
+import { loadActor } from "@/server/auth/loadActor";
+import { completeAttestation } from "@/server/dossier/signing";
+import type { Actor } from "@/server/policy/types";
+import { arrivalErasure, sensitiveErasure } from "@/server/services/erasureView";
+import { undoFinalize } from "@/server/services/gaia";
+import { memoryStorage } from "@/server/storage/memory";
+import {
+  abandon,
+  arrivalNivol,
+  factsOf,
+  finalizeArrival,
+  paperAtGaia,
+  signedAtGaia,
+} from "@/test/db/arrivals";
+import { getTestDb } from "@/test/db/testDatabase";
+
+/** What the screens are told about the erasure (ADR-084): dates and reasons, never a value. */
+const db = getTestDb();
+const storage = memoryStorage();
+let actor: Actor;
+
+const today = toParisDay();
+const ADULT = "1990-05-04";
+const MINOR = `${String(today.getUTCFullYear() - 16)}-01-01`;
+const NOTHING = { announced: "NONE", keepsBirth: false, erased: { address: null, birth: null } };
+
+const setting = (value: "ON" | "OFF") =>
+  db.setting.update({ where: { key: "SENSITIVE_ERASURE" }, data: { value } });
+
+async function onPaper(birthDate: string) {
+  const arrival = await paperAtGaia(db, actor);
+  const data = { street: "12 allée des Essais", birthDate: new Date(birthDate) };
+  await db.personSensitive.upsert({
+    where: { personId: arrival.personId },
+    create: { personId: arrival.personId, ...data },
+    update: data,
+  });
+  return arrival;
+}
+const arrivalOf = async (personId: string) =>
+  arrivalErasure(db, actor, personId, await factsOf(db, personId));
+const cardOf = async (personId: string) =>
+  sensitiveErasure(db, actor, personId, await factsOf(db, personId), new Date(), storage);
+
+beforeAll(async () => {
+  await seedDemo(db);
+  const user = await db.user.findUniqueOrThrow({ where: { email: seedUserEmail("diamant") } });
+  const loaded = await loadActor(db, user.id);
+  if (!loaded) throw new Error("actor");
+  actor = loaded;
+});
+beforeEach(() => setting("OFF"));
+
+describe("OFF", () => {
+  it("nothing to say, before and after the NIVOL", async () => {
+    const g = await onPaper(ADULT);
+    expect(await arrivalOf(g.personId)).toEqual(NOTHING);
+    expect(await cardOf(g.personId)).toBeNull();
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
+    expect(await arrivalOf(g.personId)).toEqual(NOTHING);
+    expect(await cardOf(g.personId)).toBeNull();
+  });
+
+  it("what was erased while ON is still said, and nothing is promised", async () => {
+    await setting("ON");
+    const g = await onPaper(MINOR);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS");
+    await setting("OFF");
+    expect(await cardOf(g.personId)).toEqual({
+      before: null,
+      erased: { address: expect.any(Date) as Date, birth: null },
+      birthWaits: false,
+      waiting: null,
+    });
+  });
+});
+
+describe("ON", () => {
+  beforeEach(() => setting("ON"));
+
+  it("an adult: announced, then erased with its date", async () => {
+    const g = await onPaper(ADULT);
+    const announced = { announced: "ADDRESS_AND_BIRTH", keepsBirth: false };
+    expect(await arrivalOf(g.personId)).toMatchObject(announced);
+    expect(await cardOf(g.personId)).toMatchObject({ before: announced, birthWaits: false });
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    const erased = { address: expect.any(Date) as Date, birth: expect.any(Date) as Date };
+    expect(await arrivalOf(g.personId)).toEqual({ ...NOTHING, erased });
+    expect(await cardOf(g.personId)).toEqual({
+      before: null,
+      erased,
+      birthWaits: false,
+      waiting: null,
+    });
+  });
+
+  it("a minor: her birth waits, no date of birth and no birthday leave the server", async () => {
+    const g = await onPaper(MINOR);
+    expect(await arrivalOf(g.personId)).toMatchObject({ announced: "ADDRESS", keepsBirth: true });
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS");
+    const card = await cardOf(g.personId);
+    expect(card).toMatchObject({
+      erased: { address: expect.any(Date) as Date, birth: null },
+      birthWaits: true,
+      waiting: null,
+    });
+    expect(JSON.stringify(card)).not.toContain(MINOR.slice(5));
+  });
+
+  it("an attestation that waits: why", async () => {
+    const g = await signedAtGaia(db, storage, actor, { birthDate: ADULT });
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    expect(await cardOf(g.personId)).toMatchObject({
+      erased: { address: null, birth: null },
+      waiting: { reason: "ATTESTATION" },
+    });
+    await completeAttestation(db, storage, actor, g.personId);
+    expect((await cardOf(g.personId))?.waiting).toBeNull();
+  });
+
+  it("undone: the dates are still said, for the undo and the Gaia sheet", async () => {
+    const g = await onPaper(ADULT);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol(), "ADDRESS_AND_BIRTH");
+    await undoFinalize(db, actor, await factsOf(db, g.personId), {
+      candidacyId: g.candidacyId,
+      reason: "Erreur (fictif)",
+    });
+    expect((await arrivalOf(g.personId)).erased.birth).toBeInstanceOf(Date);
+  });
+
+  it("somebody integrated while OFF: nothing is promised, she belongs to the command", async () => {
+    await setting("OFF");
+    const g = await onPaper(MINOR);
+    await finalizeArrival(db, actor, g.candidacyId, arrivalNivol());
+    await setting("ON");
+    expect(await cardOf(g.personId)).toBeNull();
+  });
+
+  it("an application given up without a NIVOL: nothing is announced", async () => {
+    const g = await onPaper(ADULT);
+    await abandon(db, actor, g.candidacyId, "GAIA");
+    expect(await cardOf(g.personId)).toBeNull();
+  });
+});
