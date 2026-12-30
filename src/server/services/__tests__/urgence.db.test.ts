@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/policy/types";
-import { sendUrgenceSummary } from "@/server/services/urgence";
+import { notifyUrgence, sendUrgenceSummary } from "@/server/services/urgence";
 import { makePerson, makeReference, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
@@ -60,4 +60,39 @@ it("a registration left on a cancelled date does not say « inscrit »", async (
   const line = (name: string) => m.sent[0]?.text.split("\n").find((l) => l.includes(name));
   expect(line("Prévue")).toMatch(/TCAU inscrit/);
   expect(line("Annulée")).toMatch(/TCAU aucune/);
+});
+
+it("both e-mails give the name in use and sort by it, never the birth name", async () => {
+  await db.setting.createMany({
+    data: [
+      { key: "URGENCE_NOTIFY_CODES", value: ["TCAU"] },
+      { key: "URGENCE_NOTIFY_RECIPIENTS", value: ["urgence@exemple.test"] },
+    ],
+  });
+  const tcau = await makeReference(db, { code: "TCAU" });
+  const recordIds: string[] = [];
+  for (const [firstName, lastName, usageName] of [
+    ["Alix", "Aubin", "Zola"],
+    ["Alix", "Martin", null],
+  ] as const) {
+    const person = await makePerson(db, {
+      status: "ACTIVE",
+      nivol: testNivol(),
+      firstName,
+      lastName,
+      usageName,
+    });
+    const record = await db.trainingRecord.create({
+      data: { personId: person.id, referenceId: tcau.id, result: "PASSED", date: now },
+    });
+    recordIds.push(record.id);
+  }
+  await notifyUrgence(db, actor, { reference: tcau, result: "PASSED", date: now, recordIds });
+  await sendUrgenceSummary(db, actor, now);
+  expect(m.sent).toHaveLength(2);
+  for (const { text } of m.sent) {
+    expect(text).not.toContain("Aubin");
+    expect(text.indexOf("Alix Martin")).toBeGreaterThan(-1);
+    expect(text.indexOf("Alix Zola")).toBeGreaterThan(text.indexOf("Alix Martin"));
+  }
 });

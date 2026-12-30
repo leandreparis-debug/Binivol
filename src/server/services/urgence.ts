@@ -22,6 +22,15 @@ import { sendAutomated, type SendOutcome } from "./automation";
 
 export type UrgenceOutcome = SendOutcome | "NOT_LISTED" | "NO_RECIPIENT";
 
+const personName = { firstName: true, lastName: true, usageName: true } as const;
+type PersonName = Record<"firstName" | "lastName", string> & { usageName: string | null };
+
+/** The name in use, never the birth name: these e-mails leave the unit. */
+const inUse = (p: PersonName) => p.usageName ?? p.lastName;
+const fullName = (p: PersonName) => `${p.firstName} ${inUse(p)}`;
+const byName = (a: PersonName, b: PersonName) =>
+  inUse(a).localeCompare(inUse(b), "fr") || a.firstName.localeCompare(b.firstName, "fr");
+
 export async function notifyUrgence(
   db: DbOrTx,
   actor: Actor,
@@ -38,11 +47,12 @@ export async function notifyUrgence(
   if (settings.urgenceNotifyRecipients.length === 0) return "NO_RECIPIENT";
   const records = await db.trainingRecord.findMany({
     where: { id: { in: [...input.recordIds] } },
-    select: { person: { select: { firstName: true, lastName: true } } },
+    select: { person: { select: personName } },
   });
   const people = records
-    .map((r) => `${r.person.firstName} ${r.person.lastName}`)
-    .sort((a, b) => a.localeCompare(b, "fr"));
+    .map((r) => r.person)
+    .sort(byName)
+    .map(fullName);
   const text = urgenceNoticeMail({
     code: input.reference.code,
     label: input.reference.label,
@@ -96,8 +106,7 @@ export async function sendUrgenceSummary(
   const [people, records, { alertDays }] = await Promise.all([
     db.person.findMany({
       where: { id: { in: ids } },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      select: { id: true, firstName: true, lastName: true },
+      select: { id: true, ...personName },
     }),
     db.trainingRecord.findMany({
       where: {
@@ -119,8 +128,8 @@ export async function sendUrgenceSummary(
     }),
     numericSettings(db),
   ]);
-  const rows = people.map((p) => ({
-    name: `${p.firstName} ${p.lastName}`,
+  const rows = people.sort(byName).map((p) => ({
+    name: fullName(p),
     states: settings.urgenceNotifyCodes.map((code) => {
       const mine = records
         .filter((r) => r.personId === p.id && r.reference.code === code)
