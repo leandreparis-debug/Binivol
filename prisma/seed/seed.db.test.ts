@@ -443,6 +443,14 @@ describe("seed: missions", () => {
     expect(own[0]?.startTime).not.toBeNull();
   });
 
+  it("has somebody with a precise role at a mission", async () => {
+    expect(
+      await db.missionAttendance.count({
+        where: { id: { startsWith: "seed_ma_" }, roleReferenceId: { not: null } },
+      }),
+    ).toBeGreaterThan(0);
+  });
+
   it("has missions for each organizer, nights, and two noted before the hours were asked", async () => {
     const missions = await load();
     expect(new Set(missions.map((m) => m.organizer))).toEqual(

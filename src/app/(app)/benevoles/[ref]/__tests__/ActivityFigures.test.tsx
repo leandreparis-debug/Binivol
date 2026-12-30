@@ -49,6 +49,7 @@ const mission = (patch: Partial<PersonMission>): PersonMission => ({
   place: null,
   state: "PRESENT",
   role: "VOLUNTEER",
+  preciseRole: null,
   minutes: 480,
   ...patch,
 });
@@ -140,6 +141,11 @@ describe("« Dernières missions »", () => {
     expect(item).toHaveTextContent("5 novembre 2026, 1 h 30");
     expect(item).toHaveTextContent("Rôle : stagiaire");
     expect(item).not.toHaveTextContent("Présent");
+  });
+
+  it("says her precise role as it is written", () => {
+    show([mission({ preciseRole: "PSE en réseau" })]);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Rôle : PSE en réseau");
   });
 
   it("says for whom the mission was, and nothing for an old one", () => {

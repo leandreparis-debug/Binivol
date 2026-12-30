@@ -356,11 +356,13 @@ describe("the other inputs", () => {
     attendanceId: "a",
     from: "PRESENT",
     fromRole: "VOLUNTEER",
+    fromRoleReferenceId: null,
     fromStartTime: null,
     fromEndTime: null,
     fromMinutes: 90,
     state: "PRESENT",
     role: "TRAINEE",
+    roleReferenceId: null,
     startTime: null,
     endTime: null,
   };

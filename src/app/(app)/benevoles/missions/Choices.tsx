@@ -10,7 +10,6 @@ export function Choices<T extends string>({
   value,
   options,
   onChange,
-  onBand = false,
   required = false,
   errorId,
 }: {
@@ -20,8 +19,6 @@ export function Choices<T extends string>({
   value: T | null;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
-  /** On the pale green: the pills not chosen are white. */
-  onBand?: boolean;
   required?: boolean;
   /** Id of the message when the choice is refused: the first pill then takes the focus. */
   errorId?: string | undefined;
@@ -40,7 +37,6 @@ export function Choices<T extends string>({
           className={cn(
             filterClasses(value === option),
             "relative press has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink has-[:focus-visible]:ring-offset-2",
-            onBand && value !== option && "bg-surface",
           )}
         >
           <input

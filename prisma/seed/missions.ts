@@ -292,6 +292,7 @@ export async function seedMissions(
       const lineId = `seed_ma_${key}_${String(i + 1)}`;
       const data = {
         role: "VOLUNTEER" as const,
+        roleReferenceId: null,
         startTime: null,
         endTime: null,
         ...line,
@@ -307,5 +308,25 @@ export async function seedMissions(
         update: data,
       });
     }
+  }
+  await notePreciseRoles(tx);
+}
+
+/** The volunteers present at one mission each had a precise role: the last thing they can do. */
+async function notePreciseRoles(tx: SeedTx): Promise<void> {
+  // Read here only: Playwright loads this file for the accounts, and cannot load the client.
+  const { preciseRolesOn } = await import("../../src/server/missionRoles");
+  const mission = await tx.mission.findUniqueOrThrow({
+    where: { id: "seed_ms_past_reseau" },
+    select: { date: true, attendances: { where: { state: "PRESENT", role: "VOLUNTEER" } } },
+  });
+  const roles = await preciseRolesOn(
+    tx,
+    mission.attendances.map((l) => l.personId),
+    mission.date,
+  );
+  for (const { id, personId } of mission.attendances) {
+    const roleReferenceId = roles.get(personId)?.at(-1)?.id ?? null;
+    await tx.missionAttendance.update({ where: { id }, data: { roleReferenceId } });
   }
 }

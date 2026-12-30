@@ -155,7 +155,9 @@ export function LastMissions({
                 {m.state !== "ABSENT" && `, ${formatDuration(m.minutes)}`}
               </p>
               {organizerText(m) && <p className="text-small">Pour : {organizerText(m)}</p>}
-              <p className="text-small">Rôle : {MISSION_ROLE_LABELS[m.role].toLowerCase()}</p>
+              <p className="text-small">
+                Rôle : {m.preciseRole ?? MISSION_ROLE_LABELS[m.role].toLowerCase()}
+              </p>
               {m.state !== "PRESENT" && (
                 <p className="text-small font-semibold">
                   {/* Same rule as the « À confirmer » missions. */}

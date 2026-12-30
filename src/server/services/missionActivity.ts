@@ -9,6 +9,7 @@ import type {
 import { TIME_ZONE, toParisDay } from "@/lib/dates";
 import { periodMonths, type ArrivalPeriod } from "../dashboard/aggregates";
 import type { DbOrTx } from "../db";
+import { preciseRole, roleReferenceSelect } from "../missionRoles";
 import { authorize } from "../policy/can";
 import { loadPersonFacts, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
@@ -209,6 +210,8 @@ export interface PersonMission {
   organizerOther: string | null;
   state: MissionAttendanceState;
   role: MissionRole;
+  /** The precise role noted, as it reads: « PSE », « CI ». */
+  preciseRole: string | null;
   /** Her own commitment time, otherwise the one of the mission. */
   minutes: number;
 }
@@ -260,6 +263,7 @@ export async function personActivity(
       select: {
         state: true,
         role: true,
+        roleReference: { select: roleReferenceSelect },
         minutes: true,
         mission: {
           select: {
@@ -282,7 +286,7 @@ export async function personActivity(
     year: tallyLines(lines),
     months: tallyByMonth(lines, range, today),
     last: last[0] ?? null,
-    missions: found.slice(0, limit).map(({ state, role, minutes, mission }) => ({
+    missions: found.slice(0, limit).map(({ state, role, roleReference, minutes, mission }) => ({
       missionId: mission.id,
       type: mission.type,
       name: mission.name,
@@ -293,6 +297,7 @@ export async function personActivity(
       organizerOther: mission.organizerOther,
       state,
       role,
+      preciseRole: roleReference && preciseRole(roleReference).label,
       minutes: minutes ?? mission.durationMinutes,
     })),
     more: found.length > limit,

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { toParisDay } from "../src/lib/dates";
 import { isoDay } from "../src/lib/todos";
+import { expectNoSeriousViolation } from "./dossierFlow";
 import { expectNoHorizontalScroll, isMobileProject, loginAs, mainNav, sectionNav } from "./helpers";
 
 /*
@@ -82,7 +83,7 @@ test("demain : des inscrits, et aucune présence à noter", async ({ page }, inf
     .getByRole("button", { name: /^Rôle, / })
     .first()
     .click();
-  await page.getByRole("radiogroup").getByText("Stagiaire", { exact: true }).click();
+  await page.getByLabel("Rôle", { exact: true }).selectOption("Stagiaire");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByText("Changements enregistrés.")).toBeVisible();
   await page.reload();
@@ -180,6 +181,27 @@ test("aujourd'hui : confirmer, corriger, retirer, puis annuler", async ({ page }
   await expect(page).toHaveURL(url);
   await page.goto(LIST);
   await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("Annulée");
+});
+
+test("le rôle se choisit parmi ce que la personne peut faire", async ({ page }) => {
+  await page.goto(`${LIST}/seed_ms_past_reseau`);
+  await page
+    .getByRole("button", { name: /^Heures ou rôle, / })
+    .first()
+    .click();
+  const role = page.getByLabel("Rôle", { exact: true });
+  const options = role.locator("option");
+  await expect(options.nth(0)).toHaveText("Bénévole");
+  await expect(options.nth(1)).toHaveText("Stagiaire");
+  const precise = (await options.nth(2).textContent()) ?? "";
+  const row = page
+    .getByRole("group", { name: "Personnes sur la liste" })
+    .getByRole("listitem")
+    .first();
+  await role.selectOption(precise);
+  await expect(row.locator("p").filter({ hasText: precise })).toBeVisible();
+  await expect(confirmButton(page)).toBeVisible();
+  await expectNoSeriousViolation(page);
 });
 
 test("changer les heures, et retrouver la mission par son filtre", async ({ page }, info) => {

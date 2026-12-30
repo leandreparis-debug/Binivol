@@ -25,6 +25,7 @@ export const RELOAD_REFUSALS = {
   STALE_LIST: "La liste a changé. Recharge la page.",
   CANNOT_BE_PRESENT: "Une personne de la liste ne peut pas être notée présente à cette date.",
   CANCELLED: "Cette mission est annulée.",
+  ROLE_NOT_HELD: "Un rôle choisi n'est plus possible à cette date. Recharge la page.",
 } as const;
 
 /** The filters by type: the `?type=` of the address and the label. « Tout » comes first. */
@@ -320,11 +321,13 @@ export const attendanceSchema = z.object({
           /** State, role and own hours loaded: a line changed since then refuses the save. */
           from: z.enum(MissionAttendanceState),
           fromRole: z.enum(MissionRole),
+          fromRoleReferenceId: id.nullable(),
           fromStartTime: z.string().max(5).nullable(),
           fromEndTime: z.string().max(5).nullable(),
           fromMinutes: z.number().int().nullable(),
           state: z.enum(MissionAttendanceState),
           role: z.enum(MissionRole),
+          roleReferenceId: id.nullable(),
           /** Her own hours; none = the mission's, or the length noted before. */
           startTime: time,
           endTime: time,

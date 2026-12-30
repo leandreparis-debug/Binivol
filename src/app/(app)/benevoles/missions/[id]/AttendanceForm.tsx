@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UserMinus } from "lucide-react";
 import { useFormAction, type FormFeedback } from "@/components/person/useFormAction";
 import { Button } from "@/components/ui/Button";
-import type { MissionAttendanceState, MissionRole } from "@/generated/prisma/enums";
+import { Field, Select } from "@/components/ui/Field";
+import type { MissionAttendanceState } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import {
   MISSION_ATTENDANCE_STATE_LABELS,
@@ -22,6 +23,7 @@ import {
   validDrafts,
   type AttendanceDraft,
   type KeptChoices,
+  type RoleChoice,
 } from "../AttendanceDrafts";
 import { Choices } from "../Choices";
 import { engagementText, HoursFields, oldLengthNote, type TypedHours } from "../HoursFields";
@@ -40,7 +42,7 @@ interface Row {
   line: AttendanceLine;
   loaded: AttendanceLine;
   state: MissionAttendanceState;
-  role: MissionRole;
+  role: RoleChoice;
   /** As shown: typed, otherwise hers, otherwise the mission's. */
   hours: TypedHours;
   /** What is sent, and null for none of her own: `{ startTime, endTime }`. */
@@ -54,6 +56,19 @@ interface MissionHours {
   durationMinutes: number;
 }
 type OwnHours = Pick<AttendanceLine, "startTime" | "endTime">;
+
+const roleOf = (line: AttendanceLine): RoleChoice => ({
+  role: line.role,
+  roleReferenceId: line.precise?.id ?? null,
+});
+const sameRole = (a: RoleChoice, b: RoleChoice) =>
+  a.role === b.role && a.roleReferenceId === b.roleReferenceId;
+/** The value of the list: a precise role is told by its id. */
+const roleValue = (r: RoleChoice) => r.roleReferenceId ?? r.role;
+const toRole = (value: string): RoleChoice =>
+  value === "VOLUNTEER" || value === "TRAINEE"
+    ? { role: value, roleReferenceId: null }
+    : { role: "VOLUNTEER", roleReferenceId: value };
 
 const NONE: OwnHours = { startTime: null, endTime: null };
 const sameHours = (a: TypedHours, b: TypedHours) => a.start === b.start && a.end === b.end;
@@ -93,14 +108,14 @@ function toRow(
     line,
     loaded,
     state,
-    role: draft?.role ?? line.role,
+    role: draft?.role ?? roleOf(line),
     hours,
     own: state === "PRESENT" ? toOwn(hours, loaded, mission) : NONE,
   };
 }
 
 const toSave = ({ line, state, role, own }: Row) =>
-  state !== line.state || role !== line.role || !sameOwn(own, line);
+  state !== line.state || !sameRole(role, roleOf(line)) || !sameOwn(own, line);
 
 /**
  * The choices kept on fresh lines (`validDrafts`), and the people whose choice
@@ -121,7 +136,7 @@ function settleDrafts(
     const row = toRow(line, kept[line.id], confirmable, mission);
     return (
       (draft.state ?? row.state) === row.state &&
-      (draft.role ?? row.role) === row.role &&
+      sameRole(draft.role ?? row.role, row.role) &&
       (draft.hours === undefined ||
         draft.state === "ABSENT" ||
         (row.state === "PRESENT" && stored(draft.hours) === stored(row.hours)))
@@ -287,11 +302,12 @@ export function AttendanceForm({
             attendanceId: line.id,
             from: loaded.state,
             fromRole: loaded.role,
+            fromRoleReferenceId: loaded.precise?.id ?? null,
             fromStartTime: loaded.startTime,
             fromEndTime: loaded.endTime,
             fromMinutes: loaded.minutes,
             state,
-            role,
+            ...role,
             ...own,
           })),
         });
@@ -451,7 +467,8 @@ function AttendanceRow({
   const facts = [
     line.archived && "Fiche archivée",
     line.personStatus !== "ACTIVE" && PERSON_STATUS_LABELS[line.personStatus],
-    role === "TRAINEE" && MISSION_ROLE_LABELS.TRAINEE,
+    role.role === "TRAINEE" && MISSION_ROLE_LABELS.TRAINEE,
+    line.roles.find((r) => r.id === role.roleReferenceId)?.label,
     startTime && endTime && minutes !== null
       ? `${formatHours(startTime, endTime)}, ${formatDuration(minutes)}`
       : present && startTime === endTime && hasOldLength(loaded) && loaded.minutes !== null
@@ -539,24 +556,22 @@ function AttendanceRow({
           aria-label={`${options}, ${line.name}`}
           className="flex flex-col gap-4 rounded-inner bg-band p-4"
         >
-          <div className="flex flex-col gap-1.5">
-            <span className="text-small font-medium text-ink" aria-hidden="true">
-              Rôle
-            </span>
-            <Choices
-              label={`Rôle, ${line.name}`}
-              name={`role-${line.id}`}
-              value={role}
-              options={[
-                ["VOLUNTEER", MISSION_ROLE_LABELS.VOLUNTEER],
-                ["TRAINEE", MISSION_ROLE_LABELS.TRAINEE],
-              ]}
-              onChange={(next) => {
-                onChange({ role: next });
+          <Field label="Rôle" className="max-w-sm">
+            <Select
+              value={roleValue(role)}
+              onChange={(e) => {
+                onChange({ role: toRole(e.target.value) });
               }}
-              onBand
-            />
-          </div>
+            >
+              <option value="VOLUNTEER">{MISSION_ROLE_LABELS.VOLUNTEER}</option>
+              <option value="TRAINEE">{MISSION_ROLE_LABELS.TRAINEE}</option>
+              {line.roles.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </Field>
           {confirmable && present && (
             <HoursFields
               value={hours}

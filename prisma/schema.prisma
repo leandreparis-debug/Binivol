@@ -664,6 +664,7 @@ model ReferenceItem {
   records       TrainingRecord[]
   wishes        TrainingWish[]
   appointments  Appointment[]
+  missionRoles  MissionAttendance[]
 
   @@index([kind, active, sortOrder])
   @@map("reference_items")
@@ -1498,28 +1499,32 @@ model Mission {
 
 /// One line per person and mission, for good: a removed line is revived, never doubled.
 model MissionAttendance {
-  id          String                 @id @default(cuid(2))
-  missionId   String                 @map("mission_id")
-  personId    String                 @map("person_id")
-  state       MissionAttendanceState @default(REGISTERED)
-  role        MissionRole            @default(VOLUNTEER)
+  id              String                 @id @default(cuid(2))
+  missionId       String                 @map("mission_id")
+  personId        String                 @map("person_id")
+  state           MissionAttendanceState @default(REGISTERED)
+  role            MissionRole            @default(VOLUNTEER)
+  /// Precise role of a volunteer, one of those she could have that day (ECG = « PSE en réseau »); never with TRAINEE.
+  roleReferenceId String?                @map("role_reference_id")
   /// Own hours, « HH:MM », only when they differ from the mission's and the person was present.
-  startTime   String?                @map("start_time")
-  endTime     String?                @map("end_time")
+  startTime       String?                @map("start_time")
+  endTime         String?                @map("end_time")
   /// Computed from her own hours. Without them: a length noted before, still counted.
-  minutes     Int?
-  removedAt   DateTime?              @map("removed_at") @db.Timestamptz(3)
-  removedById String?                @map("removed_by_id")
-  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdById String?                @map("created_by_id")
-  updatedById String?                @map("updated_by_id")
+  minutes         Int?
+  removedAt       DateTime?              @map("removed_at") @db.Timestamptz(3)
+  removedById     String?                @map("removed_by_id")
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById     String?                @map("created_by_id")
+  updatedById     String?                @map("updated_by_id")
 
-  mission Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
-  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  mission       Mission        @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  person        Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  roleReference ReferenceItem? @relation(fields: [roleReferenceId], references: [id], onDelete: Restrict)
 
   @@unique([missionId, personId])
   @@index([personId])
+  @@index([roleReferenceId])
   @@map("mission_attendances")
 }
 

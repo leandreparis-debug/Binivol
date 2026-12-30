@@ -5,11 +5,17 @@ import type { MissionAttendanceState, MissionRole } from "@/generated/prisma/enu
 import type { AttendanceLine } from "@/server/services/missions";
 import type { TypedHours } from "./HoursFields";
 
+/** « Bénévole », « Stagiaire », or a volunteer with a precise role (`PreciseRole.id`). */
+export interface RoleChoice {
+  role: MissionRole;
+  roleReferenceId: string | null;
+}
+
 /** What the responsible chose for one person, and the line as it was at that moment. */
 export interface AttendanceDraft {
   loaded: AttendanceLine;
   state?: MissionAttendanceState;
-  role?: MissionRole;
+  role?: RoleChoice;
   /** Both hours, as typed. */
   hours?: TypedHours;
 }
@@ -66,6 +72,7 @@ export function validDrafts(
     const same =
       loaded.state === line.state &&
       loaded.role === line.role &&
+      loaded.precise?.id === line.precise?.id &&
       loaded.startTime === line.startTime &&
       loaded.endTime === line.endTime &&
       loaded.minutes === line.minutes;

@@ -26,6 +26,8 @@ const line = (id: string, name: string, more: Partial<AttendanceLine> = {}): Att
   canBePresent: true,
   state: "REGISTERED",
   role: "VOLUNTEER",
+  precise: null,
+  roles: [],
   startTime: null,
   endTime: null,
   minutes: null,
@@ -49,11 +51,13 @@ const change = (attendanceId: string, state: string, more = {}) => ({
   attendanceId,
   from: "REGISTERED",
   fromRole: "VOLUNTEER",
+  fromRoleReferenceId: null,
   fromStartTime: null,
   fromEndTime: null,
   fromMinutes: null,
   state,
   role: "VOLUNTEER",
+  roleReferenceId: null,
   startTime: null,
   endTime: null,
   ...more,
@@ -90,6 +94,8 @@ const choose = (name: string, state: "Présent" | "Absent") =>
   userEvent.click(attendance(name).getByRole("radio", { name: state }));
 const toggleOptions = (name: string) =>
   userEvent.click(screen.getByRole("button", { name: `Heures ou rôle, ${name}` }));
+const roleField = () => screen.getByRole("combobox", { name: "Rôle" });
+const chooseRole = (name: string) => userEvent.selectOptions(roleField(), name);
 const startField = () => screen.getByLabelText("Début");
 const endField = () => screen.getByLabelText("Fin");
 const setTime = (field: HTMLElement, value: string) =>
@@ -589,7 +595,7 @@ describe("from the day of the mission", () => {
     expect(confirmButton()).toBeDisabled();
     await toggleOptions("Anne Démo");
     expect(endField()).toHaveValue("09:30");
-    await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
+    await chooseRole("Stagiaire");
     await confirm();
     expect(sent()).toEqual([
       change("1", "PRESENT", {
@@ -598,6 +604,46 @@ describe("from the day of the mission", () => {
         role: "TRAINEE",
         startTime: "08:00",
         endTime: "09:30",
+      }),
+    ]);
+  });
+
+  it("offers her roles after « Bénévole » and « Stagiaire », and sends the one chosen", async () => {
+    const roles = [
+      { id: "ref-pse", label: "PSE" },
+      { id: "ref-ci", label: "CI" },
+    ];
+    render(form([line("1", "Anne Démo", { state: "PRESENT", roles })]));
+    await toggleOptions("Anne Démo");
+    expect(
+      within(roleField())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Bénévole", "Stagiaire", "PSE", "CI"]);
+    expect(roleField()).toHaveDisplayValue("Bénévole");
+    await chooseRole("CI");
+    expect(screen.getByText("CI", { selector: "p" })).toBeVisible();
+    await confirm();
+    expect(sent()).toEqual([
+      change("1", "PRESENT", { from: "PRESENT", roleReferenceId: "ref-ci" }),
+    ]);
+  });
+
+  it("a role already noted goes when she becomes a trainee, or a plain volunteer", async () => {
+    const ci = { id: "ref-ci", label: "CI" };
+    render(form([line("1", "Anne Démo", { state: "PRESENT", precise: ci, roles: [ci] })]));
+    expect(screen.getByText("CI", { selector: "p" })).toBeVisible();
+    await toggleOptions("Anne Démo");
+    expect(roleField()).toHaveDisplayValue("CI");
+    await chooseRole("Bénévole");
+    expect(confirmButton()).toBeEnabled();
+    await chooseRole("Stagiaire");
+    await confirm();
+    expect(sent()).toEqual([
+      change("1", "PRESENT", {
+        from: "PRESENT",
+        fromRoleReferenceId: "ref-ci",
+        role: "TRAINEE",
       }),
     ]);
   });
@@ -815,7 +861,7 @@ describe("somebody who cannot be present", () => {
     expect(screen.queryByText(/n'était plus bénévole/)).not.toBeInTheDocument();
     await toggleOptions("Anne Démo");
     setTime(endField(), "10:00");
-    await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
+    await chooseRole("Stagiaire");
     await confirm();
     expect(sent()).toEqual([
       change("1", "PRESENT", {
@@ -836,7 +882,7 @@ describe("before the day", () => {
     expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Rôle, Basile Démo" }));
     expect(screen.queryByLabelText("Fin")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
+    await chooseRole("Stagiaire");
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(sent()).toEqual([change("2", "REGISTERED", { role: "TRAINEE" })]);
     expect(await screen.findByRole("status")).toHaveTextContent("Changements enregistrés.");
@@ -849,7 +895,7 @@ describe("before the day", () => {
       await choose("Anne Démo", "Absent");
       await toggleOptions("Basile Démo");
       setTime(endField(), "10:00");
-      await userEvent.click(screen.getByRole("radio", { name: "Stagiaire" }));
+      await chooseRole("Stagiaire");
       if (way === "coming back") view.rerender(elsewhere);
       view.rerender(form(three(), false));
       expect(screen.getByRole("alert")).toHaveTextContent(

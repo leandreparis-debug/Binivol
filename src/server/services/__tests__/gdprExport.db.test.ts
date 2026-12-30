@@ -259,6 +259,11 @@ describe("GDPR export of a person", () => {
       date: on("2026-10-26"),
       durationMinutes: 90,
     });
+    const opr = await db.referenceItem.upsert({
+      where: { code: "OPR" },
+      update: {},
+      create: { code: "OPR", label: "Opérateur radio", category: "FORMATION_IS", kind: "TRAINING" },
+    });
     const line = { personId: person.id };
     await db.missionAttendance.createMany({
       data: [
@@ -277,7 +282,7 @@ describe("GDPR export of a person", () => {
           startTime: "22:00",
           endTime: "02:00",
         },
-        { ...line, missionId: reseau.id },
+        { ...line, missionId: reseau.id, roleReferenceId: opr.id },
         { personId: other.id, missionId: poste.id, state: "PRESENT" },
       ],
     });
@@ -295,6 +300,7 @@ describe("GDPR export of a person", () => {
         lieu: "Parc fictif",
         etat: "Présent",
         role: "Stagiaire",
+        role_precis: null,
         debut_de_la_personne: "22:00",
         fin_de_la_personne: "02:00",
         minutes_de_la_personne: 240,
@@ -312,6 +318,7 @@ describe("GDPR export of a person", () => {
         lieu: null,
         etat: "Inscrit",
         role: "Bénévole",
+        role_precis: "OPR",
         debut_de_la_personne: null,
         fin_de_la_personne: null,
         minutes_de_la_personne: null,
@@ -329,6 +336,7 @@ describe("GDPR export of a person", () => {
         lieu: null,
         etat: "Inscrit",
         role: "Bénévole",
+        role_precis: null,
         debut_de_la_personne: null,
         fin_de_la_personne: null,
         minutes_de_la_personne: null,
@@ -337,7 +345,7 @@ describe("GDPR export of a person", () => {
       },
     ]);
     expect(result.section).toContain("Poste fictif du parc, le 24/10/2026 : Présent");
-    expect(result.section).toContain("mission annulée");
+    expect(result.section).toContain("Inscrit (OPR), mission annulée");
     expect(result.section).toContain("retirée de la liste le 22/10/2026");
     for (const text of [result.raw, result.pdf]) {
       expect(text).not.toContain("Autreparticipant");

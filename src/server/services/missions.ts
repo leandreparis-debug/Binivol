@@ -20,6 +20,12 @@ import { withAudit, type Actor as AuditActor, type AuditRecorder } from "../audi
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { authorize } from "../policy/can";
+import {
+  preciseRole,
+  preciseRolesOn,
+  roleReferenceSelect,
+  type PreciseRole,
+} from "../missionRoles";
 import { loadPersonFactsMany, newVolunteerMonths } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { visibleSql } from "../policy/visibility";
@@ -78,6 +84,10 @@ export interface AttendanceLine {
   archived: boolean;
   state: MissionAttendanceState;
   role: MissionRole;
+  /** The precise role of a volunteer, when one is noted. */
+  precise: PreciseRole | null;
+  /** Those she can have on the day of the mission, and the one noted. */
+  roles: PreciseRole[];
   /** Own hours; null = those of the mission. */
   startTime: string | null;
   endTime: string | null;
@@ -110,11 +120,14 @@ export interface AttendanceChange {
   /** State, role and own hours loaded with the page (`AttendanceLine`). */
   from: MissionAttendanceState;
   fromRole: MissionRole;
+  fromRoleReferenceId: string | null;
   fromStartTime: string | null;
   fromEndTime: string | null;
   fromMinutes: number | null;
   state: MissionAttendanceState;
   role: MissionRole;
+  /** `PreciseRole.id`; ignored for a trainee. */
+  roleReferenceId: string | null;
   /** Her own hours. Neither: those of the mission, or the length noted before. */
   startTime: string | null;
   endTime: string | null;
@@ -296,11 +309,13 @@ export async function missionDetail(
           id: true,
           state: true,
           role: true,
+          roleReference: { select: roleReferenceSelect },
           startTime: true,
           endTime: true,
           minutes: true,
           person: {
             select: {
+              id: true,
               ref: true,
               firstName: true,
               lastName: true,
@@ -316,6 +331,16 @@ export async function missionDetail(
   });
   if (!found) return null;
   const { attendances, ...mission } = found;
+  const roles = await preciseRolesOn(
+    db,
+    attendances.map((l) => l.person.id),
+    mission.date,
+  );
+  const rolesOf = (personId: string, precise: PreciseRole | null) => {
+    const held = roles.get(personId) ?? [];
+    // Noted, then lost: still hers for this mission.
+    return precise && !held.some((r) => r.id === precise.id) ? [...held, precise] : held;
+  };
   const lines = attendances
     .map(({ person, ...line }) => ({ line, person, lastName: person.usageName ?? person.lastName }))
     .sort(
@@ -325,6 +350,12 @@ export async function missionDetail(
         a.person.ref.localeCompare(b.person.ref),
     )
     .map(({ line, person, lastName }) => ({
+      line,
+      person,
+      lastName,
+      precise: line.roleReference && preciseRole(line.roleReference),
+    }))
+    .map(({ line, person, lastName, precise }) => ({
       id: line.id,
       ref: person.ref,
       name: `${person.firstName} ${lastName}`,
@@ -332,6 +363,8 @@ export async function missionDetail(
       archived: person.archivedAt !== null,
       state: line.state,
       role: line.role,
+      precise,
+      roles: rolesOf(person.id, precise),
       startTime: line.startTime,
       endTime: line.endTime,
       minutes: line.minutes,
@@ -415,6 +448,19 @@ async function requireCanBePresent(tx: Tx, personIds: string[], date: Date) {
   throw new DomainError("INVALID_DATA", RELOAD_REFUSALS.CANNOT_BE_PRESENT);
 }
 
+/** Each role is one the person can have on this day. One noted already is not asked again. */
+async function requireRoles(
+  tx: Tx,
+  chosen: { personId: string; roleReferenceId: string }[],
+  day: Date,
+) {
+  if (chosen.length === 0) return;
+  const personIds = chosen.map((c) => c.personId);
+  const roles = await preciseRolesOn(tx, personIds, day);
+  if (chosen.every((c) => roles.get(c.personId)?.some((r) => r.id === c.roleReferenceId))) return;
+  throw new DomainError("INVALID_DATA", RELOAD_REFUSALS.ROLE_NOT_HELD);
+}
+
 const NO_OWN_HOURS = { startTime: null, endTime: null, minutes: null };
 
 /**
@@ -464,6 +510,7 @@ async function addPeople(
   const defaultsOf = (personId: string) => ({
     state: defaultAttendanceState(mission.date, today),
     role: trainees.has(personId) ? ("TRAINEE" as const) : ("VOLUNTEER" as const),
+    roleReferenceId: null,
     ...NO_OWN_HOURS,
     updatedById: actor.userId,
   });
@@ -657,7 +704,7 @@ export async function placeTrainee(
     if (line.role === "TRAINEE") return;
     const [facts] = [...(await loadPersonFactsMany(tx, [input.personId], today)).values()];
     if (facts) authorize(actor, "person.directory.read", { person: facts });
-    const data = { role: "TRAINEE" as const, updatedById: actor.userId };
+    const data = { role: "TRAINEE" as const, roleReferenceId: null, updatedById: actor.userId };
     await tx.missionAttendance.update({ where: { id: line.id }, data });
     audit.updated("MissionAttendance", line.id, line, data);
   });
@@ -720,14 +767,16 @@ export async function saveAttendance(
     // Unknown, removed, of another mission, or sent twice.
     if (current.size !== input.lines.length) throw staleList();
 
-    let saved = 0;
     const becomePresent: string[] = [];
+    const newRoles: { personId: string; roleReferenceId: string }[] = [];
+    const changes: { id: string; data: Prisma.MissionAttendanceUncheckedUpdateInput }[] = [];
     for (const line of input.lines) {
       const before = current.get(line.attendanceId);
       if (!before) throw staleList();
       const asLoaded =
         before.state === line.from &&
         before.role === line.fromRole &&
+        before.roleReferenceId === line.fromRoleReferenceId &&
         before.startTime === line.fromStartTime &&
         before.endTime === line.fromEndTime &&
         before.minutes === line.fromMinutes;
@@ -735,23 +784,35 @@ export async function saveAttendance(
       const untouched =
         line.state === line.from &&
         line.role === line.fromRole &&
+        line.roleReferenceId === line.fromRoleReferenceId &&
         line.startTime === line.fromStartTime &&
         line.endTime === line.fromEndTime;
       if (asLoaded && untouched) continue;
-      const data = { state: line.state, role: line.role, ...ownHours(line, before, mission) };
+      const data = {
+        state: line.state,
+        role: line.role,
+        roleReferenceId: line.role === "TRAINEE" ? null : line.roleReferenceId,
+        ...ownHours(line, before, mission),
+      };
       if (audit.updated("MissionAttendance", before.id, before, data) === 0) continue;
       if (!asLoaded) throw staleList();
       if (line.state === "PRESENT" && before.state !== "PRESENT") {
         becomePresent.push(before.personId);
       }
-      await tx.missionAttendance.update({
-        where: { id: before.id },
-        data: { ...data, updatedById: actor.userId },
-      });
-      saved += 1;
+      if (data.roleReferenceId && data.roleReferenceId !== before.roleReferenceId) {
+        newRoles.push({ personId: before.personId, roleReferenceId: data.roleReferenceId });
+      }
+      changes.push({ id: before.id, data });
     }
     await requireCanBePresent(tx, becomePresent, mission.date);
-    return saved;
+    await requireRoles(tx, newRoles, mission.date);
+    for (const { id, data } of changes) {
+      await tx.missionAttendance.update({
+        where: { id },
+        data: { ...data, updatedById: actor.userId },
+      });
+    }
+    return changes.length;
   });
 }
 

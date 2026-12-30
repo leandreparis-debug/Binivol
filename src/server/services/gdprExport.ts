@@ -16,6 +16,7 @@ import {
   TRAINEE_END_REASON_LABELS,
   TRAINING_RESULT_LABELS,
 } from "@/lib/labels";
+import { missionRoleLabel, roleReferenceSelect } from "../missionRoles";
 import { organizerText } from "@/lib/missions";
 import { declaredLevel } from "./personProfile";
 import type { DbOrTx } from "../db";
@@ -125,7 +126,10 @@ export async function gdprExport(
       trainingWishes: { include: { reference: { select: { code: true } } } },
       appointments: { include: { reference: { select: { code: true, label: true } } } },
       // Removed lines and cancelled missions included: they are data about her.
-      attendances: { include: { mission: true }, orderBy: { mission: { date: "asc" } } },
+      attendances: {
+        include: { mission: true, roleReference: { select: roleReferenceSelect } },
+        orderBy: { mission: { date: "asc" } },
+      },
       candidacies: { include: { events: true } },
       followUps: true,
       // Comments taken off included. The author is not named, as for the follow-up reports.
@@ -280,6 +284,7 @@ export async function gdprExport(
       lieu: a.mission.place,
       etat: MISSION_ATTENDANCE_STATE_LABELS[a.state],
       role: MISSION_ROLE_LABELS[a.role],
+      role_precis: a.roleReference && missionRoleLabel(a),
       debut_de_la_personne: a.startTime,
       fin_de_la_personne: a.endTime,
       minutes_de_la_personne: a.minutes,
@@ -418,7 +423,7 @@ export async function gdprExport(
       heading: "Missions",
       lines: person.attendances.map(
         (a) =>
-          `${MISSION_TYPE_LABELS[a.mission.type]} : ${a.mission.name}, le ${formatDate(a.mission.date)} : ${MISSION_ATTENDANCE_STATE_LABELS[a.state]} (${MISSION_ROLE_LABELS[a.role]})${a.mission.cancelledAt ? ", mission annulée" : ""}${a.removedAt ? `, retirée de la liste le ${formatDate(a.removedAt)}` : ""}`,
+          `${MISSION_TYPE_LABELS[a.mission.type]} : ${a.mission.name}, le ${formatDate(a.mission.date)} : ${MISSION_ATTENDANCE_STATE_LABELS[a.state]} (${missionRoleLabel(a)})${a.mission.cancelledAt ? ", mission annulée" : ""}${a.removedAt ? `, retirée de la liste le ${formatDate(a.removedAt)}` : ""}`,
       ),
     },
     {
