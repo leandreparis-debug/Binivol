@@ -47,6 +47,9 @@ sessions ni les places : Binivole garde seulement qui est inscrit, et à quelle 
 [Compétences](/benevoles/competences) dit qui sait faire quoi. **En tableau**, touche une case pour corriger
 une formation. **Exporter la vue (CSV)** donne un fichier pour Excel.
 
+Une personne a déclaré un diplôme dans son dossier ? Sur sa fiche, **Formations**, touche
+**Ouvrir « à vérifier dans Pegass »**. La formation s'ajoute à sa fiche. Vérifie-la ensuite dans Pegass.
+
 ## Qui contacter
 
 TOPAZE pour une décision. Pegass fait foi pour les diplômes.

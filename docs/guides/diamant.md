@@ -24,8 +24,9 @@ Tu accueilles les candidats et tu suis les nouveaux bénévoles, pendant leurs 1
    ton appareil.
 4. Il remplit et signe le dossier depuis son téléphone.
 5. Le dossier est envoyé : relis-le avec **Voir le dossier**. Décoche ce qui ne doit pas aller dans la
-   fiche, puis touche le bouton du bas. Le dossier signé arrive aussi dans ta liste : **Contresigner**,
-   puis signe dans le cadre.
+   fiche, puis touche le bouton du bas. Le dossier signé arrive aussi dans ta liste : **Contresigner**.
+   Touche **Lire la charte (PDF)** : elle s'ouvre dans un nouvel onglet. Reviens ensuite signer dans le
+   cadre.
 6. Touche **Afficher la fiche Gaia** et crée la personne dans Gaia. Coche la **Liste à cocher**.
 7. Touche **Finaliser l'intégration** et saisis le NIVOL donné par Gaia. La personne devient bénévole
    active et son point à 3 mois est prévu.

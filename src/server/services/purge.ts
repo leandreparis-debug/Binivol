@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { detachTodosFromPerson } from "./todos";
 import { toParisDay } from "@/lib/dates";
+import { documentFileName } from "@/lib/fileNames";
 import { automationSettings } from "../automationSettings";
 import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
@@ -146,32 +147,88 @@ async function footprint(tx: Tx, personId: string) {
   return {
     ids,
     storageKeys: [...sensitive.storageKeys, ...dossier.storageKeys],
-    emails: dossier.emails,
+    dossier: { emails: dossier.emails, names: dossier.names },
   };
 }
 
+/** Those of her addresses that no account and nobody else uses, however they are written down. */
+async function addressesOfHersAlone(tx: Tx, personId: string, emails: string[]): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ mine: string }[]>`
+    SELECT DISTINCT mine FROM unnest(${emails}::text[]) AS mine
+    WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = mine)
+      AND NOT EXISTS (
+        SELECT 1 FROM persons WHERE id <> ${personId}
+          AND mine IN (lower(email), lower(pro_email), lower(crf_email)))
+      AND NOT EXISTS (
+        SELECT 1 FROM emergency_contacts
+        WHERE person_id <> ${personId} AND lower(btrim(email)) = mine)
+      AND NOT EXISTS (
+        SELECT 1 FROM dossier_submissions d WHERE d.person_id <> ${personId} AND (
+          EXISTS (SELECT 1 FROM signatures s
+                  WHERE s.submission_id = d.id AND lower(s.verified_email) = mine)
+          OR EXISTS (SELECT 1 FROM otp_challenges o
+                     WHERE o.submission_id = d.id AND lower(o.email) = mine)
+          -- Not signed yet: a parent of two is only in the answers of the second.
+          OR EXISTS (SELECT 1 FROM jsonb_path_query(d.data, 'strict $.**') AS answer
+                     WHERE lower(btrim(answer #>> '{}')) = mine)))`;
+  return rows.map((r) => r.mine);
+}
+
+type Attachments = { filename: string; size: number }[];
+
 /**
  * What names her outside her own rows: the e-mails kept by the `log` driver, and her NIVOL in the
- * reports of the imports. An address that an account or somebody else uses too is left alone.
+ * reports of the imports. An e-mail goes when every recipient is hers alone, or when it carries
+ * her files and went to nobody but her addresses, even one that a sibling's dossier uses too. One
+ * that somebody else received stays, without the addresses of hers alone nor her name on the files.
  */
-async function eraseMentions(tx: Tx, personId: string, dossierEmails: (string | null)[]) {
+async function eraseMentions(
+  tx: Tx,
+  personId: string,
+  dossier: { emails: (string | null)[]; names: { lastName: string; firstName: string }[] },
+) {
   const person = await tx.person.findUniqueOrThrow({
     where: { id: personId },
-    select: { nivol: true, email: true, proEmail: true, crfEmail: true },
+    select: {
+      firstName: true,
+      lastName: true,
+      nivol: true,
+      email: true,
+      proEmail: true,
+      crfEmail: true,
+    },
   });
-  const emails = [person.email, person.proEmail, person.crfEmail, ...dossierEmails].flatMap((e) =>
+  const emails = [person.email, person.proEmail, person.crfEmail, ...dossier.emails].flatMap((e) =>
     e?.trim() ? [e.trim().toLowerCase()] : [],
   );
-  await tx.$executeRaw`
-    DELETE FROM outbound_mails WHERE string_to_array(lower("to"), ', ') && ARRAY(
-      SELECT mine FROM unnest(${emails}::text[]) AS mine
-      WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = mine)
-        AND NOT EXISTS (
-          SELECT 1 FROM persons WHERE id <> ${personId}
-            AND mine IN (lower(email), lower(pro_email), lower(crf_email)))
-        AND NOT EXISTS (
-          SELECT 1 FROM signatures s JOIN dossier_submissions d ON d.id = s.submission_id
-          WHERE d.person_id <> ${personId} AND lower(s.verified_email) = mine))`;
+  const alone = new Set(await addressesOfHersAlone(tx, personId, emails));
+  // « NOM_Prénom_ », the start of the name of her files: a longer first name never starts so.
+  const starts = [person, ...dossier.names].map((n) =>
+    documentFileName(n.lastName, n.firstName, "").replace(/\.pdf$/, ""),
+  );
+  const mails = await tx.$queryRaw<{ id: string; to: string; attachments: Attachments }[]>`
+    SELECT id, "to", attachments FROM outbound_mails
+    WHERE string_to_array(lower("to"), ', ') && ${emails}::text[]`;
+  for (const mail of mails) {
+    const to = mail.to.split(", ");
+    const hersAlone = (address: string) => alone.has(address.toLowerCase());
+    const files = mail.attachments.map((file) => {
+      const start = starts.find((s) => file.filename.startsWith(s));
+      return start ? { ...file, filename: `effacé_${file.filename.slice(start.length)}` } : file;
+    });
+    const herFiles = files.some((file, i) => file !== mail.attachments[i]);
+    const onlyHers = to.every((address) => emails.includes(address.toLowerCase()));
+    if (to.every(hersAlone) || (herFiles && onlyHers))
+      await tx.outboundMail.delete({ where: { id: mail.id } });
+    else if (herFiles || to.some(hersAlone))
+      await tx.outboundMail.update({
+        where: { id: mail.id },
+        data: {
+          to: to.map((address) => (hersAlone(address) ? "effacé" : address)).join(", "),
+          attachments: files,
+        },
+      });
+  }
   if (person.nivol)
     await tx.$executeRaw`
       UPDATE import_runs SET report = replace(report::text, ${person.nivol}, 'effacé')::jsonb
@@ -237,8 +294,8 @@ export async function purgePeople(
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
         if (locked.length === 0) return null;
-        const { ids, storageKeys, emails } = await footprint(tx, personId);
-        await eraseMentions(tx, personId, emails);
+        const { ids, storageKeys, dossier } = await footprint(tx, personId);
+        await eraseMentions(tx, personId, dossier);
         const alias = pseudonym();
         await tx.$executeRawUnsafe("SET LOCAL binivol.allow_purge = 'on'");
         await tx.$executeRaw`

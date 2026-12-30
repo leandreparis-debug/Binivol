@@ -24,8 +24,8 @@ signature externe** n'est utilisé.
 3. **Mineur** : « Au tour du parent ou tuteur ». Il signe à son tour la charte, sur le même lien.
 4. Toutes les signatures réunies : le dossier passe à `SIGNED`, le lien est marqué utilisé.
    Dans « Arrivée » (onglet Dossier de la fiche), le bloc du dossier affiche « À contresigner ».
-5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : aperçu de
-   la charte, qualité (par défaut le libellé de la fonction du responsable, modifiable), tracé ou nom
+5. **Contresignature** (`/benevoles/[ref]/dossier/contresigner`, `dossier.manage`) : « Lire la
+   charte (PDF) », qui s'ouvre dans un nouvel onglet, qualité (par défaut le libellé de la fonction du responsable, modifiable), tracé ou nom
    saisi. La session du responsable tient lieu de vérification : pas de code. Puis, dans
    l'ordre :
    1. génération des 3 PDF finaux et de la preuve ;

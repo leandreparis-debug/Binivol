@@ -112,6 +112,34 @@ describe("GDPR export of a person", () => {
     expect(langues).toEqual([{ langue: "Anglais", niveau: null }]);
   });
 
+  it("gives key and date of the ticked items of Gaia, never who ticked them", async () => {
+    const { topaze } = actors;
+    if (!topaze) throw new Error("topaze");
+    const { id: personId } = await makePerson(db);
+    await db.candidacy.create({
+      data: {
+        personId,
+        stage: "GAIA",
+        gaiaChecklist: {
+          compte: {
+            at: "2026-11-02T09:00:00.000Z",
+            byId: "compteFictif1",
+            by: "Responsable Fictif",
+          },
+        },
+      },
+    });
+    const raw = names((await gdprExport(db, null, topaze, personId)).zip)
+      .get("donnees.json")
+      ?.toString("utf8");
+    const json = JSON.parse(raw ?? "{}") as { candidatures: { creation_gaia: unknown }[] };
+    expect(json.candidatures[0]?.creation_gaia).toEqual([
+      { element: "compte", coche_le: "2026-11-02T09:00:00.000Z" },
+    ]);
+    expect(raw).not.toContain("Responsable Fictif");
+    expect(raw).not.toContain("compteFictif1");
+  });
+
   const PRIVATE_TASKS_NOTICE =
     "Les tâches privées des autres responsables ne sont pas incluses. Demande à chacun s'il en a sur cette personne. Personne ne voit celles d'un compte désactivé : pour les vérifier, il faut d'abord réactiver ce compte.";
 

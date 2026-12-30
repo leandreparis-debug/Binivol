@@ -83,7 +83,11 @@ function People({ skill, people }: { skill: SkillRow; people: SkillPerson[] }) {
               >
                 {p.name}
               </Link>
-              <Chip tone={TONES[p.state]} data-state={p.state}>
+              <Chip
+                tone={TONES[p.state]}
+                data-state={p.state}
+                className="h-auto min-h-7 py-1 whitespace-normal"
+              >
                 {stateWords(skill.kind, p)}
               </Chip>
             </div>

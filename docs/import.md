@@ -139,7 +139,8 @@ Quand `SENSITIVE_ERASURE` est sur ON, ou quand une fiche a déjà été effacée
   une naissance douteuse (avant 1900, ou à venir) ou celle d'une personne mineure sur la fiche, ou qui
   manque partout alors qu'une adresse est encore là : il la faut pour décider de l'effacement.
   Une naissance saisie dans Binivole reste protégée (« ignorée pour conflit »). Quand une date de
-  personne majeure remplace celle d'une personne mineure, la simulation et le rapport ont un
+  personne majeure remplace celle d'une personne mineure, ou remplit une naissance inconnue alors qu'un
+  parent a signé ou donné son autorisation, la simulation et le rapport ont un
   avertissement sur la ligne : à vérifier avant d'importer ;
 - seule une personne créée par cet import, ou déjà effacée une fois, entre dans la file
   d'effacement. L'import n'y met jamais une personne qui était déjà là.
