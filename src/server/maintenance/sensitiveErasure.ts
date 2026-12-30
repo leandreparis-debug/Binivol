@@ -1,0 +1,339 @@
+import { withAudit, type Actor, type AuditRecorder } from "../audit";
+import { erasureSwitch } from "../automationSettings";
+import type { Db, DbOrTx, Tx } from "../db";
+import { attestationFiled, type FiledAttestation } from "../dossier/signing";
+import type { WaitReason } from "../erasure";
+import { errorKind } from "../errors";
+import { countQuotedBirths, maskQuotedBirths } from "../import/quotedBirths";
+import { lockArrival } from "../locks";
+import {
+  eraseIfReady,
+  erasureForecast,
+  hasOldMark,
+  lockPerson,
+  markedOldestFirst,
+  markForErasure,
+  unmarkErasure,
+  type ErasureForecast,
+} from "../sensitive";
+import type { StorageService } from "../storage/types";
+
+/**
+ * `pnpm sensitive:erase` (ADR-084, docs/rgpd.md): the address and birth of the
+ * people who had their NIVOL before the setting was ON. **Final: only a backup
+ * gives them back.** No screen, deployment, migration, seed nor daily task runs it.
+ *
+ * Without `--write` it only counts, in a transaction the database itself keeps
+ * read-only. To write, it needs the setting ON, `--write`, the exact number in
+ * `--count`, and the same number typed once more after it has said which database
+ * it is connected to. It then counts again under the locks of these people, and
+ * erases one person per transaction, through `markForErasure` and `eraseIfReady`
+ * only. It stops at the first error; run again, it does what is left.
+ *
+ * Minors are never touched, nor anybody with something missing or unreadable.
+ * Prints numbers and reasons: never a name, a reference, a date or a value.
+ */
+
+export interface ErasureCommandIo {
+  /** Connection address: only its host is shown. */
+  url: string;
+  storage: () => StorageService;
+  print: (line: string) => void;
+  ask: (question: string) => Promise<string>;
+}
+
+const CLI: Actor = { userId: null, label: "CLI" };
+const USAGE =
+  "Usage : pnpm sensitive:erase [--old-marks] [--write --count=NOMBRE]. Rien n'est écrit.";
+/** Counting a few hundred people takes seconds; a slow storage takes longer. */
+const COUNTING = { timeout: 600_000, maxWait: 10_000 };
+
+interface Options {
+  oldMarks: boolean;
+  /** Null: only count. */
+  count: number | null;
+}
+
+function parseOptions(args: readonly string[]): Options | null {
+  const counts = args.filter((a) => /^--count=\d{1,9}$/.test(a));
+  const flags = args.filter((a) => a === "--write" || a === "--old-marks");
+  const write = flags.includes("--write");
+  if (
+    counts.length + flags.length !== args.length ||
+    new Set(flags).size !== flags.length ||
+    counts.length !== (write ? 1 : 0)
+  )
+    return null;
+  return {
+    oldMarks: flags.includes("--old-marks"),
+    count: write ? Number(counts[0]?.slice("--count=".length)) : null,
+  };
+}
+
+/** Returns the exit code: 0 when everything asked for was done. */
+export async function sensitiveErasureCommand(
+  db: Db,
+  args: readonly string[],
+  io: ErasureCommandIo,
+): Promise<number> {
+  const options = parseOptions(args);
+  if (!options) {
+    io.print(USAGE);
+    return 1;
+  }
+  const [server] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
+  io.print(`Base : ${server?.name ?? "inconnue"}, sur l'hôte ${new URL(io.url).hostname}`);
+  return options.oldMarks ? clearOldMarks(db, options, io) : erasePeople(db, options, io);
+}
+
+const readOnly = <T>(db: Db, fn: (tx: Tx) => Promise<T>) =>
+  db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    return fn(tx);
+  }, COUNTING);
+
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+const refuse = (io: ErasureCommandIo, why: string) => {
+  io.print(`Refusé : ${why} Rien n'est écrit.`);
+  return 1;
+};
+
+const CHANGED = "Les fiches concernées ont changé depuis le comptage. Relance sans option.";
+const WRONG_NUMBER = "ce n'est pas le nombre trouvé.";
+
+/** The number, typed after everything above has been read. */
+const confirmed = async (io: ErasureCommandIo, count: number) =>
+  (await io.ask("Tape le nombre de fiches pour confirmer : ")).trim() === String(count);
+
+/** One transaction per person. Stops at the first error, which leaves that person as she was. */
+async function oneByOne(
+  io: ErasureCommandIo,
+  ids: readonly string[],
+  what: string,
+  one: (personId: string) => Promise<boolean>,
+): Promise<boolean> {
+  let done = 0;
+  let left = 0;
+  let complete = true;
+  for (const personId of ids) {
+    try {
+      if (await one(personId)) done += 1;
+      else left += 1;
+    } catch (error) {
+      io.print(
+        error instanceof SwitchedOff
+          ? "Arrêt : le réglage n'est plus activé."
+          : `Arrêt : une erreur est survenue (${errorKind(error)}).`,
+      );
+      complete = false;
+      break;
+    }
+  }
+  io.print(`${what} : ${String(done)} sur ${String(ids.length)}.`);
+  if (left > 0) io.print(`Laissées, elles ont changé entre-temps : ${String(left)}`);
+  if (!complete) io.print("Relance sans option pour recompter avant de continuer.");
+  return complete;
+}
+
+class SwitchedOff extends Error {}
+/** Thrown to cancel the transaction of a person who turned out not to be ready. */
+class NotReady extends Error {}
+
+// --- People already here -------------------------------------------------------
+
+const WAIT_LABELS: [WaitReason | "ATTESTATION_FILE", string][] = [
+  ["OPEN_CANDIDACY", "Candidature en cours"],
+  ["DOSSIER_IN_PROGRESS", "Dossier en cours"],
+  ["ATTESTATION", "Attestation pas encore rangée"],
+  ["ATTESTATION_FILE", "Fichier de l'attestation introuvable ou différent"],
+  ["ATTESTATION_BIRTH", "Dossier signé sans date de naissance"],
+  ["UNREADABLE", "Date de naissance illisible, à regarder à la main"],
+];
+
+type Filed = Map<string, FiledAttestation | null>;
+
+const peopleWithNivol = async (db: DbOrTx) =>
+  (
+    await db.person.findMany({
+      where: { nivol: { not: null } },
+      orderBy: { id: "asc" },
+      select: { id: true },
+    })
+  ).map((p) => p.id);
+
+async function forecasts(db: DbOrTx, ids: readonly string[], filed: Filed) {
+  const now = new Date();
+  const all: { id: string; forecast: ErasureForecast }[] = [];
+  for (const id of ids)
+    all.push({ id, forecast: await erasureForecast(db, id, filed.get(id) ?? null, now) });
+  return all;
+}
+
+const readyIds = (all: Awaited<ReturnType<typeof forecasts>>) =>
+  all.filter((p) => p.forecast.status === "READY").map((p) => p.id);
+
+function printPeople(
+  io: ErasureCommandIo,
+  all: Awaited<ReturnType<typeof forecasts>>,
+  reports: number,
+) {
+  const count = (keep: (f: ErasureForecast) => boolean) =>
+    String(all.filter((p) => keep(p.forecast)).length);
+  const ready = readyIds(all).length;
+  for (const line of [
+    `Fiches avec un NIVOL : ${String(all.length)}`,
+    `  Déjà sans adresse ni naissance : ${count((f) => f.status === "EMPTY")}`,
+    "Laissées telles quelles :",
+    `  Mineurs, rien n'est touché : ${count((f) => f.status === "MINOR")}`,
+    ...WAIT_LABELS.map(
+      ([reason, label]) =>
+        `  ${label} : ${count((f) => f.status === "WAITING" && f.reason === reason)}`,
+    ),
+    "À effacer :",
+    `  Adresses : ${count((f) => f.status === "READY" && f.address)}`,
+    `  Naissances : ${count((f) => f.status === "READY" && f.birth)}`,
+    `  Sans dossier en ligne, donc sans attestation à ranger : ${count((f) => f.status === "READY" && f.onPaper)}`,
+    `  Sans date de naissance connue : ${count((f) => f.status === "READY" && f.noDate)}`,
+    `Rapports d'import qui citent une naissance : ${String(reports)}`,
+    ready === 1 ? "1 fiche serait modifiée." : `${String(ready)} fiches seraient modifiées.`,
+  ])
+    io.print(line);
+}
+
+async function erasePeople(db: Db, { count }: Options, io: ErasureCommandIo): Promise<number> {
+  const filed: Filed = new Map();
+  const { all, reports } = await readOnly(db, async (tx) => {
+    const ids = await peopleWithNivol(tx);
+    for (const id of ids) filed.set(id, await attestationFiled(tx, io.storage(), id));
+    return { all: await forecasts(tx, ids, filed), reports: await countQuotedBirths(tx) };
+  });
+  printPeople(io, all, reports);
+  if (count === null) {
+    io.print("Rien n'est écrit.");
+    return 0;
+  }
+
+  const counted = readyIds(all);
+  const on = await db.$transaction(async (tx) => (await erasureSwitch(tx)).on);
+  if (!on) return refuse(io, "le réglage « Effacer l'adresse et la naissance » n'est pas activé.");
+  if (count !== counted.length) return refuse(io, WRONG_NUMBER);
+  if (counted.length === 0 && reports === 0) {
+    io.print("Rien à faire.");
+    return 0;
+  }
+  io.print("ATTENTION : l'effacement est définitif.");
+  io.print("Il faut une sauvegarde de la base, faite juste avant et vérifiée.");
+  io.print("Sans elle, rien ne pourra être récupéré.");
+  if (!(await confirmed(io, count))) return refuse(io, WRONG_NUMBER);
+
+  const locked = await countUnderLock(db, filed);
+  if (typeof locked === "string") return refuse(io, locked);
+  if (!sameIds(locked, counted)) return refuse(io, CHANGED);
+
+  const complete = await oneByOne(io, locked, "Fiches effacées", (id) =>
+    eraseOne(db, io.storage(), id),
+  );
+  if (!complete) return 1;
+  const masked = await withAudit(db, CLI, async (tx, audit) => {
+    if (!(await erasureSwitch(tx)).on) return null;
+    return maskQuotedBirths(tx, audit);
+  });
+  if (masked === null) {
+    io.print("Arrêt : le réglage n'est plus activé. Les rapports d'import ne sont pas masqués.");
+    return 1;
+  }
+  io.print(`Rapports d'import masqués : ${String(masked)}.`);
+  return 0;
+}
+
+/**
+ * Counts again while nobody can change these people nor add them anything. Never
+ * waits for somebody who is saving: refuses. Returns the ids, or why not.
+ */
+function countUnderLock(db: Db, filed: Filed): Promise<string[] | string> {
+  return db.$transaction(async (tx) => {
+    if (!(await erasureSwitch(tx)).on) return "le réglage n'est plus activé.";
+    const expected = await peopleWithNivol(tx);
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM persons WHERE nivol IS NOT NULL ORDER BY id FOR UPDATE SKIP LOCKED`;
+    if (rows.length < expected.length)
+      return "Quelqu'un enregistre en ce moment sur une de ces fiches. Recommence.";
+    // The ids in the order of the first count.
+    return readyIds(await forecasts(tx, await peopleWithNivol(tx), filed));
+  }, COUNTING);
+}
+
+/** Marks then erases, or changes nothing at all: false. */
+async function eraseOne(db: Db, storage: StorageService, personId: string): Promise<boolean> {
+  const filed = await attestationFiled(db, storage, personId);
+  try {
+    await withAudit(db, CLI, (tx, audit) => eraseReady(tx, audit, personId, filed));
+    return true;
+  } catch (error) {
+    if (error instanceof NotReady) return false;
+    throw error;
+  }
+}
+
+async function eraseReady(
+  tx: Tx,
+  audit: AuditRecorder,
+  personId: string,
+  filed: FiledAttestation | null,
+): Promise<void> {
+  const setting = await erasureSwitch(tx);
+  if (!setting.on) throw new SwitchedOff();
+  await lockPerson(tx, personId);
+  const now = new Date();
+  // Before the mark: a minor, or somebody who waits, must not even be marked.
+  if ((await erasureForecast(tx, personId, filed, now)).status !== "READY") throw new NotReady();
+  await markForErasure(tx, audit, personId, now, setting);
+  const outcome = await eraseIfReady(tx, audit, personId, filed, now, setting);
+  if (outcome.status !== "DONE" || outcome.keepUntil || !(outcome.address || outcome.birth))
+    throw new NotReady();
+}
+
+// --- Old marks, after a rollback -------------------------------------------------
+
+const oldMarks = async (db: DbOrTx) => {
+  const marked = await markedOldestFirst(db);
+  const old: string[] = [];
+  for (const id of marked) if (await hasOldMark(db, id)) old.push(id);
+  return { marked: marked.length, old };
+};
+
+/**
+ * To run before the setting is ON again, once a version without marks has served:
+ * a mark older than an application covers nothing any more. Whatever the setting:
+ * it erases nothing, and what is still owed belongs to the command above.
+ */
+async function clearOldMarks(db: Db, { count }: Options, io: ErasureCommandIo): Promise<number> {
+  const { marked, old } = await readOnly(db, oldMarks);
+  io.print(`Fiches marquées : ${String(marked)}`);
+  io.print(`Marques anciennes à retirer : ${String(old.length)}`);
+  if (count === null) {
+    io.print("Rien n'est écrit.");
+    return 0;
+  }
+  if (count !== old.length) return refuse(io, WRONG_NUMBER);
+  if (old.length === 0) {
+    io.print("Rien à faire.");
+    return 0;
+  }
+  io.print("Cette étape retire des marques. Elle n'efface ni adresse ni naissance.");
+  io.print("Fais quand même une sauvegarde de la base avant.");
+  if (!(await confirmed(io, count))) return refuse(io, WRONG_NUMBER);
+  if (!sameIds((await oldMarks(db)).old, old)) return refuse(io, CHANGED);
+  const complete = await oneByOne(io, old, "Marques retirées", (personId) =>
+    withAudit(db, CLI, async (tx, audit) => {
+      await lockArrival(tx, personId);
+      await lockPerson(tx, personId);
+      if (!(await hasOldMark(tx, personId))) return false;
+      await unmarkErasure(tx, audit, personId);
+      return true;
+    }),
+  );
+  return complete ? 0 : 1;
+}
