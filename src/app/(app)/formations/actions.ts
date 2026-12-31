@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import {
   cancelRecordSchema,
   cancelSchema,
@@ -17,10 +18,12 @@ import {
   wishSchema,
 } from "@/lib/trainingForms";
 import { toParisDay } from "@/lib/dates";
+import { noteProposalSchema } from "@/lib/proposalForms";
 import { defineAction } from "@/server/actions/defineAction";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/errors";
 import { refreshToday } from "@/server/refreshToday";
+import { noteProposal } from "@/server/services/dateProposals";
 import { matrixCellDetail } from "@/server/services/matrix";
 import {
   addTrainingDate,
@@ -265,5 +268,16 @@ export const updateReferenceAction = defineAction({
     await updateReferenceItem(getDb(), actor, input);
     refreshToday();
     return null;
+  },
+});
+
+/** « C'est envoyé »: the dates proposed by mail, in the journal of each person. */
+export const noteProposalAction = defineAction({
+  action: "trainingSession.manage",
+  input: noteProposalSchema,
+  handler: async ({ input, actor }) => {
+    const result = await noteProposal(getDb(), actor, input);
+    revalidatePath("/benevoles/[ref]", "page");
+    return result;
   },
 });

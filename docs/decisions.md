@@ -1929,3 +1929,22 @@ module du tronc commun ou un prérequis alertait encore. Demande du responsable.
 
 **Conséquence.** La date passée, « résultat à saisir » prend le relais. Pas obtenue ou date annulée : l'alerte
 revient.
+
+## ADR-104 — Proposer des dates par e-mail
+
+**Contexte.** Pour remplir une formation, il faut écrire à tous ceux qui ne l'ont pas. Demande du responsable :
+copier les adresses, avoir un message prêt, et garder la trace sur chaque fiche.
+
+**Décision.**
+
+- « Proposer des dates » se trouve sur chaque formation de « À inscrire », et dans l'annuaire quand le filtre
+  « Sans » porte sur une seule formation. La page reprend alors les mêmes personnes.
+- Qui a déjà une date prise n'est pas dans la liste. Qui n'a pas d'e-mail est nommé avec son téléphone.
+- Binivole rédige, le responsable envoie depuis sa messagerie. Les adresses vont en copie cachée. Le message
+  vouvoie : il part aux bénévoles, ce n'est pas un texte de l'application.
+- « C'est envoyé, noter sur les fiches » écrit une ligne dans le journal de chaque personne cochée. C'est un
+  geste à part : Binivole ne peut pas savoir si le message est parti.
+- La même ligne n'est pas écrite deux fois le même jour. La page rappelle la dernière proposition.
+
+**Conséquence.** Proposer n'inscrit personne : l'alerte reste jusqu'à l'inscription. Pas de table en plus : la
+ligne suit les règles du journal (retrait, export RGPD, effacement).
