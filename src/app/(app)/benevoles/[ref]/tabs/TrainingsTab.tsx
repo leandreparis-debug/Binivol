@@ -19,6 +19,7 @@ import type { Actor, PersonFacts } from "@/server/policy/types";
 import { KEEPS_ALIVE } from "@/server/qualification";
 import type { QualificationState } from "@/server/trainingSummary";
 import { diplomaProposals } from "@/server/services/declaredDiplomas";
+import { personProposals } from "@/server/services/dateProposals";
 import { personGlance } from "@/server/services/personGlance";
 import {
   personAppointments,
@@ -69,7 +70,7 @@ export async function TrainingsTab({
   day: Date;
 }) {
   const db = getDb();
-  const [glance, reduced, options, proposals, track] = await Promise.all([
+  const [glance, reduced, options, proposals, track, proposed] = await Promise.all([
     full ? personGlance(db, actor, person.id, facts, day) : null,
     full ? null : personTrainings(db, actor, person.id, facts, alertDays, day),
     referenceOptions(db, { kind: "TRAINING" }),
@@ -77,6 +78,7 @@ export async function TrainingsTab({
     full && can(actor, "trainee.manage", { person: facts }).allowed
       ? traineePage(db, actor, person.id, facts, day)
       : null,
+    full ? personProposals(db, actor, person.id, facts) : [],
   ]);
   const data = glance?.trainings ?? reduced;
   if (!data) return null;
@@ -141,6 +143,18 @@ export async function TrainingsTab({
           </RegisterBoard>
         )}
       </Section>
+      {proposed.length > 0 && (
+        <Section title="Dates proposées">
+          <ul className="flex flex-col divide-y divide-line">
+            {proposed.map((p) => (
+              <li key={p.id} className="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0">
+                <span className="wrap-anywhere">{p.text}</span>
+                <span className="text-small">{`Par mail, noté le ${formatDate(p.at)} par ${p.author}`}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {full && (
         <OtherSkills
           actor={actor}

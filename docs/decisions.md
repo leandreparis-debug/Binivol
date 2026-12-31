@@ -1943,7 +1943,8 @@ copier les adresses, avoir un message prêt, et garder la trace sur chaque fiche
   PSE, qui est parti ou archivé. Qui n'a pas d'e-mail est nommé avec son téléphone.
 - Binivole rédige, le responsable envoie depuis sa messagerie. Les adresses vont en copie cachée. Le message
   vouvoie : il part aux bénévoles, ce n'est pas un texte de l'application.
-- « C'est envoyé, noter sur les fiches » écrit une ligne dans le journal de chaque personne cochée. C'est un
+- « C'est envoyé, noter sur les fiches » écrit une ligne dans le journal de chaque personne cochée. L'onglet
+  Formations de sa fiche la montre aussi, sous « Dates proposées ». C'est un
   geste à part : Binivole ne peut pas savoir si le message est parti.
 - La même ligne n'est pas écrite deux fois le même jour. La page rappelle la dernière proposition.
 

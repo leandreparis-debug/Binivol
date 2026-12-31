@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/layout/BackLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -24,7 +24,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function ProposePage({ searchParams }: { searchParams: SearchParams }) {
   const actor = await requirePageAccess("trainingSession.manage");
   const { formation, annuaire, ...rest } = await searchParams;
-  if (typeof formation !== "string") notFound();
+  if (typeof formation !== "string") redirect("/formations/a-inscrire");
   const directory = annuaire === "1" ? { ...parseDirectoryQuery(rest), apres: null } : null;
   const today = toParisDay();
   const page = await proposalPage(getDb(), actor, { code: formation, directory }, today);

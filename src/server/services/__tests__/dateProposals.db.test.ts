@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseDirectoryQuery } from "@/lib/directoryFilters";
 import { loadActor } from "@/server/auth/loadActor";
+import { loadPersonFacts } from "@/server/policy/facts";
 import type { Actor } from "@/server/policy/types";
-import { noteProposal, proposableTraining, proposalPage } from "@/server/services/dateProposals";
+import {
+  noteProposal,
+  personProposals,
+  proposableTraining,
+  proposalPage,
+} from "@/server/services/dateProposals";
 import { makePerson, makeReference, makeUser, testNivol } from "@/test/db/factories";
 import { getTestDb, resetDatabase } from "@/test/db/testDatabase";
 
@@ -131,6 +137,11 @@ describe("noteProposal", () => {
     expect(await db.auditLog.count({ where: { entity: "PersonComment" } })).toBe(2);
     const page = await open(without);
     expect(page?.people[0]?.proposedAt).toEqual(expect.any(Date));
+    const facts = await loadPersonFacts(db, a.id);
+    if (!facts) throw new Error("no facts");
+    expect(await personProposals(db, actor, a.id, facts)).toMatchObject([
+      { author: actor.name, text: "ECG : 16/01/2027, du 06/02/2027 au 07/02/2027." },
+    ]);
   });
 
   it("somebody unknown: nobody is noted", async () => {

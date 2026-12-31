@@ -7,7 +7,7 @@ import type { Db } from "../db";
 import { DomainError } from "../errors";
 import { authorize, canSome } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
-import type { Actor } from "../policy/types";
+import type { Actor, PersonFacts } from "../policy/types";
 import { heldThrough } from "../qualification";
 import { awaitsConfirmation, waitsForDate } from "../trainingNeeds";
 import { directoryIds } from "./directory";
@@ -22,7 +22,8 @@ import { loadTrainingNeeds } from "./trainingNeeds";
  */
 
 /** Beginning of the journal line, also how the last proposal is found again. */
-const notePrefix = (name: string) => `Dates proposées par mail pour ${name} : `;
+const NOTE_START = "Dates proposées par mail pour ";
+const notePrefix = (name: string) => `${NOTE_START}${name} : `;
 
 export interface ProposalPerson {
   id: string;
@@ -164,6 +165,28 @@ export async function proposalPage(
       .filter((d) => d.referenceId === reference.id && d.startDate >= day)
       .map(({ startDate, endDate, place }) => ({ startDate, endDate, place })),
   };
+}
+
+/** For the « Formations » tab of her page: the last proposals noted in her journal, « ECG : 16/01/2027. » */
+export async function personProposals(
+  db: Db,
+  actor: Actor,
+  personId: string,
+  facts: PersonFacts,
+): Promise<{ id: string; at: Date; author: string; text: string }[]> {
+  authorize(actor, "person.full.read", { person: facts });
+  const rows = await db.personComment.findMany({
+    where: { personId, archivedAt: null, body: { startsWith: NOTE_START } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 5,
+    select: { id: true, createdAt: true, body: true, author: { select: { name: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    at: r.createdAt,
+    author: r.author.name,
+    text: r.body.slice(NOTE_START.length),
+  }));
 }
 
 const period = ({ day, lastDay }: NoteProposal["dates"][number]) =>

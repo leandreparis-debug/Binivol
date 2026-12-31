@@ -17,9 +17,12 @@ test("proposer des dates à ceux qui n'ont pas une formation, et le noter", asyn
   // One person only: the journals of the seed stay readable.
   await page.getByText("Voir et choisir les personnes").click();
   await page.getByRole("button", { name: "Tout décocher" }).click();
-  const first = page.getByRole("checkbox").first();
-  await first.check();
-  const name = (await page.locator("label", { has: first }).innerText()).split("\n")[0] ?? "";
+  const first = page
+    .locator("main label")
+    .filter({ has: page.getByRole("checkbox") })
+    .first();
+  await first.click();
+  const name = (await first.innerText()).split("\n")[0] ?? "";
 
   // Another day on each screen size: the same line is noted once a day.
   const offset = info.project.name.includes("mobile") ? 20 : 30;
@@ -39,11 +42,11 @@ test("proposer des dates à ceux qui n'ont pas une formation, et le noter", asyn
   await expect(page.getByText("Noté dans le journal de 1 personne.")).toBeVisible();
 
   await page.goto(`/benevoles?q=${encodeURIComponent(name)}`);
-  await page.locator('a[href^="/benevoles/P-"]').first().click();
+  // The list holds a table and cards: only one of them shows.
+  const href = await page.locator('a[href^="/benevoles/P-"]:visible').first().getAttribute("href");
+  await page.goto(`${(href ?? "").split("?")[0] ?? ""}?onglet=formations`);
   const [year, month, dayOfMonth] = on.split("-");
-  await expect(
-    page.getByText(
-      `Dates proposées par mail pour GQS : ${String(dayOfMonth)}/${String(month)}/${String(year)}.`,
-    ),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Dates proposées" })).toContainText(
+    `GQS : ${String(dayOfMonth)}/${String(month)}/${String(year)}.`,
+  );
 });
