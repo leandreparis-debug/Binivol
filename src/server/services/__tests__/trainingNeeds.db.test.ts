@@ -361,10 +361,10 @@ describe("on the demo data", () => {
     expect((await db.setting.findUniqueOrThrow({ where: { key } })).value).toContain("GQS");
     const withGqs = await read();
     await db.setting.update({ where: { key }, data: { value: ["CRB", "TCAU", "TCAS"] } });
-    // One has none, another is registered for it: both already lack another module.
+    // One has none and already lacks another module; the one registered for it is not told (ADR-103).
     expect(await read()).toEqual({ ...withGqs, gqs: 0, trainees: 0 });
-    expect(withGqs.trainees).toBe(2);
+    expect(withGqs.trainees).toBe(1);
     expect(withGqs.gqs).toBeGreaterThan(20);
-    expect(withGqs.core).toBe(44);
+    expect(withGqs.core).toBe(42);
   });
 });

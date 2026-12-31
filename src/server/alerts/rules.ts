@@ -10,6 +10,7 @@ import type { AlertTopic } from "../policy/alerts";
 import {
   ASKED_COURSES,
   heldStates,
+  heldThrough,
   isValidState,
   KEEPS_ALIVE,
   type HeldState,
@@ -343,23 +344,16 @@ export function registrationDate(
 
 /** What is wrong or missing on a record (« Fiche à corriger »), the most urgent first. */
 export type RecordProblem =
-  | "NIVOL_MISSING"
-  | "NIVOL_INVALID"
-  | "NO_PARENTAL_AUTH"
-  | "NO_EMAIL"
-  | "UNDATED_PASS"
-  | "NO_BIRTH_DATE";
+  "NIVOL_MISSING" | "NIVOL_INVALID" | "NO_PARENTAL_AUTH" | "NO_EMAIL" | "NO_BIRTH_DATE";
 
 /**
  * The problems of one record, whatever the status: a candidate has no NIVOL
- * yet, and the birth date is only asked without a NIVOL, even malformed. Mirrored in SQL
+ * yet, and the birth date is only asked without a NIVOL, even malformed. A training without
+ * its date is no problem (ADR-101). Mirrored in SQL
  * by `recordProblemSql` (`services/directory.ts`): change both together.
  */
 export function recordProblems(
-  person: Pick<
-    AlertPerson,
-    "status" | "nivol" | "email" | "age" | "parentalAuthorization" | "records"
-  >,
+  person: Pick<AlertPerson, "status" | "nivol" | "email" | "age" | "parentalAuthorization">,
 ): RecordProblem[] {
   const problems: RecordProblem[] = [];
   const validNivol = person.nivol !== null && NIVOL_PATTERN.test(person.nivol);
@@ -370,9 +364,6 @@ export function recordProblems(
     problems.push("NO_PARENTAL_AUTH");
   }
   if (!person.email) problems.push("NO_EMAIL");
-  if (person.records.some((r) => r.result === "PASSED" && r.date === null)) {
-    problems.push("UNDATED_PASS");
-  }
   if (person.age === null && person.nivol === null) problems.push("NO_BIRTH_DATE");
   return problems;
 }
@@ -389,12 +380,7 @@ export function personAlerts(
   const { day } = config;
   const out: Alert[] = [];
   const subject = `${person.firstName} ${person.usageName ?? person.lastName}`;
-  const push = (
-    code: AlertCode,
-    message: string,
-    referenceId: string | null = null,
-    place?: PersonPlace,
-  ) => {
+  const push = (code: AlertCode, message: string, referenceId: string | null = null) => {
     if (config.disabled.has(code)) return;
     const rule: AlertRuleDef = ALERT_RULES[code];
     out.push({
@@ -405,7 +391,7 @@ export function personAlerts(
       referenceId,
       subject,
       message,
-      href: personHref(person.ref, place ?? rule.place),
+      href: personHref(person.ref, rule.place),
     });
   };
 
@@ -432,6 +418,15 @@ export function personAlerts(
   const label = (referenceId: string) => {
     const reference = references.get(referenceId);
     return reference ? skillLabel(reference.code, reference.label) : "?";
+  };
+
+  /** A date is taken for it, or for the training it is held through: nothing left to do (ADR-103). */
+  const planned = (referenceId: string | undefined) => {
+    const code = references.get(referenceId ?? "")?.code ?? "";
+    return [code, ...heldThrough(code)].some((c) => {
+      const id = byCode.get(c)?.id;
+      return id !== undefined && registrationDate(person, id, day) !== null;
+    });
   };
 
   // -- High --------------------------------------------------------------
@@ -498,7 +493,7 @@ export function personAlerts(
   // -- Medium ------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
-      if (state.status === "EXPIRING" && state.expiresAt && !state.via) {
+      if (state.status === "EXPIRING" && state.expiresAt && !state.via && !planned(referenceId)) {
         push(
           "TRAINING_EXPIRING",
           `${label(referenceId)} : expire le ${formatDate(state.expiresAt)}.`,
@@ -509,7 +504,7 @@ export function personAlerts(
     for (const [referenceId, state] of states) {
       if (!isValidState(state.status) || state.via) continue;
       for (const prerequisiteId of references.get(referenceId)?.prerequisiteIds ?? []) {
-        if (!valid(prerequisiteId)) {
+        if (!valid(prerequisiteId) && !planned(prerequisiteId)) {
           push(
             "PREREQUISITE_MISSING",
             `${label(referenceId)} valide sans ${label(prerequisiteId)} à jour.`,
@@ -562,15 +557,9 @@ export function personAlerts(
           course.id,
         );
     }
-    const missing = (codes: readonly string[]) => codes.filter((c) => !valid(byCode.get(c)?.id));
-    const named = (codes: readonly string[]) => {
-      const names = codes.map((code) => {
-        const ref = byCode.get(code);
-        const registered = ref ? registrationDate(person, ref.id, day) : null;
-        return registered ? `${code} (inscrit(e) le ${formatDate(registered)})` : code;
-      });
-      return `${names.join(", ")}.`;
-    };
+    const missing = (codes: readonly string[]) =>
+      codes.filter((c) => !valid(byCode.get(c)?.id) && !planned(byCode.get(c)?.id));
+    const named = (codes: readonly string[]) => `${codes.join(", ")}.`;
     const core = missing(config.coreCodes);
     if (core.length > 0) push("CORE_INCOMPLETE", `Manque : ${named(core)}`);
     for (const [code, required] of Object.entries(config.companions)) {
@@ -611,14 +600,8 @@ export function personAlerts(
   const lacking: string[] = [];
   if (problems.has("NO_EMAIL")) lacking.push("e-mail");
   // Never with a NIVOL: Gaia has it (ADR-084).
-  const noBirthDate = problems.has("NO_BIRTH_DATE");
-  if (noBirthDate) lacking.push("date de naissance");
-  if (problems.has("UNDATED_PASS")) lacking.push("dates d'obtention");
-  if (lacking.length > 0) {
-    // The dates of the trainings are corrected with them, the rest in « Dossier ».
-    const place = person.email && !noBirthDate ? "formations" : "dossier";
-    push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`, null, place);
-  }
+  if (problems.has("NO_BIRTH_DATE")) lacking.push("date de naissance");
+  if (lacking.length > 0) push("PROFILE_INCOMPLETE", `Manque : ${lacking.join(", ")}.`);
 
   return out;
 }

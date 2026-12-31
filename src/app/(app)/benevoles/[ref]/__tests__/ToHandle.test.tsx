@@ -122,8 +122,8 @@ describe("« À traiter »", () => {
     ]);
     expect(row("CRB")).toHaveTextContent("Prévue le 12/12/2026, résultat à saisir");
     expect(within(row("CRB")).getByRole("button", { name: /^Valider CRB/ })).toBeVisible();
-    expect(row("PSC")).toHaveTextContent("Prévue le 20/01/2027");
-    expect(row("PSC")).not.toHaveTextContent("résultat");
+    // Later, with a date: nothing to do before that day (ADR-103).
+    expect(screen.queryByText("PSC")).toBeNull();
     expect(row("OPR")).toHaveTextContent("Date inconnue, à confirmer");
     expect(row("PSE")).toHaveTextContent("Expire le 31/01/2027");
     expect(row("TCAS")).toHaveTextContent("Module du tronc commun");
@@ -144,6 +144,7 @@ describe("« À traiter »", () => {
     );
     expect(screen.getAllByText(pseToCheck)).toHaveLength(1);
     expect(row("PSE")).toHaveTextContent(pseToCheck);
+    expect(row("PSE")).toHaveTextContent("Prévue le 20/01/2027");
   });
 
   it("a late point and a B3 are done here, other alerts where they are corrected", async () => {

@@ -1884,3 +1884,48 @@ CI, chauffeur.
 **Conséquence.** Aucun chiffre par rôle : ce n'était pas demandé.
 
 **Complété par l'ADR-093** : les personnes à prévenir partent aussi.
+
+## ADR-101 — Une date d'obtention manquante n'est plus une alerte
+
+**Contexte.** Beaucoup de formations reprises de l'ancien outil n'ont pas de date. L'alerte « Fiche
+incomplète » les réclamait presque toutes, sans aider personne. Le responsable a demandé de la retirer.
+
+**Décision.**
+
+- Une réussite sans date ne rend plus une fiche « à corriger » : ni alerte, ni filtre, ni « À régler ».
+- « Fiche incomplète » ne parle plus que de l'e-mail et, sans NIVOL, de la date de naissance.
+- La fiche continue d'écrire « Date d'obtention inconnue » : c'est une information.
+
+**Conséquence.** Une FCPSE sans date compte comme valide et n'annonce aucune échéance.
+
+## ADR-102 — Missions : PSE d'office
+
+**Contexte.** Presque tout le monde vient comme PSE. Le choisir une personne après l'autre prenait du temps.
+Demande du responsable.
+
+**Décision.** Complète l'ADR-100.
+
+- Une personne ajoutée à une mission reçoit le rôle PSE si elle a un PSE le jour de la mission. Le rôle se
+  change à la main.
+- Sans PSE ce jour-là : Bénévole. Un stagiaire sur un poste reste Stagiaire, son étape en dépend.
+- Une personne retirée puis remise repart avec le rôle d'office.
+
+**Conséquence.** Les listes déjà faites ne changent pas : on ne sait pas ce que les personnes y ont fait.
+
+## ADR-103 — Une formation programmée sort des alertes
+
+**Contexte.** Une formation expirée avec une date prise n'alertait déjà plus. Une formation qui va expirer, un
+module du tronc commun ou un prérequis alertait encore. Demande du responsable.
+
+**Décision.**
+
+- Une inscription avec une date, aujourd'hui ou plus tard, retire tout ce qui réclame cette formation : alertes,
+  rappel de la cloche, « À régler » dans l'annuaire, « À traiter » sur la fiche. Une FCFPSE programmée vaut
+  aussi pour la FCPSE.
+- « Manque : … » ne nomme que les modules sans date.
+- Une inscription au PSE à vérifier (étape manquante) reste dans « À traiter ».
+- Une FCPSE sans PSE reste à corriger, même avec un PSE programmé : c'est une erreur de saisie.
+- La liste « À recycler » garde la personne, avec « date prise le … ».
+
+**Conséquence.** La date passée, « résultat à saisir » prend le relais. Pas obtenue ou date annulée : l'alerte
+revient.

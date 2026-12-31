@@ -137,7 +137,7 @@ test("aujourd'hui : confirmer, corriger, retirer, puis annuler", async ({ page }
   await confirmButton(page).click();
   await expect(page.getByText("Présences enregistrées.")).toBeVisible();
   await page.reload();
-  await expect(page.getByText("22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
+  await expect(page.getByText("PSE, 22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
 
   // Somebody is taken off the list.
   await page
@@ -204,6 +204,26 @@ test("le rôle se choisit parmi ce que la personne peut faire", async ({ page })
   await expectNoSeriousViolation(page);
 });
 
+test("qui a son PSE est noté PSE d'office, et se change à la main", async ({ page }, info) => {
+  await createMission(page, info, {
+    name: missionName("Réseau PSE", info),
+    date: day(1),
+    people: 3,
+  });
+  const row = page
+    .getByRole("group", { name: "Personnes sur la liste" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText("PSE", { exact: true }) })
+    .first();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: /^Rôle, / }).click();
+  const role = page.getByLabel("Rôle", { exact: true });
+  await expect(role.locator("option:checked")).toHaveText("PSE");
+  await role.selectOption("Bénévole");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Changements enregistrés.")).toBeVisible();
+});
+
 test("des heures loin de la mission, et deux personnes qui la modifient", async ({
   page,
 }, info) => {
@@ -267,7 +287,7 @@ test("changer les heures, et retrouver la mission par son filtre", async ({ page
   await page.getByRole("button", { name: "Enregistrer les changements" }).click();
   await expect(page).toHaveURL(url);
   await expect(page.getByText("4 h", { exact: true })).toBeVisible();
-  await expect(page.getByText("22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
+  await expect(page.getByText("PSE, 22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
 
   await page.goto(LIST);
   const row = page.getByRole("listitem").filter({ hasText: name });
@@ -317,7 +337,9 @@ test("les choix restent en revenant sur la page, et sans réseau", async ({
   });
   const url = page.url();
   // On a phone, the tab of the page is in view on load, and the page did not move.
-  await page.reload();
+  // Opened anew: a reload keeps the position left by the long form.
+  await page.goto("about:blank");
+  await page.goto(url);
   const tab = sectionNav(page).locator('[aria-current="page"]');
   await expect(tab).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -362,7 +384,7 @@ test("les choix restent en revenant sur la page, et sans réseau", async ({
   await expect(page.getByText("Présences enregistrées.")).toBeVisible();
   await page.reload();
   await expect(page.getByText("1 présent, 1 absent", { exact: true })).toBeVisible();
-  await expect(page.getByText("22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
+  await expect(page.getByText("PSE, 22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
 
   // Signing out forgets the choices: the next person on this phone does not find them.
   await people(page).first().getByText("Absent", { exact: true }).click();

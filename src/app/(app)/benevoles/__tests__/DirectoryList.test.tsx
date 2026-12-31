@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { parseDirectoryQuery } from "@/lib/directoryFilters";
@@ -107,19 +107,22 @@ describe("DirectoryList", () => {
     [settle("NIVOL_INVALID"), "NIVOL à vérifier"],
     [settle("NO_PARENTAL_AUTH"), "Autorisation parentale manquante"],
     [settle("NO_EMAIL"), "E-mail manquant"],
-    [settle("UNDATED_PASS"), "Date de formation manquante"],
     [settle("NO_BIRTH_DATE"), "Date de naissance manquante"],
   ])("says what to settle in words: %o", (item, text) => {
     expect(show([{ ...anne, toSettle: [item] }]).row.getByText(text)).toBeVisible();
   });
 
-  it("says how many others, and the date already taken", () => {
+  it("a date is taken: nothing to settle, except in « À recycler », which says it (ADR-103)", () => {
     const planned = { ...settle("EXPIRED", "PSE"), plannedOn: day("2027-01-12") };
-    const { row } = show([
-      { ...anne, toSettle: [planned, settle("NO_EMAIL"), settle("NO_EMAIL")] },
-    ]);
-    expect(row.getByText("date prise le 12/01/2027")).toBeVisible();
-    expect(row.getByText("et 2 autres")).toBeVisible();
+    const people = [{ ...anne, toSettle: [planned, settle("NO_EMAIL"), settle("NO_EMAIL")] }];
+    const { row } = show(people);
+    expect(row.queryByText("Formation PSE expirée")).toBeNull();
+    expect(row.getByText("E-mail manquant")).toBeVisible();
+    expect(row.getByText("et 1 autre")).toBeVisible();
+    cleanup();
+    const { row: listed } = show(people, { raccourci: "recycler" });
+    expect(listed.getByText("date prise le 12/01/2027")).toBeVisible();
+    expect(listed.getByText("et 2 autres")).toBeVisible();
   });
 
   it("the first item is the one the shortcut is about", () => {

@@ -35,6 +35,9 @@ import { getTestDb } from "@/test/db/testDatabase";
  * FCPSE, and their core modules changed. Hence 5 COMPANION_MISSING, 2
  * TRAINING_EXPIRED, 2 TRAINING_EXPIRING and 2 CORE_INCOMPLETE fewer.
  *
+ * A missing date of training is no alert any more (ADR-101): 5 PROFILE_INCOMPLETE fewer.
+ * Nor is a training with a date taken (ADR-103): 2 CORE_INCOMPLETE and 2 TRAINING_EXPIRING fewer.
+ *
  * Rows added to the demo for « Aujourd'hui » (lot 8), the rules being the same:
  * - a second pause that is over (P-00003): 1 PAUSE_RETURN_PASSED and 1
  *   PAUSE_RETURN more;
@@ -114,13 +117,13 @@ afterEach(async () => {
 const FORMAT_ALERTS = {
   COMPANION_MISSING: 39,
   COURSE_DUE: 3,
-  CORE_INCOMPLETE: 44,
+  CORE_INCOMPLETE: 42,
   INACTIVE_REFERENCE: 1,
   MINOR_FORBIDDEN_FUNCTION: 1,
   PREREQUISITE_MISSING: 1,
   RESULT_PENDING: 1,
   TRAINING_EXPIRED: 12,
-  TRAINING_EXPIRING: 16,
+  TRAINING_EXPIRING: 14,
 };
 // 17 since « Assistant de formation » is a skill (ADR-091).
 const REFERENCE_ALERTS = { REFERENCE_NO_VALIDITY: 17 };
@@ -134,7 +137,7 @@ const EVERY_ALERT = {
   MINOR_NO_PARENTAL_AUTH: 1,
   NIVOL_INVALID: 1,
   PAUSE_RETURN_PASSED: 2,
-  PROFILE_INCOMPLETE: 7,
+  PROFILE_INCOMPLETE: 2,
   PURGE_DUE: 1,
 };
 /** Alerts by rule of each demo account, before the change. */
@@ -142,14 +145,14 @@ const MINE: Record<string, Record<string, number>> = {
   topaze: EVERY_ALERT,
   action: FORMAT_ALERTS,
   // Two of the newcomers have neither a TCAU nor a PSE yet.
-  laser: { ...FORMAT_ALERTS, CORE_INCOMPLETE: 42 },
+  laser: { ...FORMAT_ALERTS, CORE_INCOMPLETE: 41 },
   format: { ...FORMAT_ALERTS, ...REFERENCE_ALERTS },
   "format-gp": {
     COMPANION_MISSING: 13,
     CORE_INCOMPLETE: 14,
     MINOR_FORBIDDEN_FUNCTION: 1,
     TRAINING_EXPIRED: 5,
-    TRAINING_EXPIRING: 4,
+    TRAINING_EXPIRING: 3,
   },
   diamant: DIAMANT_ALERTS,
   "format-diamant": { ...FORMAT_ALERTS, ...REFERENCE_ALERTS, ...DIAMANT_ALERTS },
@@ -335,7 +338,7 @@ describe("alerts", () => {
         B3_DUE: 3,
         PURGE_DUE: 1,
         PAUSE_RETURN_PASSED: 2,
-        PROFILE_INCOMPLETE: 7,
+        PROFILE_INCOMPLETE: 2,
       });
       // Trainings are still followed by FORMAT: they do not spill over.
       expect(codes.TRAINING_EXPIRED).toBe(
@@ -359,7 +362,7 @@ describe("alerts", () => {
   it("the alerts of given people, « Toutes », are the same for everybody", async () => {
     const personIds = (await db.person.findMany({ select: { id: true } })).map((p) => p.id);
     const reference = await alertsFor(db, who("topaze"), { day, personIds, scope: "all" });
-    expect(reference).toHaveLength(148 - 16 + 3);
+    expect(reference).toHaveLength(148 - 16 + 3 - 5 - 4);
     for (const actor of [who("diamant"), who(NO_FUNCTION)]) {
       expect(await alertsFor(db, actor, { day, personIds, scope: "all" })).toEqual(reference);
     }
@@ -399,7 +402,7 @@ describe("reminders", () => {
       CANDIDACY_IDLE: diamants(7),
       DOSSIER_UNSIGNED: diamants(1),
       PERSON_INACTIVE: { topaze: 20 },
-      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(16) },
+      TRAINING_EXPIRING: { action: 1, laser: 1, ...formats(14) },
       FOLLOWUP_DUE: diamants(2), // WANTED: 0 before
       PAUSE_RETURN: diamants(2), // WANTED: 0 before
     },
@@ -733,7 +736,7 @@ describe("digest", () => {
       totals[key] = (await alertsFor(db, who(key), { day: due, scope: "mine" })).length;
     }
     expect(totals).toEqual({
-      topaze: 169,
+      topaze: 164,
       action: 128,
       laser: 124,
       format: 145,
