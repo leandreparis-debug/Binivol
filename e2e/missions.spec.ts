@@ -137,7 +137,7 @@ test("aujourd'hui : confirmer, corriger, retirer, puis annuler", async ({ page }
   await confirmButton(page).click();
   await expect(page.getByText("Présences enregistrées.")).toBeVisible();
   await page.reload();
-  await expect(page.getByText("22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
+  await expect(page.getByText("PSE, 22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
 
   // Somebody is taken off the list.
   await page
@@ -287,7 +287,7 @@ test("changer les heures, et retrouver la mission par son filtre", async ({ page
   await page.getByRole("button", { name: "Enregistrer les changements" }).click();
   await expect(page).toHaveURL(url);
   await expect(page.getByText("4 h", { exact: true })).toBeVisible();
-  await expect(page.getByText("22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
+  await expect(page.getByText("PSE, 22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
 
   await page.goto(LIST);
   const row = page.getByRole("listitem").filter({ hasText: name });
@@ -382,7 +382,7 @@ test("les choix restent en revenant sur la page, et sans réseau", async ({
   await expect(page.getByText("Présences enregistrées.")).toBeVisible();
   await page.reload();
   await expect(page.getByText("1 présent, 1 absent", { exact: true })).toBeVisible();
-  await expect(page.getByText("22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
+  await expect(page.getByText("PSE, 22:00 à 23:00, 1 h", { exact: true })).toBeVisible();
 
   // Signing out forgets the choices: the next person on this phone does not find them.
   await people(page).first().getByText("Absent", { exact: true }).click();
