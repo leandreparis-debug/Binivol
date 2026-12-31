@@ -493,6 +493,21 @@ export async function directoryEmails(
   return { emails: emails.slice(0, MAX_EMAILS), without: people.length - emails.length };
 }
 
+/** Ids of everybody the query finds, all pages, shortcut included. */
+export async function directoryIds(
+  db: DbOrTx,
+  actor: Actor,
+  query: DirectoryQuery,
+  day: Date = toParisDay(),
+): Promise<string[]> {
+  if (!canSome(actor, "person.directory.read")) authorize(actor, "person.directory.read");
+  const ctx = await directoryContext(db, day);
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT p.id FROM persons p
+    WHERE ${Prisma.join(directoryConditions(actor, query, ctx), " AND ")}`;
+  return rows.map((r) => r.id);
+}
+
 /** True when the actor sees archived people in the directory, from `can()`. */
 export function directoryShowsArchived(actor: Pick<Actor, "profiles">): boolean {
   return can(actor, "person.directory.read", {

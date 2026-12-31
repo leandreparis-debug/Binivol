@@ -10,6 +10,7 @@ import { directoryHref, type DirectoryQuery } from "@/lib/directoryFilters";
 import { requirePageAccess } from "@/server/auth/page";
 import { loadIndicators } from "@/server/dashboard/indicators";
 import { getDb } from "@/server/db";
+import { proposableTraining } from "@/server/services/dateProposals";
 import { canSome } from "@/server/policy/can";
 import {
   directoryEmails,
@@ -69,12 +70,14 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const query = parseDirectoryQuery(await searchParams);
   const db = getDb();
   const today = toParisDay();
-  const [page, emails, skills, names, indicators] = await Promise.all([
+  const [lacked, ...others] = query.sans.codes;
+  const [page, emails, skills, names, indicators, propose] = await Promise.all([
     listDirectory(db, actor, query, { day: today }),
     directoryEmails(db, actor, query, today),
     skillOptions(db, actor, today),
     skillNames(db),
     loadIndicators(db),
+    lacked && others.length === 0 ? proposableTraining(db, actor, lacked) : null,
   ]);
   const items = page.rows.map((row): DirectoryItem => ({
     id: row.id,
@@ -105,6 +108,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         canSeeArchived={directoryShowsArchived(actor)}
         emails={emails}
         canExport={canSome(actor, "person.export")}
+        propose={propose}
       >
         {page.total === 0 ? (
           <Nobody query={query} />

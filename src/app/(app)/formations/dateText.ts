@@ -43,6 +43,8 @@ export function periodInWords(
   return `Du ${start} au ${words(last)}`;
 }
 
+export const peopleText = (n: number) => `${n} personne${n > 1 ? "s" : ""}`;
+
 export const registeredText = (n: number) => `${n} inscrit${n > 1 ? "s" : ""}`;
 
 /** Registered, or to confirm: the result is still to be entered. */

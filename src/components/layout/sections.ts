@@ -78,7 +78,12 @@ export const SECTIONS: readonly Section[] = [
         // The page of a date.
         also: ["/formations/sessions"],
       },
-      { href: "/formations/a-inscrire", label: "À inscrire", access: "trainingSession.manage" },
+      {
+        href: "/formations/a-inscrire",
+        label: "À inscrire",
+        access: "trainingSession.manage",
+        also: ["/formations/proposer"],
+      },
       { href: "/formations/referentiel", label: "Référentiel", access: "reference.manage" },
     ],
     prefixes: ["/formations"],

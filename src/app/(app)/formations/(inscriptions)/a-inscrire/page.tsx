@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { ListChecks } from "lucide-react";
+import Link from "next/link";
+import { ListChecks, Mail } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { toParisDay } from "@/lib/dates";
@@ -8,6 +10,7 @@ import { getDb } from "@/server/db";
 import { trainingDates } from "@/server/services/trainingDates";
 import { loadTrainingNeeds } from "@/server/services/trainingNeeds";
 import { knownDates } from "../../dateText";
+import { proposeHref } from "../../proposeHref";
 import { FormationsHeader } from "../FormationsHeader";
 import { RegisterBoard } from "../../RegisterBoard";
 import { RegisterForm } from "../../RegisterForm";
@@ -40,6 +43,16 @@ export default async function ToRegisterPage() {
               <p className="text-small text-ink-2">
                 {`${String(group.people.length)} personne${group.people.length > 1 ? "s" : ""}`}
               </p>
+              {group.people.some((p) => !p.blocked) && (
+                <Button asChild variant="outline" className="self-start">
+                  <Link
+                    href={proposeHref(group.code)}
+                    aria-label={`Proposer des dates, ${group.code}`}
+                  >
+                    <Mail aria-hidden="true" className="size-4" /> Proposer des dates
+                  </Link>
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               <RegisterForm group={group} dates={knownDates(upcoming, group.referenceId, today)} />

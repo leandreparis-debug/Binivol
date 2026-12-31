@@ -21,6 +21,7 @@ const m = vi.hoisted(() => {
     timelineOf: vi.fn(),
     personTrainings: vi.fn(),
     personJournal: vi.fn(),
+    personProposals: vi.fn(),
     personFollowUp: vi.fn(),
     personActivity: vi.fn(),
     personGlance: vi.fn(),
@@ -115,6 +116,7 @@ vi.mock("@/server/services/trainingDates", () => ({
   trainingDates: () => Promise.resolve({ upcoming: [] }),
 }));
 vi.mock("@/server/services/todos", () => ({ personTodos: m.personTodos }));
+vi.mock("@/server/services/dateProposals", () => ({ personProposals: m.personProposals }));
 vi.mock("@/server/services/journal", () => ({ personJournal: m.personJournal }));
 vi.mock("@/server/services/candidacies", () => ({ integrationTab: m.integrationTab }));
 vi.mock("@/server/services/dossiers", () => ({ dossierBlock: () => Promise.resolve({}) }));
@@ -237,6 +239,7 @@ beforeEach(() => {
   m.integrationTab.mockResolvedValue({ followUpDays: 90 });
   m.timelineOf.mockResolvedValue([]);
   m.personJournal.mockResolvedValue({ entries: [], total: 0 });
+  m.personProposals.mockResolvedValue([]);
   m.personTodos.mockResolvedValue([]);
   m.traineePage.mockResolvedValue(null);
   m.canFollowToPse.mockResolvedValue(false);
@@ -693,6 +696,21 @@ describe("nothing of the seven tabs is lost", () => {
     for (const text of ["CACES", "Cuisine", "Anglais", "B", "BAFA"]) {
       expect(skills.getByText(text)).toBeInTheDocument();
     }
+  });
+
+  it("Formations: the dates proposed by mail, when there are some", async () => {
+    m.personProposals.mockResolvedValue([
+      {
+        id: "c1",
+        at: new Date("2026-12-31T10:00:00.000Z"),
+        author: "Alix Fictive",
+        text: "ECG : 16/01/2027.",
+      },
+    ]);
+    await show({ onglet: "formations" });
+    const proposed = within(screen.getByRole("region", { name: "Dates proposées" }));
+    expect(proposed.getByText("ECG : 16/01/2027.")).toBeInTheDocument();
+    expect(proposed.getByText("Par mail, noté le 31/12/2026 par Alix Fictive")).toBeInTheDocument();
   });
 
   it("Formations: its order, only its alerts, and the valid ones with their deadline", async () => {

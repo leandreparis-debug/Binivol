@@ -36,6 +36,7 @@ const NOT_A_SOURCE = [
   // The journal and the note of a person.
   "addCommentAction",
   "archiveCommentAction",
+  "noteProposalAction",
   "saveNoteAction",
   // A dossier being filled in, before it is sent; its link opened or e-mailed; its final e-mail.
   "addDossierAttachmentAction",

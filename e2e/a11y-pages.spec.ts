@@ -74,6 +74,7 @@ test("axe : toutes les pages de l'application", async ({ page, browser, baseURL 
       .replace("/parcours/stagiaires/[ref]", traineeHref)
       .replace("/formations/sessions/[id]", sessionHref)
       .replace("/benevoles/missions/[id]", "/benevoles/missions/seed_ms_next_poste")
+      .replace(/^\/formations\/proposer$/, "$&?formation=GQS&annuaire=1&sans=GQS")
       // TOPAZE owns the seed project « Forum des associations ».
       .replace("/projets/[id]", "/projets/seed_tp_forum");
     expect(url, route).not.toContain("[");

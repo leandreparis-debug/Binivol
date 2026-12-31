@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { Download, X } from "lucide-react";
+import Link from "next/link";
+import { CalendarPlus, Download, X } from "lucide-react";
 import { CopyEmails } from "@/components/person/CopyEmails";
 import { Button } from "@/components/ui/Button";
 import { filterClasses, SteadyLabel, tabClasses } from "@/components/ui/Chosen";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/directoryFilters";
 import type { DashboardIndicator } from "@/lib/indicators";
 import type { SkillOption } from "@/server/services/directorySkills";
+import { proposeHref } from "../formations/proposeHref";
 import { directoryExportHref } from "./exportHref";
 import { FilterPanel, peopleCount } from "./FilterPanel";
 
@@ -49,6 +51,8 @@ export interface DirectoryFiltersProps {
   /** Everybody the query finds, all pages, up to a limit. */
   emails: { emails: string[]; without: number };
   canExport: boolean;
+  /** The one training these people lack (« sans »): dates of it can be proposed to them. */
+  propose?: string | null;
   /** The list. */
   children: React.ReactNode;
 }
@@ -59,13 +63,21 @@ function WholeResult({
   total,
   emails: { emails, without },
   canExport,
+  propose,
   className,
-}: Pick<DirectoryFiltersProps, "query" | "total" | "emails" | "canExport"> & {
+}: Pick<DirectoryFiltersProps, "query" | "total" | "emails" | "canExport" | "propose"> & {
   className: string;
 }) {
   return (
     <div className={cn("flex-wrap items-center gap-2", className)}>
       <CopyEmails emails={emails} />
+      {propose && total > 0 && (
+        <Button asChild variant="outline">
+          <Link href={proposeHref(propose, query)}>
+            <CalendarPlus aria-hidden="true" className="size-4" /> Proposer des dates
+          </Link>
+        </Button>
+      )}
       {without > 0 && (
         <p className="text-small text-ink">
           {`${String(without)} personne${without > 1 ? "s" : ""} sans e-mail`}
@@ -115,6 +127,7 @@ export function DirectoryFilters({
   canSeeArchived,
   emails,
   canExport,
+  propose,
   children,
 }: DirectoryFiltersProps) {
   const router = useRouter();
@@ -189,7 +202,7 @@ export function DirectoryFilters({
   }, [shown.raccourci]);
 
   const filters = activeFilters(shown, indicators, names);
-  const whole = { query, total, emails, canExport };
+  const whole = { query, total, emails, canExport, propose };
 
   return (
     // With people chosen, the bar has its own buttons, and its place at the end of the page.

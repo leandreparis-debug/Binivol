@@ -105,6 +105,7 @@ const VIEWS: Record<string, string[]> = {
     "/benevoles/competences?vue=tableau",
     "/benevoles/competences?competence=GQS",
   ],
+  "/formations/proposer": ["/formations/proposer?formation=GQS&annuaire=1&sans=GQS"],
   "/chiffres/liste": ["/chiffres/liste?voir=arrivees"],
 };
 

@@ -27,6 +27,12 @@ const OFFICIAL_TEXTS: readonly { text: string; reason: string }[] = [];
 /** Writes a fictitious copy of the legacy workbook, with its old labels on purpose. */
 const FIXTURE_GENERATOR = "scripts/make-fixture-classeur.ts";
 
+/**
+ * The message proposed to a group of volunteers, sent by hand: « vous » there
+ * is the plural, never said to the user of the application (ADR-104).
+ */
+const GROUP_MESSAGE = "src/app/(app)/formations/proposalText.ts";
+
 const texts = collectUiTexts(
   ["src", "prisma/seed", "scripts", "docs/guides"]
     .flatMap(uiSourceFiles)
@@ -97,7 +103,11 @@ describe("texts shown to the users", () => {
 
   it("never says « vous » to a user", () => {
     const official = new Set(OFFICIAL_TEXTS.map((o) => o.text));
-    expect(texts.filter((t) => saysVous(t.text) && !official.has(t.text)).map(where)).toEqual([]);
+    expect(
+      texts
+        .filter((t) => t.file !== GROUP_MESSAGE && saysVous(t.text) && !official.has(t.text))
+        .map(where),
+    ).toEqual([]);
   });
 
   it("keeps official wording only where it is official", () => {
