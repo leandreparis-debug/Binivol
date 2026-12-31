@@ -45,7 +45,7 @@ Tu suis les bénévoles PSC et PSE, les postes de secours et les réseaux.
 
 - [À inscrire](/formations/a-inscrire) montre qui attend une formation ou doit se recycler.
 - **Proposer des dates**, sur chaque formation de À inscrire ou dans l'annuaire filtré « Sans » : Binivole rédige
-  le message, tu l'envoies depuis ta messagerie. Clique ensuite sur **C'est envoyé** : c'est noté sur les fiches.
+  le message, tu l'envoies depuis ta messagerie. Clique ensuite sur « C'est envoyé » : c'est noté sur les fiches.
 - L'unité note qui est inscrit et à quelle date. Elle ne gère pas la formation elle-même.
 
 ## Chiffres
