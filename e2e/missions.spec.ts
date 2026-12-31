@@ -337,7 +337,9 @@ test("les choix restent en revenant sur la page, et sans réseau", async ({
   });
   const url = page.url();
   // On a phone, the tab of the page is in view on load, and the page did not move.
-  await page.reload();
+  // Opened anew: a reload keeps the position left by the long form.
+  await page.goto("about:blank");
+  await page.goto(url);
   const tab = sectionNav(page).locator('[aria-current="page"]');
   await expect(tab).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
