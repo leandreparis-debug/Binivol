@@ -15,6 +15,7 @@ test("proposer des dates à ceux qui n'ont pas une formation, et le noter", asyn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Proposer des dates");
 
   // One person only: the journals of the seed stay readable.
+  await page.getByText("Voir et choisir les personnes").click();
   await page.getByRole("button", { name: "Tout décocher" }).click();
   const first = page.getByRole("checkbox").first();
   await first.check();

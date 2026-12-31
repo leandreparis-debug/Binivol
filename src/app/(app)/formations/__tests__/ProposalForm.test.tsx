@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProposalForm } from "../ProposalForm";
@@ -20,7 +20,7 @@ const person = (
   name,
   email,
   phone: email ? null : "06 00 00 00 00",
-  again: false,
+  state: "NEVER" as const,
   until: null,
   proposedAt,
 });
@@ -33,7 +33,6 @@ const show = (
       name="ECG"
       author="Alix Fictive"
       today="2026-12-31"
-      planned={1}
       people={[
         person("p1", "Alice Fictive", "alice@exemple.test"),
         person("p2", "Noa Fictive", "noa@exemple.test", "12/12/2026"),
@@ -83,6 +82,17 @@ it("without a day, nothing is noted and the field says it", async () => {
   expect(actions.noteProposalAction).not.toHaveBeenCalled();
   expect(screen.getByText("Choisis le jour.")).toBeInTheDocument();
   expect(screen.getByText("Vérifie les dates.")).toBeInTheDocument();
+});
+
+it("refuses an end before the start, and an answer after the training", async () => {
+  const user = userEvent.setup();
+  show([{ day: "2027-01-16", lastDay: "", startTime: "17:00", endTime: "09:00", place: "" }]);
+  fireEvent.change(screen.getByLabelText("Réponse avant le"), { target: { value: "2027-01-20" } });
+  await user.click(screen.getByRole("button", { name: "Copier le message" }));
+  expect(screen.getByText("La fin est avant le début.")).toBeInTheDocument();
+  expect(screen.getByText("Cette date est après la formation.")).toBeInTheDocument();
+  expect(screen.getByText("Vérifie les dates.")).toBeInTheDocument();
+  expect(screen.queryByText("Message copié.")).toBeNull();
 });
 
 it("keeps what was typed when the people change, and says it", async () => {

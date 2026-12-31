@@ -9,7 +9,9 @@ import { authorize, canSome } from "../policy/can";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
 import { heldThrough } from "../qualification";
+import { awaitsConfirmation, waitsForDate } from "../trainingNeeds";
 import { directoryIds } from "./directory";
+import { PSE_CODES, pseGate } from "./trainees";
 import { lockPersons, trainingDates } from "./trainingDates";
 import { loadTrainingNeeds } from "./trainingNeeds";
 
@@ -27,8 +29,8 @@ export interface ProposalPerson {
   name: string;
   email: string | null;
   phone: string | null;
-  /** She passed it once. */
-  again: boolean;
+  /** Never passed, to do again, or passed for good (she asked for it all the same). */
+  state: "NEVER" | "AGAIN" | "VALID";
   /** Last valid day still to come. */
   until: Date | null;
   /** The last time dates were noted as proposed to her. */
@@ -39,8 +41,8 @@ export interface ProposalPage {
   referenceId: string;
   name: string;
   people: ProposalPerson[];
-  /** Left out: a date is taken already. */
-  planned: number;
+  /** Left out: a date taken or a result awaited, not allowed yet (PSE), left or archived. */
+  leftOut: { planned: number; notReady: number; gone: number };
   /** Known dates to come. */
   dates: { startDate: Date; endDate: Date | null; place: string | null }[];
 }
@@ -75,9 +77,7 @@ export async function proposalPage(
       ? directoryIds(db, actor, directory, day)
       : loadTrainingNeeds(db, actor, day).then((groups) =>
           groups.flatMap((g) =>
-            g.referenceId === reference.id
-              ? g.people.filter((p) => !p.blocked).map((p) => p.personId)
-              : [],
+            g.referenceId === reference.id ? g.people.map((p) => p.personId) : [],
           ),
         ),
     trainingDates(db, actor, day),
@@ -94,14 +94,15 @@ export async function proposalPage(
       trainingRecords: {
         where: {
           cancelledAt: null,
-          result: { in: ["PASSED", "REGISTERED"] },
           reference: { code: { in: [code, ...heldThrough(code)] } },
         },
         select: {
           result: true,
           date: true,
           expiresAt: true,
-          session: { select: { startDate: true, cancelledAt: true } },
+          cancelledAt: true,
+          reference: { select: { code: true } },
+          session: { select: { startDate: true, endDate: true, cancelledAt: true } },
         },
       },
       comments: {
@@ -112,13 +113,23 @@ export async function proposalPage(
       },
     },
   });
-  const isPlanned = (p: (typeof rows)[number]) =>
-    p.trainingRecords.some((r) => {
-      const on = r.session?.startDate ?? r.date;
-      return r.result === "REGISTERED" && !r.session?.cancelledAt && on !== null && on >= day;
-    });
-  const people = rows
-    .filter((p) => !isPlanned(p))
+  const blocks = PSE_CODES.includes(code)
+    ? await pseGate(
+        db,
+        rows.map((p) => p.id),
+        day,
+      )
+    : [];
+  const blocked = new Set(blocks.map((b) => b.personId));
+  const ready = rows.filter((p) => !blocked.has(p.id));
+  // « À inscrire » already left them out, with the same rule.
+  const waits = (p: (typeof rows)[number]) =>
+    directory !== null &&
+    [...Map.groupBy(p.trainingRecords, (r) => r.reference.code).values()].some((lines) =>
+      lines.some((r) => waitsForDate(r, lines, day) || awaitsConfirmation(r, day)),
+    );
+  const people = ready
+    .filter((p) => !waits(p))
     .map((p): ProposalPerson => {
       const passes = p.trainingRecords.filter((r) => r.result === "PASSED");
       const [until] = passes
@@ -129,7 +140,12 @@ export async function proposalPage(
         name: `${p.firstName} ${p.usageName ?? p.lastName}`,
         email: p.email,
         phone: p.phone,
-        again: passes.length > 0,
+        state:
+          passes.length === 0
+            ? "NEVER"
+            : passes.some((r) => r.expiresAt === null)
+              ? "VALID"
+              : "AGAIN",
         until: until ?? null,
         proposedAt: p.comments[0]?.createdAt ?? null,
       };
@@ -139,7 +155,11 @@ export async function proposalPage(
     referenceId: reference.id,
     name,
     people,
-    planned: rows.length - people.length,
+    leftOut: {
+      planned: ready.length - people.length,
+      notReady: blocked.size,
+      gone: new Set(ids).size - rows.length,
+    },
     dates: upcoming
       .filter((d) => d.referenceId === reference.id && d.startDate >= day)
       .map(({ startDate, endDate, place }) => ({ startDate, endDate, place })),
@@ -179,11 +199,14 @@ export async function noteProposal(
         personId: { in: personIds },
         body,
         archivedAt: null,
-        createdAt: { gte: toParisDay(now) },
+        createdAt: { gte: new Date(now.getTime() - 25 * 3_600_000) },
       },
-      select: { personId: true },
+      select: { personId: true, createdAt: true },
     });
-    const told = new Set(same.map((c) => c.personId));
+    const today = toParisDay(now).getTime();
+    const told = new Set(
+      same.filter((c) => toParisDay(c.createdAt).getTime() === today).map((c) => c.personId),
+    );
     const created = await tx.personComment.createManyAndReturn({
       data: personIds
         .filter((id) => !told.has(id))

@@ -263,7 +263,7 @@ export function peopleError(count: number): string | null {
   return count > GROUP_MAX ? `${GROUP_MAX} personnes au plus à la fois.` : null;
 }
 
-export const peopleText = (n: number) => `${n} personne${n > 1 ? "s" : ""}`;
+export { peopleText } from "./dateText";
 
 export const get = (form: FormData, key: string) => {
   const v = form.get(key);

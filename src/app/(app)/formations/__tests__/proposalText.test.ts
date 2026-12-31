@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseDirectoryQuery } from "@/lib/directoryFilters";
-import { proposalMailto, proposalMessage, trainingName, type ProposedDate } from "../proposalText";
+import {
+  proposalMailto,
+  proposalMessage,
+  trainingName,
+  type ProposalNeed,
+  type ProposedDate,
+} from "../proposalText";
 import { proposeHref } from "../proposeHref";
 
 const today = new Date("2026-12-31T00:00:00.000Z");
@@ -12,7 +18,7 @@ const date = (day: string, extra: Partial<ProposedDate> = {}): ProposedDate => (
   place: "",
   ...extra,
 });
-const never = { again: false, until: null };
+const never = { state: "NEVER", until: null } as const;
 const write = (extra: Partial<Parameters<typeof proposalMessage>[0]> = {}) =>
   proposalMessage({
     name: "ECG",
@@ -62,13 +68,16 @@ Croix-Rouge de Versailles`,
   });
 
   it("says why: to do again, before when, or some of each", () => {
-    const again = (until: string | null) => ({ again: true, until });
-    const why = (...needs: { again: boolean; until: string | null }[]) => write({ needs }).body;
+    const again = (until: string | null) => ({ state: "AGAIN" as const, until });
+    const why = (...needs: ProposalNeed[]) => write({ needs }).body;
     expect(why(again("2027-03-01"), again("2027-03-01"))).toContain(
       "Votre formation ECG est à refaire avant le 1er mars 2027.",
     );
     expect(why(again("2027-03-01"), again(null))).toContain("Votre formation ECG est à refaire.");
     expect(why(again(null), never)).toContain("elle est à faire, ou à refaire.");
+    expect(why({ state: "VALID", until: null }, never)).toContain(
+      "La formation ECG vous est proposée.",
+    );
   });
 
   it("does not say « Formation » twice", () => {
@@ -81,18 +90,22 @@ describe("proposalMailto", () => {
   const message = { subject: "Dates & lieux", body: "Bonjour,\nà bientôt" };
 
   it("puts everybody in blind copy", () => {
-    const { href, withPeople } = proposalMailto(["a+b@exemple.test", "c@exemple.test"], message);
-    expect(withPeople).toBe(true);
+    const { href, paste } = proposalMailto(["a+b@exemple.test", "c@exemple.test"], message);
+    expect(paste).toBeNull();
     expect(href).toBe(
-      "mailto:?bcc=a%2Bb%40exemple.test,c%40exemple.test&subject=Dates%20%26%20lieux&body=Bonjour%2C%0D%0A%C3%A0%20bient%C3%B4t",
+      "mailto:?bcc=a%2Bb@exemple.test,c@exemple.test&subject=Dates%20%26%20lieux&body=Bonjour%2C%0D%0A%C3%A0%20bient%C3%B4t",
     );
   });
 
-  it("leaves the addresses out when the link would be too long", () => {
+  it("says what to paste when the link would be too long, sooner on Windows", () => {
     const many = Array.from({ length: 90 }, (_, i) => `personne.${String(i)}@exemple.test`);
-    const { href, withPeople } = proposalMailto(many, message);
-    expect(withPeople).toBe(false);
-    expect(href).not.toContain("exemple.test");
+    expect(proposalMailto(many, message, "Macintosh").paste).toBeNull();
+    const windows = proposalMailto(many, message, "Mozilla/5.0 (Windows NT 10.0)");
+    expect(windows.paste).toBe("people");
+    expect(windows.href).not.toContain("exemple.test");
+    expect(windows.href).toContain("&body=Bonjour");
+    const long = proposalMailto(many, { subject: "Dates", body: "é".repeat(9000) });
+    expect(long).toEqual({ href: "mailto:?subject=Dates", paste: "message" });
   });
 });
 

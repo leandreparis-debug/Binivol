@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /* « C'est envoyé »: the dates proposed by mail, noted in the journal of each person (ADR-104). */
 
-export const PROPOSAL_PEOPLE_MAX = 300;
+export const PROPOSAL_PEOPLE_MAX = 1000;
 export const PROPOSAL_DATES_MAX = 10;
 
 const id = z.string().min(1).max(40);

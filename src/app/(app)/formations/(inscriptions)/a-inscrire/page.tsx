@@ -44,7 +44,7 @@ export default async function ToRegisterPage() {
                 {`${String(group.people.length)} personne${group.people.length > 1 ? "s" : ""}`}
               </p>
               {group.people.some((p) => !p.blocked) && (
-                <Button asChild variant="outline" className="mt-2 self-start">
+                <Button asChild variant="outline" className="self-start">
                   <Link
                     href={proposeHref(group.code)}
                     aria-label={`Proposer des dates, ${group.code}`}

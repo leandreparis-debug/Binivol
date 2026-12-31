@@ -8,7 +8,7 @@ import { directoryHref, parseDirectoryQuery } from "@/lib/directoryFilters";
 import { requirePageAccess } from "@/server/auth/page";
 import { getDb } from "@/server/db";
 import { proposalPage } from "@/server/services/dateProposals";
-import { isoDay } from "../../dateText";
+import { isoDay, peopleText } from "../../dateText";
 import { trainingName } from "../../proposalText";
 import { ProposalForm } from "../../ProposalForm";
 
@@ -29,6 +29,13 @@ export default async function ProposePage({ searchParams }: { searchParams: Sear
   const today = toParisDay();
   const page = await proposalPage(getDb(), actor, { code: formation, directory }, today);
   if (!page) notFound();
+  const { planned, notReady, gone } = page.leftOut;
+  const s = (n: number) => (n > 1 ? "s" : "");
+  const leftOut = [
+    planned > 0 && `${peopleText(planned)} avec une date prise ou un résultat attendu.`,
+    notReady > 0 && `${peopleText(notReady)} pas encore prête${s(notReady)} pour le PSE.`,
+    gone > 0 && `${peopleText(gone)} partie${s(gone)} ou archivée${s(gone)}.`,
+  ].filter((line) => line !== false);
   return (
     <>
       {directory ? (
@@ -39,11 +46,8 @@ export default async function ProposePage({ searchParams }: { searchParams: Sear
       <PageHeader title="Proposer des dates" subtitle={trainingName(page.name)} className="mb-0" />
       {page.people.length === 0 ? (
         <EmptyState
-          title={
-            page.planned > 0
-              ? "Tout le monde a déjà une date."
-              : "Personne n'attend cette formation."
-          }
+          title="Personne à qui proposer une date."
+          description={leftOut.join(" ") || undefined}
         />
       ) : (
         <ProposalForm
@@ -51,7 +55,6 @@ export default async function ProposePage({ searchParams }: { searchParams: Sear
           name={page.name}
           author={actor.name}
           today={isoDay(today)}
-          planned={page.planned}
           people={page.people.map((p) => ({
             ...p,
             until: p.until && isoDay(p.until),
@@ -64,7 +67,18 @@ export default async function ProposePage({ searchParams }: { searchParams: Sear
             endTime: "",
             place: d.place ?? "",
           }))}
-        />
+        >
+          {leftOut.length > 0 && (
+            <div className="text-small text-ink-2">
+              <p>Pas dans cette liste :</p>
+              <ul>
+                {leftOut.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </ProposalForm>
       )}
     </>
   );

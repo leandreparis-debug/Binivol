@@ -46,12 +46,40 @@ describe("proposalPage", () => {
     await line(planned.id, { date: d("2027-01-16") });
     await line(holder.id, { result: "PASSED", date: d("2026-01-10") });
     const page = await open(without);
-    expect(page?.planned).toBe(1);
-    expect(page?.people.map((p) => [p.name, p.email, p.again])).toEqual([
-      ["Alix Aaa", "aaa@exemple.test", false],
-      ["Alix Ddd", null, false],
+    expect(page?.leftOut).toEqual({ planned: 1, notReady: 0, gone: 0 });
+    expect(page?.people.map((p) => [p.name, p.email, p.state])).toEqual([
+      ["Alix Aaa", "aaa@exemple.test", "NEVER"],
+      ["Alix Ddd", null, "NEVER"],
     ]);
     expect(page?.people[0]?.id).toBe(free.id);
+  });
+
+  it("leaves out who waits for a result, a course begun, and who left", async () => {
+    const attended = await volunteer("Aaa");
+    const secondDay = await volunteer("Bbb");
+    const absent = await volunteer("Ccc");
+    const toConfirm = await volunteer("Ddd");
+    await volunteer("Eee", { status: "LEFT", leftAt: day });
+    await line(attended.id, { date: d("2026-12-28") });
+    const session = await db.trainingSession.create({
+      data: { referenceId: ecg.id, startDate: d("2026-12-30"), endDate: day },
+    });
+    await line(secondDay.id, { sessionId: session.id });
+    await line(absent.id, { result: "ABSENT", date: d("2026-11-01") });
+    await line(toConfirm.id, { result: "TO_CONFIRM", date: d("2026-12-20") });
+    const page = await open(parseDirectoryQuery({ sans: "ECG", statut: "ACTIVE,LEFT" }));
+    expect(page?.people.map((p) => p.id)).toEqual([absent.id]);
+    expect(page?.leftOut).toEqual({ planned: 3, notReady: 0, gone: 1 });
+  });
+
+  it("the PSE is not proposed to a candidate, who may not be registered", async () => {
+    await makeReference(db, { code: "PSE", label: "Premiers secours" });
+    const ready = await volunteer("Aaa");
+    await volunteer("Bbb", { status: "CANDIDATE", nivol: null });
+    const directory = parseDirectoryQuery({ sans: "PSE", statut: "ACTIVE,CANDIDATE" });
+    const page = await proposalPage(db, actor, { code: "PSE", directory }, day);
+    expect(page?.people.map((p) => p.id)).toEqual([ready.id]);
+    expect(page?.leftOut).toEqual({ planned: 0, notReady: 1, gone: 0 });
   });
 
   it("« À inscrire »: a course that expired is to do again; its known dates", async () => {
@@ -64,7 +92,7 @@ describe("proposalPage", () => {
       data: { ...session, startDate: d("2027-01-20"), cancelledAt: day },
     });
     const page = await open(null);
-    expect(page?.people).toMatchObject([{ id: p.id, again: true, until: null }]);
+    expect(page?.people).toMatchObject([{ id: p.id, state: "AGAIN", until: null }]);
     expect(page?.dates).toEqual([{ startDate: d("2027-01-16"), endDate: null, place: "Local" }]);
   });
 

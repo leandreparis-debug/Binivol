@@ -147,7 +147,7 @@ export function awaitsConfirmation(
   );
 }
 
-const registrationDay = (r: NeedRecord) => r.session?.startDate ?? r.date;
+const registrationDay = (r: Pick<NeedRecord, "date" | "session">) => r.session?.startDate ?? r.date;
 
 /**
  * The latest cancelled date the person was registered on, unless something
@@ -210,7 +210,11 @@ function passedSince(registration: NeedRecord, outcomes: readonly NeedRecord[], 
 const passes = (records: readonly NeedRecord[]) => records.filter((r) => r.result === "PASSED");
 
 /** Waits for a date that stands, or its result; a later failure or absence ends the wait. */
-function waitsForDate(r: NeedRecord, live: readonly NeedRecord[], today: Date): boolean {
+export function waitsForDate(
+  r: Pick<NeedRecord, "result" | "date" | "session">,
+  live: readonly Pick<NeedRecord, "result" | "date" | "session">[],
+  today: Date,
+): boolean {
   const on = registrationDay(r);
   if (on === null || r.session?.cancelledAt) return false;
   if (r.result !== "REGISTERED" && !(r.result === "TO_CONFIRM" && r.session)) return false;

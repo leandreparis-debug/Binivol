@@ -35,11 +35,27 @@ interface Row extends ProposedDate {
 const EMPTY: ProposedDate = { day: "", lastDay: "", startTime: "", endTime: "", place: "" };
 
 /** What is wrong with a date; null when it can be proposed. */
-function dateError({ day, lastDay }: ProposedDate, today: string): string | null {
+function dateError(date: ProposedDate, today: string): string | null {
+  const { day, lastDay, startTime, endTime } = date;
   if (!day) return "Choisis le jour.";
   if (day < today) return "Cette date est passée.";
-  return lastDay && lastDay < day ? "Le dernier jour est avant le premier." : null;
+  if (lastDay && lastDay < day) return "Le dernier jour est avant le premier.";
+  const oneDay = !lastDay || lastDay === day;
+  return oneDay && startTime && endTime && endTime <= startTime
+    ? "La fin est avant le début."
+    : null;
 }
+
+function answerError(answerBy: string, dates: readonly ProposedDate[], today: string) {
+  if (!answerBy) return null;
+  if (answerBy < today) return "Cette date est passée.";
+  return dates.length > 0 && dates.every((d) => d.day && answerBy > d.day)
+    ? "Cette date est après la formation."
+    : null;
+}
+
+/** Beyond, the names are folded: the dates and the message come first. */
+const NAMES_SHOWN = 12;
 
 /** To whom, which dates, then the message: copied or opened, never sent from here. */
 export function ProposalForm({
@@ -47,17 +63,18 @@ export function ProposalForm({
   name,
   author,
   today,
-  planned,
   people,
   known,
+  children,
 }: {
   referenceId: string;
   name: string;
   author: string;
   today: string;
-  planned: number;
   people: ProposalFormPerson[];
   known: ProposedDate[];
+  /** Who is not in the list, and why. */
+  children?: React.ReactNode;
 }) {
   const reachable = people.filter((p) => p.email);
   const unreachable = people.filter((p) => !p.email);
@@ -72,8 +89,11 @@ export function ProposalForm({
   const [answerBy, setAnswerBy] = useState("");
   /** What was typed over the text written here, with that text. */
   const [typed, setTyped] = useState<{ subject: string; body: string; from: string } | null>(null);
-  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
-  const [shown, setShown] = useState(false);
+  /** What was just copied or opened, for this text and these people. */
+  const [said, setSaid] = useState<{ of: string; text: string } | null>(null);
+  /** The button refused: what is missing is told beside it. */
+  const [refusedAt, setRefusedAt] = useState<"send" | "note" | null>(null);
+  const shown = refusedAt !== null;
   const [notedFor, setNotedFor] = useState<string | null>(null);
   const { pending, feedback, run, reset } = useFormAction<{ noted: number }>();
 
@@ -90,28 +110,84 @@ export function ProposalForm({
   const message = typed ?? written;
   const outdated = typed !== null && typed.from !== written.body;
   const text = `${message.subject}\n\n${message.body}`;
-  const mail = proposalMailto(emails, message);
+  const now = `${text}\n${emails.join(";")}`;
+  const answerWrong = answerError(answerBy, rows, today);
 
   const wrong =
     chosen.length === 0
       ? "Choisis au moins une personne."
-      : rows.length === 0
-        ? "Ajoute au moins une date."
-        : rows.some((r) => dateError(r, today))
-          ? "Vérifie les dates."
-          : null;
+      : rows.some((r) => dateError(r, today)) || answerWrong
+        ? "Vérifie les dates."
+        : null;
   /** The same people and dates are not noted twice in a row. */
   const signature = JSON.stringify([chosen.map((p) => p.id), rows.map((r) => [r.day, r.lastDay])]);
 
   const change = (key: number, patch: Partial<ProposedDate>) => {
-    setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
     reset();
   };
   /** Runs only when nothing is missing; shows what is otherwise. */
-  const ready = () => {
-    setShown(true);
+  const ready = (button: "send" | "note") => {
+    setRefusedAt(wrong === null ? null : button);
     return wrong === null;
   };
+  const refusalAt = (button: "send" | "note") =>
+    refusedAt === button &&
+    wrong && (
+      <p role="alert" className={fieldErrorClasses}>
+        {wrong}
+      </p>
+    );
+  const open = async () => {
+    const { href, paste } = proposalMailto(emails, message, navigator.userAgent);
+    let told = "Le message s'ouvre dans ta messagerie.";
+    if (paste) {
+      const ok = await copyToClipboard(paste === "people" ? emails.join(";") : message.body);
+      if (paste === "people")
+        told = ok
+          ? "Il y a trop d'adresses pour les remplir. Elles sont copiées : colle-les en copie cachée (Cci)."
+          : "Il y a trop d'adresses pour les remplir. Utilise « Copier les e-mails », puis colle-les en copie cachée (Cci).";
+      else
+        told = ok
+          ? "Le message est trop long pour être rempli. Il est copié : colle-le, puis reviens copier les e-mails."
+          : "Le message est trop long pour être rempli. Utilise « Copier le message », puis « Copier les e-mails ».";
+    }
+    setSaid({ of: now, text: told });
+    window.location.href = href;
+  };
+  const tickAll = reachable.length > 1 && (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="self-start"
+      onClick={() => {
+        setUnticked(chosen.length === 0 ? new Set() : new Set(reachable.map((p) => p.id)));
+        reset();
+      }}
+    >
+      {chosen.length === 0 ? "Tout cocher" : "Tout décocher"}
+    </Button>
+  );
+  const names = (
+    <ul className="grid gap-x-6 sm:grid-cols-2">
+      {reachable.map((p) => (
+        <li key={p.id}>
+          <Checkbox
+            label={p.name}
+            hint={p.proposedAt ? `Dates déjà proposées le ${p.proposedAt}` : undefined}
+            checked={!unticked.has(p.id)}
+            onChange={(e) => {
+              const next = new Set(unticked);
+              if (e.target.checked) next.delete(p.id);
+              else next.add(p.id);
+              setUnticked(next);
+              reset();
+            }}
+          />
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -123,37 +199,22 @@ export function ProposalForm({
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {reachable.length > 1 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="self-start"
-              onClick={() => {
-                setUnticked(chosen.length === 0 ? new Set() : new Set(reachable.map((p) => p.id)));
-                reset();
-              }}
-            >
-              {chosen.length === 0 ? "Tout cocher" : "Tout décocher"}
-            </Button>
+          {reachable.length > NAMES_SHOWN ? (
+            <details>
+              <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-control px-2 text-body text-ink underline underline-offset-4 focus-ring">
+                Voir et choisir les personnes
+              </summary>
+              <div className="flex flex-col gap-2 pt-2">
+                {tickAll}
+                {names}
+              </div>
+            </details>
+          ) : (
+            <>
+              {tickAll}
+              {names}
+            </>
           )}
-          <ul className="grid gap-x-6 sm:grid-cols-2">
-            {reachable.map((p) => (
-              <li key={p.id}>
-                <Checkbox
-                  label={p.name}
-                  hint={p.proposedAt ? `Dates déjà proposées le ${p.proposedAt}` : undefined}
-                  checked={!unticked.has(p.id)}
-                  onChange={(e) => {
-                    const next = new Set(unticked);
-                    if (e.target.checked) next.delete(p.id);
-                    else next.add(p.id);
-                    setUnticked(next);
-                    reset();
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
           {unreachable.length > 0 && (
             <div className="rounded-inner bg-band px-4 py-3 text-small text-ink">
               <p className="font-semibold">Sans e-mail, à appeler</p>
@@ -164,11 +225,7 @@ export function ProposalForm({
               </ul>
             </div>
           )}
-          {planned > 0 && (
-            <p className="text-small text-ink-2">
-              {`${peopleText(planned)} déjà inscrite${planned > 1 ? "s" : ""} à une date, pas dans cette liste.`}
-            </p>
-          )}
+          {children}
         </CardContent>
       </Card>
 
@@ -271,7 +328,11 @@ export function ProposalForm({
               Ajouter une date
             </Button>
           )}
-          <Field label="Réponse avant le" className="max-w-xs">
+          <Field
+            label="Réponse avant le"
+            className="max-w-xs"
+            error={shown ? (answerWrong ?? undefined) : undefined}
+          >
             <Input
               type="date"
               min={today}
@@ -332,18 +393,12 @@ export function ProposalForm({
               </Button>
             </div>
           )}
-          {shown && wrong && (
-            <p role="alert" className={fieldErrorClasses}>
-              {wrong}
-            </p>
-          )}
+          {refusalAt("send")}
           <div className="flex flex-wrap items-start gap-3">
             <Button
               leftIcon={<Mail aria-hidden="true" className="size-4" />}
               onClick={() => {
-                if (!ready()) return;
-                if (!mail.withPeople) void copyToClipboard(emails.join(";"));
-                window.location.href = mail.href;
+                if (ready("send")) void open();
               }}
             >
               Ouvrir dans ma messagerie
@@ -352,9 +407,14 @@ export function ProposalForm({
               variant="outline"
               leftIcon={<ClipboardCopy aria-hidden="true" className="size-4" />}
               onClick={() => {
-                if (!ready()) return;
+                if (!ready("send")) return;
                 void copyToClipboard(text).then((ok) => {
-                  setCopied({ text, ok });
+                  setSaid({
+                    of: now,
+                    text: ok
+                      ? "Message copié."
+                      : "La copie est bloquée ici. Sélectionne le texte à la main.",
+                  });
                 });
               }}
             >
@@ -362,16 +422,12 @@ export function ProposalForm({
             </Button>
             <CopyEmails emails={emails} />
           </div>
-          <p role="status" className="text-small text-ink">
-            {copied?.text === text &&
-              (copied.ok
-                ? "Message copié."
-                : "La copie est bloquée ici. Sélectionne le texte à la main.")}
+          <p role="status" className="text-body text-ink">
+            {said?.of === now && said.text}
           </p>
           <p className="text-small text-ink-2">
-            {mail.withPeople
-              ? "Binivole n'envoie rien. Les adresses vont en copie cachée (Cci) : personne ne voit celles des autres."
-              : "Binivole n'envoie rien. Il y a trop d'adresses pour les remplir : elles sont copiées, colle-les en copie cachée (Cci)."}
+            Binivole n&apos;envoie rien. Les adresses vont en copie cachée (Cci) : personne ne voit
+            celles des autres.
           </p>
         </CardContent>
       </Card>
@@ -385,6 +441,7 @@ export function ProposalForm({
             Le journal de chaque personne dira que ces dates lui ont été proposées. Elle n&apos;est
             pas inscrite pour autant.
           </p>
+          {refusalAt("note")}
           <FormMessage feedback={feedback} />
           <Button
             variant="soft"
@@ -393,7 +450,7 @@ export function ProposalForm({
             disabled={notedFor === signature}
             leftIcon={<NotebookPen aria-hidden="true" className="size-4" />}
             onClick={() => {
-              if (!ready()) return;
+              if (!ready("note")) return;
               run(
                 () =>
                   noteProposalAction({

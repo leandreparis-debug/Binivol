@@ -1938,8 +1938,9 @@ copier les adresses, avoir un message prêt, et garder la trace sur chaque fiche
 **Décision.**
 
 - « Proposer des dates » se trouve sur chaque formation de « À inscrire », et dans l'annuaire quand le filtre
-  « Sans » porte sur une seule formation. La page reprend alors les mêmes personnes.
-- Qui a déjà une date prise n'est pas dans la liste. Qui n'a pas d'e-mail est nommé avec son téléphone.
+  « Sans » porte sur une seule formation. La page reprend alors ces personnes.
+- Sont laissés de côté, avec leur nombre : qui a une date prise ou attend un résultat, qui n'est pas prêt pour le
+  PSE, qui est parti ou archivé. Qui n'a pas d'e-mail est nommé avec son téléphone.
 - Binivole rédige, le responsable envoie depuis sa messagerie. Les adresses vont en copie cachée. Le message
   vouvoie : il part aux bénévoles, ce n'est pas un texte de l'application.
 - « C'est envoyé, noter sur les fiches » écrit une ligne dans le journal de chaque personne cochée. C'est un

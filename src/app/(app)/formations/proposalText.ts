@@ -16,8 +16,8 @@ export interface ProposedDate {
 
 /** Why somebody is written to. */
 export interface ProposalNeed {
-  /** She passed it once: it is to do again. */
-  again: boolean;
+  /** Never passed, to do again, or passed for good. */
+  state: "NEVER" | "AGAIN" | "VALID";
   /** Last valid day, `AAAA-MM-JJ`, when it is still to come. */
   until: string | null;
 }
@@ -51,7 +51,8 @@ function dateLine(date: ProposedDate, today: Date): string {
 
 /** What the people chosen have in common: never done, to do again, or some of each. */
 function whyText(training: string, needs: readonly ProposalNeed[], today: Date): string {
-  const again = needs.filter((n) => n.again).length;
+  if (needs.some((n) => n.state === "VALID")) return `La ${training} vous est proposée.`;
+  const again = needs.filter((n) => n.state === "AGAIN").length;
   if (again === 0) return `Vous n'avez pas encore la ${training}.`;
   if (again < needs.length) return `La ${training} vous concerne : elle est à faire, ou à refaire.`;
   const until = needs[0]?.until;
@@ -96,20 +97,26 @@ export function proposalMessage(input: {
   };
 }
 
-/** Beyond, some mail programs cut the address or open nothing. */
-const MAILTO_MAX = 1900;
+/** The longest link Windows hands over; the other systems take much more. */
+const MAILTO_MAX = { windows: 1900, other: 8000 };
 
 /**
- * Opens a new message, everybody in blind copy. Too long an address: without
- * them (`withPeople` false), they are pasted by hand.
+ * Opens a new message, everybody in blind copy. When the link would be too
+ * long, `paste` says what is left out, to copy and paste by hand.
  */
 export function proposalMailto(
   emails: readonly string[],
   { subject, body }: { subject: string; body: string },
-): { href: string; withPeople: boolean } {
-  const text = `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replaceAll("\n", "\r\n"))}`;
-  const full = `mailto:?bcc=${emails.map(encodeURIComponent).join(",")}&${text}`;
-  return full.length <= MAILTO_MAX
-    ? { href: full, withPeople: true }
-    : { href: `mailto:?${text}`, withPeople: false };
+  userAgent = "",
+): { href: string; paste: "people" | "message" | null } {
+  const max = /windows/i.test(userAgent) ? MAILTO_MAX.windows : MAILTO_MAX.other;
+  const title = `subject=${encodeURIComponent(subject)}`;
+  const text = `${title}&body=${encodeURIComponent(body.replaceAll("\n", "\r\n"))}`;
+  const people = emails.map((e) => encodeURIComponent(e).replace("%40", "@")).join(",");
+  const full = `mailto:?bcc=${people}&${text}`;
+  if (full.length <= max) return { href: full, paste: null };
+  const alone = `mailto:?${text}`;
+  return alone.length <= max
+    ? { href: alone, paste: "people" }
+    : { href: `mailto:?${title}`, paste: "message" };
 }
