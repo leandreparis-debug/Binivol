@@ -204,6 +204,26 @@ test("le rôle se choisit parmi ce que la personne peut faire", async ({ page })
   await expectNoSeriousViolation(page);
 });
 
+test("qui a son PSE est noté PSE d'office, et se change à la main", async ({ page }, info) => {
+  await createMission(page, info, {
+    name: missionName("Réseau PSE", info),
+    date: day(1),
+    people: 3,
+  });
+  const row = page
+    .getByRole("group", { name: "Personnes sur la liste" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText("PSE", { exact: true }) })
+    .first();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: /^Rôle, / }).click();
+  const role = page.getByLabel("Rôle", { exact: true });
+  await expect(role.locator("option:checked")).toHaveText("PSE");
+  await role.selectOption("Bénévole");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Changements enregistrés.")).toBeVisible();
+});
+
 test("des heures loin de la mission, et deux personnes qui la modifient", async ({
   page,
 }, info) => {

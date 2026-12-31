@@ -22,6 +22,7 @@ import type { Db, DbOrTx, Tx } from "../db";
 import { DomainError } from "../errors";
 import { authorize } from "../policy/can";
 import {
+  defaultRolesOn,
   preciseRole,
   preciseRolesOn,
   roleReferenceSelect,
@@ -489,7 +490,8 @@ const NO_OWN_HOURS = { startTime: null, endTime: null, minutes: null };
 /**
  * Puts people on the list: a new line, or the removed one again with the
  * default values. Those already there are left as they are. One person who
- * cannot join refuses them all. A trainee comes to a « poste » as a trainee.
+ * cannot join refuses them all. A trainee comes to a « poste » as a trainee,
+ * who has a PSE on that day as « PSE » (ADR-102).
  * Returns how many were added.
  */
 async function addPeople(
@@ -530,10 +532,12 @@ async function addPeople(
 
   const trainees =
     mission.type === "POSTE" ? await openTraineeIds(tx, ids, today) : new Set<string>();
+  const others = ids.filter((id) => !trainees.has(id));
+  const roles = await defaultRolesOn(tx, others, mission.date);
   const defaultsOf = (personId: string) => ({
     state: defaultAttendanceState(mission.date, today),
     role: trainees.has(personId) ? ("TRAINEE" as const) : ("VOLUNTEER" as const),
-    roleReferenceId: null,
+    roleReferenceId: roles.get(personId) ?? null,
     ...NO_OWN_HOURS,
     updatedById: actor.userId,
   });
@@ -553,6 +557,12 @@ async function addPeople(
     if (!before) continue;
     const data = { ...defaultsOf(id), removedAt: null, removedById: null };
     await tx.missionAttendance.update({ where: { id: before.id }, data });
+    // Put back with the role she had, the trigger `binivol_attendance_role` has just taken it away.
+    if (data.roleReferenceId && data.roleReferenceId === before.roleReferenceId)
+      await tx.missionAttendance.update({
+        where: { id: before.id },
+        data: { roleReferenceId: data.roleReferenceId },
+      });
     audit.updated("MissionAttendance", before.id, before, data);
   }
   return ids.length;

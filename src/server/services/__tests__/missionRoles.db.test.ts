@@ -3,6 +3,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import {
   createMission,
   missionDetail,
+  registerPeople,
+  removeFromMission,
   saveAttendance,
   updateMission,
 } from "@/server/services/missions";
@@ -148,10 +150,52 @@ describe("the roles offered", () => {
   });
 });
 
+describe("the role put by default (ADR-102)", () => {
+  const PSE = { role: "VOLUNTEER", precise: { label: "PSE" } };
+
+  it("is PSE for who has one that day, whatever else she can do; changed by hand", async () => {
+    await pass("PSE");
+    await pass("ECG");
+    await appoint("CI", day("2026-01-01"));
+    const missionId = await missionOn();
+    expect(await lineOf(missionId)).toMatchObject(PSE);
+    await save(missionId, { roleReferenceId: ref("CI") });
+    // Put on the list again by mistake: her role stays.
+    await registerPeople(db, actor, { missionId, personIds: [person.id] }, TODAY);
+    expect(await lineOf(missionId)).toMatchObject({ precise: { label: "CI" } });
+    await save(missionId, { roleReferenceId: null });
+    expect(await lineOf(missionId)).toMatchObject({ role: "VOLUNTEER", precise: null });
+  });
+
+  it("is PSE too for people added later, and again after a removal", async () => {
+    await pass("PSE");
+    const missionId = await createMission(db, actor, { ...fields(TODAY), personIds: [] }, TODAY);
+    const add = () => registerPeople(db, actor, { missionId, personIds: [person.id] }, TODAY);
+    await add();
+    expect(await lineOf(missionId)).toMatchObject(PSE);
+    const { id } = await lineOf(missionId);
+    await removeFromMission(db, actor, { missionId, attendanceId: id });
+    await add();
+    expect(await lineOf(missionId)).toMatchObject(PSE);
+  });
+
+  it("stays « Bénévole » without a PSE on that day", async () => {
+    await appoint("CI", day("2026-01-01"));
+    expect(await lineOf(await missionOn())).toMatchObject({ role: "VOLUNTEER", precise: null });
+    await pass("PSE", { date: day("2026-11-07") });
+    expect(await lineOf(await missionOn())).toMatchObject({ role: "VOLUNTEER", precise: null });
+  });
+
+  it("stays « Stagiaire » on a « poste » for a trainee", async () => {
+    await db.traineeTrack.create({ data: { personId: person.id, startedOn: TODAY } });
+    expect(await lineOf(await missionOn())).toMatchObject({ role: "TRAINEE", precise: null });
+  });
+});
+
 describe("the role noted", () => {
   it("is kept beside « Bénévole », which the figures read, and traced", async () => {
-    await pass("PSE");
     const missionId = await missionOn();
+    await pass("PSE");
     expect(await save(missionId, { roleReferenceId: ref("PSE") })).toBe(1);
     expect(await lineOf(missionId)).toMatchObject({
       role: "VOLUNTEER",
@@ -202,7 +246,6 @@ describe("the role noted", () => {
   it("changed meanwhile, the save is refused", async () => {
     await pass("PSE");
     const missionId = await missionOn();
-    await save(missionId, { roleReferenceId: ref("PSE") });
     await expect(
       save(missionId, { fromRoleReferenceId: null, roleReferenceId: null }),
     ).rejects.toThrow("La liste a changé.");

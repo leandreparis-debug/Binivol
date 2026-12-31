@@ -36,6 +36,20 @@ export const preciseRole = ({ id, code, label }: Item): PreciseRole => ({
 export const missionRoleLabel = (line: { role: MissionRole; roleReference: Item | null }) =>
   line.roleReference ? preciseRole(line.roleReference).label : MISSION_ROLE_LABELS[line.role];
 
+/** The role put by default (ADR-102): the PSE, for those of these people who can do it on `day`. */
+export async function defaultRolesOn(
+  db: DbOrTx,
+  personIds: readonly string[],
+  day: Date,
+): Promise<Map<string, string>> {
+  const pse = await db.referenceItem.findUnique({ where: { code: "PSE" }, select: { id: true } });
+  if (!pse) return new Map();
+  const roles = await preciseRolesOn(db, personIds, day);
+  return new Map(
+    personIds.filter((id) => roles.get(id)?.some((r) => r.id === pse.id)).map((id) => [id, pse.id]),
+  );
+}
+
 /** What each of these people can do on `day`, by person. Codes no longer used are not offered. */
 export async function preciseRolesOn(
   db: DbOrTx,

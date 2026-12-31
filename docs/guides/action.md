@@ -31,9 +31,10 @@ Tu suis les bénévoles PSC et PSE, les postes de secours et les réseaux.
   ce choix.
 - À partir du jour de la mission, confirme les présences. **Heures ou rôle** corrige une ligne : donne son
   début et sa fin à une personne venue moins longtemps.
-- Le rôle de chaque personne se choisit au même endroit. Sans rien faire, c'est Bénévole. La liste propose
-  aussi Stagiaire, puis ce que la personne peut faire ce jour-là : PSE, PSE en réseau, OPR, ses fonctions,
-  le droit d'enseigner. Un rôle par personne et par mission.
+- Le rôle est déjà **PSE** pour chaque personne qui a son PSE ce jour-là. Sans PSE, c'est Bénévole.
+- Pour un autre rôle, change-le à la main au même endroit : Bénévole, Stagiaire, ou ce que la personne peut
+  faire ce jour-là (PSE en réseau, CI, OPR, ses fonctions, le droit d'enseigner). Un rôle par personne et
+  par mission.
 - Si tu changes les heures d'une mission, les personnes qui ont leurs propres heures les gardent.
 - Des heures loin de celles de la mission ? L'écran te demande de les vérifier avant d'enregistrer.
   Vérifie-les ensuite.

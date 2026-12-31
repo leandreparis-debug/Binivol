@@ -1897,3 +1897,17 @@ incomplète » les réclamait presque toutes, sans aider personne. Le responsabl
 - La fiche continue d'écrire « Date d'obtention inconnue » : c'est une information.
 
 **Conséquence.** Une FCPSE sans date compte comme valide et n'annonce aucune échéance.
+
+## ADR-102 — Missions : PSE d'office
+
+**Contexte.** Presque tout le monde vient comme PSE. Le choisir une personne après l'autre prenait du temps.
+Demande du responsable.
+
+**Décision.** Complète l'ADR-100.
+
+- Une personne ajoutée à une mission reçoit le rôle PSE si elle a un PSE le jour de la mission. Le rôle se
+  change à la main.
+- Sans PSE ce jour-là : Bénévole. Un stagiaire sur un poste reste Stagiaire, son étape en dépend.
+- Une personne retirée puis remise repart avec le rôle d'office.
+
+**Conséquence.** Les listes déjà faites ne changent pas : on ne sait pas ce que les personnes y ont fait.
