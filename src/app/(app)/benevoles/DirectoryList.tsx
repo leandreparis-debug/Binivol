@@ -89,9 +89,11 @@ function ToSettle({
   names: Names;
   shortcut: DirectoryQuery["raccourci"];
 }) {
-  const first = firstToSettle(items, shortcut);
+  // A date is taken: nothing to settle, except in the list of those to renew (ADR-103).
+  const left = shortcut === "recycler" ? items : items.filter((i) => !i.plannedOn);
+  const first = firstToSettle(left, shortcut);
   if (!first) return null;
-  const others = items.length - 1;
+  const others = left.length - 1;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink">
       <Chip

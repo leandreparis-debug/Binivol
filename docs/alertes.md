@@ -41,6 +41,9 @@ Elles ne portent que sur les **présents** (candidat, actif, en pause, suspendu)
 | Basse    | `PROFILE_INCOMPLETE`       | Fiche incomplète (e-mail, date de naissance sans NIVOL seulement)                             | intégration |
 | Info     | `REFERENCE_NO_VALIDITY`    | Formation sans durée de validité ni règle du 31/12                                            | référentiel |
 
+**Formation programmée** : une inscription datée, aujourd'hui ou plus tard, retire les alertes et le rappel
+`TRAINING_EXPIRING` de cette formation (ADR-103).
+
 **Tronc commun** : `CORE_TRAINING_CODES` vaut CRB, GQS, TCAU, TCAS. Les quatre sont demandés à
 tous les bénévoles actifs ou en pause (ADR-095). « À inscrire » ajoute les modules qui manquent aux stagiaires seulement ; pour
 les autres bénévoles, un tronc commun incomplet n'y ajoute personne : l'alerte suffit.

@@ -57,7 +57,7 @@ function toConfirmText({ date }: TrainingLine): string {
 export async function ToHandle({
   actor,
   person,
-  items,
+  items: all,
   followUp,
   day,
   can,
@@ -66,10 +66,17 @@ export async function ToHandle({
   onTrainings = false,
 }: ToHandleProps) {
   const today = isoDay(day);
+  const pseLine = all.find((i) => i.kind === "VALIDATE" && PSE_CODES.includes(i.line.code));
+  // Before its last day, a date is not something to do (ADR-103), unless the registration is to check.
+  const items = all.filter(
+    (i) =>
+      i.kind !== "VALIDATE" ||
+      !i.line.lastDay ||
+      i.line.lastDay <= day ||
+      (pseToCheck !== null && i === pseLine),
+  );
   const registering = can.train && items.some((i) => i.kind === "REGISTER" && !i.blocked);
   const upcoming = registering ? (await trainingDates(getDb(), actor, day)).upcoming : [];
-
-  const pseLine = items.find((i) => i.kind === "VALIDATE" && PSE_CODES.includes(i.line.code));
 
   const row = (item: HandleItem): { title: string; texts: string[]; tool: React.ReactNode } => {
     if (item.kind === "VALIDATE") {

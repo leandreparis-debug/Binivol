@@ -296,21 +296,47 @@ describe("alert rules", () => {
     ).toEqual([]);
   });
 
-  it("the tronc commun names the registration date", () => {
-    const [alert] = personAlerts(
-      clean({
-        records: [
-          ...CORE_OK.slice(0, 3),
-          { ...passed("TCAS", null, null), result: "REGISTERED", sessionStart: d("2026-12-12") },
-        ],
-      }),
-      REFS,
-      config(),
-    );
-    expect(alert?.message).toBe("Manque : TCAS (inscrit(e) le 12/12/2026).");
+  describe("a date is taken: no alert for that training any more (ADR-103)", () => {
+    const planned = (code: string, on = "2026-12-12") => ({
+      ...passed(code, null, null),
+      result: "REGISTERED" as const,
+      sessionStart: d(on),
+    });
+    const told = (...records: AlertRecord[]) =>
+      personAlerts(clean({ records }), REFS, config()).map((a) => `${a.code} ${a.message}`);
+    const soon = passed("PSC", "2024-12-01", "2026-12-20");
+    const over = passed("PSC", "2024-01-01", "2026-01-01");
+
+    it("one about to expire, or over", () => {
+      expect(told(...CORE_OK, soon)).toHaveLength(1);
+      expect(told(...CORE_OK, over)).toHaveLength(1);
+      expect(told(...CORE_OK, soon, planned("PSC"))).toEqual([]);
+      expect(told(...CORE_OK, over, planned("PSC"))).toEqual([]);
+    });
+
+    it("the FCPSE when the FCFPSE that is worth it is planned", () => {
+      const fcpse = passed("FCPSE", "2026-03-01", "2026-12-31");
+      expect(told(...CORE_OK, ...HOLDS_PSE, fcpse)).toHaveLength(1);
+      expect(told(...CORE_OK, ...HOLDS_PSE, fcpse, planned("FCFPSE"))).toEqual([]);
+    });
+
+    it("the modules of the common core: only those without a date are named", () => {
+      expect(told(...CORE_OK.slice(0, 3), planned("TCAS"))).toEqual([]);
+      expect(told(...CORE_OK.slice(0, 2), planned("TCAS"))).toEqual([
+        expect.stringMatching(/^CORE_INCOMPLETE Manque : \w+\.$/),
+      ]);
+    });
+
+    it("a date without a day, or gone by, is not a date taken", () => {
+      const open = { ...planned("PSC"), sessionStart: null };
+      expect(told(...CORE_OK, soon, open)).toHaveLength(1);
+      expect(told(...CORE_OK, soon, planned("PSC", "2026-10-01")).join()).toContain(
+        "TRAINING_EXPIRING",
+      );
+    });
   });
 
-  it("the common core of the PSE: what is missing, with the date taken", () => {
+  it("the common core of the PSE: what is missing without a date taken", () => {
     const pse = [
       ...CORE_OK,
       passed("PSC", "2026-01-01", "2027-12-31"),
@@ -324,7 +350,7 @@ describe("alert rules", () => {
     const [alert] = personAlerts(clean({ records: pse }), REFS, config());
     expect(alert).toMatchObject({
       code: "COMPANION_MISSING",
-      message: "Manque : OPR, ECG (inscrit(e) le 12/12/2026).",
+      message: "Manque : OPR.",
     });
     expect(ALERT_RULES.COMPANION_MISSING.label).toBe("Tronc commun PSE incomplet");
     // As for the common core: the people who are active or paused.

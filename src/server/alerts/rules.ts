@@ -10,6 +10,7 @@ import type { AlertTopic } from "../policy/alerts";
 import {
   ASKED_COURSES,
   heldStates,
+  heldThrough,
   isValidState,
   KEEPS_ALIVE,
   type HeldState,
@@ -419,6 +420,15 @@ export function personAlerts(
     return reference ? skillLabel(reference.code, reference.label) : "?";
   };
 
+  /** A date is taken for it, or for the training it is held through: nothing left to do (ADR-103). */
+  const planned = (referenceId: string | undefined) => {
+    const code = references.get(referenceId ?? "")?.code ?? "";
+    return [code, ...heldThrough(code)].some((c) => {
+      const id = byCode.get(c)?.id;
+      return id !== undefined && registrationDate(person, id, day) !== null;
+    });
+  };
+
   // -- High --------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
@@ -483,7 +493,7 @@ export function personAlerts(
   // -- Medium ------------------------------------------------------------
   if (!candidate) {
     for (const [referenceId, state] of states) {
-      if (state.status === "EXPIRING" && state.expiresAt && !state.via) {
+      if (state.status === "EXPIRING" && state.expiresAt && !state.via && !planned(referenceId)) {
         push(
           "TRAINING_EXPIRING",
           `${label(referenceId)} : expire le ${formatDate(state.expiresAt)}.`,
@@ -494,7 +504,7 @@ export function personAlerts(
     for (const [referenceId, state] of states) {
       if (!isValidState(state.status) || state.via) continue;
       for (const prerequisiteId of references.get(referenceId)?.prerequisiteIds ?? []) {
-        if (!valid(prerequisiteId)) {
+        if (!valid(prerequisiteId) && !planned(prerequisiteId)) {
           push(
             "PREREQUISITE_MISSING",
             `${label(referenceId)} valide sans ${label(prerequisiteId)} à jour.`,
@@ -547,15 +557,9 @@ export function personAlerts(
           course.id,
         );
     }
-    const missing = (codes: readonly string[]) => codes.filter((c) => !valid(byCode.get(c)?.id));
-    const named = (codes: readonly string[]) => {
-      const names = codes.map((code) => {
-        const ref = byCode.get(code);
-        const registered = ref ? registrationDate(person, ref.id, day) : null;
-        return registered ? `${code} (inscrit(e) le ${formatDate(registered)})` : code;
-      });
-      return `${names.join(", ")}.`;
-    };
+    const missing = (codes: readonly string[]) =>
+      codes.filter((c) => !valid(byCode.get(c)?.id) && !planned(byCode.get(c)?.id));
+    const named = (codes: readonly string[]) => `${codes.join(", ")}.`;
     const core = missing(config.coreCodes);
     if (core.length > 0) push("CORE_INCOMPLETE", `Manque : ${named(core)}`);
     for (const [code, required] of Object.entries(config.companions)) {

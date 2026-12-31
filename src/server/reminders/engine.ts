@@ -1,13 +1,14 @@
 import type { Perimeter, Profile, ReminderTrigger } from "@/generated/prisma/enums";
 import { formatDate } from "@/lib/dates";
 import { personHref } from "@/lib/personTabs";
+import { registrationDate } from "../alerts/rules";
 import { loadActor } from "../auth/loadActor";
 import type { DbOrTx } from "../db";
 import { signedDossierPersonIds } from "../dossier/store";
 import { reminderReceivers, type ConcernTopic } from "../policy/concern";
 import { loadPersonFactsMany } from "../policy/facts";
 import type { Actor } from "../policy/types";
-import { heldStates } from "../qualification";
+import { heldStates, heldThrough } from "../qualification";
 import { alertSensitiveFacts } from "../sensitive";
 import { b3Due } from "../statusRules";
 
@@ -121,7 +122,7 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           date: true,
           expiresAt: true,
           cancelledAt: true,
-          session: { select: { startDate: true } },
+          session: { select: { startDate: true, cancelledAt: true } },
           person: { select: { ref: true, firstName: true, lastName: true } },
           reference: { select: { code: true, perimeters: true } },
         },
@@ -132,10 +133,17 @@ async function itemsOf(db: DbOrTx, rule: RuleRow, day: Date): Promise<ReminderIt
           own.map((r) => ({ ...r, sessionStart: r.session?.startDate ?? null })),
           (r) => r.reference.code,
         );
+        // Nothing to remind of when a date is taken (ADR-103).
+        const planned = (code: string) =>
+          [code, ...heldThrough(code)].some((c) => {
+            const records = (lines.get(c) ?? []).filter((r) => !r.session?.cancelledAt);
+            return records[0] && registrationDate({ records }, records[0].referenceId, day);
+          });
         for (const [code, state] of heldStates(lines, day, offset)) {
           const first = lines.get(code)?.[0];
           // Held through another training: the reminder is about that one.
           if (!first || state.via || state.status !== "EXPIRING" || !state.expiresAt) continue;
+          if (planned(code)) continue;
           items.push({
             personId: first.personId,
             title: `${name(first.person)} : ${code} arrive à échéance`,
